@@ -1,0 +1,141 @@
+{
+ "limits": {
+  "per_hub": 20,
+  "total": 48
+ },
+ "bus": {
+  "enabled": true,
+  "state": "ok",
+  "scanning": false,
+  "scanned": true,
+  "last_scan_age_s": 95
+ },
+ "mqtt_enabled": true,
+ "candidates": [
+  {
+   "rom": "2800000000000140",
+   "sn": 100000020,
+   "family": "ds18b20",
+   "name": "1W 2800000000000140",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/2800000000000140",
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 21.5,
+     "age_s": 4,
+     "bus": "ow1",
+     "gpio": 4
+    }
+   ]
+  },
+  {
+   "rom": "28000000000002a2",
+   "sn": 100000021,
+   "family": "ds18b20",
+   "name": "1W 28000000000002a2",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28000000000002a2",
+     "found": true,
+     "present": false,
+     "lost": true,
+     "has_value": true,
+     "temp": 22.4,
+     "age_s": 4,
+     "bus": "ow2",
+     "gpio": 13
+    }
+   ]
+  },
+  {
+   "rom": "28ff641e8216034f",
+   "sn": 100000030,
+   "family": "ds18b20",
+   "name": "1W 28ff641e8216034f",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28ff641e8216034f",
+     "bus": "ow2",
+     "gpio": 13,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 19.8,
+     "age_s": 6
+    }
+   ]
+  },
+  {
+   "rom": "28000000000003fc",
+   "sn": 100000038,
+   "family": "ds18b20",
+   "name": "1W 28000000000003fc",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "mqtt",
+     "target": "mqtt/kc-temps-1",
+     "id": "kc-temps-1",
+     "topic": "dom/openclu/temps/28000000000003fc",
+     "paused": false,
+     "timeout_s": 240,
+     "lost": true,
+     "has_value": false
+    }
+   ]
+  },
+  {
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "mqtt",
+     "target": "mqtt/salon-temp",
+     "id": "salon-temp",
+     "topic": "czujniki/salon/temperatura",
+     "paused": false,
+     "timeout_s": 240,
+     "lost": false,
+     "has_value": true,
+     "value": "21.9",
+     "age_s": 7
+    }
+   ]
+  }
+ ],
+ "buses": [
+  {
+   "id": "ow1",
+   "gpio": 4,
+   "state": "ok",
+   "sensors": 1,
+   "present": 1,
+   "lost": 0,
+   "crc_errors": 0,
+   "scanning": false,
+   "too_many": false,
+   "duplicate_roms": 1
+  },
+  {
+   "id": "ow2",
+   "gpio": 13,
+   "state": "ok",
+   "sensors": 2,
+   "present": 1,
+   "lost": 1,
+   "crc_errors": 3,
+   "scanning": false,
+   "too_many": false,
+   "duplicate_roms": 0
+  }
+ ]
+}

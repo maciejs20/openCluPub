@@ -1,0 +1,1057 @@
+{
+  "clu_GATE_MODBUS_ft00000001_fv00000578_ht00000012_hv00000002": {
+    "kEvents": {
+      "OnInit": "Fires once after the gateway has started"
+    },
+    "kFeatures": {
+      "ClientReportInterval": "Period of feature change reports",
+      "CloudConnection": "Current state of the cloud link",
+      "Date": "Current calendar date",
+      "FirmwareVersion": "Gateway firmware version string",
+      "LocalTime": "Current local time as a timestamp",
+      "ModbusMasterFrameSpace": "Extra silence between master frames, in characters",
+      "NTPTimeout": "How long to wait for the time server",
+      "OverloadDetection": "Whether processor overload lights the red LED",
+      "PrimaryDNS": "First DNS server",
+      "ResetReason": "Why the gateway started last time",
+      "SecondaryDNS": "Second DNS server",
+      "TelnetBusLogLevel": "Detail level of the Modbus lines in the telnet log",
+      "TelnetLogLevel": "Detail level of the telnet log",
+      "Time": "Current time of day",
+      "TimeZone": "Time zone number from a fixed list",
+      "UnixTime": "Seconds since 1970 in UTC",
+      "Uptime": "Seconds since the last start",
+      "UseCloud": "Whether to connect to the vendor cloud",
+      "UseNTP": "Whether the clock follows a time server"
+    },
+    "kMethods": {
+      "SetClientReportInterval": "Changes the report period",
+      "SetDateTime": "Sets the clock from a local timestamp",
+      "SetPrimaryDNS": "Changes the first DNS server",
+      "SetSecondaryDNS": "Changes the second DNS server",
+      "SetTelnetBusLogLevel": "Changes the Modbus telnet log level",
+      "SetTelnetLogLevel": "Changes the telnet log level"
+    }
+  },
+  "clu_ZWAVE_2_ft00000003_fv203_ht00000013_hv00000001": {
+    "kEvents": {
+      "OnBusVoltageChange": "Supply voltage moved by at least the sensitivity step",
+      "OnBusVoltageInRange": "Supply voltage came back into its window",
+      "OnBusVoltageLower": "Supply voltage went down",
+      "OnBusVoltageOutOfRange": "Supply voltage left the MinBusVoltage..MaxBusVoltage window",
+      "OnBusVoltageRise": "Supply voltage went up",
+      "OnInit": "Fires once after the controller has started",
+      "OnTimeChange": "Clock jumped by more than about a minute (manual set, sync and similar)"
+    },
+    "kFeatures": {
+      "BusVoltage": "Measured supply voltage of the controller",
+      "BusVoltageSensitivity": "Smallest supply voltage step that fires the voltage change events",
+      "CloudConnection": "Current state of the cloud link",
+      "Date": "Current calendar date",
+      "Day": "Day of the month today",
+      "DayOfWeek": "Weekday number, Sunday counts as 0",
+      "DefaultVoltageValue": "Mains voltage assumed by devices that need one",
+      "FirmwareVersion": "Controller firmware version string",
+      "Hour": "Hour part of the current time",
+      "IsLocalPower": "Whether the controller runs on its local supply",
+      "LastMeasurementSendTime": "When the last measurement batch went out",
+      "LocalTime": "Current local time as a timestamp",
+      "Log": "Controller's internal log buffer",
+      "MaxBusVoltage": "Upper supply voltage limit for the out-of-range event",
+      "MeasurementKey": "Key that ties cloud measurement uploads to this controller",
+      "MinBusVoltage": "Lower supply voltage limit for the out-of-range event",
+      "Minute": "Minute part of the current time",
+      "Month": "Month number today",
+      "NTPServer": "Time server used for clock sync",
+      "PrimaryDNS": "First DNS server",
+      "QoS": "Network quality-of-service setting",
+      "SecondaryDNS": "Fallback DNS server",
+      "State": "Overall controller state code (startup, normal, telnet, emergency, fault and so on)",
+      "TelnetLogLevel": "Verbosity of the telnet log",
+      "Time": "Current wall-clock time as hh:mm:ss",
+      "TimeZone": "Configured time zone",
+      "Uptime": "Seconds since the controller last started",
+      "UseCloud": "Cloud connection enabled or not",
+      "VoltageFrequency": "Mains frequency setting",
+      "Year": "Year number today",
+      "ZWaveRouting": "Allows routed delivery of commands to Z-Wave devices"
+    },
+    "kMethods": {
+      "AddToLog": "Appends a line to the internal log",
+      "ClearLog": "Empties the internal log",
+      "SetDateTime": "Sets the controller clock",
+      "SetPrimaryDNS": "Changes the first DNS server",
+      "SetSecondaryDNS": "Changes the fallback DNS server",
+      "SetTelnetLogLevel": "Changes the telnet log verbosity",
+      "StartZWaveExclusion": "Begins removing Z-Wave devices",
+      "StartZWaveInclusion": "Begins pairing new Z-Wave devices",
+      "StopZWaveExclusion": "Ends Z-Wave removal",
+      "StopZWaveInclusion": "Ends Z-Wave pairing"
+    }
+  },
+  "module_2_0_ANALOG_DIN_fv01_02": {
+    "kFw0Obj0Features": {
+      "MaxValue": "Highest allowed output level",
+      "MinValue": "Lowest allowed output level",
+      "Ramp": "Time the output takes to reach a new level",
+      "Scale": "Scaling factor of the output",
+      "ScaledValue": "Output level after scaling",
+      "Value": "Output level"
+    },
+    "kFw0Obj1Features": {
+      "MaxValue": "Upper input limit",
+      "MinValue": "Lower input limit",
+      "RawValue": "Unprocessed input reading",
+      "Scale": "Scaling factor of the input",
+      "Sensitivity": "Smallest input step that counts as a change",
+      "Value": "Input reading in units",
+      "Value%": "Input reading as a percentage"
+    }
+  },
+  "module_2_0_DIGITAL_INPUT_MINI_FM_fv01_02": {
+    "kFw0Obj0Features": {
+      "DistributedLogicGroup": "Broadcast group for distributed logic",
+      "HoldDelay": "Press time before the first hold event",
+      "HoldInterval": "Repeat period of hold events",
+      "Inertion": "Input debounce time",
+      "Load": "Multiplier applied to statistics",
+      "StatisticState": "Statistics reporting mode",
+      "Value": "Input state, 0 or 1"
+    },
+    "kFw0Obj1Features": {
+      "MaxValue": "Upper supply voltage limit",
+      "MinValue": "Lower supply voltage limit",
+      "Sensitivity": "Smallest voltage step that counts as a change",
+      "Value": "Module supply voltage",
+      "Value%": "Module supply voltage relative to MaxValue"
+    }
+  },
+  "module_2_0_IO_MODULE_DIN_8_fv02_02": {
+    "kFw0Obj0Events": {
+      "OnSwitchOff": "Output went off",
+      "OnSwitchOn": "Output went on",
+      "OnValueChange": "Output state flipped"
+    },
+    "kFw0Obj0Features": {
+      "DistributedLogicGroup": "Broadcast group for distributed logic",
+      "Load": "Multiplier applied to statistics, e.g. consumption per time unit",
+      "StatisticState": "Statistics reporting mode (off, continuous load and others)",
+      "Value": "Relay output state, 0 or 1"
+    },
+    "kFw0Obj0Methods": {
+      "SetValue": "Drives the output to 0 or 1",
+      "Switch": "Flips the output; a non-zero Time makes the flip temporary",
+      "SwitchOff": "Turns the output off; a non-zero Time makes it temporary",
+      "SwitchOn": "Turns the output on; a non-zero Time makes it temporary"
+    },
+    "kFw0Obj1Events": {
+      "OnClick": "Released after a quick press under 0.5 s",
+      "OnHold": "Still pressed: first after HoldDelay, then every HoldInterval",
+      "OnLongPress": "Released after a press over 2 s",
+      "OnShortPress": "Released after a medium press (0.5 to 2 s)",
+      "OnSwitchOff": "Input went low",
+      "OnSwitchOn": "Input went high",
+      "OnValueChange": "Input state flipped"
+    },
+    "kFw0Obj1Features": {
+      "DistributedLogicGroup": "Broadcast group for distributed logic",
+      "HoldDelay": "Press time before the first OnHold",
+      "HoldInterval": "Repeat period of OnHold while still pressed, in ms",
+      "Inertion": "Input debounce time",
+      "Load": "Multiplier applied to statistics, e.g. amount per pulse",
+      "StatisticState": "Statistics reporting mode (off, continuous, pulse and others)",
+      "Value": "Input state, 0 or 1"
+    },
+    "kFw0Obj1Methods": {
+      "SetHoldDelay": "Changes HoldDelay",
+      "SetHoldInterval": "Changes HoldInterval",
+      "SetInertion": "Changes the debounce time"
+    },
+    "kFw0Obj2Events": {
+      "OnInRange": "Supply voltage back inside MinValue..MaxValue",
+      "OnOutOfRange": "Supply voltage outside MinValue..MaxValue",
+      "OnValueChange": "Supply voltage changed",
+      "OnValueLower": "Supply voltage dropped",
+      "OnValueRise": "Supply voltage increased"
+    },
+    "kFw0Obj2Features": {
+      "MaxValue": "Upper voltage limit for OnOutOfRange",
+      "MinValue": "Lower voltage limit for OnOutOfRange",
+      "Sensitivity": "Smallest voltage step that fires the change events",
+      "Value": "Module supply voltage",
+      "Value%": "Supply voltage relative to MaxValue"
+    },
+    "kFw0Obj2Methods": {
+      "SetMaxValue": "Changes MaxValue",
+      "SetMinValue": "Changes MinValue",
+      "SetSensitivity": "Changes the voltage change step"
+    }
+  },
+  "module_SMART_PANEL_FM_4_fv07_03": {
+    "kFw0Obj0Events": {
+      "OnClick": "Released after a quick press under 0.5 s",
+      "OnHold": "Still pressed: first after HoldDelay, then every HoldInterval",
+      "OnLongPress": "Released after a press over 2 s",
+      "OnShortPress": "Released after a medium press (0.5 to 2 s)",
+      "OnSwitchOff": "Button state went to 0",
+      "OnSwitchOn": "Button state went to 1",
+      "OnValueChange": "Button state flipped"
+    },
+    "kFw0Obj0Features": {
+      "HoldDelay": "Press time in ms before the first OnHold",
+      "HoldInterval": "Repeat period of OnHold in ms while still pressed",
+      "IconA": "Icon file for the idle / off look; a leading ~ inverts it",
+      "IconB": "Icon file for the on look of a toggle button; a leading ~ inverts it",
+      "Label": "Caption shown for the button",
+      "Mode": "Button behaviour: momentary, toggle or locked",
+      "Value": "Button state, 0 or 1"
+    },
+    "kFw0Obj0Methods": {
+      "LedSwitchOff": "Turns off both button LEDs",
+      "LedSwitchOn": "Lights the green button LED",
+      "RedLedSwitchOn": "Lights the red button LED",
+      "SetHoldDelay": "Changes HoldDelay",
+      "SetHoldInterval": "Changes HoldInterval",
+      "SetIconA": "Changes the icon A file name",
+      "SetIconB": "Changes the icon B file name",
+      "SetLabel": "Changes the caption",
+      "SetMode": "Changes the button behaviour (momentary, toggle, locked)",
+      "ShowError": "Blinks the red button LED for a couple of seconds",
+      "ShowOK": "Blinks the green button LED for a couple of seconds"
+    },
+    "kFw0Obj1Events": {
+      "OnDisplayOff": "Display went dark",
+      "OnDisplayOn": "Display woke up",
+      "OnGestureDown": "Swipe down recognised",
+      "OnGestureLeft": "Swipe left recognised",
+      "OnGestureRight": "Swipe right recognised",
+      "OnGestureUp": "Swipe up recognised",
+      "OnPageChange": "Another page is now shown",
+      "OnProximityDetect": "Something approached the display"
+    },
+    "kFw0Obj1Features": {
+      "ButtonsLEDMode": "Dim locator LEDs behind the buttons: off, on, or variants",
+      "BuzzerValue": "Buzzer on or off",
+      "GestureDisplayMode": "Whether a recognised swipe is shown on screen",
+      "GestureIconDown": "Icon file (no extension) shown for a swipe down",
+      "GestureIconLeft": "Icon file (no extension) shown for a swipe left",
+      "GestureIconRight": "Icon file (no extension) shown for a swipe right",
+      "GestureIconUp": "Icon file (no extension) shown for a swipe up",
+      "GestureMode": "Which swipe directions are recognised (none, vertical, horizontal, both)",
+      "GestureSens": "Swipe detection sensitivity level (low, mid, high)",
+      "PageControlMode": "What switches pages: commands, gestures or both",
+      "PageDisplayMode": "What is shown before a page switch (nothing, icon or name, gesture)",
+      "PageNr": "Number of the page currently shown",
+      "ProximitySens": "Proximity sensor sensitivity; lower numbers react sooner",
+      "ProximityTimeout": "Idle time before the display blanks",
+      "ProximityValue": "Raw proximity reading (unitless)"
+    },
+    "kFw0Obj1Methods": {
+      "ClearScreen": "Wipes the free-draw canvas",
+      "DisplayContent": "Shows the free-draw buffer and switches to free-draw view",
+      "Draw": "Asks for an OnDraw while the screen is on",
+      "DrawBox": "Free-draw: filled rectangle at x, y of size w by h in a colour",
+      "DrawIcon": "Free-draw: bitmap icon file placed at x, y",
+      "DrawLine": "Free-draw: line from x, y to xe, ye in a colour",
+      "DrawPoint": "Free-draw: single pixel at x, y in a colour",
+      "PrintFloat": "Free-draw: writes a number at x, y with given precision and font size",
+      "PrintText": "Free-draw: writes text at x, y with a font size",
+      "SetBeep": "Plays a tone: frequency in Hz, length in ms, volume",
+      "SetButtonsLEDMode": "Changes the locator LED mode",
+      "SetBuzzerValue": "Turns the buzzer on or off",
+      "SetGestureDisplayMode": "Changes whether swipes are shown on screen",
+      "SetGestureIconDown": "Changes the swipe-down icon",
+      "SetGestureIconLeft": "Changes the swipe-left icon",
+      "SetGestureIconRight": "Changes the swipe-right icon",
+      "SetGestureIconUp": "Changes the swipe-up icon",
+      "SetGestureMode": "Changes which swipe directions are recognised",
+      "SetGestureSens": "Changes swipe sensitivity",
+      "SetNextPage": "Goes to the following page",
+      "SetPageControlMode": "Changes what switches pages",
+      "SetPageDisplayMode": "Changes what is shown before a page switch",
+      "SetPageNr": "Jumps to the given page",
+      "SetPrevPage": "Goes to the preceding page",
+      "SetProximitySens": "Changes ProximitySens",
+      "SetProximityTimeout": "Changes the blanking delay (seconds)",
+      "ShowButtons": "Returns to the buttons view and redraws all button icons or labels",
+      "StartCleaningMode": "Ignores touches and gestures and freezes the screen for a while so it can be wiped",
+      "SwitchOnDisplay": "Wakes the display"
+    },
+    "kFw0Obj2Events": {
+      "OnOutOfRange": "Reading outside MinValue..MaxValue",
+      "OnValueChange": "Reading changed",
+      "OnValueLower": "Reading went down",
+      "OnValueRise": "Reading went up"
+    },
+    "kFw0Obj2Features": {
+      "Calibration": "Temperature offset correction, -10 to +10 degC",
+      "MaxValue": "Upper limit for OnOutOfRange",
+      "MinValue": "Lower limit for OnOutOfRange",
+      "Sensitivity": "Averaging window of the samples, in ms",
+      "StatisticState": "Statistics reporting on or off",
+      "Threshold": "Temperature hysteresis (0.1 degC steps) for the change events",
+      "Value": "Measured temperature, 0 to 45 degC"
+    },
+    "kFw0Obj3Events": {
+      "OnOutOfRange": "Reading outside MinValue..MaxValue",
+      "OnValueChange": "Reading changed",
+      "OnValueLower": "Reading went down",
+      "OnValueRise": "Reading went up"
+    },
+    "kFw0Obj3Features": {
+      "MaxValue": "Upper limit for OnOutOfRange",
+      "MinValue": "Lower limit for OnOutOfRange",
+      "Sensitivity": "Averaging window of the samples, in ms",
+      "Threshold": "Hysteresis (0.1 % steps) for the change events",
+      "Value": "Measured value, 0 to 100 %"
+    },
+    "kFw0Obj4Events": {
+      "OnDraw": "This page needs redrawing",
+      "OnPageClose": "This page was left",
+      "OnPageOpen": "This page became visible",
+      "OnTherm1ModeButtonClick": "Mode button of thermostat 1 tapped",
+      "OnTherm2ModeButtonClick": "Mode button of thermostat 2 tapped",
+      "OnTherm3ModeButtonClick": "Mode button of thermostat 3 tapped",
+      "OnTherm4ModeButtonClick": "Mode button of thermostat 4 tapped"
+    },
+    "kFw0Obj4Features": {
+      "DistributedLogicGroup_1": "Slot 1: broadcast group for distributed logic",
+      "DistributedLogicGroup_2": "Slot 2: broadcast group for distributed logic",
+      "DistributedLogicGroup_3": "Slot 3: broadcast group for distributed logic",
+      "DistributedLogicGroup_4": "Slot 4: broadcast group for distributed logic",
+      "Object_1_CustomIcon": "Slot 1: user icon for the thermostat; empty means the default icon",
+      "Object_1_Id": "Slot 1: thermostat object id or button number, depending on the page kind",
+      "Object_1_Name": "Slot 1: thermostat caption; empty leaves the slot unused",
+      "Object_2_CustomIcon": "Slot 2: user icon for the thermostat; empty means the default icon",
+      "Object_2_Id": "Slot 2: thermostat object id or button number, depending on the page kind",
+      "Object_2_Name": "Slot 2: thermostat caption; empty leaves the slot unused",
+      "Object_3_CustomIcon": "Slot 3: user icon for the thermostat; empty means the default icon",
+      "Object_3_Id": "Slot 3: thermostat object id or button number, depending on the page kind",
+      "Object_3_Name": "Slot 3: thermostat caption; empty leaves the slot unused",
+      "Object_4_CustomIcon": "Slot 4: user icon for the thermostat; empty means the default icon",
+      "Object_4_Id": "Slot 4: thermostat object id or button number, depending on the page kind",
+      "Object_4_Name": "Slot 4: thermostat caption; empty leaves the slot unused",
+      "PageName": "Page title or icon name used when PageDisplayMode shows it",
+      "PageType": "Kind of page: inactive, buttons, thermostats or free-draw"
+    },
+    "kFw0Obj4Methods": {
+      "SetObject_1_CustomIcon": "Changes the slot 1 user icon; no name restores the default",
+      "SetObject_1_Id": "Changes the slot 1 object id / button number",
+      "SetObject_1_Name": "Changes the slot 1 thermostat caption",
+      "SetObject_2_CustomIcon": "Changes the slot 2 user icon; no name restores the default",
+      "SetObject_2_Id": "Changes the slot 2 object id / button number",
+      "SetObject_2_Name": "Changes the slot 2 thermostat caption",
+      "SetObject_3_CustomIcon": "Changes the slot 3 user icon; no name restores the default",
+      "SetObject_3_Id": "Changes the slot 3 object id / button number",
+      "SetObject_3_Name": "Changes the slot 3 thermostat caption",
+      "SetObject_4_CustomIcon": "Changes the slot 4 user icon; no name restores the default",
+      "SetObject_4_Id": "Changes the slot 4 object id / button number",
+      "SetObject_4_Name": "Changes the slot 4 thermostat caption",
+      "SetPageName": "Changes the page title or icon name",
+      "SetPageType": "Changes the kind of page"
+    }
+  },
+  "module_one_wire_fv03_28": {
+    "kFw0Obj0Features": {
+      "HubSerialNumber": "Serial number of the hub the sensor hangs on",
+      "MaxValue": "Upper reading limit",
+      "MinValue": "Lower reading limit",
+      "SensorSerialNumber": "1-Wire serial number of the sensor",
+      "StatisticState": "Statistics reporting mode",
+      "Status": "Sensor status code",
+      "Threshold": "Change threshold in percent",
+      "Value": "Sensor reading"
+    }
+  },
+  "object_PIDcontroller_v1": {
+    "kEvents": {
+      "OnChange": "ControlOut changed",
+      "OnOutOff": "ControlOut became 0",
+      "OnOutOn": "ControlOut became 1",
+      "OnStart": "Controller started",
+      "OnStop": "Controller stopped"
+    },
+    "kFeatures": {
+      "A": "Kaczmarz estimator parameter a",
+      "Alpha": "Kaczmarz estimator alpha, keeps the divisor away from zero",
+      "B": "Kaczmarz estimator parameter b",
+      "ControlOut": "On/off control output, toggled every SwitchTime cycle",
+      "Gamma": "Kaczmarz estimator gamma, how fast a and b adapt",
+      "Kd": "Derivative gain",
+      "Ki": "Integral gain",
+      "Kp": "Proportional gain",
+      "Mode": "1 = hand-tuned PID, 2 = self-tuning Kaczmarz",
+      "SetPoint": "Target value the loop aims for",
+      "State": "Running (1) or stopped (0)",
+      "SwitchTime": "Length of the output switching cycle"
+    },
+    "kMethods": {
+      "SetA": "Changes the Kaczmarz a",
+      "SetAlpha": "Changes the Kaczmarz alpha",
+      "SetB": "Changes the Kaczmarz b",
+      "SetGamma": "Changes the Kaczmarz gamma",
+      "SetKd": "Changes the derivative gain",
+      "SetKi": "Changes the integral gain",
+      "SetKp": "Changes the proportional gain",
+      "SetMode": "Picks hand-tuned PID or self-tuning mode",
+      "SetPoint": "Changes the target value",
+      "SetSwitchTime": "Changes the switching cycle",
+      "Source": "Feeds the latest measured value into the loop",
+      "Start": "Starts the controller",
+      "Stop": "Stops the controller"
+    }
+  },
+  "object_calendar_v1": {
+    "kEvents": {
+      "OnCalendar": "Rule matched",
+      "OnCancel": "Upcoming matches were skipped",
+      "OnStart": "Calendar started",
+      "OnStop": "Calendar stopped"
+    },
+    "kFeatures": {
+      "Rule": "Cron-style rule; reads ERROR when the rule is invalid",
+      "SinceLastRun": "Minutes since the rule last matched",
+      "State": "Running (1) or stopped (0)",
+      "ToNextRun": "Minutes until the rule matches next"
+    },
+    "kMethods": {
+      "CancelNext": "Skips the given number of upcoming matches",
+      "SetRule": "Changes the cron rule",
+      "Start": "Starts the calendar",
+      "Stop": "Stops the calendar"
+    }
+  },
+  "object_event_scheduler_v1": {
+    "kEvents": {
+      "OnEvent": "A rule matched the current time",
+      "OnRuleAdd": "A rule was added",
+      "OnRuleDelete": "A rule was removed",
+      "OnStart": "Scheduler started",
+      "OnStop": "Scheduler stopped"
+    },
+    "kFeatures": {
+      "CurrentRule": "Rule behind the event that just fired, as {id, enabled, cron}",
+      "NextRule": "Rule that will fire next, as {id, enabled, cron}",
+      "RuleAvailableCount": "How many more rules fit",
+      "RuleCount": "How many rules are defined",
+      "RuleList": "All rules as a list of {id, enabled, cron}",
+      "State": "Scheduler running or stopped"
+    },
+    "kMethods": {
+      "AddRule": "Adds a \"min hour * * weekday\" rule and returns its id",
+      "DeleteRule": "Removes the rule with this id; 0 on success, 1 on failure",
+      "DisableRule": "Disables a rule; 0 on success, 1 on failure",
+      "EnableRule": "Enables a rule; 0 on success, 1 on failure",
+      "GetNextRule": "Returns the rule that fires next",
+      "GetRule": "Returns the rule with this id as {id, enabled, cron}",
+      "GetRules": "Returns every rule as a list",
+      "Start": "Starts the scheduler",
+      "State": "Returns whether the scheduler runs",
+      "Stop": "Stops the scheduler"
+    }
+  },
+  "object_gate_timer_v2": {
+    "kEvents": {
+      "OnStart": "Timer started",
+      "OnStop": "Timer stopped",
+      "OnTimer": "Period elapsed"
+    },
+    "kFeatures": {
+      "Mode": "0 one-shot countdown, 1 repeating interval",
+      "State": "0 stopped, 1 counting",
+      "Time": "Period to count"
+    },
+    "kMethods": {
+      "SetMode": "Chooses one-shot or repeating",
+      "SetTime": "Changes the period",
+      "Start": "Starts counting",
+      "Stop": "Stops counting"
+    }
+  },
+  "object_modbus_client_v1": {
+    "kEvents": {
+      "OnError": "Transfer failed",
+      "OnValueChange": "Value changed",
+      "OnValueRead": "Read finished",
+      "OnValueWritten": "Write finished"
+    },
+    "kFeatures": {
+      "AlwaysWriteMultiple": "Use the multiple-write function code even for one register",
+      "BitFieldPosition": "Lowest bit of the bit field",
+      "BitFieldWidth": "Width of the bit field taken from the value, 0 = whole value",
+      "DataType": "How the register bits are read (integer, signed, float)",
+      "DataWidth": "Size of the value in bits",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Divisor": "Scale applied between the raw and the shown value",
+      "Endianness": "Byte and word order of the value",
+      "ErrorCode": "Result of the last transfer",
+      "InitialValue": "Value used at start",
+      "InitialValueAccess": "Whether the initial value is read or written at start",
+      "InputOutputCount": "Number of coils or inputs handled together",
+      "IsValueValid": "Whether the last transfer gave a usable value",
+      "RawValue": "Value before scaling",
+      "RefreshInterval": "Polling period, 0 turns polling off",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "ResponseTimeout": "How long to wait for the answer",
+      "SocketAddress": "IP address and port of the Modbus TCP server",
+      "Value": "Scaled value"
+    },
+    "kMethods": {
+      "ReadValue": "Reads the register now",
+      "SetAlwaysWriteMultiple": "Changes: use the multiple-write function code even for one register",
+      "SetBitFieldPosition": "Changes: lowest bit of the bit field",
+      "SetBitFieldWidth": "Changes: width of the bit field taken from the value, 0 = whole value",
+      "SetDataType": "Changes: how the register bits are read (integer, signed, float)",
+      "SetDataWidth": "Changes: size of the value in bits",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetDivisor": "Changes: scale applied between the raw and the shown value",
+      "SetEndianness": "Changes: byte and word order of the value",
+      "SetInitialValue": "Changes: value used at start",
+      "SetInitialValueAccess": "Changes: whether the initial value is read or written at start",
+      "SetInputOutputCount": "Changes: number of coils or inputs handled together",
+      "SetRefreshInterval": "Changes the polling period",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetResponseTimeout": "Changes: how long to wait for the answer",
+      "SetSocketAddress": "Changes: iP address and port of the Modbus TCP server",
+      "WriteValue": "Writes the given value now"
+    }
+  },
+  "object_modbus_config_v1": {
+    "kFeatures": {
+      "Parity": "Serial parity bit choice",
+      "StopBits": "Number of serial stop bits",
+      "TransmissionSpeed": "Serial line speed"
+    },
+    "kMethods": {
+      "SetParity": "Changes: serial parity bit choice",
+      "SetStopBits": "Changes: number of serial stop bits",
+      "SetTransmissionSpeed": "Changes: serial line speed"
+    }
+  },
+  "object_modbus_rtu_v1": {
+    "kEvents": {
+      "OnError": "Transfer failed",
+      "OnValueChange": "Value changed",
+      "OnValueRead": "Read finished",
+      "OnValueWritten": "Write finished"
+    },
+    "kFeatures": {
+      "AlwaysWriteMultiple": "Use the multiple-write function code even for one register",
+      "BitFieldPosition": "Lowest bit of the bit field",
+      "BitFieldWidth": "Width of the bit field taken from the value, 0 = whole value",
+      "DataType": "How the register bits are read (integer, signed, float)",
+      "DataWidth": "Size of the value in bits",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Divisor": "Scale applied between the raw and the shown value",
+      "Endianness": "Byte and word order of the value",
+      "ErrorCode": "Result of the last transfer",
+      "InitialValue": "Value used at start",
+      "InitialValueAccess": "Whether the initial value is read or written at start",
+      "InputOutputCount": "Number of coils or inputs handled together",
+      "IsValueValid": "Whether the last transfer gave a usable value",
+      "Parity": "Serial parity bit choice",
+      "RawValue": "Value before scaling",
+      "RefreshInterval": "Polling period, 0 turns polling off",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "ResponseTimeout": "How long to wait for the answer",
+      "StopBits": "Number of serial stop bits",
+      "TransmissionSpeed": "Serial line speed",
+      "Value": "Scaled value"
+    },
+    "kMethods": {
+      "ReadValue": "Reads the register now",
+      "SetAlwaysWriteMultiple": "Changes: use the multiple-write function code even for one register",
+      "SetBitFieldPosition": "Changes: lowest bit of the bit field",
+      "SetBitFieldWidth": "Changes: width of the bit field taken from the value, 0 = whole value",
+      "SetDataType": "Changes: how the register bits are read (integer, signed, float)",
+      "SetDataWidth": "Changes: size of the value in bits",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetDivisor": "Changes: scale applied between the raw and the shown value",
+      "SetEndianness": "Changes: byte and word order of the value",
+      "SetInitialValue": "Changes: value used at start",
+      "SetInitialValueAccess": "Changes: whether the initial value is read or written at start",
+      "SetInputOutputCount": "Changes: number of coils or inputs handled together",
+      "SetParity": "Changes: serial parity bit choice",
+      "SetRefreshPeriod": "Changes the polling period",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetResponseTimeout": "Changes: how long to wait for the answer",
+      "SetStopBits": "Changes: number of serial stop bits",
+      "SetTransmissionSpeed": "Changes: serial line speed",
+      "WriteValue": "Writes the given value now"
+    }
+  },
+  "object_modbus_server_v1": {
+    "kEvents": {
+      "OnValueChange": "Value changed"
+    },
+    "kFeatures": {
+      "DataType": "How the register bits are read (integer, signed, float)",
+      "DataWidth": "Size of the value in bits",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Endianness": "Byte and word order of the value",
+      "InitialValue": "Value used at start",
+      "Port": "TCP port to listen on",
+      "RawValue": "Value before scaling",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "Value": "Scaled value"
+    },
+    "kMethods": {
+      "SetDataType": "Changes: how the register bits are read (integer, signed, float)",
+      "SetDataWidth": "Changes: size of the value in bits",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetEndianness": "Changes: byte and word order of the value",
+      "SetInitialValue": "Changes: value used at start",
+      "SetPort": "Changes: tCP port to listen on",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetValue": "Changes the value"
+    }
+  },
+  "object_modbus_slave_rtu_v1": {
+    "kEvents": {
+      "OnValueChange": "Value changed"
+    },
+    "kFeatures": {
+      "DataType": "How the register bits are read (integer, signed, float)",
+      "DataWidth": "Size of the value in bits",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Endianness": "Byte and word order of the value",
+      "InitialValue": "Value used at start",
+      "RawValue": "Value before scaling",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "Value": "Scaled value"
+    },
+    "kMethods": {
+      "SetDataType": "Changes: how the register bits are read (integer, signed, float)",
+      "SetDataWidth": "Changes: size of the value in bits",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetEndianness": "Changes: byte and word order of the value",
+      "SetInitialValue": "Changes: value used at start",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetValue": "Changes the value"
+    }
+  },
+  "object_modbus_v1": {
+    "kEvents": {
+      "OnChange": "Value changed",
+      "OnError": "Transfer failed"
+    },
+    "kFeatures": {
+      "AccessRights": "Read, write or both",
+      "BitCount": "Number of bits taken from the register",
+      "BitPosition": "Lowest bit taken from the register",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Divisor": "Scale applied between the raw and the shown value",
+      "Endianess": "Byte and word order of the value",
+      "ErrorCode": "Result of the last transfer",
+      "RefreshInterval": "Polling period, 0 turns polling off",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "RegisterValue": "Value before scaling",
+      "ResponseTimeout": "How long to wait for the answer",
+      "TransmisionSpeed": "Serial line speed",
+      "Value": "Scaled value",
+      "ValueType": "How the register bits are read"
+    },
+    "kMethods": {
+      "SetAccessRights": "Changes: read, write or both",
+      "SetBitCount": "Changes: number of bits taken from the register",
+      "SetBitPosition": "Changes: lowest bit taken from the register",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetDivisor": "Changes: scale applied between the raw and the shown value",
+      "SetEndianess": "Changes: byte and word order of the value",
+      "SetReadWriteTimeout": "Changes the answer timeout",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetRerfreshInterval": "Changes the polling period",
+      "SetTransmisionSpeed": "Changes: serial line speed",
+      "SetValue": "Changes the value",
+      "SetValueType": "Changes: how the register bits are read"
+    }
+  },
+  "object_modbus_v2": {
+    "kEvents": {
+      "OnChange": "Value changed",
+      "OnError": "Transfer failed"
+    },
+    "kFeatures": {
+      "AccessRights": "Read, write or both",
+      "BitCount": "Number of bits taken from the register",
+      "BitPosition": "Lowest bit taken from the register",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Divisor": "Scale applied between the raw and the shown value",
+      "Endianess": "Byte and word order of the value",
+      "ErrorCode": "Result of the last transfer",
+      "Parity": "Serial parity bit choice",
+      "RefreshInterval": "Polling period, 0 turns polling off",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "RegisterValue": "Value before scaling",
+      "ResponseTimeout": "How long to wait for the answer",
+      "StopBits": "Number of serial stop bits",
+      "TransmisionSpeed": "Serial line speed",
+      "Value": "Scaled value",
+      "ValueType": "How the register bits are read"
+    },
+    "kMethods": {
+      "SetAccessRights": "Changes: read, write or both",
+      "SetBitCount": "Changes: number of bits taken from the register",
+      "SetBitPosition": "Changes: lowest bit taken from the register",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetDivisor": "Changes: scale applied between the raw and the shown value",
+      "SetEndianess": "Changes: byte and word order of the value",
+      "SetParity": "Changes: serial parity bit choice",
+      "SetReadWriteTimeout": "Changes the answer timeout",
+      "SetRefreshInterval": "Changes the polling period",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetStopBits": "Changes: number of serial stop bits",
+      "SetTransmisionSpeed": "Changes: serial line speed",
+      "SetValue": "Changes the value",
+      "SetValueType": "Changes: how the register bits are read"
+    }
+  },
+  "object_modbus_val_v1": {
+    "kEvents": {
+      "OnError": "Transfer failed",
+      "OnValueChange": "Value changed",
+      "OnValueRead": "Read finished"
+    },
+    "kFeatures": {
+      "BitFieldPosition": "Lowest bit of the bit field",
+      "BitFieldWidth": "Width of the bit field taken from the value, 0 = whole value",
+      "DataType": "How the register bits are read (integer, signed, float)",
+      "DataWidth": "Size of the value in bits",
+      "DeviceAddress": "Address of the remote Modbus unit",
+      "Divisor": "Scale applied between the raw and the shown value",
+      "Endianness": "Byte and word order of the value",
+      "ErrorCode": "Result of the last transfer",
+      "InitialValueAccess": "Whether the initial value is read or written at start",
+      "InputOutputCount": "Number of coils or inputs handled together",
+      "IsValueValid": "Whether the last transfer gave a usable value",
+      "Parity": "Serial parity bit choice",
+      "RawValue": "Value before scaling",
+      "RefreshPeriod": "Polling period, 0 turns polling off",
+      "RegisterAddress": "First register number",
+      "RegisterType": "Register table used (coil, discrete, input, holding)",
+      "ResponseTimeout": "How long to wait for the answer",
+      "StopBits": "Number of serial stop bits",
+      "TransmisionSpeed": "Serial line speed",
+      "Value": "Scaled value"
+    },
+    "kMethods": {
+      "ReadValue": "Reads the register now",
+      "SetBitFieldPosition": "Changes: lowest bit of the bit field",
+      "SetBitFieldWidth": "Changes: width of the bit field taken from the value, 0 = whole value",
+      "SetDataType": "Changes: how the register bits are read (integer, signed, float)",
+      "SetDataWidth": "Changes: size of the value in bits",
+      "SetDeviceAddress": "Changes: address of the remote Modbus unit",
+      "SetDivisor": "Changes: scale applied between the raw and the shown value",
+      "SetEndianness": "Changes: byte and word order of the value",
+      "SetInitialValueAccess": "Changes: whether the initial value is read or written at start",
+      "SetInputOutputCount": "Changes: number of coils or inputs handled together",
+      "SetParity": "Changes: serial parity bit choice",
+      "SetRefreshPeriod": "Changes the polling period",
+      "SetRegisterAddress": "Changes: first register number",
+      "SetRegisterType": "Changes: register table used (coil, discrete, input, holding)",
+      "SetResponseTimeout": "Changes: how long to wait for the answer",
+      "SetStopBits": "Changes: number of serial stop bits",
+      "SetTransmisionSpeed": "Changes: serial line speed",
+      "SetValue": "Changes the value",
+      "WriteValue": "Writes the given value now"
+    }
+  },
+  "object_multi_fan_ac_thermostat_v1": {
+    "kEvents": {
+      "OnControlOutValueOff": "Main actuator turned off",
+      "OnControlOutValueOn": "Main actuator turned on",
+      "OnHolidayModeOff": "Holiday mode left",
+      "OnHolidayModeOn": "Holiday mode entered",
+      "OnPointValueChange": "Manual target changed",
+      "OnStart": "Thermostat started",
+      "OnStop": "Thermostat stopped"
+    },
+    "kFeatures": {
+      "Control": "Link to the main heating/cooling actuator",
+      "ControlDirection": "0 = heating, 1 = cooling",
+      "ControlOutValue": "Value sent to the main actuator",
+      "ControlSwitchDelay": "Lag between the fan and the main actuator switching",
+      "CurrentTemp": "Temperature reported by the sensor",
+      "Data": "Weekly schedule data",
+      "FanControlOutValue": "Fan stage currently requested (0 off, then speed steps)",
+      "FanHighControl": "Link to the high-speed fan output",
+      "FanLowControl": "Link to the low-speed fan output",
+      "FanMediumControl": "Link to the medium-speed fan output",
+      "FanMode": "Fan mode: automatic speed or a fixed speed",
+      "FanSpeedHysteresis": "Hysteresis for fan speed steps",
+      "HighFanSpeedDelta": "Temperature gap that brings in the high fan speed",
+      "HolidayModeValue": "Target temperature while on holiday",
+      "Hysteresis": "Switching hysteresis",
+      "Max": "Top of the schedule range",
+      "MediumFanSpeedDelta": "Temperature gap that brings in the medium fan speed",
+      "Min": "Bottom of the schedule range",
+      "Mode": "0 manual, 1 holiday, 2 schedule-driven",
+      "OutputType": "Output kind: -1 auto, 0 digital, 1 analog",
+      "PointValue": "Manually chosen target temperature",
+      "ProtectionDelayOff": "Minimum on time before the actuator may turn off again",
+      "ProtectionDelayOn": "Minimum off time before the actuator may turn on again",
+      "Source": "Link to the temperature sensor",
+      "State": "Running (1) or stopped (0)",
+      "TargetTemp": "Effective target after schedule and holiday mode are applied"
+    },
+    "kMethods": {
+      "AutoModeStart": "Follows the schedule instead of PointValue",
+      "AutoModeStop": "Stops following the schedule",
+      "DecreaseDegree": "Lowers PointValue by one degree",
+      "HeatUp": "Temporarily raises PointValue by Value for Time minutes",
+      "HolidayModeStart": "Enters holiday mode",
+      "HolidayModeStop": "Leaves holiday mode",
+      "IncreaseDegree": "Raises PointValue by one degree",
+      "SetControl": "Links the main actuator",
+      "SetControlDirection": "Chooses heating or cooling",
+      "SetControlSwitchDelay": "Changes the fan-to-actuator lag",
+      "SetData": "Loads the weekly schedule",
+      "SetFanHighControl": "Links the high-speed fan output",
+      "SetFanLowControl": "Links the low-speed fan output",
+      "SetFanMediumControl": "Links the medium-speed fan output",
+      "SetFanMode": "Chooses the fan mode",
+      "SetFanSpeedHysteresis": "Changes the fan speed hysteresis",
+      "SetHighFanSpeedDelta": "Changes the gap for high fan speed",
+      "SetHolidayModeValue": "Changes the holiday target",
+      "SetHysteresis": "Changes the hysteresis",
+      "SetMax": "Changes the top of the schedule range",
+      "SetMediumFanSpeedDelta": "Changes the gap for medium fan speed",
+      "SetMin": "Changes the bottom of the schedule range",
+      "SetMode": "Chooses manual, holiday or schedule mode",
+      "SetOutputType": "Chooses auto, digital or analog output",
+      "SetPointValue": "Changes the manual target",
+      "SetProtectionDelayOff": "Changes the minimum on time",
+      "SetProtectionDelayOn": "Changes the minimum off time",
+      "SetSource": "Links the temperature sensor",
+      "SetState": "Starts or stops the thermostat",
+      "Start": "Starts the thermostat",
+      "Stop": "Stops the thermostat"
+    }
+  },
+  "object_presence_sensor_v2": {
+    "kEvents": {
+      "OnStart": "Sensor enabled",
+      "OnStop": "Sensor disabled",
+      "OnSwitchOff": "Presence timed out (1 to 0)",
+      "OnSwitchOn": "Presence went from 0 to 1"
+    },
+    "kFeatures": {
+      "DetectionDelay": "Period after unlocking during which detections are ignored",
+      "Locked": "1 holds presence at 1, 0 follows the detections",
+      "Mode": "Motion sensor kind: 0 pulse, 1 level",
+      "PresenceDetected": "1 while someone is considered present",
+      "State": "Sensor enabled (1) or disabled (0)",
+      "TimeFromLastPresence": "Time since the last detection or manual light switch",
+      "Timeout": "Seconds without activity before PresenceDetected drops to 0"
+    },
+    "kMethods": {
+      "DetectPresence": "Reports a detection: presence goes to 1 and the timeout restarts",
+      "SetDetectionDelay": "Changes DetectionDelay (seconds)",
+      "SetLocked": "Sets Locked",
+      "SetMode": "Changes Mode",
+      "SetTimeout": "Changes Timeout (seconds)",
+      "Start": "Enables the sensor",
+      "State": "Enables or disables the sensor",
+      "Stop": "Disables the sensor",
+      "SwitchLocked": "Toggles Locked",
+      "UndetectPresence": "Level mode: detection ended, the timeout starts counting"
+    }
+  },
+  "object_push_v1": {
+    "kEvents": {
+      "OnOverflow": "The send queue is full",
+      "OnSend": "A notification went out"
+    },
+    "kFeatures": {
+      "Interval": "Minimum gap between notifications",
+      "LastSendTime": "When the last notification went out",
+      "Message": "Pending notification body",
+      "Title": "Pending notification title"
+    },
+    "kMethods": {
+      "ClearMessage": "Empties the pending body",
+      "ClearTitle": "Empties the pending title",
+      "Send": "Sends the pending notification",
+      "SetInterval": "Changes the minimum gap",
+      "SetMessage": "Appends text to the pending body",
+      "SetTitle": "Appends text to the pending title"
+    }
+  },
+  "object_scheduler_v1": {
+    "kEvents": {
+      "OnHarmonogram": "Quarter-hour schedule tick",
+      "OnStart": "Schedule started",
+      "OnStop": "Schedule stopped"
+    },
+    "kFeatures": {
+      "Data": "Encoded weekly schedule of values",
+      "Max": "Top of the range shown in the editor",
+      "Min": "Bottom of the range shown in the editor",
+      "State": "Running (1) or stopped (0)",
+      "Value": "Current schedule value, updated each quarter hour"
+    },
+    "kMethods": {
+      "SetData": "Loads the weekly schedule",
+      "SetMax": "Changes the editor range top",
+      "SetMin": "Changes the editor range bottom",
+      "Start": "Starts the schedule",
+      "Stop": "Stops the schedule"
+    }
+  },
+  "object_statistics_pulse_v1": {
+    "kEvents": {
+      "OnPulseTriggered": "A pulse was counted"
+    },
+    "kFeatures": {
+      "Load": "Amount per pulse (W or m3)",
+      "StatisticState": "Statistics on/off and the measurement category (fixed once sent)",
+      "StatisticTypePulse": "Pulse-counting measurement kind",
+      "Value": "Quantity reported to the statistics server every quarter hour"
+    },
+    "kMethods": {
+      "SetValue": "Changes Value",
+      "TriggerPulse": "Counts one pulse"
+    }
+  },
+  "object_statistics_v1": {
+    "kEvents": {
+      "OnValueChange": "Value changed"
+    },
+    "kFeatures": {
+      "Load": "Load in watts",
+      "StatisticState": "Statistics on/off and the measurement category (fixed once sent)",
+      "StatisticSubtypeGrid": "Grid measurement scope: total or one phase L1..L3",
+      "StatisticTypeCharger": "Charger energy kind; reported as the change over the period",
+      "StatisticTypeEnergyProduction": "Energy production kind; reported as the change over the period",
+      "StatisticTypeEnergyStorage": "Storage kind; charge level averaged, energy as the change",
+      "StatisticTypeGrid": "Grid energy kind; reported as the change over the period",
+      "StatisticTypeSensor": "Sensor kind; reported as the quarter-hour average",
+      "Value": "Quantity reported to the statistics server every quarter hour"
+    },
+    "kMethods": {
+      "SetValue": "Changes Value"
+    }
+  },
+  "object_sunrise_sunset_calendar_v3": {
+    "kEvents": {
+      "OnDay": "Night turned to day",
+      "OnNight": "Day turned to night",
+      "OnStart": "Calendar started",
+      "OnStop": "Calendar stopped",
+      "OnSunrise": "Shifted sunrise reached",
+      "OnSunriseSunsetChange": "Shifted sunrise or sunset reached",
+      "OnSunset": "Shifted sunset reached"
+    },
+    "kFeatures": {
+      "IsDayNow": "1 by day, 0 by night, -1 when unknown",
+      "Latitude": "Latitude in decimal degrees (-90..90)",
+      "Longitude": "Longitude in decimal degrees (-180..180)",
+      "NextSunrise": "Minutes until sunrise; -1 when unknown",
+      "NextSunset": "Minutes until sunset; -1 when unknown",
+      "State": "Calendar running or stopped",
+      "SunriseLocal": "Sunrise local time; N/A when it cannot be computed",
+      "SunriseLocalTimestamp": "Sunrise as a local timestamp; -1 when unknown",
+      "SunriseOffset": "Shift applied to sunrise, minutes (+-1439)",
+      "SunriseUTC": "Sunrise time in UTC, about 5 min accuracy; N/A when it cannot be computed",
+      "SunriseUTCTimestamp": "Sunrise as a UTC timestamp; -1 when unknown",
+      "SunsetLocal": "Sunset local time; N/A when it cannot be computed",
+      "SunsetLocalTimestamp": "Sunset as a local timestamp; -1 when unknown",
+      "SunsetOffset": "Shift applied to sunset, minutes (+-1439)",
+      "SunsetUTC": "Sunset time in UTC, about 5 min accuracy; N/A when it cannot be computed",
+      "SunsetUTCTimestamp": "Sunset as a UTC timestamp; -1 when unknown"
+    },
+    "kMethods": {
+      "SetLatitude": "Changes the latitude",
+      "SetLongitude": "Changes the longitude",
+      "SetSunriseOffset": "Changes the sunrise shift",
+      "SetSunsetOffset": "Changes the sunset shift",
+      "Start": "Starts the calendar",
+      "State": "Starts or stops the calendar",
+      "Stop": "Stops the calendar"
+    }
+  },
+  "object_thermostat_v2": {
+    "kEvents": {
+      "OnChange": "Manual target changed",
+      "OnHolidayModeOff": "Holiday mode left",
+      "OnHolidayModeOn": "Holiday mode entered",
+      "OnOutOff": "Actuator output became inactive",
+      "OnOutOn": "Actuator output became active",
+      "OnStart": "Thermostat started",
+      "OnStop": "Thermostat stopped"
+    },
+    "kFeatures": {
+      "Control": "Link to the actuator",
+      "ControlDirection": "0 = heating, 1 = cooling",
+      "ControlOutValue": "Value sent to the actuator",
+      "CurrentTemp": "Temperature reported by the sensor",
+      "Data": "Weekly schedule data",
+      "HolidayModeValue": "Target temperature while on holiday",
+      "Hysteresis": "Switching hysteresis",
+      "Max": "Top of the schedule range",
+      "Min": "Bottom of the schedule range",
+      "Mode": "0 manual, 1 holiday, 2 schedule-driven",
+      "OutputType": "Output kind: -1 auto, 0 digital, 1 analog",
+      "PointValue": "Manually chosen target temperature",
+      "Source": "Link to the temperature sensor",
+      "State": "Running (1) or stopped (0)",
+      "TargetTemp": "Effective target after schedule and holiday mode are applied"
+    },
+    "kMethods": {
+      "AutoModeStart": "Follows the schedule instead of PointValue",
+      "AutoModeStop": "Stops following the schedule",
+      "DecreaseDegree": "Lowers PointValue by one degree",
+      "HeatUp": "Temporarily raises PointValue by Value for Time minutes",
+      "HolidayModeStart": "Enters holiday mode",
+      "HolidayModeStop": "Leaves holiday mode",
+      "IncreaseDegree": "Steps PointValue by one degree",
+      "SetControl": "Links the actuator",
+      "SetControlDirection": "Chooses heating (normal) or cooling (reverse)",
+      "SetData": "Loads the weekly schedule",
+      "SetHolidayModeValue": "Changes the holiday target",
+      "SetHysteresis": "Changes the hysteresis",
+      "SetMax": "Changes the top of the schedule range",
+      "SetMin": "Changes the bottom of the schedule range",
+      "SetMode": "Chooses manual, holiday or schedule mode",
+      "SetOutputType": "Chooses auto, digital or analog output",
+      "SetPointValue": "Changes the manual target",
+      "SetSource": "Links the temperature sensor",
+      "SetState": "Starts or stops the thermostat",
+      "Start": "Starts the thermostat",
+      "Stop": "Stops the thermostat"
+    }
+  },
+  "object_timer_v1": {
+    "kEvents": {
+      "OnPause": "Timer paused",
+      "OnStart": "Timer started",
+      "OnStop": "Timer stopped",
+      "OnTimer": "Period elapsed"
+    },
+    "kFeatures": {
+      "Mode": "0 one-shot countdown, 1 repeating interval",
+      "State": "0 stopped, 1 counting, 2 paused",
+      "Time": "Period to count",
+      "Value": "Time left until OnTimer"
+    },
+    "kMethods": {
+      "Pause": "Pauses counting",
+      "SetMode": "Chooses one-shot or repeating",
+      "SetTime": "Changes the period",
+      "Start": "Starts counting",
+      "Stop": "Stops counting"
+    }
+  }
+}

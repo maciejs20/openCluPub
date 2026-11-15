@@ -1,0 +1,9 @@
+{
+  "name": "asset_image",
+  "version": "0.1.0",
+  "description": "Asset image of the assets flash partition (D-47): header and entry table parsing, validation, CRC32, the upload pre-check and the reader gate of the mapped partition. Pure logic, no hardware. Thread safety: the parsers keep no state (any task); a ReaderGate may be used from any task and its object must live in internal RAM (atomics).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

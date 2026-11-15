@@ -1,0 +1,31 @@
+{
+ "scanning": false,
+ "failed": false,
+ "age_s": 4,
+ "networks": [
+  {
+   "ssid": "openclu-demo",
+   "rssi": -50,
+   "bars": 4,
+   "secure": true
+  },
+  {
+   "ssid": "Dom-5G",
+   "rssi": -63,
+   "bars": 3,
+   "secure": true
+  },
+  {
+   "ssid": "Sasiad",
+   "rssi": -78,
+   "bars": 1,
+   "secure": true
+  },
+  {
+   "ssid": "Kawiarnia",
+   "rssi": -84,
+   "bars": 1,
+   "secure": false
+  }
+ ]
+}

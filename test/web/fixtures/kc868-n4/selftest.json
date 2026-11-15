@@ -1,0 +1,13 @@
+{
+ "overall": "pass",
+ "duration_ms": 2,
+ "results": [
+  {"name": "flash", "status": "pass", "detail": "4 MB, JEDEC 0x464016"},
+  {"name": "partycje", "status": "pass", "detail": "uruchomiony app0, OTA do app1, coredump tak"},
+  {"name": "nvs", "status": "pass", "detail": "wolne 595 z 630 wpisów"},
+  {"name": "ram", "status": "pass", "detail": "wolne 85 KB, min 70 KB, blok 75 KB"},
+  {"name": "i2c", "status": "pass", "detail": "błędy od startu: 0"},
+  {"name": "ethernet", "status": "pass", "detail": "10.77.11.48, 100 Mb/s full, zaniki łącza: 0, PHY: łącze"},
+  {"name": "czas", "status": "pass", "detail": "zsynchronizowany (NTP)"}
+ ]
+}

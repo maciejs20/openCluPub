@@ -1,0 +1,299 @@
+{
+ "id": "esp32",
+ "type": "esp32",
+ "name": "ESP32",
+ "board": "kc868-a2v3",
+ "config": "missing",
+ "fields": [
+  {
+   "id": "mode",
+   "label": "Tryb",
+   "type": "enum",
+   "default": "off",
+   "values": [
+    "off",
+    "din",
+    "dout",
+    "ain"
+   ],
+   "labels": [
+    "wyłączony",
+    "wejście cyfrowe",
+    "wyjście cyfrowe",
+    "wejście analogowe – próg"
+   ]
+  },
+  {
+   "id": "invert",
+   "label": "Odwrócenie (aktywne niskim)",
+   "type": "bool",
+   "default": false,
+   "visible_when": {
+    "field": "mode",
+    "value": "din"
+   }
+  },
+  {
+   "id": "pullup",
+   "label": "Podciąganie do 3,3 V",
+   "type": "bool",
+   "default": true,
+   "visible_when": {
+    "field": "mode",
+    "value": "din"
+   }
+  },
+  {
+   "id": "debounce_ms",
+   "label": "Czas odbić styku [ms]",
+   "type": "int",
+   "min": 0,
+   "max": 1000,
+   "default": 0,
+   "visible_when": {
+    "field": "mode",
+    "value": "din"
+   }
+  },
+  {
+   "id": "low",
+   "label": "Próg dolny (0–4095)",
+   "type": "int",
+   "min": 0,
+   "max": 4095,
+   "default": 1000,
+   "visible_when": {
+    "field": "value",
+    "value": false
+   }
+  },
+  {
+   "id": "high",
+   "label": "Próg górny (0–4095)",
+   "type": "int",
+   "min": 0,
+   "max": 4095,
+   "default": 3000,
+   "visible_when": {
+    "field": "value",
+    "value": false
+   }
+  },
+  {
+   "id": "value",
+   "label": "Napięcie do wejścia AnalogIN",
+   "type": "bool",
+   "default": false,
+   "visible_when": {
+    "field": "mode",
+    "value": "ain"
+   }
+  },
+  {
+   "id": "scale_mv",
+   "label": "Pełna skala [mV]",
+   "type": "int",
+   "min": 0,
+   "max": 30000,
+   "default": 0,
+   "visible_when": {
+    "field": "value",
+    "value": true
+   }
+  }
+ ],
+ "channels": [
+  {
+   "id": "gpio4",
+   "gpio": 4,
+   "connector": "P7 pin 1 (FIO1)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout",
+    "ain"
+   ],
+   "options": {
+    "mode": "off"
+   },
+   "scale_mv_default": 0
+  },
+  {
+   "id": "gpio5",
+   "gpio": 5,
+   "connector": "P7 pin 2 (FIO2)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout",
+    "ain"
+   ],
+   "options": {
+    "mode": "off"
+   },
+   "scale_mv_default": 0
+  },
+  {
+   "id": "gpio6",
+   "gpio": 6,
+   "connector": "P7 pin 3 (FIO3)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout",
+    "ain"
+   ],
+   "options": {
+    "mode": "off"
+   },
+   "scale_mv_default": 0
+  },
+  {
+   "id": "gpio8",
+   "gpio": 8,
+   "connector": "P6 TMP2 (1-Wire)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout"
+   ],
+   "options": {
+    "mode": "off"
+   }
+  },
+  {
+   "id": "gpio9",
+   "gpio": 9,
+   "connector": "P4 pin 4 (gniazdo GSM, RXD)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout",
+    "ain"
+   ],
+   "options": {
+    "mode": "off"
+   },
+   "scale_mv_default": 0
+  },
+  {
+   "id": "gpio10",
+   "gpio": 10,
+   "connector": "P4 pin 3 (gniazdo GSM, TXD)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout",
+    "ain"
+   ],
+   "options": {
+    "mode": "off"
+   },
+   "scale_mv_default": 0
+  },
+  {
+   "id": "gpio16",
+   "gpio": 16,
+   "connector": "P6 DI1 (transoptor)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din"
+   ],
+   "options": {
+    "mode": "din",
+    "invert": true,
+    "pullup": true,
+    "debounce_ms": 0
+   }
+  },
+  {
+   "id": "gpio17",
+   "gpio": 17,
+   "connector": "P6 DI2 (transoptor)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din"
+   ],
+   "options": {
+    "mode": "din",
+    "invert": true,
+    "pullup": true,
+    "debounce_ms": 0
+   }
+  },
+  {
+   "id": "gpio18",
+   "gpio": 18,
+   "connector": "P6 TMP1 (1-Wire)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout"
+   ],
+   "options": {
+    "mode": "off"
+   }
+  },
+  {
+   "id": "gpio38",
+   "gpio": 38,
+   "connector": "P7 pin 4 (FIO4)",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "din",
+    "dout"
+   ],
+   "options": {
+    "mode": "off"
+   }
+  },
+  {
+   "id": "gpio39",
+   "gpio": 39,
+   "connector": "P12 przekaźnik K2",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "dout"
+   ],
+   "options": {
+    "mode": "dout"
+   }
+  },
+  {
+   "id": "gpio40",
+   "gpio": 40,
+   "connector": "P11 przekaźnik K1",
+   "strapping": false,
+   "no_pull": false,
+   "modes": [
+    "off",
+    "dout"
+   ],
+   "options": {
+    "mode": "dout"
+   }
+  }
+ ]
+}

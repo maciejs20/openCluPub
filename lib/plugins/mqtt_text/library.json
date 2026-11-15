@@ -1,0 +1,8 @@
+{
+  "name": "mqtt_text",
+  "version": "0.0.1",
+  "description": "MQTT texts: topics, client id, field path (no dependencies) Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcFilter": ["+<*>"]
+  }
+}

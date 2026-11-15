@@ -1,0 +1,264 @@
+{
+ "now_ms": 222400,
+ "lua_ready": true,
+ "channels": [
+  {
+   "id": "gpio6",
+   "label": "GPIO6",
+   "kind": "din",
+   "mode": "din",
+   "enabled": true,
+   "available": true,
+   "value": 1,
+   "gpio": 6,
+   "connector": "Sensor (HY2.0 3P)"
+  },
+  {
+   "id": "gpio11",
+   "label": "GPIO11",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 11,
+   "connector": "microSD (gniazdo)",
+   "lua_value": 0
+  },
+  {
+   "id": "gpio12",
+   "label": "GPIO12",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 12,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "gpio13",
+   "label": "GPIO13",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 13,
+   "connector": "microSD (gniazdo)"
+  }
+ ],
+ "binding_issue_count": 0,
+ "binding_issues": [],
+ "mqtt": {
+  "channels": [
+   {
+    "id": "temp-salon",
+    "dir": "in",
+    "bound": true,
+    "topic": "czujniki/salon",
+    "sn": 100000004,
+    "port": "din1",
+    "has_value": true,
+    "value": "1",
+    "age_s": 4,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "id": "lampa",
+    "dir": "out",
+    "bound": true,
+    "topic": "dom/openclu/100000004/dout2/state",
+    "sn": 100000004,
+    "port": "dout2",
+    "has_value": true,
+    "value": "0",
+    "age_s": 61,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "id": "kanal3",
+    "dir": "in",
+    "bound": false,
+    "topic": "",
+    "has_value": false,
+    "value": "",
+    "age_s": 0,
+    "errors": 0,
+    "last_error": "ok"
+   }
+  ],
+  "binding_issue_count": 0,
+  "binding_issues": []
+ },
+ "onewire": {
+  "buses": [
+   {
+    "id": "ow1",
+    "gpio": 4,
+    "state": "ok",
+    "sensors": 1,
+    "present": 1,
+    "lost": 0,
+    "crc_errors": 0,
+    "scanning": false,
+    "too_many": false,
+    "duplicate_roms": 1
+   },
+   {
+    "id": "ow2",
+    "gpio": 13,
+    "state": "ok",
+    "sensors": 2,
+    "present": 1,
+    "lost": 1,
+    "crc_errors": 3,
+    "scanning": false,
+    "too_many": false,
+    "duplicate_roms": 0
+   }
+  ],
+  "sensors": [
+   {
+    "rom": "2800000000000140",
+    "family": "ds18b20",
+    "clu_sn": 100000020,
+    "found": true,
+    "bound": true,
+    "sn": 100000020,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 21.5,
+    "bits": 12,
+    "age_s": 4,
+    "errors": 0,
+    "last_error": "ok",
+    "bus": "ow1",
+    "gpio": 4
+   },
+   {
+    "rom": "28000000000002a2",
+    "family": "ds18b20",
+    "clu_sn": 100000021,
+    "found": true,
+    "bound": true,
+    "present": false,
+    "lost": true,
+    "has_value": true,
+    "temp": 22.4,
+    "bits": 12,
+    "age_s": 4,
+    "errors": 3,
+    "last_error": "no_response",
+    "bus": "ow2",
+    "gpio": 13,
+    "sn": 100000021
+   },
+   {
+    "rom": "28ff641e8216034f",
+    "family": "ds18b20",
+    "bus": "ow2",
+    "gpio": 13,
+    "clu_sn": 100000030,
+    "found": true,
+    "bound": false,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 19.8,
+    "bits": 12,
+    "age_s": 6,
+    "errors": 0,
+    "last_error": "ok"
+   }
+  ],
+  "binding_issue_count": 0,
+  "binding_issues": []
+ },
+ "expanders": [
+  {
+   "id": "pcf1",
+   "name": "Wejścia hali",
+   "builtin": false,
+   "state": "ok",
+   "bus": "i2c1",
+   "addr": 32,
+   "channels": [
+    {
+     "id": "p0",
+     "kind": "din",
+     "invert": false,
+     "value": 1,
+     "bound": false
+    },
+    {
+     "id": "p1",
+     "kind": "din",
+     "invert": false,
+     "value": 1,
+     "bound": false
+    },
+    {
+     "id": "p2",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p3",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p4",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p5",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p6",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p7",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    }
+   ]
+  }
+ ],
+ "rs485": [
+  {
+   "id": "rs485-1",
+   "state": "ok",
+   "tx_frames": 86,
+   "rx_frames": 86,
+   "timeouts": 0,
+   "crc_errors": 0,
+   "frame_errors": 0,
+   "exceptions": 0,
+   "last_error": "none",
+   "last_error_age_s": null,
+   "last_device": null
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "id": "rel",
+ "type": "pcf857x",
+ "builtin": true,
+ "name": "Przekaźniki K1–K8 (PCF8574 0x24)",
+ "chip": "pcf8574",
+ "bus": "board",
+ "addr": 36,
+ "int": null,
+ "active_low": true,
+ "channels": {
+  "k1": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k2": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k3": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k4": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k5": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k6": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k7": {
+   "mode": "dout",
+   "invert": true
+  },
+  "k8": {
+   "mode": "dout",
+   "invert": true
+  }
+ }
+}

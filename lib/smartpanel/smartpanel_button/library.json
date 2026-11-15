@@ -1,0 +1,12 @@
+{
+  "name": "smartpanel_button",
+  "version": "0.1.0",
+  "description": "PANEL_BUTTON LED state and per-slot storage: pure logic (no Lua, no hardware). Timing in button_timing. Tests: test_smartpanel_button. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "dependencies": {
+    "button_timing": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

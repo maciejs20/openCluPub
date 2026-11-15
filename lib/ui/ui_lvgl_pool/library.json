@@ -1,0 +1,9 @@
+{
+  "name": "ui_lvgl_pool",
+  "version": "0.1.0",
+  "description": "Growth decision and statistics of the LVGL own PSRAM pool (0.2.14). Pure logic, no LVGL or ESP-IDF. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

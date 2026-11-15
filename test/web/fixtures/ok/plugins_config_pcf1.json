@@ -1,0 +1,46 @@
+{
+ "id": "pcf1",
+ "type": "pcf857x",
+ "builtin": false,
+ "name": "Wejścia hali",
+ "chip": "pcf8574",
+ "bus": "i2c1",
+ "addr": 32,
+ "int": null,
+ "config": "ok",
+ "rev": 3,
+ "channels": {
+  "p0": {
+   "mode": "din",
+   "invert": false
+  },
+  "p1": {
+   "mode": "din",
+   "invert": false
+  },
+  "p2": {
+   "mode": "din",
+   "invert": false
+  },
+  "p3": {
+   "mode": "din",
+   "invert": false
+  },
+  "p4": {
+   "mode": "dout",
+   "invert": false
+  },
+  "p5": {
+   "mode": "dout",
+   "invert": false
+  },
+  "p6": {
+   "mode": "dout",
+   "invert": false
+  },
+  "p7": {
+   "mode": "dout",
+   "invert": false
+  }
+ }
+}

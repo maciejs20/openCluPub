@@ -1,0 +1,9 @@
+{
+  "name": "tfbus_status",
+  "version": "0.1.0",
+  "description": "TF-Bus module status of the panel: the module type to link identity mapping, the status snapshot of the tfbus task, its dashboard anomalies and its JSON for /api/status and GET /api/tfbus. Pure logic, no hardware.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

@@ -1,0 +1,9 @@
+Skin: dark-wood
+Source asset: Wood 067 (Wood067), colour map Wood067_2K-JPG_Color.jpg (2048 x 2048), stored here as source.jpg (1600 px)
+URL: https://ambientcg.com/view?id=Wood067
+Download: https://ambientcg.com/get?file=Wood067_2K-JPG.zip
+Author / site: ambientCG (ambientcg.com, Lennart Demes)
+Licence: CC0 1.0 Universal (Creative Commons Zero) – https://creativecommons.org/publicdomain/zero/1.0/
+         ambientCG licence statement: https://docs.ambientcg.com/license/
+Downloaded: 2026-10-15
+Derived files: 800x480.png (scripts/gen/skin_textures.py), assets/gen/skin_dark-wood.jpg (scripts/gen/smartpanel_skins.py)

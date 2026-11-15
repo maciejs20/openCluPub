@@ -1,0 +1,22 @@
+# Partition table - 4 MB flash, two OTA app slots (boards with 4 MB flash: env kc868a8-n4, 0.5.10).
+# A change of the table must be flashed over USB (OTA does not change partitions); the operator flashes by
+# bin/<class>/<env>/<version>/FLASH_USB.txt (platform/scripts/flash/flash.py), never with pio upload.
+#
+# nvs         - same offset and size as in 4mb_single.csv (the table before 0.5.10), so the settings survive the
+#               USB flash that brings this table,
+# otadata     - the selected OTA slot (initialised by boot_app0.bin of the USB set),
+# app0/app1   - two OTA slots of 1 920 KB each (0x1E0000, operator 2026-10-20): the 0.5.10 image with OTA
+#               (1 738 944 B) leaves 227 136 B (13.1 %) to grow,
+# storage     - LittleFS mounted at /grenton (core_fs::init(), D-25), the rest: 128 KB (448 KB before 0.5.10), with the
+#               file store limits of the board spec sized for it (A-60); it moved, so the first start after this
+#               one-time USB flash formats it (the files are reset once, never on an OTA update;
+#               docs/boards/kc868_a8.md),
+# coredump    - memory dump after a crash (downloaded through the web: /api/coredump), same place as before.
+# No phy_init partition: the PHY calibration data stays in NVS, as in the 16 MB tables.
+# Name,    Type, SubType,  Offset,   Size,     Flags
+nvs,       data, nvs,      0x9000,   0x5000,
+otadata,   data, ota,      0xE000,   0x2000,
+app0,      app,  ota_0,    0x10000,  0x1E0000,
+app1,      app,  ota_1,    0x1F0000, 0x1E0000,
+storage,   data, spiffs,   0x3D0000, 0x20000,
+coredump,  data, coredump, 0x3F0000, 0x10000,

@@ -1,0 +1,70 @@
+{
+ "id": "modbus",
+ "type": "modbus",
+ "name": "Modbus",
+ "board": "waveshare-s3-lcd43",
+ "config": "ok",
+ "limits": {
+  "channels": 32,
+  "name": 32,
+  "period_min_ms": 100,
+  "period_max_ms": 3600000
+ },
+ "buses": [
+  {
+   "id": "rs485-1",
+   "name": "Liczniki energii",
+   "enabled": true
+  }
+ ],
+ "channels": [
+  {
+   "id": "temp-zasilania",
+   "name": "Temperatura zasilania",
+   "bus": "rs485-1",
+   "dev": 2,
+   "reg_type": "holding",
+   "reg": 32,
+   "data": "float",
+   "width": 32,
+   "endian": "le_be",
+   "bit_width": 0,
+   "bit_pos": 0,
+   "divisor": "10",
+   "period_ms": 1000,
+   "paused": false
+  },
+  {
+   "id": "pompa",
+   "name": "Pompa obiegowa",
+   "bus": "rs485-1",
+   "dev": 3,
+   "reg_type": "coil",
+   "reg": 0,
+   "data": "unsigned",
+   "width": 16,
+   "endian": "le_be",
+   "bit_width": 0,
+   "bit_pos": 0,
+   "divisor": "1",
+   "period_ms": 0,
+   "paused": false
+  },
+  {
+   "id": "licznik",
+   "name": "Licznik energii",
+   "bus": "rs485-1",
+   "dev": 4,
+   "reg_type": "input",
+   "reg": 100,
+   "data": "unsigned",
+   "width": 32,
+   "endian": "le_be",
+   "bit_width": 0,
+   "bit_pos": 0,
+   "divisor": "1000",
+   "period_ms": 5000,
+   "paused": true
+  }
+ ]
+}

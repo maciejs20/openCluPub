@@ -1,0 +1,9 @@
+{
+  "name": "button_timing",
+  "version": "0.1.0",
+  "description": "CLU button timing shared by DIN (IO_MODULE_DIN_8) and PANEL_BUTTON (SMART_PANEL_FM_4): pure logic, no Lua, no hardware. Tests: test_button_timing. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

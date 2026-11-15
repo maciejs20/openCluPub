@@ -1,0 +1,9 @@
+{
+  "name": "object_table",
+  "version": "0.1.0",
+  "description": "On-demand object memory (CLAUDE.md 4, operator 2026-10-13): one block per created object, a growable index, everything freed on script reload. Injected allocator, no hardware. Thread safety: not thread-safe, module state; grenton task only.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

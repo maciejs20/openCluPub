@@ -1,0 +1,13 @@
+{
+  "name": "grenton_devices",
+  "version": "0.1.0",
+  "description": "Module list of the panel: validation and JSON. No files, no network. Thread safety: not thread-safe, module state; grenton task only.",
+  "keywords": ["grenton", "devices"],
+  "dependencies": {
+    "board_spec": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

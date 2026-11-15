@@ -1,0 +1,12 @@
+{
+  "name": "value_events",
+  "version": "0.1.0",
+  "description": "Field logic of the CLU value objects AnalogIN, AnalogOUT (ANALOG_DIN) and ONEW_SENSOR (1-Wire): reports, setters and the events they raise, as in the original firmware. Pure logic, no Lua, no hardware. Tests: test_value_events. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "clu_number": "*"
+  }
+}

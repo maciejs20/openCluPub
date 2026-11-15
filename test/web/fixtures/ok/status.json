@@ -1,0 +1,620 @@
+{
+ "device": {
+  "hostname": "openclu",
+  "version": "1.9.0",
+  "build_time": "2026-11-15 10:00 +0100",
+  "git": "1a2b3c4",
+  "uptime_s": 222,
+  "reset_reason": "power-on",
+  "safe_mode": false,
+  "ota_pending": false
+ },
+ "net": {
+  "mode": "sta",
+  "ssid": "openclu-demo",
+  "ip": "10.77.11.47",
+  "mac": "02:00:00:00:00:01",
+  "rssi": -50,
+  "ap_clients": 0,
+  "connected_for_s": 210,
+  "ip_config_error": 0,
+  "uplink": "wifi_sta",
+  "uplink_up": true,
+  "service_mode": false,
+  "links": [
+   {
+    "link": "wifi_sta",
+    "state": "up",
+    "has_ip": true,
+    "ip": "10.77.11.47",
+    "mac": "02:00:00:00:00:01",
+    "rssi": -50,
+    "speed_mbps": 0,
+    "full_duplex": false,
+    "clients": 0
+   },
+   {
+    "link": "wifi_ap",
+    "state": "down",
+    "has_ip": false,
+    "ip": "",
+    "mac": "A4:CB:8F:C0:15:A9",
+    "rssi": 0,
+    "speed_mbps": 0,
+    "full_duplex": false,
+    "clients": 0
+   }
+  ]
+ },
+ "time": {
+  "synced": true,
+  "local": "2026-11-15 07:03:55"
+ },
+ "power": {
+  "state": "active",
+  "next_transition_s": 57,
+  "inhibit": 16,
+  "backlight_external": false,
+  "wake_cause": "power-on/reset"
+ },
+ "assets": {
+  "state": "ok",
+  "error": "ok",
+  "version": 1,
+  "version_expected": 1,
+  "fonts": 3,
+  "skins": 3,
+  "bad_entries": 0,
+  "first_bad": "",
+  "checksum": "5a3c19e2"
+ },
+ "memory": {
+  "internal_free": 84890,
+  "internal_min": 69222,
+  "internal_largest": 31744,
+  "psram_free": 3827302,
+  "psram_total": 6354370,
+  "internal_min_free": 69222,
+  "internal_free_limit": 24576,
+  "internal_largest_limit": 8192,
+  "stack_limit": 512,
+  "heap_low": false,
+  "stack_low": false
+ },
+ "hw": {
+  "i2c": true,
+  "expander": true,
+  "display": true,
+  "touch": true,
+  "ui": true,
+  "i2c_errors": 0,
+  "chip_rev": 2,
+  "devices": [
+   {
+    "id": "ch422g",
+    "title": "Ekspander CH422G",
+    "ok": true
+   },
+   {
+    "id": "gt911",
+    "title": "Dotyk GT911",
+    "ok": true
+   },
+   {
+    "id": "lcd",
+    "title": "Ekran RGB 800×480",
+    "ok": true
+   }
+  ]
+ },
+ "display": {
+  "state": "ok",
+  "frame": 1234
+ },
+ "board": {
+  "id": "waveshare-s3-lcd43",
+  "title": "Waveshare ESP32-S3-Touch-LCD-4.3",
+  "variant": "n16r8",
+  "chip": "esp32s3",
+  "env": "waveshare-s3-lcd43-n16r8",
+  "flash": {
+   "build": 16777216,
+   "chip": 16777216
+  },
+  "psram": {
+   "build": 8388608,
+   "found": 8388608
+  },
+  "ota": true,
+  "fs_bytes": 4063232,
+  "features": [
+   "display",
+   "touch",
+   "smartpanel",
+   "assets",
+   "deep_sleep",
+   "backlight_channel",
+   "wifi",
+   "mqtt",
+   "mqtt_tls",
+   "onewire",
+   "rs485",
+   "modbus",
+   "i2c_expander",
+   "adc_value",
+   "lua",
+   "psram",
+   "clu"
+  ],
+  "identities": [
+   "clu"
+  ],
+  "module_set": {
+   "fixed": false,
+   "locked": false
+  },
+  "net": {
+   "uplinks": [
+    "wifi"
+   ],
+   "ap_modes": [
+    "fallback",
+    "off"
+   ]
+  },
+  "devices": [],
+  "checks": [],
+  "limits": {
+   "modules": {
+    "max": 48,
+    "used": 4
+   },
+   "sensors": {
+    "max": 160,
+    "used": 2
+   },
+   "object_slots": {
+    "max": 400,
+    "used": 37,
+    "peak": 37
+   },
+   "lua_heap": {
+    "max": 2097152,
+    "used": 180000,
+    "peak": 210000
+   },
+   "coroutines": {
+    "max": 256,
+    "used": 2,
+    "peak": 5
+   },
+   "mqtt_channels": {
+    "max": 16,
+    "used": 0
+   },
+   "modbus_channels": {
+    "max": 32,
+    "used": 3
+   },
+   "uart": {
+    "max": 2,
+    "used": 0
+   },
+   "onewire": {
+    "max": 1,
+    "used": 0
+   },
+   "i2c": {
+    "max": 1,
+    "used": 0
+   },
+   "devices_json": {
+    "max": 65536,
+    "used": 120
+   }
+  }
+ },
+ "clu": {
+  "running": true,
+  "enabled": true,
+  "factory": true,
+  "project_key_set": true,
+  "tftp": false,
+  "files": true,
+  "fs_formatted": false,
+  "udp": true,
+  "tftp_listen": true,
+  "devices": true,
+  "workspace": true,
+  "lua_loaded": true,
+  "events_dropped": 0,
+  "telnet_level": 3,
+  "telnet_listen": true,
+  "telnet_client": false,
+  "telnet_dropped": 0,
+  "clu_log_bytes": 0,
+  "lua_heap_used": 183296,
+  "lua_heap_peak": 221184,
+  "lua_heap_limit": 2097152,
+  "lua_heap_denied": 0,
+  "remote_too_long": 0,
+  "port_input_overflow": 0,
+  "tree_names": 34,
+  "tree_name_issues": 0,
+  "sn": 100000002,
+  "phase": "project",
+  "ip": "10.77.11.47",
+  "ip_mode": "clu",
+  "om_ip_addr": "10.77.11.47",
+  "clu_ip": "10.77.11.47",
+  "ip_mismatch": false,
+  "om_ip_pending": false,
+  "om_req_ip": "",
+  "ip_mismatch_reason": 0,
+  "lua": "wczytana",
+  "lua_req": "",
+  "limit_overflow": null,
+  "frames_refused_from": "",
+  "lua_errors": 0,
+  "req_queue_full": 0,
+  "storage_load_failed": false,
+  "storage_save_failed": false,
+  "client_reports_cloud": 0,
+  "qos_link": false,
+  "value_ports_no_data": 0,
+  "events_no_memory": 0,
+  "telnet_shell_listen": true,
+  "pool_full": 0,
+  "devices_file_rejected": false,
+  "tcp_clients": 0,
+  "tcp_dropped": 0,
+  "loop": {
+   "window_ms": 10102,
+   "passes": 98,
+   "passes_per_s": 9.701049297,
+   "sleep_avg_ms": 100,
+   "sleep_cause": "max",
+   "sleep_cause_passes": 98,
+   "early_wakes": 1,
+   "more_waiting": 0,
+   "top_step": "lua_panel",
+   "top_step_us": 91252,
+   "steps_us": {
+    "configs": 2160,
+    "devices": 7824,
+    "discovery": 1804,
+    "set_clu_ip": 732,
+    "tftp_socket": 876,
+    "drain": 14289,
+    "config_json": 366,
+    "telnet": 12100,
+    "watchdog_log": 2915,
+    "port_io": 15698,
+    "gate": 1081,
+    "lua_panel": 91252,
+    "client_reports": 6159,
+    "persist": 2249,
+    "tftp_tick": 1105,
+    "logs": 4920,
+    "publish": 3643,
+    "sleep": 9917186
+   }
+  },
+  "frames_not_opened": 0,
+  "bindings_dropped": 0,
+  "frames_rejected": 0,
+  "lua_last_error": null,
+  "value_ports": [],
+  "outputs_refresh_skipped": false,
+  "frame_no_memory": 0,
+  "tcp_listen": true,
+  "sensors_dropped": 0,
+  "storage_save_blocked": false,
+  "identity": "clu",
+  "object_alloc_failed": false,
+  "freedraw_overflow": false,
+  "object_settings_failed": false,
+  "file_buffer_no_memory": 0,
+  "client_reports_dropped": 0,
+  "key_store_failed": false,
+  "lua_host_errors": 0,
+  "lua_heap_failed": 0,
+  "gate_tcp_map_failed": false,
+  "telnet_shell_credentials": true,
+  "lua_slice_timeouts": 0,
+  "therm_no_scheduler": false,
+  "lua_emergency": false,
+  "udp_send_failed": 0,
+  "secret_key_set": true,
+  "telnet_shell_client": false,
+  "lua_emergency_cause": "none"
+ },
+ "cpu": {
+  "window_ms": 2000,
+  "cores_permille": [
+   238,
+   27
+  ],
+  "tasks": [
+   {
+    "name": "IDLE1",
+    "core": 1,
+    "prio": 0,
+    "permille": 973
+   },
+   {
+    "name": "IDLE0",
+    "core": 0,
+    "prio": 0,
+    "permille": 762
+   },
+   {
+    "name": "clu",
+    "core": 0,
+    "prio": 2,
+    "permille": 205
+   },
+   {
+    "name": "ui",
+    "core": 1,
+    "prio": 4,
+    "permille": 17
+   },
+   {
+    "name": "httpd",
+    "core": 0,
+    "prio": 5,
+    "permille": 13
+   },
+   {
+    "name": "wifi",
+    "core": 0,
+    "prio": 23,
+    "permille": 8
+   },
+   {
+    "name": "logcon",
+    "core": 1,
+    "prio": 1,
+    "permille": 7
+   },
+   {
+    "name": "cluplug",
+    "core": 0,
+    "prio": 6,
+    "permille": 5
+   },
+   {
+    "name": "tiT",
+    "core": 0,
+    "prio": 18,
+    "permille": 4
+   },
+   {
+    "name": "loopTask",
+    "core": 1,
+    "prio": 1,
+    "permille": 2
+   },
+   {
+    "name": "net",
+    "core": 0,
+    "prio": 3,
+    "permille": 1
+   },
+   {
+    "name": "mdns",
+    "core": 0,
+    "prio": 1,
+    "permille": 1
+   }
+  ],
+  "cores": [
+   {
+    "core": 0,
+    "label": "Rdzeń 0 – sieć",
+    "permille": 238
+   },
+   {
+    "core": 1,
+    "label": "Rdzeń 1 – ekran",
+    "permille": 27
+   }
+  ]
+ },
+ "tasks": [
+  {
+   "name": "app",
+   "core": 1,
+   "stack_free": 4300,
+   "stack_low": false
+  },
+  {
+   "name": "ui",
+   "core": 1,
+   "stack_free": 2970,
+   "stack_low": false
+  },
+  {
+   "name": "net",
+   "core": 0,
+   "stack_free": 2867,
+   "stack_low": false
+  },
+  {
+   "name": "clu",
+   "core": 0,
+   "stack_free": 7270,
+   "stack_low": false
+  },
+  {
+   "name": "log",
+   "core": 1,
+   "stack_free": 2048,
+   "stack_low": false
+  },
+  {
+   "name": "cluplug",
+   "core": 0,
+   "stack_free": 2765,
+   "stack_low": false
+  },
+  {
+   "name": "httpd",
+   "core": 0,
+   "stack_free": 3686,
+   "stack_low": false
+  }
+ ],
+ "diag": {
+  "crash_streak": 0,
+  "heap_low": false
+ },
+ "auth": {
+  "enabled": true
+ },
+ "plugins": {
+  "channel_count": 5,
+  "channels_enabled": 0,
+  "channels_unavailable": 0,
+  "lua_ready": true,
+  "board_config": "missing",
+  "config": "missing",
+  "not_started": false,
+  "issue_count": 0,
+  "binding_issue_count": 0,
+  "binding_issues": [],
+  "files": [],
+  "expanders": [
+   {
+    "id": "pcf1",
+    "name": "Wejścia hali",
+    "builtin": false,
+    "state": "ok"
+   }
+  ],
+  "i2c_buses": [
+   {
+    "id": "i2c1",
+    "enabled": true,
+    "running": true,
+    "failed": false
+   }
+  ]
+ },
+ "coredump": {
+  "present": false
+ },
+ "mqtt": {
+  "enabled": true,
+  "level": "ok",
+  "settings_valid": true,
+  "running": true,
+  "connected": true,
+  "tls": false,
+  "tls_insecure": false,
+  "ca_present": false,
+  "last_error": "none",
+  "rx_per_s": 3,
+  "tx_per_s": 1,
+  "rx_total": 1520,
+  "tx_total": 214,
+  "connects": 1,
+  "decode_errors": 0,
+  "last_decode_error": "ok",
+  "publish_failed": 0,
+  "events_dropped": 0,
+  "channels": 3,
+  "no_data": 0,
+  "binding_issues": 0,
+  "mirror_ports": 32,
+  "mirror_no_memory": false,
+  "temps_sensors": 2,
+  "temps_period_s": 60,
+  "config": "ok",
+  "prefix": "dom/openclu",
+  "rx_per_min": 12,
+  "tx_per_min": 7,
+  "flapping": false,
+  "decode_errors_recent": false,
+  "publish_failed_recent": false,
+  "field_missing": []
+ },
+ "onewire": {
+  "enabled": true,
+  "level": "warn",
+  "bus": "ok",
+  "gpio": 6,
+  "sensors": 2,
+  "present": 2,
+  "lost": 0,
+  "bound": 1,
+  "unsupported": 0,
+  "crc_errors": 0,
+  "read_errors": 0,
+  "scanning": false,
+  "scanned": true,
+  "last_scan_age_s": 95,
+  "last_scan_found": 2,
+  "last_scan_result": "done",
+  "too_many": false,
+  "binding_issues": 0,
+  "config": "ok",
+  "lost_sensors": [],
+  "duplicate_roms": 0,
+  "buses": [
+   {
+    "id": "ow1",
+    "gpio": 6,
+    "state": "ok",
+    "sensors": 2,
+    "present": 2,
+    "lost": 0,
+    "crc_errors": 0,
+    "scanning": false,
+    "too_many": false,
+    "duplicate_roms": 0
+   }
+  ],
+  "calibration": {
+   "enabled": true,
+   "active": true,
+   "pending": false,
+   "no_memory": false,
+   "file": "ok",
+   "count": 2,
+   "applied": 1,
+   "max": 160
+  }
+ },
+ "board_resources": {
+  "rev": 3,
+  "conflicts": [],
+  "warnings": []
+ },
+ "rs485": [
+  {
+   "id": "rs485-1",
+   "state": "ok",
+   "tx_frames": 1204,
+   "rx_frames": 1201,
+   "timeouts": 0,
+   "crc_errors": 0,
+   "frame_errors": 0,
+   "exceptions": 0,
+   "last_error": "none",
+   "last_error_age_s": 0,
+   "last_device": 7
+  }
+ ],
+ "modbus": {
+  "channels": 3,
+  "bound": 2,
+  "no_data": 0,
+  "failing": 0,
+  "binding_issues": 0,
+  "errors": 0,
+  "no_memory": false,
+  "config": "ok"
+ }
+}

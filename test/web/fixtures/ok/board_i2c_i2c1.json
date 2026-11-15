@@ -1,0 +1,21 @@
+{
+ "bus": "i2c1",
+ "running": true,
+ "seq": 2,
+ "started_ms": 2034,
+ "now_ms": 222400,
+ "duration_ms": 38,
+ "complete": true,
+ "addresses": [
+  {
+   "addr": 32,
+   "owner": "pcf1",
+   "owner_type": "plugin"
+  },
+  {
+   "addr": 33,
+   "owner": null,
+   "owner_type": "unknown"
+  }
+ ]
+}

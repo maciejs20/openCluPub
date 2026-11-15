@@ -1,0 +1,135 @@
+{
+ "schema": 1,
+ "rev": 4,
+ "panel_sn": 100000002,
+ "types": [
+  {
+   "name": "IO_MODULE_DIN_8",
+   "ports": [
+    {
+     "id": "dout0",
+     "kind": "out"
+    },
+    {
+     "id": "dout1",
+     "kind": "out"
+    },
+    {
+     "id": "dout2",
+     "kind": "out"
+    },
+    {
+     "id": "dout3",
+     "kind": "out"
+    },
+    {
+     "id": "dout4",
+     "kind": "out"
+    },
+    {
+     "id": "dout5",
+     "kind": "out"
+    },
+    {
+     "id": "dout6",
+     "kind": "out"
+    },
+    {
+     "id": "dout7",
+     "kind": "out"
+    },
+    {
+     "id": "din0",
+     "kind": "in"
+    },
+    {
+     "id": "din1",
+     "kind": "in"
+    },
+    {
+     "id": "din2",
+     "kind": "in"
+    },
+    {
+     "id": "din3",
+     "kind": "in"
+    },
+    {
+     "id": "din4",
+     "kind": "in"
+    },
+    {
+     "id": "din5",
+     "kind": "in"
+    },
+    {
+     "id": "din6",
+     "kind": "in"
+    },
+    {
+     "id": "din7",
+     "kind": "in"
+    },
+    {
+     "id": "voltage",
+     "kind": "value"
+    }
+   ]
+  }
+ ],
+ "fixed": false,
+ "locked": false,
+ "modules": [
+  {
+   "type": "IO_MODULE_DIN_8",
+   "sn": 100000003,
+   "name": "IO_MODULE_DIN_8",
+   "ports": {
+    "din0": "esp32/gpio6",
+    "dout1": "esp32/gpio11"
+   },
+   "names": {
+    "dout0": "x100000003_DOUT_01",
+    "dout1": "x100000003_DOUT_02",
+    "dout2": "x100000003_DOUT_03",
+    "dout3": "x100000003_DOUT_04",
+    "dout4": "x100000003_DOUT_05",
+    "dout5": "x100000003_DOUT_06",
+    "dout6": "x100000003_DOUT_07",
+    "dout7": "x100000003_DOUT_08",
+    "din0": "x100000003_DIN_01",
+    "din1": "x100000003_DIN_02",
+    "din2": "x100000003_DIN_03",
+    "din3": "x100000003_DIN_04",
+    "din4": "x100000003_DIN_05",
+    "din5": "x100000003_DIN_06",
+    "din6": "x100000003_DIN_07",
+    "din7": "x100000003_DIN_08"
+   }
+  },
+  {
+   "type": "IO_MODULE_DIN_8",
+   "sn": 100000004,
+   "name": "IO_MODULE_DIN_8",
+   "ports": {},
+   "names": {
+    "dout0": "x100000004_DOUT_01",
+    "dout1": "x100000004_DOUT_02",
+    "dout2": "x100000004_DOUT_03",
+    "dout3": "x100000004_DOUT_04",
+    "dout4": "x100000004_DOUT_05",
+    "dout5": "x100000004_DOUT_06",
+    "dout6": "x100000004_DOUT_07",
+    "dout7": "x100000004_DOUT_08",
+    "din0": "x100000004_DIN_01",
+    "din1": "x100000004_DIN_02",
+    "din2": "x100000004_DIN_03",
+    "din3": "x100000004_DIN_04",
+    "din4": "x100000004_DIN_05",
+    "din5": "x100000004_DIN_06",
+    "din6": "x100000004_DIN_07",
+    "din7": "x100000004_DIN_08"
+   }
+  }
+ ]
+}

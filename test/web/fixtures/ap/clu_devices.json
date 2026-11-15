@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "rev": 0,
+ "panel_sn": 100000002,
+ "types": [
+  {
+   "name": "IO_MODULE_DIN_8",
+   "ports": [
+    {
+     "id": "dout0",
+     "kind": "out"
+    },
+    {
+     "id": "dout1",
+     "kind": "out"
+    },
+    {
+     "id": "dout2",
+     "kind": "out"
+    },
+    {
+     "id": "dout3",
+     "kind": "out"
+    },
+    {
+     "id": "dout4",
+     "kind": "out"
+    },
+    {
+     "id": "dout5",
+     "kind": "out"
+    },
+    {
+     "id": "dout6",
+     "kind": "out"
+    },
+    {
+     "id": "dout7",
+     "kind": "out"
+    },
+    {
+     "id": "din0",
+     "kind": "in"
+    },
+    {
+     "id": "din1",
+     "kind": "in"
+    },
+    {
+     "id": "din2",
+     "kind": "in"
+    },
+    {
+     "id": "din3",
+     "kind": "in"
+    },
+    {
+     "id": "din4",
+     "kind": "in"
+    },
+    {
+     "id": "din5",
+     "kind": "in"
+    },
+    {
+     "id": "din6",
+     "kind": "in"
+    },
+    {
+     "id": "din7",
+     "kind": "in"
+    },
+    {
+     "id": "voltage",
+     "kind": "value"
+    }
+   ]
+  }
+ ],
+ "fixed": false,
+ "locked": false,
+ "modules": []
+}

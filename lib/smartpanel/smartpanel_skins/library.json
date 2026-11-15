@@ -1,0 +1,9 @@
+{
+  "name": "smartpanel_skins",
+  "version": "0.1.0",
+  "description": "Panel skin definitions (id, display name, image id, colours). Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

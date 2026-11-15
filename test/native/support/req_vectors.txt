@@ -1,0 +1,262 @@
+# req: body vectors shared by the Lua engine (test/native/clu/test_req_vectors) and the static engine
+# (test/native/clu/test_static_req): the same body and object state must give the same answer text (LITE plan row 9,
+# A-104).  Fields are separated by one TAB.  Lines:
+#   alive	<id>                          checkAlive() id of main.lua (the Lua side runs the production main.lua)
+#   object	<NAME>	<kind>                clu, element, module, storage, remote or virtual (Lua: a plain table object)
+#   value	<NAME>	<f>	<Lua literal>       what NAME:get(f) returns (no line: nil)
+#   rep	<NAME>	<f>	<count>	<char>        get(f) returns <count> times <char>
+#   result	<NAME>	<m>	<Lua literal>      what NAME:execute(m, ...) returns (no line: nil); set returns nil
+#   var	<NAME>	<type>	<Lua literal>       a user variable of om.lua: `NAME = <literal> -- <type>` and
+#                                           `_type["NAME"] = "<type>"` with the OM helpers (Z-740); the static side
+#                                           runs the vectors naming one against the executor (test_static_engine)
+#   global	<NAME>                       a global the vectors' setVar creates (no declaration, P-46): vectors naming it
+#                                           run in file order against the executor like the user variables
+#   report_max	<bytes>                   client report bound for the vectors below (0 = none)
+#   answer	<body>	<text>               both engines answer exactly <text>
+#   none	<body>	<kind>                 neither answers; <kind> is the static anomaly kind or NoAnswer reason
+#   reject	<kind>	<body>               static engine only: refused with anomaly <kind> (A-104), Lua not asked
+# A field "@rep <n> <c>" is <n> times the character <c>; "@pad <n> <text>" is <text> padded with spaces to <n> bytes;
+# "@crlf <text>" is <text> followed by CR LF (as Object Manager ends its req: frames, docs/grenton-pomiary.md P-11).
+alive	0d1cef01
+object	CLU220000001	clu
+object	CLU2	remote
+object	STO99999	storage
+object	mm_1	module
+object	DOU4914	element
+object	DIN1	element
+object	LONG	element
+object	TIM1	virtual
+value	CLU220000001	0	12345
+value	CLU220000001	17	"5.15.24-2635"
+value	STO99999	1	0.0
+value	mm_1	0	7
+value	DOU4914	0	1
+value	DOU4914	1	0.5
+value	DOU4914	3	"abc"
+value	DOU4914	4	true
+value	DOU4914	6	1e61
+value	DOU4914	9	1e60
+value	DOU4914	7	-0.004
+value	DOU4914	8	9223372036854775807
+value	DOU4914	10	"a|b"
+value	DIN1	0	0
+value	DIN1	1	1
+rep	LONG	0	2047	x
+rep	LONG	1	2048	y
+result	DOU4914	1	true
+var	vNum	number	20
+var	vStr	string	"abc"
+var	vBool	boolean	true
+var	vAny	other	5
+global	fresh
+global	t
+result	DOU4914	2	"ok"
+# literals and the empty body (P-10, F-31, F-32)
+answer		nil
+answer	;	nil
+answer	1	1
+answer	1.5	1.50
+answer	-7	-7
+answer	0x10	16
+answer	0xffffffffffffffff	-1
+answer	1e3	1000
+answer	9223372036854775807	9223372036854775807
+answer	9223372036854775808	9223372036854775807
+answer	-9223372036854775808	-9223372036854775808
+answer	"abc"	abc
+answer	"a\"b\65"	a"bA
+answer	nil	nil
+answer	true	true
+answer	false	false
+answer	@pad 2047 1	1
+# checkAlive (F-39, F-44)
+answer	checkAlive()	0d1cef01
+answer	checkAlive();	0d1cef01
+answer	@crlf  checkAlive() 	0d1cef01
+answer	checkAlive() -- ping	0d1cef01
+# get
+answer	DOU4914:get(0)	1
+answer	DOU4914:get(1)	0.50
+answer	DOU4914:get(3)	abc
+answer	DOU4914:get(4)	true
+answer	DOU4914:get(5)	nil
+answer	DOU4914:get(6)	9223372036854775807
+answer	DOU4914:get(7)	-0.00
+answer	DOU4914:get(8)	9223372036854775807
+answer	DOU4914 : get ( 0 ) ;	1
+answer	CLU220000001:get(17)	5.15.24-2635
+answer	CLU220000001:get(0)	12345
+answer	STO99999:get(1)	0
+answer	mm_1:get(0)	7
+answer	LONG:get(0)	@rep 2047 x
+answer	LONG:get(1)	
+# set and execute, nested get
+answer	DOU4914:set(0, 1)	nil
+answer	DOU4914:set(0, DIN1:get(1))	nil
+answer	DOU4914:execute(0)	nil
+answer	DOU4914:execute(1, 10800000, 1000)	true
+answer	DOU4914:execute(2, "x", DIN1:get(0), nil, false)	ok
+answer	STO99999:execute(3,1)	nil
+answer	CLU220000001:execute(0, "wpis")	nil
+# getVar of a name without a value: the OM helper returns _G[name] (production om.lua 828-830; Z-700)
+answer	getVar("x")	nil
+answer	getVar("tempMainKuchniaEma");	nil
+answer	x	nil
+answer	SYSTEM:fetchValues({"x"})	values:{nil}
+# user variables (Z-740, operator 2026-10-19): getVar, the bare name, setVar with the conversion of _type (om.lua
+# 795-830: tostring, tonumber, toboolean), lists with "name" entries (docs/clu-firmware/reference/overview.md 7.7)
+answer	getVar("vNum")	20
+answer	vNum	20
+answer	getVar("vStr")	abc
+answer	vBool	true
+answer	setVar("vNum", "21.5")	nil
+answer	getVar("vNum")	21.50
+answer	setVar("vNum", "x")	nil
+answer	vNum	nil
+answer	setVar("vNum", 7)	nil
+answer	setVar("vStr", 5)	nil
+answer	getVar("vStr")	5
+answer	setVar("vStr", 1.5)	nil
+answer	vStr	1.5
+answer	setVar("vStr", nil)	nil
+answer	SYSTEM:fetchValues({"vNum","vStr","x"})	values:{7,"nil",nil}
+answer	setVar("vBool", "false")	nil
+answer	vBool	false
+answer	setVar("vBool", 0)	nil
+answer	vBool	false
+answer	setVar("vBool", "abc")	nil
+answer	vBool	true
+answer	setVar("vAny", "t")	nil
+answer	vAny	t
+answer	SYSTEM:clientRegister("10.77.11.196",4344,77,{"vBool","vNum"})	clientReport:77:{true,7}
+# arithmetic of user variables (P-47; the compound setter `x += 5` of OM is `setVar("x", getVar("x")+5)`, Z-740 (5))
+answer	getVar("vNum")+5	12
+answer	setVar("vNum", getVar("vNum")+5)	nil
+answer	vNum	12
+answer	setVar("vNum", vNum/4)	nil
+answer	vNum*2	6
+answer	vNum-0.5	2.50
+# globals om.lua does not declare (operator 2026-10-19, P-46): getVar answers nil, the OM helper setVar creates them
+# (`_G[name] = value`) and sets the global `t = _type[name]` first (om.lua 813-826)
+answer	getVar("fresh")	nil
+answer	fresh	nil
+answer	setVar("fresh", 5)	nil
+answer	getVar("fresh")	5
+answer	fresh+1	6
+answer	t	nil
+answer	setVar("vNum", 1)	nil
+answer	t	number
+answer	setVar("vStr", "q")	nil
+answer	getVar("t")	string
+answer	setVar("vAny", 1)	nil
+answer	t	other
+answer	setVar("fresh", "txt")	nil
+answer	fresh	txt
+answer	t	nil
+answer	SYSTEM:fetchValues({"fresh","vNum","nothing"})	values:{"txt",1,nil}
+answer	SYSTEM:clientRegister("10.77.11.196",4344,78,{"later","fresh"})	clientReport:78:{nil,"txt"}
+answer	setVar("fresh", nil)	nil
+answer	fresh	nil
+answer	setVar("t", 3)	nil
+answer	t	3
+answer	setVar("vNum", t*2)	nil
+answer	vNum	6
+# fetchValues (F-34)
+answer	SYSTEM:fetchValues({{STO99999,1}})	values:{0}
+answer	SYSTEM:fetchValues({{DOU4914,0},{DOU4914,3},{DOU4914,5},{DOU4914,4}})	values:{1,"abc",nil,true}
+answer	SYSTEM:fetchValues({})	values:}
+answer	SYSTEM:fetchValues({{DOU4914,6}})	values:{9223372036854775807}
+answer	SYSTEM:fetchValues({{DOU4914,6},{DIN1,1}})	values:{9223372036854775807,1}
+answer	SYSTEM:fetchValues({{DOU4914,9}})	values:{9223372036854775807}
+answer	SYSTEM:fetchValues({{DIN1;0};{DIN1,1,},})	values:{0,1}
+answer	SYSTEM.fetchValues({{DIN1,1}})	values:{1}
+answer	SYSTEM:fetchValues(nil)	error:8
+answer	SYSTEM:fetchValues(5);	error:8
+answer	SYSTEM:fetchValues({{LONG,0}})	
+# clientRegister and clientDestroy (F-34)
+answer	SYSTEM:clientRegister("10.77.11.196",4344,31640,{{DIN1,0},{DIN1,1},{DOU4914,3}})	clientReport:31640:{0,1,"abc"}
+answer	SYSTEM:clientRegister("10.77.11.196",4344,5,{})	clientReport:5:}
+answer	SYSTEM:clientRegister("10.77.11.196",4344,-1,{{DIN1,1}})	clientReport:4294967295:{1}
+answer	SYSTEM:clientRegister("10.77.11.196",4344,6,nil)	error:8
+answer	SYSTEM.clientRegister("10.77.11.196", 4344, 8, {{DIN1,1}})	clientReport:8:{1}
+answer	SYSTEM:clientDestroy("10.77.11.196",4344,31640)	31640
+answer	SYSTEM:clientDestroy("10.77.11.196",4344,-1)	-1
+report_max	21
+answer	SYSTEM:clientRegister("10.0.0.1",4344,7,{{DIN1,0},{DIN1,1}})	clientReport:7:{0,1}
+report_max	20
+none	SYSTEM:clientRegister("10.0.0.1",4344,7,{{DIN1,0},{DIN1,1}})	ReportTooLong
+report_max	0
+# arithmetic expressions (P-47, Z-740 (5)): Lua 5.3 lvm.c, two integers stay integer (wrapping), a float or a numeric
+# string gives a float, `/` always a float, Lua precedence; a non-number operand is a runtime error (no answer)
+answer	1 + 1	2
+answer	DOU4914:get(0)+1	2
+answer	DOU4914:get(1)*4	2
+answer	DOU4914:get(0)/4	0.25
+answer	7/2	3.50
+answer	6/2	3
+answer	1+2*3	7
+answer	(1+2)*3	9
+answer	2*3-4/8	5.50
+answer	-DOU4914:get(0)	-1
+answer	- 2 - -3	1
+answer	10 -3	7
+answer	2*-3	-6
+answer	9223372036854775807+1	-9223372036854775808
+answer	"9223372036854775807"+1	9223372036854775807
+answer	9223372036854775807*1.0+1	9223372036854775807
+answer	" 10 "+1	11
+answer	"0x10"*2	32
+answer	DOU4914:get(8)-DOU4914:get(8)	0
+answer	(DOU4914:get(3))	abc
+answer	DOU4914:set(0, DOU4914:get(0)+1)	nil
+answer	DOU4914:execute(2, DIN1:get(1)*2, 1)	ok
+# no answer from either engine (F-31: compile or runtime error)
+none	foo()	UserCall
+none	checkAlive(	Unsupported
+none	)	Unsupported
+none	DOU4914:set(0,1);DIN1:set(0,1)	Unsupported
+none	NOPE:get(0)	UnknownObject
+none	DOU4914:get(5)+1	CallError
+none	DOU4914:get(3)+1	CallError
+none	DOU4914:get(4)*2	CallError
+none	-DOU4914:get(3)	CallError
+none	nil+1	CallError
+none	"1e"+1	CallError
+none	DOU4914:set(0, DOU4914:get(5)-1)	CallError
+none	@rep 2048 1	LineTooLong
+# refused by the static engine only (A-104); the Lua engine answers or fails differently
+reject	UserVariable	getVar("DOU4914")
+reject	UserVariable	getVar("SYSTEM")
+reject	UserVariable	getVar("EventsFor_DIN1_0")
+reject	UserCall	restScript_Swiatla_10_10_11_210_1180("LEDKUCH")
+reject	VirtualObject	TIM1:get(0)
+reject	Unsupported	CLU2:execute(0, "DOU4914:execute(0)")
+reject	Unsupported	{DOU4914:get(0)}
+reject	Unsupported	DOU4914:get(0), DOU4914:get(1)
+reject	Unsupported	DOU4914:get(256)
+reject	Unsupported	DOU4914:execute(0, 1, 2, 3, 4, 5)
+reject	Unsupported	DOU4914
+reject	Unsupported	1 % 2
+reject	Unsupported	2^3
+reject	Unsupported	"a".."b"
+reject	Unsupported	DOU4914:get(0) == 1
+reject	Unsupported	1+2+3+4+5+6+7+8+9
+reject	Unsupported	1*(2*(3*(4*5)))
+reject	Unsupported	CLU2:execute(0, "DOU4914:get(0)")+1
+reject	Unsupported	SYSTEM:mqttRegister(1,"x",{})
+reject	UserVariable	SYSTEM:fetchValues({"SYSTEM"})
+reject	UnknownObject	SYSTEM:clientRegister("10.0.0.1",4344,9,{{NOPE,1}})
+reject	VirtualObject	SYSTEM:fetchValues({{TIM1,0}})
+# cluBridge health template (src/health/expression.js, Z-854): tostring() of each feature, "?" nil global, "!" text
+# global, '|' as '/'; the generator joins the lines with LF, Lua reads the spaces the same way
+answer	(function() local alive = "-" local ca = rawget(_G, "checkAlive") if type(ca) == "function" then local ok, r = pcall(ca) if ok then alive = tostring(r) else alive = "!" end end local q = {{"DOU4914",0},{"DOU4914",1},{"DOU4914",6},{"DOU4914",9},{"DOU4914",7},{"DOU4914",8},{"DOU4914",4},{"DOU4914",3},{"DOU4914",10},{"STO99999",1},{"CLU220000001",17},{"DIN1",5},{"NOPE1",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. (string.gsub(alive, "|", "/")) .. "|" .. table.concat(out, "|") end)()	health:0d1cef01|1|0.5|1e+61|1e+60|-0.004|9223372036854775807|true|abc|a/b|0.0|5.15.24-2635|nil|?
+answer	(function() local alive = "-" local ca = rawget(_G, "checkAlive") if type(ca) == "function" then local ok, r = pcall(ca) if ok then alive = tostring(r) else alive = "!" end end local q = {} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. (string.gsub(alive, "|", "/")) end)()	health:0d1cef01
+answer	(function() local alive = "-" local ca = rawget(_G, "checkAlive") if type(ca) == "function" then local ok, r = pcall(ca) if ok then alive = tostring(r) else alive = "!" end end local q = {} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. (string.gsub(alive, "|", "/")) .. "|" .. table.concat(out, "|") end)()	health:0d1cef01|
+answer	(function() local q = {{"DIN1",0};{"DIN1",1};} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()	health:0|1
+answer	(function() local q = {{"vStr",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()	health:!
+none	(function() local q = {{"DIN1",0},{"vNum",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()	CallError
+reject	VirtualObject	(function() local q = {{"DIN1",0},{"TIM1",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()
+reject	Unsupported	(function() local q = {{"CLU2",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()
+reject	Unsupported	(function() local q = {{"DIN1",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. (string.gsub(alive, "|", "/")) .. "|" .. table.concat(out, "|") end)()
+reject	Unsupported	(function() local q = {{"DIN1",256}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()
+reject	UserVariable	(function() local q = {{"SYSTEM",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()

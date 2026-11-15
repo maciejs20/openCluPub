@@ -1,0 +1,12 @@
+{
+  "name": "smartpanel_panel",
+  "version": "0.1.0",
+  "description": "PANEL object (class 29) pure logic: page navigation, gesture dispatch, draw-command list, cleaning mode, display on/off. No Lua, no hardware. Tests: test_smartpanel_panel. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "clu_number": "*"
+  }
+}

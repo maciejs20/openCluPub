@@ -1,0 +1,34 @@
+{
+ "plugins": [
+  {
+   "id": "esp32",
+   "type": "esp32",
+   "name": "ESP32",
+   "title": "ESP32 – piny sterownika",
+   "builtin": true,
+   "enabled": true,
+   "config": "invalid",
+   "channels": 5,
+   "channels_enabled": 0,
+   "channels_unavailable": 1,
+   "binding_issues": 3
+  }
+ ],
+ "files": [
+  {
+   "id": "pcf1",
+   "issue": "unknown_type"
+  }
+ ],
+ "types": [
+  {
+   "type": "esp32",
+   "title": "ESP32 – piny sterownika",
+   "builtin": true,
+   "max_instances": 1,
+   "instances": 1,
+   "can_add": false,
+   "reason": "wtyczka wbudowana"
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "modbus",
+  "type": "modbus",
+  "name": "Modbus",
+  "board": "kc868-a2v3",
+  "config": "ok",
+  "limits": {
+    "channels": 32,
+    "name": 32,
+    "period_min_ms": 100,
+    "period_max_ms": 3600000
+  },
+  "buses": [],
+  "channels": []
+}

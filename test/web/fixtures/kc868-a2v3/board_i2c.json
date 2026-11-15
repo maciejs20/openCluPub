@@ -1,0 +1,25 @@
+{
+ "bus": "board",
+ "seq": 1,
+ "started_ms": 54,
+ "now_ms": 244646,
+ "duration_ms": 17,
+ "complete": true,
+ "addresses": [
+  {
+   "addr": 60,
+   "owner": "wyświetlacz OLED SSD1306 (ekran serwisowy)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 80,
+   "owner": "EEPROM płytki (24C64)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 104,
+   "owner": "DS3231 (zegar RTC płytki)",
+   "owner_type": "board"
+  }
+ ]
+}

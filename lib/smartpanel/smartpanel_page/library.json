@@ -1,0 +1,12 @@
+{
+  "name": "smartpanel_page",
+  "version": "0.1.0",
+  "description": "PANEL_PAGE range validation helpers: pure logic (no Lua, no hardware). Tests: test_smartpanel_page. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "clu_number": "*"
+  }
+}

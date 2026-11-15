@@ -1,0 +1,123 @@
+// Settings names of firmware up to 0.9.x renamed in 0.10.0 (op. 2026-11-05: the trademark word leaves the image):
+// the one place that still knows the old names, so a stored record and a backup of an older firmware keep their
+// values (updates keep user data).  Part of the settings model library (settings_model.h rename_legacy_names()).
+//
+// Only pure functions: call from any task.
+
+#include "settings_model.h"
+
+#include <cstdio>
+#include <cstring>
+#include <strings.h>
+
+namespace settings
+{
+namespace
+{
+
+// Old key and its new name.
+struct KeyRename
+{
+  const char *old_key;
+  const char *new_key;
+};
+
+// Keys of the CLU field group renamed in 0.10.0 (old names as firmware up to 0.9.x stored them).
+constexpr KeyRename kRenamedKeys[] = {
+    {"grenton_sn", "clu_sn"},
+    {"grenton_pass", "clu_pass"},
+    {"grenton_identity", "clu_identity"},
+};
+
+// Address mode value of firmware up to 0.9.x, now kIpModeClu.
+constexpr char kOldIpModeClu[] = "grenton";
+
+// Moves the value of `r.old_key` to `r.new_key` unless the new key is already there; removes the old key.  True when
+// the old key held a value (a null one counts as absent).
+bool rename_key(JsonObject doc, const KeyRename &r)
+{
+  if (doc[r.old_key].isNull())
+  {
+    return false;
+  }
+  if (doc[r.new_key].isNull())
+  {
+    doc[r.new_key] = doc[r.old_key];
+  }
+  doc.remove(r.old_key);
+  return true;
+}
+
+} // namespace
+
+// See settings_model.h.
+bool rename_legacy_names(JsonObject doc)
+{
+  if (doc.isNull())
+  {
+    return false;
+  }
+  bool changed = false;
+  for (const KeyRename &r : kRenamedKeys)
+  {
+    changed = rename_key(doc, r) || changed;
+  }
+  const char *mode = doc["ip_mode"].as<const char *>();
+  if (mode != nullptr && std::strcmp(mode, kOldIpModeClu) == 0)
+  {
+    doc["ip_mode"] = kIpModeClu;
+    changed = true;
+  }
+  return changed;
+}
+
+// Old and new product name of the hostname migration (Z-934, op. 2026-11-06, D3 B).
+constexpr const char *kOldHostBase = "panel";
+constexpr const char *kNewHostBase = "openclu";
+
+// See settings_model.h.
+HostnameMigration migrate_product_hostname(const char *in, char *out, size_t cap)
+{
+  const size_t base_len = std::strlen(kOldHostBase);
+  if (in == nullptr || strncasecmp(in, kOldHostBase, base_len) != 0)
+  {
+    return HostnameMigration::None;
+  }
+  const char *rest = in + base_len;
+  if (rest[0] != '\0' && rest[0] != '-')
+  {
+    return HostnameMigration::None;
+  }
+  const size_t len = std::strlen(kNewHostBase) + std::strlen(rest);
+  if (out == nullptr || len > kHostnameMax || len >= cap)
+  {
+    return HostnameMigration::Kept;
+  }
+  char name[kHostnameMax + 1];
+  std::snprintf(name, sizeof(name), "%s%s", kNewHostBase, rest);
+  if (!hostname_valid(name))
+  {
+    return HostnameMigration::Kept;
+  }
+  std::memcpy(out, name, len + 1);
+  return HostnameMigration::Renamed;
+}
+
+// See settings_model.h.
+HostnameMigration migrate_stored_hostname(JsonObject doc, char *old_out, size_t old_cap)
+{
+  const char *host = doc.isNull() ? nullptr : doc["hostname"].as<const char *>();
+  char renamed[kHostnameMax + 1];
+  const HostnameMigration m = migrate_product_hostname(host, renamed, sizeof(renamed));
+  if (m != HostnameMigration::None && old_out != nullptr && old_cap > 0)
+  {
+    std::snprintf(old_out, old_cap, "%s", host);
+  }
+  if (m == HostnameMigration::Renamed)
+  {
+    doc["hostname"] = static_cast<const char *>(renamed);
+  }
+  return m;
+}
+
+} // namespace settings

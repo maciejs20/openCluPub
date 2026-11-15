@@ -1,0 +1,16 @@
+{
+  "name": "grenton-sim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Narzędzia referencyjne integracji panelu z Grentonem: symulator CLU, symulator OM, sonda, wektory testowe, tabele z XML OM",
+  "license": "UNLICENSED",
+  "bin": {
+    "grenton-sim": "bin/grenton-sim.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

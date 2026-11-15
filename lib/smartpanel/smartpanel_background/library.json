@@ -1,0 +1,9 @@
+{
+  "name": "smartpanel_background",
+  "version": "0.1.0",
+  "description": "SmartPanel screen background: image decoding and Bayer 4x4 dithering to RGB565. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

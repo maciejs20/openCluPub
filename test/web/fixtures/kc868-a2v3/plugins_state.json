@@ -1,0 +1,547 @@
+{
+ "now_ms": 244693,
+ "channels": [
+  {
+   "id": "gpio4",
+   "label": "GPIO4",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 4,
+   "connector": "P7 pin 1 (FIO1)",
+   "range_mv": 3300,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio5",
+   "label": "GPIO5",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 5,
+   "connector": "P7 pin 2 (FIO2)",
+   "range_mv": 3300,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio6",
+   "label": "GPIO6",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 6,
+   "connector": "P7 pin 3 (FIO3)",
+   "range_mv": 3300,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio8",
+   "label": "GPIO8",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 8,
+   "connector": "P6 TMP2 (1-Wire)"
+  },
+  {
+   "id": "gpio9",
+   "label": "GPIO9",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 9,
+   "connector": "P4 pin 4 (gniazdo GSM, RXD)",
+   "range_mv": 3300,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio10",
+   "label": "GPIO10",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 10,
+   "connector": "P4 pin 3 (gniazdo GSM, TXD)",
+   "range_mv": 3300,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio16",
+   "label": "GPIO16",
+   "kind": "din",
+   "mode": "din",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 16,
+   "connector": "P6 DI1 (transoptor)"
+  },
+  {
+   "id": "gpio17",
+   "label": "GPIO17",
+   "kind": "din",
+   "mode": "din",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 17,
+   "connector": "P6 DI2 (transoptor)"
+  },
+  {
+   "id": "gpio18",
+   "label": "GPIO18",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 18,
+   "connector": "P6 TMP1 (1-Wire)",
+   "taken_by": "onewire"
+  },
+  {
+   "id": "gpio38",
+   "label": "GPIO38",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": false,
+   "value": 0,
+   "gpio": 38,
+   "connector": "P7 pin 4 (FIO4)"
+  },
+  {
+   "id": "gpio39",
+   "label": "GPIO39",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 39,
+   "lua_value": 0,
+   "connector": "P12 przekaźnik K2"
+  },
+  {
+   "id": "gpio40",
+   "label": "GPIO40",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 40,
+   "lua_value": 0,
+   "connector": "P11 przekaźnik K1"
+  }
+ ],
+ "lua_ready": true,
+ "binding_issue_count": 0,
+ "binding_issues": [],
+ "mqtt": {
+  "channels": [],
+  "binding_issue_count": 0,
+  "binding_issues": [],
+  "listen": {
+   "max_topics": 16,
+   "payload_bytes": 256,
+   "min_s": 60,
+   "max_s": 300,
+   "active": false
+  }
+ },
+ "modbus": {
+  "channels": [],
+  "no_data": 0,
+  "binding_issue_count": 0,
+  "binding_issues": []
+ },
+ "onewire": {
+  "buses": [
+   {
+    "id": "ow1",
+    "gpio": 18,
+    "state": "ok",
+    "sensors": 9,
+    "present": 9,
+    "lost": 0,
+    "crc_errors": 0,
+    "scanning": false,
+    "too_many": false,
+    "duplicate_roms": 0
+   },
+   {
+    "id": "ow2",
+    "gpio": 8,
+    "state": "off",
+    "sensors": 0,
+    "present": 0,
+    "lost": 0,
+    "crc_errors": 0,
+    "scanning": false,
+    "too_many": false,
+    "duplicate_roms": 0
+   }
+  ],
+  "sensors": [
+   {
+    "rom": "28000000000003fc",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000038,
+    "found": false,
+    "bound": true,
+    "sn": 100000038,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 33.4,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "28f49fa6b1220913",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000031,
+    "found": false,
+    "bound": true,
+    "sn": 100000031,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 26.6,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "288ce9f6b1220903",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000035,
+    "found": false,
+    "bound": true,
+    "sn": 100000035,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 27.3,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "28b2e1e4b12209fc",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000033,
+    "found": false,
+    "bound": true,
+    "sn": 100000033,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 33.4,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "28f23938612206a2",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000029,
+    "found": false,
+    "bound": true,
+    "sn": 100000029,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 27.3,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "28968837b2220706",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000037,
+    "found": false,
+    "bound": true,
+    "sn": 100000037,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 33.9,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "289e07e7b12209f9",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000034,
+    "found": false,
+    "bound": true,
+    "sn": 100000034,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 27.4,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "28d12a33b2220748",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000036,
+    "found": false,
+    "bound": true,
+    "sn": 100000036,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 26.2,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "rom": "28df45c4b1220929",
+    "family": "ds18b20",
+    "bus": "ow1",
+    "gpio": 18,
+    "clu_sn": 100000032,
+    "found": false,
+    "bound": true,
+    "sn": 100000032,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 33.9,
+    "corrected": false,
+    "bits": 12,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "ok"
+   }
+  ],
+  "binding_issue_count": 0,
+  "binding_issues": []
+ },
+ "expanders": [],
+ "rs485": [
+  {
+   "id": "rs485-1",
+   "state": "off",
+   "tx_frames": 0,
+   "rx_frames": 0,
+   "timeouts": 0,
+   "crc_errors": 0,
+   "frame_errors": 0,
+   "exceptions": 0,
+   "last_error": "none",
+   "last_error_age_s": null,
+   "last_device": null,
+   "slave": false,
+   "slave_map_failed": false
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "id": "onewire",
+ "type": "onewire",
+ "name": "1-Wire",
+ "board": "kc868-a8",
+ "config": "missing",
+ "enabled": true,
+ "gpio": 14,
+ "buses": [
+  {
+   "id": "ow1",
+   "enabled": true,
+   "gpio": 14
+  }
+ ],
+ "pins": [
+  {
+   "gpio": 13,
+   "connector": "TEM/HUMI 2#",
+   "esp32_in_use": true
+  },
+  {
+   "gpio": 14,
+   "connector": "TEM/HUMI 1#",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 32,
+   "connector": "TEM/HUMI 3#",
+   "esp32_in_use": true
+  },
+  {
+   "gpio": 33,
+   "connector": "TEM/HUMI 4#",
+   "esp32_in_use": false
+  }
+ ],
+ "limits": {
+  "sensors": 20,
+  "period_s": 60,
+  "lost_after_reads": 3
+ }
+}

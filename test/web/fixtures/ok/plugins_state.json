@@ -1,0 +1,454 @@
+{
+ "now_ms": 222400,
+ "lua_ready": true,
+ "channels": [
+  {
+   "id": "gpio6",
+   "label": "GPIO6",
+   "kind": "din",
+   "mode": "din",
+   "enabled": true,
+   "available": true,
+   "value": 1,
+   "gpio": 6,
+   "connector": "Sensor (HY2.0 3P)",
+   "range_mv": 3300,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio11",
+   "label": "GPIO11",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 11,
+   "connector": "microSD (gniazdo)",
+   "lua_value": 0
+  },
+  {
+   "id": "gpio12",
+   "label": "GPIO12",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 12,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "gpio13",
+   "label": "GPIO13",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 13,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "backlight",
+   "label": "Podświetlenie",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "lua_value": 0
+  }
+ ],
+ "binding_issue_count": 0,
+ "binding_issues": [],
+ "mqtt": {
+  "channels": [
+   {
+    "id": "temp-salon",
+    "dir": "in",
+    "bound": true,
+    "topic": "czujniki/salon",
+    "sn": 100000004,
+    "port": "din1",
+    "has_value": true,
+    "value": "1",
+    "age_s": 4,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": true,
+    "paused": false,
+    "issue": "none",
+    "unit": "",
+    "name": "",
+    "field": "",
+    "rejected": false,
+    "message": {
+     "text": "1",
+     "truncated": false,
+     "age_s": 4
+    },
+    "fields": [],
+    "fields_more": false
+   },
+   {
+    "id": "lampa",
+    "dir": "out",
+    "bound": true,
+    "topic": "dom/openclu/100000004/dout2/state",
+    "sn": 100000004,
+    "port": "dout2",
+    "has_value": true,
+    "value": "0",
+    "age_s": 61,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": true,
+    "paused": false,
+    "issue": "none",
+    "unit": "",
+    "name": "",
+    "field": "",
+    "rejected": false
+   },
+   {
+    "id": "kanal3",
+    "dir": "in",
+    "bound": false,
+    "topic": "",
+    "has_value": false,
+    "value": "",
+    "age_s": 0,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": false,
+    "paused": false,
+    "name": "",
+    "field": "",
+    "rejected": false
+   },
+   {
+    "id": "kc-temps-1",
+    "dir": "in",
+    "bound": true,
+    "topic": "dom/openclu/temps/28000000000003fc",
+    "sn": 100000038,
+    "port": "temp",
+    "has_value": true,
+    "value": "19.8",
+    "age_s": 12,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": true,
+    "paused": false,
+    "issue": "none",
+    "unit": "°C",
+    "sensor": true,
+    "sensor_connected": true,
+    "sensor_lost": false,
+    "name": "",
+    "field": "temp",
+    "rejected": false,
+    "message": {
+     "text": "{\"temp\":19.8}",
+     "truncated": false,
+     "age_s": 312
+    },
+    "fields": [
+     "temp"
+    ],
+    "fields_more": false
+   },
+   {
+    "id": "salon-temp",
+    "dir": "in",
+    "bound": false,
+    "topic": "",
+    "has_value": false,
+    "value": "",
+    "age_s": 0,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": false,
+    "paused": false,
+    "name": "Salon temperatura",
+    "field": "temperature",
+    "rejected": false,
+    "message": {
+     "text": "{\"temperature\":21.7,\"humidity\":48,\"battery\":{\"level\":98,\"low\":false},\"linkquality\":120}",
+     "truncated": false,
+     "age_s": 15
+    },
+    "fields": [
+     "temperature",
+     "humidity",
+     "battery.level",
+     "battery.low",
+     "linkquality"
+    ],
+    "fields_more": false,
+    "field_hint": "W ostatniej wiadomości nie ma pola „temp” – dostępne: temperature, humidity, battery.level, battery.low, linkquality"
+   }
+  ],
+  "binding_issue_count": 0,
+  "binding_issues": [],
+  "listen": {
+   "max_topics": 16,
+   "payload_bytes": 256,
+   "min_s": 60,
+   "max_s": 300,
+   "active": true,
+   "no_memory": false,
+   "topic": "zigbee2mqtt/+",
+   "subscribed": true,
+   "shared": false,
+   "remaining_s": 151,
+   "dropped": 0,
+   "topics": [
+    {
+     "topic": "zigbee2mqtt/czujnik_salon",
+     "payload": "{\"temperature\":21.7,\"humidity\":48,\"battery\":98}",
+     "truncated": false,
+     "age_s": 15,
+     "count": 3
+    },
+    {
+     "topic": "zigbee2mqtt/bridge/state",
+     "payload": "online",
+     "truncated": false,
+     "age_s": 40,
+     "count": 1
+    }
+   ]
+  }
+ },
+ "onewire": {
+  "buses": [
+   {
+    "id": "ow1",
+    "gpio": 6,
+    "state": "ok",
+    "sensors": 2,
+    "present": 2,
+    "lost": 0,
+    "crc_errors": 0,
+    "scanning": false,
+    "too_many": false,
+    "duplicate_roms": 0
+   }
+  ],
+  "sensors": [
+   {
+    "rom": "2800000000000140",
+    "family": "ds18b20",
+    "clu_sn": 100000020,
+    "found": true,
+    "bound": true,
+    "sn": 100000020,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 22.3,
+    "bits": 12,
+    "age_s": 4,
+    "errors": 0,
+    "last_error": "ok",
+    "bus": "ow1",
+    "gpio": 6,
+    "corrected": true,
+    "raw_temp": 21.5
+   },
+   {
+    "rom": "28000000000002a2",
+    "family": "ds18b20",
+    "clu_sn": 100000021,
+    "found": true,
+    "bound": false,
+    "present": true,
+    "lost": false,
+    "has_value": true,
+    "temp": 22.4,
+    "bits": 12,
+    "age_s": 4,
+    "errors": 0,
+    "last_error": "ok",
+    "bus": "ow1",
+    "gpio": 6,
+    "corrected": false
+   }
+  ],
+  "binding_issue_count": 0,
+  "binding_issues": []
+ },
+ "expanders": [
+  {
+   "id": "pcf1",
+   "name": "Wejścia hali",
+   "builtin": false,
+   "state": "ok",
+   "bus": "i2c1",
+   "addr": 32,
+   "channels": [
+    {
+     "id": "p0",
+     "kind": "din",
+     "invert": false,
+     "value": 1,
+     "bound": true,
+     "sn": 100000004,
+     "port": "din0"
+    },
+    {
+     "id": "p1",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p2",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p3",
+     "kind": "din",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p4",
+     "kind": "dout",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p5",
+     "kind": "dout",
+     "invert": false,
+     "value": 1,
+     "bound": false
+    },
+    {
+     "id": "p6",
+     "kind": "dout",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    },
+    {
+     "id": "p7",
+     "kind": "dout",
+     "invert": false,
+     "value": 0,
+     "bound": false
+    }
+   ]
+  }
+ ],
+ "rs485": [
+  {
+   "id": "rs485-1",
+   "state": "ok",
+   "tx_frames": 1204,
+   "rx_frames": 1201,
+   "timeouts": 0,
+   "crc_errors": 0,
+   "frame_errors": 0,
+   "exceptions": 0,
+   "last_error": "none",
+   "last_error_age_s": 0,
+   "last_device": 7
+  }
+ ],
+ "modbus": {
+  "channels": [
+   {
+    "id": "temp-zasilania",
+    "bound": true,
+    "linked": true,
+    "sn": 100000005,
+    "port": "ain0",
+    "issue": "none",
+    "output": false,
+    "paused": false,
+    "has_value": true,
+    "value": 21.4,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "none",
+    "last_exception": 0
+   },
+   {
+    "id": "pompa",
+    "bound": true,
+    "linked": true,
+    "sn": 100000003,
+    "port": "dout3",
+    "issue": "none",
+    "output": true,
+    "paused": false,
+    "has_value": true,
+    "value": 0,
+    "age_s": 3,
+    "errors": 0,
+    "last_error": "none",
+    "last_exception": 0
+   },
+   {
+    "id": "licznik",
+    "bound": false,
+    "linked": false,
+    "sn": 0,
+    "port": "",
+    "issue": "none",
+    "output": false,
+    "paused": true,
+    "has_value": false,
+    "value": 0,
+    "age_s": 0,
+    "errors": 0,
+    "last_error": "none",
+    "last_exception": 0
+   }
+  ],
+  "no_data": 0,
+  "binding_issue_count": 0,
+  "binding_issues": []
+ }
+}

@@ -1,0 +1,57 @@
+{
+ "id": "mqtt",
+ "type": "mqtt",
+ "name": "MQTT",
+ "board": "waveshare-s3-lcd43",
+ "config": "ok",
+ "ca_present": false,
+ "prefix": "dom/openclu",
+ "limits": {
+  "channels": 16,
+  "topic": 96,
+  "field": 32,
+  "payload": 256,
+  "ca_bytes": 4096,
+  "name": 32
+ },
+ "channels": [
+  {
+   "id": "temp-salon",
+   "dir": "in",
+   "topic": "czujniki/salon",
+   "field": "",
+   "name": "Czujnik w salonie"
+  },
+  {
+   "id": "lampa",
+   "dir": "out",
+   "topic": "",
+   "name": "Lampa w kuchni",
+   "type": "binary",
+   "field": "relay.state"
+  },
+  {
+   "id": "kanal3",
+   "dir": "in",
+   "topic": "",
+   "field": "temp",
+   "name": "Wilgotność łazienka"
+  },
+  {
+   "id": "kc-temps-1",
+   "name": "KC868 czujnik 1",
+   "dir": "in",
+   "type": "temperature",
+   "topic": "dom/openclu/temps/28000000000003fc",
+   "field": ""
+  },
+  {
+   "id": "salon-temp",
+   "name": "Temperatura salon",
+   "dir": "in",
+   "type": "temperature",
+   "topic": "czujniki/salon/temperatura",
+   "field": ""
+  }
+ ]
+}

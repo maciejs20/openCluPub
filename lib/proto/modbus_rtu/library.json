@@ -1,0 +1,9 @@
+{
+  "name": "modbus_rtu",
+  "version": "0.1.0",
+  "description": "Modbus RTU master: frames of FC 1-6, 15, 16, CRC-16/MODBUS, exceptions, t1.5/t3.5 timing, value codec of the OM ModbusRTU object, transaction state machine and the per-bus request queue. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

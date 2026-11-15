@@ -1,0 +1,11 @@
+{
+ "id": "onewire",
+ "type": "onewire",
+ "name": "1-Wire",
+ "board": "waveshare_s3_lcd43",
+ "enabled": true,
+ "gpio": 6,
+ "buses": [{"id": "ow1", "enabled": true, "gpio": 6}],
+ "pins": [{"gpio": 6, "connector": "IO6"}],
+ "config": "ok"
+}

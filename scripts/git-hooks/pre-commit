@@ -1,0 +1,32 @@
+#!/bin/sh
+# Pre-commit hook of the project (core.hooksPath, set by platform/scripts/build/check_secrets.py):
+#  - refuses to commit files with credentials (Wi-Fi, admin password, OTA password; same list as PROTECTED in
+#    check_secrets.py),
+#  - refuses a commit while platform/ has changes: the submodule is read-only here, platform code changes only in the
+#    working copy of espPlatform (Z-927). Test: test/scripts/git_hooks/run.sh. An empty platform/ passes.
+# Exit code: 0 allowed, 1 refused.
+
+set -u
+
+bad=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^(src/app/secrets\.h|platformio_local[^/]*\.ini)$')
+if [ -n "$bad" ]; then
+  echo "Commit przerwany - pliki z danymi dostępowymi:" >&2
+  echo "$bad" | sed 's/^/  /' >&2
+  echo "Usuń je z indeksu: git rm --cached <plik>" >&2
+  exit 1
+fi
+
+# git sets these for a hook; they would point the call inside platform/ at this repository.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+if [ -e platform/.git ]; then
+  if ! dirty=$(git -C platform status --porcelain); then
+    echo "Commit refused: git failed on platform/" >&2
+    exit 1
+  fi
+  if [ -n "$dirty" ]; then
+    echo "Commit refused: platform/ has changes, it is read-only here (change the working copy of espPlatform):" >&2
+    echo "$dirty" | sed 's/^/  /' >&2
+    exit 1
+  fi
+fi
+exit 0

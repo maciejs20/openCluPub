@@ -1,0 +1,18 @@
+{
+ "id": "mqtt",
+ "type": "mqtt",
+ "name": "MQTT",
+ "board": "kc868-a8",
+ "config": "missing",
+ "ca_present": false,
+ "prefix": "",
+ "limits": {
+  "channels": 4,
+  "topic": 96,
+  "field": 32,
+  "payload": 256,
+  "name": 32,
+  "ca_bytes": 4096
+ },
+ "channels": []
+}

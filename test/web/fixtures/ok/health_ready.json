@@ -1,0 +1,71 @@
+{
+ "status": "ready",
+ "reason": "",
+ "checks": {
+  "display": true,
+  "touch": true,
+  "safe_mode": true,
+  "memory": true,
+  "auth": true,
+  "firmware_confirmed": true,
+  "plugins": true,
+  "stack": true
+ },
+ "version": "1.9.0",
+ "build": "1a2b3c4",
+ "uptime_s": 222,
+ "memory": {
+  "internal_free": 84890,
+  "internal_min_free": 69222,
+  "internal_largest": 31744,
+  "internal_free_limit": 24576,
+  "internal_largest_limit": 8192,
+  "stack_limit": 512,
+  "heap_low": false,
+  "stack_low": false
+ },
+ "tasks": [
+  {
+   "name": "app",
+   "core": 1,
+   "stack_free": 4300,
+   "stack_low": false
+  },
+  {
+   "name": "ui",
+   "core": 1,
+   "stack_free": 2970,
+   "stack_low": false
+  },
+  {
+   "name": "net",
+   "core": 0,
+   "stack_free": 2867,
+   "stack_low": false
+  },
+  {
+   "name": "clu",
+   "core": 0,
+   "stack_free": 7270,
+   "stack_low": false
+  },
+  {
+   "name": "log",
+   "core": 1,
+   "stack_free": 2048,
+   "stack_low": false
+  },
+  {
+   "name": "cluplug",
+   "core": 0,
+   "stack_free": 2765,
+   "stack_low": false
+  },
+  {
+   "name": "httpd",
+   "core": 0,
+   "stack_free": 3686,
+   "stack_low": false
+  }
+ ]
+}

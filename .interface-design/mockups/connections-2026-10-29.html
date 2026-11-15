@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Makieta podłączeń</title>
+<script>
+  // Theme before the first paint, like web/index.html: stored choice, else the system preference.
+  (function () {
+    var m = null; try { m = localStorage.getItem('mock-theme'); } catch (e) { /* private mode */ }
+    var dark = m ? m === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
+<style>
+/* Tokens copied from web/style.css (0.5.53) - light, then dark once under data-theme="dark". */
+:root {
+  --plate: #e8eae7; --housing: #f8f9f7; --cover: #ffffff; --well: #eef0ec;
+  --ink: #1b1f23; --ink-2: #444d55; --ink-3: #5f6870; --ink-4: #9aa1a7;
+  --rule-soft: rgba(27,31,35,.08); --rule: rgba(27,31,35,.13); --rule-strong: rgba(27,31,35,.26);
+  --signal: #1d5fae; --signal-hover: #174f93; --on-signal: #fff; --signal-wash: rgba(29,95,174,.1);
+  --led-ok: #23864a; --led-warn: #c27a06; --led-fault: #c0341d;
+  --ok-ink: #1d6f3d; --warn-ink: #855000; --fault-ink: #a82c18;
+  --warn-wash: rgba(194,122,6,.12); --fault-wash: rgba(192,52,29,.09);
+  --lift: 0 0 0 1px rgba(27,31,35,.06), 0 8px 24px -8px rgba(27,31,35,.28);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --fs-legend: 11px; --fs-small: 12.5px; --fs-body: 14px; --fs-title: 16px; --fs-head: 20px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+  --r-control: 6px; --r-panel: 10px; --r-dialog: 14px;
+  --control-h: 34px; --pad: 16px; --badge-h: 20px;
+  --t-fast: 120ms; --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --plate: #121417; --housing: #191c20; --cover: #20242a; --well: #0e1012;
+  --ink: #e6e8ea; --ink-2: #bcc2c7; --ink-3: #8f979e; --ink-4: #5d646b;
+  --rule-soft: rgba(255,255,255,.05); --rule: rgba(255,255,255,.09); --rule-strong: rgba(255,255,255,.2);
+  --signal: #6ea8f0; --signal-hover: #8cbaf3; --on-signal: #0b1424; --signal-wash: rgba(110,168,240,.16);
+  --led-ok: #4cc27d; --led-warn: #e0a640; --led-fault: #f2735f;
+  --ok-ink: #6fd096; --warn-ink: #eab45a; --fault-ink: #f58a78;
+  --warn-wash: rgba(224,166,64,.13); --fault-wash: rgba(242,115,95,.13);
+  --lift: 0 0 0 1px rgba(255,255,255,.08), 0 12px 32px -8px rgba(0,0,0,.7);
+  color-scheme: dark;
+}
+@media (pointer: coarse) { :root { --control-h: 44px; } }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--plate); color: var(--ink); font: var(--fs-body)/1.5 var(--font);
+  -webkit-font-smoothing: antialiased; }
+.mono, .sym, code { font-family: var(--mono); }
+.tab { font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- mockup chrome (not part of the design) */
+.doc { max-width: 1480px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s7, 48px); }
+.doc > header { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: end; justify-content: space-between;
+  margin-bottom: var(--s5); }
+.doc h1 { font-size: var(--fs-head); font-weight: 650; margin: 0; letter-spacing: -.01em; }
+.doc header p { margin: var(--s1) 0 0; color: var(--ink-3); max-width: 70ch; }
+.theme { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--r-control); overflow: hidden; }
+.theme button { border: 0; background: var(--cover); padding: 0 var(--s3); height: var(--control-h); cursor: pointer; }
+.theme button[aria-pressed="true"] { background: var(--signal-wash); color: var(--signal); font-weight: 650; }
+.scene { margin: 0 0 var(--s6); }
+.scene > h2 { font-size: var(--fs-title); font-weight: 650; margin: 0 0 var(--s1); }
+.scene > p { margin: 0 0 var(--s3); color: var(--ink-3); max-width: 90ch; font-size: 13px; }
+.pair { display: grid; gap: var(--s4); grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 1100px) { .pair { grid-template-columns: minmax(0, 1fr) 390px; } }
+.frame-cap { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-3); margin: 0 0 var(--s1); }
+.frame { container-type: inline-size; background: var(--plate); border: 1px dashed var(--rule-strong);
+  border-radius: var(--r-dialog); padding: var(--s3); }
+.frame.phone { max-width: 390px; padding: var(--s3) 12px; }
+
+/* ---------------------------------------------------------------- page parts (proposal) */
+.eyebrow { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-3); margin: 0; }
+.page-head { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: end; justify-content: space-between;
+  margin-bottom: var(--s3); }
+.page-head h3 { font-size: var(--fs-head); font-weight: 650; margin: 0; letter-spacing: -.01em; }
+.page-head p.hint { margin: 2px 0 0; }
+.hint { color: var(--ink-3); font-size: 13px; margin: 0; }
+.pane { background: var(--housing); border: 1px solid var(--rule); border-radius: var(--r-panel); padding: var(--pad);
+  margin-bottom: var(--s3); }
+.pane-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
+.pane-head h4 { font-size: var(--fs-title); font-weight: 650; margin: 0; }
+.pane-head .grow { flex: 1 1 auto; }
+.legend { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--ink-3); }
+
+button.btn { height: var(--control-h); padding: 0 var(--s4); border-radius: var(--r-control); cursor: pointer;
+  border: 1px solid var(--rule-strong); background: var(--cover); font-weight: 550; white-space: nowrap;
+  transition: border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+button.btn:hover { border-color: var(--ink-3); }
+button.btn:active { transform: scale(.98); }
+button.primary { background: var(--signal); border-color: var(--signal); color: var(--on-signal); font-weight: 600; }
+button.primary:hover { background: var(--signal-hover); }
+button.quiet { border-color: transparent; background: transparent; color: var(--ink-2); }
+button.link { border: 0; background: none; color: var(--signal); font-weight: 600; padding: 0; cursor: pointer;
+  position: relative; white-space: nowrap; }
+button.link::after { content: ""; position: absolute; inset: -12px -8px; }
+.sym { display: inline-flex; align-items: center; height: var(--badge-h); padding: 0 6px; border-radius: 4px;
+  background: var(--rule-soft); color: var(--ink-2); font-size: 12px; white-space: nowrap; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; }
+.tag { display: inline-flex; align-items: center; height: var(--badge-h); padding: 0 6px; border-radius: 4px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tag.signal { background: var(--signal-wash); color: var(--signal); }
+.tag.warn { background: var(--warn-wash); color: var(--warn-ink); }
+.tag.plain { background: var(--rule-soft); color: var(--ink-2); font-weight: 550; }
+.led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-4);
+  flex: none; vertical-align: middle; }
+.led.ok { background: var(--led-ok); } .led.warn { background: var(--led-warn); }
+.state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--fs-small); }
+.state b { font-weight: 600; }
+.lock { width: 12px; height: 12px; vertical-align: -1px; color: var(--ink-3); flex: none; }
+.dot-changed { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); display: inline-block; }
+
+/* module row (details.mrow) */
+details.mrow { border-top: 1px solid var(--rule); }
+details.mrow:first-of-type { border-top: 0; }
+details.mrow > summary { list-style: none; cursor: pointer; display: grid; align-items: center;
+  grid-template-columns: 16px auto minmax(0, 1fr) auto; gap: var(--s2); min-height: 44px; padding: var(--s1) 0; }
+details.mrow > summary::-webkit-details-marker { display: none; }
+.chev { width: 16px; height: 16px; color: var(--ink-3); transition: transform var(--t-fast) var(--ease); }
+details[open] > summary .chev { transform: rotate(90deg); }
+.mname { font-weight: 650; grid-area: n; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.mrow > summary { grid-template-areas: "c n k" ". t t"; grid-template-columns: 16px minmax(0, 1fr) auto; }
+.chev { grid-area: c; }
+.mtags { grid-area: t; display: flex; gap: var(--s1); flex-wrap: wrap; min-width: 0; }
+.mcount { grid-area: k; justify-self: end; }
+@container (min-width: 560px) {
+  details.mrow > summary { grid-template-areas: "c n t k"; grid-template-columns: 16px auto minmax(0, 1fr) auto; }
+}
+.mfacts { margin: 0 0 var(--s2) 24px; font-size: var(--fs-small); color: var(--ink-3); }
+.mfacts span + span::before { content: " · "; }
+
+/* port table: one 36 px line per bound port */
+.ports { margin: 0 0 var(--s2) 24px; }
+.prow { display: grid; align-items: center; gap: 2px var(--s3); padding: 6px 0; border-top: 1px solid var(--rule-soft);
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  grid-template-areas: "port om val" "src src act"; }
+.prow.cols { color: var(--ink-3); border-top: 0; padding: 0 0 2px; }
+.prow.cols > * { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.p-port { grid-area: port; font-weight: 650; white-space: nowrap; }
+.p-om { grid-area: om; min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--ink-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-val { grid-area: val; justify-self: end; }
+.p-src { grid-area: src; min-width: 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.p-src .gp { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.p-act { grid-area: act; justify-self: end; }
+.prow.cols { display: none; }
+@container (min-width: 640px) {
+  .prow { grid-template-columns: 4.5rem minmax(10rem, 1fr) 4.5rem minmax(12rem, 1.4fr) 4.5rem;
+    grid-template-areas: "port om val src act"; min-height: 36px; padding: 4px 0; }
+  .prow.cols { display: grid; }
+  .p-val { justify-self: start; }
+}
+.prow.changed { background: linear-gradient(90deg, var(--signal-wash), transparent 60%); }
+
+/* free ports: one chip row instead of 12 selects */
+.free { margin: var(--s2) 0 var(--s3) 24px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.free .legend { margin-right: var(--s1); }
+button.chip { height: 28px; padding: 0 10px; border-radius: 14px; border: 1px dashed var(--rule-strong);
+  background: transparent; font-size: var(--fs-small); font-weight: 550; cursor: pointer; position: relative;
+  font-variant-numeric: tabular-nums; }
+button.chip:hover { border-color: var(--signal); color: var(--signal); }
+@media (pointer: coarse) { button.chip::after { content: ""; position: absolute; inset: -8px -2px; } }
+.hubline { margin: 0 0 var(--s3) 24px; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center;
+  font-size: 13px; padding: var(--s2) var(--s3); border: 1px solid var(--rule-soft); border-radius: var(--r-control); }
+.hubline .grow { flex: 1 1 auto; }
+
+/* save bar */
+.savebar { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; background: var(--cover);
+  box-shadow: var(--lift); border-radius: var(--r-panel); padding: var(--s2) var(--s3); margin-top: var(--s3); }
+.savebar .what { flex: 1 1 14rem; font-size: 13px; color: var(--ink-2); min-width: 0; }
+.savebar .what b { color: var(--ink); }
+.after-save { display: flex; gap: var(--s2); align-items: center; font-size: 13px; color: var(--ok-ink);
+  margin: 0 0 var(--s3); }
+
+/* picker dialog (shown open, static) */
+.dlg { background: var(--cover); box-shadow: var(--lift); border-radius: var(--r-dialog); padding: var(--s4);
+  max-width: 560px; }
+.dlg h4 { margin: 0; font-size: var(--fs-title); font-weight: 650; }
+.dlg .sub { margin: 2px 0 var(--s3); font-size: var(--fs-small); color: var(--ink-3); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--r-control);
+  background: var(--well); border: 1px solid var(--rule); margin-bottom: var(--s3); }
+.seg label { display: inline-flex; align-items: center; gap: 6px; height: calc(var(--control-h) - 6px); padding: 0 10px;
+  border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 550; color: var(--ink-2); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--cover); color: var(--ink); box-shadow: 0 0 0 1px var(--rule-strong); }
+.seg label:has(input:disabled) { color: var(--ink-4); cursor: not-allowed; }
+.seg .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.opts { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: var(--r-control);
+  max-height: 22rem; overflow: auto; }
+.opts li + li { border-top: 1px solid var(--rule-soft); }
+.opts label { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px var(--s2); align-items: center;
+  padding: 8px var(--s3); cursor: pointer; min-height: 44px; }
+.opts label:has(input:checked) { background: var(--signal-wash); }
+.opts label:has(input:disabled) { cursor: not-allowed; }
+.opts input { margin: 0; accent-color: var(--signal); }
+.opts .t { font-weight: 600; }
+.opts .t small { font-weight: 400; color: var(--ink-3); font-size: var(--fs-small); }
+.opts .why { grid-column: 2 / -1; font-size: var(--fs-small); color: var(--ink-3); }
+.opts label:has(input:disabled) .t { color: var(--ink-3); font-weight: 550; }
+.opts .grp { padding: 6px var(--s3); background: var(--rule-soft); }
+.dlg .note { margin: var(--s3) 0 0; font-size: 13px; color: var(--ink-2); padding-left: var(--s2);
+  border-left: 2px solid var(--signal); }
+.dlg footer { display: flex; flex-wrap: wrap; gap: var(--s2); justify-content: flex-end; margin-top: var(--s4); }
+.dlg footer .left { margin-right: auto; }
+
+/* source table (Zaciski, Termometry): container query table, card below 640 px */
+.stbl { margin: 0; }
+.srow { display: grid; gap: 2px var(--s3); align-items: center; padding: 8px 0; border-top: 1px solid var(--rule-soft);
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "a d" "b b" "c e"; }
+.srow > .c1 { grid-area: a; min-width: 0; } .srow > .c2 { grid-area: b; min-width: 0; }
+.srow > .c3 { grid-area: c; min-width: 0; } .srow > .c4 { grid-area: d; justify-self: end; }
+.srow > .c5 { grid-area: e; justify-self: end; }
+.srow.cols { display: none; color: var(--ink-3); border-top: 0; padding: 0 0 2px; }
+.srow.cols > * { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+/* Every row has the same height: one text line per cell, no controls inside the row (changes go through the
+   row action), long text ends with an ellipsis. */
+.srow > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srow { grid-template-rows: repeat(3, 22px); align-content: center; height: 88px; }
+@container (min-width: 640px) {
+  .srow { grid-template-columns: minmax(11rem, 1.3fr) minmax(9rem, 1fr) minmax(11rem, 1.4fr) 7rem 5.5rem;
+    grid-template-areas: "a b c d e"; grid-template-rows: auto; height: 40px; padding: 0; }
+  .srow.cols { display: grid; height: auto; }
+  .srow > .c4 { justify-self: start; }
+}
+.term b { font-weight: 650; }
+.term .gp { font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-left: 6px; }
+.mode-opt { color: var(--ink-3); font-size: var(--fs-small); }
+.om { font-family: var(--mono); font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; display: block; }
+.om + .sym { margin-top: 2px; }
+.ctl { height: var(--control-h); border: 1px solid var(--rule-strong); border-radius: var(--r-control);
+  background: var(--well); padding: 0 32px 0 10px; max-width: 100%; width: 100%;
+  appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+  linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.fixed { font-size: 13px; color: var(--ink-2); display: inline-flex; gap: 6px; align-items: center; }
+.optline { grid-column: 1 / -1; font-size: var(--fs-small); color: var(--ink-3); padding-left: 0; }
+.optline button.link { font-size: var(--fs-small); margin-left: var(--s1); }
+details.more > summary { list-style: none; cursor: pointer; display: flex; gap: var(--s2); align-items: center;
+  min-height: 40px; border-top: 1px solid var(--rule); font-weight: 600; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary .hint { font-weight: 400; }
+.srow.free-row { padding: 4px 0; }
+.srow.free-row .c3 { color: var(--ink-3); font-size: 13px; }
+.buses { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s2); }
+.bus { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 4px 10px; border-radius: 14px;
+  border: 1px solid var(--rule); background: var(--cover); }
+.bus .mono { font-size: 12px; color: var(--ink-3); }
+.switch { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 600; cursor: pointer; }
+.switch input { appearance: none; width: 36px; height: 20px; border-radius: 10px; background: var(--rule-strong);
+  position: relative; margin: 0; cursor: pointer; transition: background var(--t-fast) var(--ease); }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--cover); transition: transform var(--t-fast) var(--ease); }
+.switch input:checked { background: var(--signal); }
+.switch input:checked::after { transform: translateX(16px); }
+.calrow { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; padding: var(--s2) 0;
+  border-top: 1px solid var(--rule-soft); }
+.temp { font-weight: 650; font-variant-numeric: tabular-nums; }
+.age { color: var(--ink-3); font-size: var(--fs-small); margin-left: 4px; }
+.newrow { background: var(--signal-wash); border-radius: var(--r-control); padding-left: var(--s2); padding-right: var(--s2); }
+
+/* pin strip on Płytka (unchanged look, cells become links) */
+.strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+.strip a { display: block; height: 56px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px;
+  background: var(--housing); color: inherit; text-decoration: none; }
+.strip a b { display: block; font: 650 15px var(--mono); }
+.strip a span { display: block; font-size: var(--fs-legend); font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip a.used { background: var(--signal-wash); border-color: var(--signal); }
+.strip a:hover { border-color: var(--ink-3); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="doc">
+  <header>
+    <div>
+      <h1>Makieta: Moduły, Źródła sygnałów, Termometry</h1>
+      <p>Propozycja do akceptacji (2026-10-29). Dane z płytki KC868-A2v3 (0.5.53). Każdy ekran w dwóch szerokościach:
+        komputer i telefon 390 px. Tokeny, czcionki i skala odstępów jak w <code>web/style.css</code>.</p>
+    </div>
+    <div class="theme" role="group" aria-label="Motyw makiety">
+      <button type="button" data-t="light">Jasny</button><button type="button" data-t="dark">Ciemny</button>
+    </div>
+  </header>
+
+  <!-- ============================================================ 1. Moduły -->
+  <section class="scene">
+    <h2>1. Moduły – to, co widzi Object Manager</h2>
+    <p>Port opisany jak w OM (DOUT 1, nie dout0). Podłączony port = jedna linia: obiekt OM, stan, źródło. Wolne porty to
+      jeden rząd przycisków zamiast 12 list „— brak —”. Zasilanie 24,0 V to fakt w nagłówku, nie port z wyłączoną
+      listą. Termometry: jedna linia z odnośnikiem. Pasek zapisu mówi, co się zmieni.</p>
+    <template id="t-modules">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Instalacja</p>
+          <h3>Moduły</h3>
+          <p class="hint">Moduły TF-Bus, które widzi Object Manager. Kliknij port, aby dać mu sygnał.</p>
+        </div>
+        <button type="button" class="btn">Dodaj moduł</button>
+      </div>
+      <p class="after-save" hidden><span class="led ok"></span>Zapisano. W Object Managerze kliknij „Odśwież moduły”.</p>
+      <div class="pane">
+        <details class="mrow" open>
+          <summary>
+            <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            <span class="mname" translate="no">IO_MODULE_DIN_8</span>
+            <span class="mtags"><span class="sym">SN 1164473661</span><span class="tag plain">moduł płytki</span></span>
+            <span class="mcount state"><span class="led ok"></span><span class="tab">5 z 16 portów</span></span>
+          </summary>
+          <p class="mfacts"><span>stały – nie można go usunąć ani zmienić numeru</span><span>zasilanie 24,0 V</span></p>
+          <div class="ports" role="table" aria-label="Porty IO_MODULE_DIN_8">
+            <div class="prow cols" role="row"><span>Port</span><span>Obiekt w OM</span><span>Stan</span><span>Źródło</span><span></span></div>
+            <div class="prow" role="row">
+              <span class="p-port">DOUT 1</span><span class="p-om" translate="no">x1164473661_DOUT_01</span>
+              <span class="p-val state"><span class="led"></span>wył.</span>
+              <span class="p-src"><b>Przekaźnik K1</b><span class="gp">GPIO40</span>
+                <svg class="lock" viewBox="0 0 12 12" aria-label="stałe podpięcie płytki" role="img"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+              <span class="p-act"></span>
+            </div>
+            <div class="prow" role="row">
+              <span class="p-port">DOUT 2</span><span class="p-om" translate="no">x1164473661_DOUT_02</span>
+              <span class="p-val state"><span class="led"></span>wył.</span>
+              <span class="p-src"><b>Przekaźnik K2</b><span class="gp">GPIO39</span>
+                <svg class="lock" viewBox="0 0 12 12" aria-label="stałe podpięcie płytki" role="img"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+              <span class="p-act"></span>
+            </div>
+            <div class="prow changed" role="row">
+              <span class="p-port">DOUT 3 <span class="dot-changed" title="zmiana niezapisana"></span></span><span class="p-om" translate="no">x1164473661_DOUT_03</span>
+              <span class="p-val state"><span class="led"></span>wył.</span>
+              <span class="p-src"><b>P7 pin 1 (FIO1)</b><span class="gp">GPIO4</span></span>
+              <span class="p-act"><button type="button" class="link">Zmień</button></span>
+            </div>
+            <div class="prow" role="row">
+              <span class="p-port">DIN 1</span><span class="p-om" translate="no">x1164473661_DIN_01</span>
+              <span class="p-val state"><span class="led"></span>wył.</span>
+              <span class="p-src"><b>P6 DI1 (transoptor)</b><span class="gp">GPIO16</span>
+                <svg class="lock" viewBox="0 0 12 12" aria-label="stałe podpięcie płytki" role="img"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+              <span class="p-act"></span>
+            </div>
+            <div class="prow" role="row">
+              <span class="p-port">DIN 2</span><span class="p-om" translate="no">x1164473661_DIN_02</span>
+              <span class="p-val state"><span class="led"></span>wył.</span>
+              <span class="p-src"><b>P6 DI2 (transoptor)</b><span class="gp">GPIO17</span>
+                <svg class="lock" viewBox="0 0 12 12" aria-label="stałe podpięcie płytki" role="img"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+              <span class="p-act"></span>
+            </div>
+          </div>
+          <div class="free">
+            <span class="legend">Bez źródła</span>
+            <button type="button" class="chip">DOUT 4</button><button type="button" class="chip">DOUT 5</button>
+            <button type="button" class="chip">DOUT 6</button><button type="button" class="chip">DOUT 7</button>
+            <button type="button" class="chip">DOUT 8</button>
+            <button type="button" class="chip">DIN 3</button><button type="button" class="chip">DIN 4</button>
+            <button type="button" class="chip">DIN 5</button><button type="button" class="chip">DIN 6</button>
+            <button type="button" class="chip">DIN 7</button><button type="button" class="chip">DIN 8</button>
+          </div>
+        </details>
+        <details class="mrow" open>
+          <summary>
+            <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            <span class="mname" translate="no">DIGITAL_INPUT_MINI_FM</span>
+            <span class="mtags"><span class="sym">SN 1164473662</span><span class="sym">1-Wire: 9</span></span>
+            <span class="mcount state"><span class="led"></span><span class="tab">0 z 2 portów</span></span>
+          </summary>
+          <p class="mfacts"><span>zasilanie 24,0 V</span><span><button type="button" class="link">Edytuj nazwę i numer</button></span></p>
+          <div class="free">
+            <span class="legend">Bez źródła</span>
+            <button type="button" class="chip">DIN 1</button><button type="button" class="chip">DIN 2</button>
+          </div>
+          <div class="hubline">
+            <span class="grow"><span class="led ok"></span> <b>Termometry 1-Wire: 9 z 20</b> · wszystkie odpowiadają</span>
+            <button type="button" class="link">Termometry →</button>
+          </div>
+        </details>
+      </div>
+      <div class="savebar" role="region" aria-label="Niezapisane zmiany">
+        <span class="what"><b>1 zmiana:</b> DOUT 3 ← P7 pin 1 (FIO1); FIO1 będzie wyjściem cyfrowym</span>
+        <button type="button" class="btn quiet">Odrzuć</button><button type="button" class="btn primary">Zapisz</button>
+      </div>
+    </template>
+    <div class="pair">
+      <div><p class="frame-cap">Komputer</p><div class="frame" data-tpl="t-modules"></div></div>
+      <div><p class="frame-cap">Telefon 390 px</p><div class="frame phone" data-tpl="t-modules"></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 2. Picker -->
+  <section class="scene">
+    <h2>2. „Podłącz” – jeden wybór źródła dla portu (z Modułów i ze Źródeł)</h2>
+    <p>Lista pokazuje tylko to, co pasuje do portu. Wolny pin jest na liście także dla wyjścia; strona sama ustawi jego
+      tryb (dziś trzeba najpierw zmienić tryb w Wtyczkach i zapisać). Zajęte pozycje zostają widoczne, z powodem.</p>
+    <template id="t-picker">
+      <div class="dlg" role="dialog" aria-labelledby="pk-t">
+        <h4 id="pk-t">Podłącz DOUT 3</h4>
+        <p class="sub"><span class="mono" translate="no">x1164473661_DOUT_03</span> · IO_MODULE_DIN_8 · wyjście</p>
+        <div class="seg" role="radiogroup" aria-label="Rodzaj źródła">
+          <label><input type="radio" name="k" checked>Zaciski płytki <span class="n">7</span></label>
+          <label title="MQTT jest wyłączone – Ustawienia › MQTT"><input type="radio" name="k" disabled>MQTT</label>
+          <label title="Brak włączonej magistrali RS485"><input type="radio" name="k" disabled>Modbus</label>
+        </div>
+        <ul class="opts">
+          <li><label><input type="radio" name="s" checked><span class="t">P7 pin 1 (FIO1) <small>GPIO4</small></span><span class="tag plain">wolny</span></label></li>
+          <li><label><input type="radio" name="s"><span class="t">P7 pin 2 (FIO2) <small>GPIO5</small></span><span class="tag plain">wolny</span></label></li>
+          <li><label><input type="radio" name="s"><span class="t">P7 pin 3 (FIO3) <small>GPIO6</small></span><span class="tag plain">wolny</span></label></li>
+          <li><label><input type="radio" name="s"><span class="t">P7 pin 4 (FIO4) <small>GPIO38</small></span><span class="tag plain">wolny</span></label></li>
+          <li><label><input type="radio" name="s"><span class="t">P6 TMP2 <small>GPIO8</small></span><span class="tag plain">wolny</span>
+            <span class="why">złącze czujnika 1-Wire; magistrala ow2 jest wyłączona</span></label></li>
+          <li><label><input type="radio" name="s"><span class="t">P4 pin 4 (gniazdo GSM, RXD) <small>GPIO9</small></span><span class="tag plain">wolny</span></label></li>
+          <li><label><input type="radio" name="s"><span class="t">P4 pin 3 (gniazdo GSM, TXD) <small>GPIO10</small></span><span class="tag plain">wolny</span></label></li>
+          <li><label><input type="radio" name="s" disabled><span class="t">Przekaźnik K1 <small>GPIO40</small></span><span class="tag plain">zajęty</span>
+            <span class="why">DOUT 1 – stałe podpięcie płytki</span></label></li>
+          <li><label><input type="radio" name="s" disabled><span class="t">Przekaźnik K2 <small>GPIO39</small></span><span class="tag plain">zajęty</span>
+            <span class="why">DOUT 2 – stałe podpięcie płytki</span></label></li>
+        </ul>
+        <p class="note">Wolny zacisk podłączony do portu DOUT zostanie przełączony na <b>wyjście cyfrowe</b>. Po starcie wyłączone; stan ustawia projekt Lua.</p>
+        <footer>
+          <button type="button" class="btn quiet left">Odłącz</button>
+          <button type="button" class="btn quiet">Anuluj</button>
+          <button type="button" class="btn primary">Podłącz</button>
+        </footer>
+      </div>
+    </template>
+    <div class="pair">
+      <div><p class="frame-cap">Komputer (okno 560 px)</p><div class="frame" data-tpl="t-picker"></div></div>
+      <div><p class="frame-cap">Telefon 390 px (arkusz na całą szerokość)</p><div class="frame phone" data-tpl="t-picker"></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 3. Zaciski -->
+  <section class="scene">
+    <h2>3. Źródła sygnałów › Zaciski płytki (dziś: Wtyczki › ESP32 + Płytka › Piny – szczegóły)</h2>
+    <p>Jedna lista zacisków, opisanych nadrukiem z płytki. Używane na górze, wolne zwinięte w jedną linię.
+      Kolumna „Obiekt w OM” zamiast listy portów: zmiana przez to samo okno „Podłącz”. Każdy wiersz ma tę samą
+      wysokość (40 px na komputerze): jedna linia na komórkę, bez list wyboru w wierszu – tryb i opcje zmienia się
+      przyciskiem w kolumnie akcji, pełne opcje w podpowiedzi.</p>
+    <template id="t-terms">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Instalacja</p>
+          <h3>Źródła sygnałów</h3>
+          <p class="hint">Skąd porty modułów biorą sygnał: zaciski płytki, termometry, MQTT, Modbus.</p>
+        </div>
+      </div>
+      <div class="pane">
+        <div class="pane-head"><h4>Zaciski płytki</h4><span class="hint grow tab">6 w użyciu · 6 wolnych</span></div>
+        <div class="stbl" role="table" aria-label="Zaciski płytki">
+          <div class="srow cols" role="row"><span>Zacisk</span><span>Tryb</span><span>Obiekt w OM</span><span>Stan</span><span></span></div>
+          <div class="srow" role="row">
+            <span class="c1 term"><b>Przekaźnik K1</b><span class="gp">P11 · GPIO40</span></span>
+            <span class="c2 fixed">wyjście cyfrowe <svg class="lock" viewBox="0 0 12 12" aria-label="ustalone przez płytkę" role="img"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+            <span class="c3"><span class="om" translate="no">x1164473661_DOUT_01</span></span>
+            <span class="c4 state"><span class="led"></span>wył.</span><span class="c5"></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 term"><b>Przekaźnik K2</b><span class="gp">P12 · GPIO39</span></span>
+            <span class="c2 fixed">wyjście cyfrowe <svg class="lock" viewBox="0 0 12 12" aria-label="ustalone przez płytkę" role="img"><rect x="2" y="5.5" width="8" height="5.5" rx="1" fill="currentColor"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+            <span class="c3"><span class="om" translate="no">x1164473661_DOUT_02</span></span>
+            <span class="c4 state"><span class="led"></span>wył.</span><span class="c5"></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 term"><b>DI1 (transoptor)</b><span class="gp">P6 · GPIO16</span></span>
+            <span class="c2" title="aktywne niskim · podciąganie · odbicia 0 ms">wejście cyfrowe <span class="mode-opt">· akt. niskim</span></span>
+            <span class="c3"><span class="om" translate="no">x1164473661_DIN_01</span></span>
+            <span class="c4 state"><span class="led"></span>0 – niski</span>
+            <span class="c5"><button type="button" class="link">Opcje</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 term"><b>DI2 (transoptor)</b><span class="gp">P6 · GPIO17</span></span>
+            <span class="c2" title="aktywne niskim · podciąganie · odbicia 0 ms">wejście cyfrowe <span class="mode-opt">· akt. niskim</span></span>
+            <span class="c3"><span class="om" translate="no">x1164473661_DIN_02</span></span>
+            <span class="c4 state"><span class="led"></span>0 – niski</span>
+            <span class="c5"><button type="button" class="link">Opcje</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 term"><b>TMP1 (1-Wire)</b><span class="gp">P6 · GPIO18</span></span>
+            <span class="c2 fixed">magistrala 1-Wire ow1</span>
+            <span class="c3" style="font-size:13px">9 termometrów</span>
+            <span class="c4 state"><span class="led ok"></span>działa</span>
+            <span class="c5"><button type="button" class="link">Termometry</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 term"><b>FIO1 <span class="dot-changed" title="zmiana niezapisana"></span></b><span class="gp">P7 pin 1 · GPIO4</span></span>
+            <span class="c2">wyjście cyfrowe</span>
+            <span class="c3"><span class="om" translate="no">x1164473661_DOUT_03</span></span>
+            <span class="c4 state"><span class="led"></span>–</span>
+            <span class="c5"><button type="button" class="link">Zmień</button></span>
+          </div>
+        </div>
+        <details class="more">
+          <summary><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            Wolne zaciski <span class="tag plain tab">6</span>
+            <span class="hint">FIO2, FIO3, FIO4, TMP2, GSM RXD, GSM TXD</span></summary>
+        </details>
+        <details class="more" open>
+          <summary><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+            Wolne zaciski <span class="tag plain tab">6</span> <span class="hint">(rozwinięte)</span></summary>
+          <div class="stbl">
+            <div class="srow free-row"><span class="c1 term"><b>FIO2</b><span class="gp">P7 pin 2 · GPIO5</span></span>
+              <span class="c2 hint">nieużywany</span>
+              <span class="c3">może: we, wy, analog</span><span class="c4"></span>
+              <span class="c5"><button type="button" class="link">Podłącz…</button></span></div>
+            <div class="srow free-row"><span class="c1 term"><b>TMP2 (1-Wire)</b><span class="gp">P6 · GPIO8</span></span>
+              <span class="c2 hint">nieużywany</span>
+              <span class="c3">może: we, wy · złącze czujnika</span><span class="c4"></span>
+              <span class="c5"><button type="button" class="link">Podłącz…</button></span></div>
+          </div>
+        </details>
+      </div>
+    </template>
+    <div class="pair">
+      <div><p class="frame-cap">Komputer</p><div class="frame" data-tpl="t-terms"></div></div>
+      <div><p class="frame-cap">Telefon 390 px</p><div class="frame phone" data-tpl="t-terms"></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 4. Termometry -->
+  <section class="scene">
+    <h2>4. Źródła sygnałów › Termometry 1-Wire (dziś w 4 miejscach)</h2>
+    <p>Magistrale, czujniki, podpięcie do obiektu, korekta – jedno miejsce. Nowy czujnik ze skanu stoi na górze z
+      „Podepnij”. Wiersz 3 linii („DS18B20 · SN wg CLU … · nie znaleziony w skanie”) staje się jedną linią.
+      Pierwszy wiersz („nowy”) to przykład, na płytce takiego nie ma.</p>
+    <template id="t-ow">
+      <div class="pane">
+        <div class="pane-head"><h4>Termometry 1-Wire</h4><span class="hint grow tab">9 podpiętych · limit 20 na moduł, 160 razem</span>
+          <button type="button" class="btn quiet">Skanuj</button></div>
+        <div class="buses">
+          <span class="bus"><span class="led ok"></span><b>ow1</b><span class="mono">TMP1 · GPIO18</span><span class="tab">9 z 9 odpowiada</span></span>
+          <span class="bus"><span class="led"></span><b>ow2</b><span class="mono">TMP2 · GPIO8</span>wyłączona</span>
+          <button type="button" class="link">Magistrale – Płytka →</button>
+        </div>
+        <div class="calrow">
+          <label class="switch"><input type="checkbox">Korekta wskazań</label>
+          <span class="hint">wysyłane = a · odczyt + b, osobno dla każdego termometru</span>
+        </div>
+        <div class="stbl" role="table" aria-label="Termometry">
+          <div class="srow cols" role="row"><span>Termometr (ROM)</span><span>Temperatura</span><span>Obiekt w OM</span><span>Stan</span><span></span></div>
+          <div class="srow newrow" role="row">
+            <span class="c1 mono"><b>28a1f0c4b2220715</b></span>
+            <span class="c2"><span class="temp">21,9 °C</span><span class="age">4 s temu</span></span>
+            <span class="c3 hint">nowy · trafi do DIGITAL_INPUT_MINI_FM</span>
+            <span class="c4"><span class="tag signal">nowy</span></span>
+            <span class="c5"><button type="button" class="btn primary" style="height:28px;padding:0 10px">Podepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28b4c73bb222074a</b></span>
+            <span class="c2"><span class="temp">33,4 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2990262196_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28f49fa6b1220913</b></span>
+            <span class="c2"><span class="temp">26,6 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2980487156_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>288ce9f6b1220903</b></span>
+            <span class="c2"><span class="temp">27,3 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2985748876_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28b2e1e4b12209fc</b></span>
+            <span class="c2"><span class="temp">33,4 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2984567218_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28f23938612206a2</b></span>
+            <span class="c2"><span class="temp">27,3 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x1631074802_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28968837b2220706</b></span>
+            <span class="c2"><span class="temp">33,9 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2989983894_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>289e07e7b12209f9</b></span>
+            <span class="c2"><span class="temp">27,4 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2984707998_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28d12a33b2220748</b></span>
+            <span class="c2"><span class="temp">26,2 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2989697745_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+          <div class="srow" role="row">
+            <span class="c1 mono"><b>28df45c4b1220929</b></span>
+            <span class="c2"><span class="temp">33,9 °C</span><span class="age">3 s</span></span>
+            <span class="c3"><span class="om" translate="no">x2982430175_ONEW_SENSOR_01</span></span>
+            <span class="c4 state"><span class="led ok"></span>odpowiada</span>
+            <span class="c5"><button type="button" class="link">Odepnij</button></span>
+          </div>
+        </div>
+      </div>
+    </template>
+    <div class="pair">
+      <div><p class="frame-cap">Komputer</p><div class="frame" data-tpl="t-ow"></div></div>
+      <div><p class="frame-cap">Telefon 390 px</p><div class="frame phone" data-tpl="t-ow"></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 5. Płytka -->
+  <section class="scene">
+    <h2>5. Płytka › Piny – mapa zacisków prowadzi do wiersza zacisku</h2>
+    <p>Pasek pinów zostaje (podpis strony). Komórka to odnośnik do wiersza w „Zaciski płytki”. Tabela
+      „Piny płytki – szczegóły” zwija się do „Możliwości pinów” (dane do wyboru pinu magistrali). Pusty panel
+      „Funkcje pinów” znika na płytce bez funkcji.</p>
+    <template id="t-strip">
+      <div class="pane">
+        <div class="pane-head"><h4>Piny</h4><span class="hint grow">Kliknij zacisk, aby go ustawić.</span></div>
+        <ol class="strip">
+          <li><a href="#"><b>4</b><span>FIO1</span></a></li><li><a href="#"><b>5</b><span>FIO2</span></a></li>
+          <li><a href="#"><b>6</b><span>FIO3</span></a></li><li><a href="#"><b>8</b><span>TMP2</span></a></li>
+          <li><a href="#"><b>9</b><span>GSM RXD</span></a></li><li><a href="#"><b>10</b><span>GSM TXD</span></a></li>
+          <li><a href="#" class="used"><b>16</b><span>DI1</span></a></li><li><a href="#" class="used"><b>17</b><span>DI2</span></a></li>
+          <li><a href="#" class="used"><b>18</b><span>ow1</span></a></li><li><a href="#"><b>38</b><span>FIO4</span></a></li>
+          <li><a href="#" class="used"><b>39</b><span>K2</span></a></li><li><a href="#" class="used"><b>40</b><span>K1</span></a></li>
+        </ol>
+      </div>
+    </template>
+    <div class="pair">
+      <div><p class="frame-cap">Komputer</p><div class="frame" data-tpl="t-strip"></div></div>
+      <div><p class="frame-cap">Telefon 390 px</p><div class="frame phone" data-tpl="t-strip"></div></div>
+    </div>
+  </section>
+</div>
+<script>
+  'use strict';
+  // Fills every frame with its template (the same markup at two widths) and wires the theme buttons.
+  let n = 0;
+  for (const f of document.querySelectorAll('[data-tpl]')) {
+    f.append(document.getElementById(f.dataset.tpl).content.cloneNode(true));
+    // Radio groups and ids stay separate per copy.
+    n++;
+    for (const r of f.querySelectorAll('input[type=radio]')) r.name += '-' + n;
+    for (const e of f.querySelectorAll('[id]')) e.id += '-' + n;
+    for (const e of f.querySelectorAll('[aria-labelledby]')) e.setAttribute('aria-labelledby', e.getAttribute('aria-labelledby') + '-' + n);
+  }
+  function mark() {
+    for (const b of document.querySelectorAll('.theme button')) {
+      b.setAttribute('aria-pressed', String(b.dataset.t === document.documentElement.dataset.theme));
+    }
+  }
+  for (const b of document.querySelectorAll('.theme button')) {
+    b.addEventListener('click', () => {
+      document.documentElement.dataset.theme = b.dataset.t;
+      try { localStorage.setItem('mock-theme', b.dataset.t); } catch (e) { /* private mode */ }
+      mark();
+    });
+  }
+  mark();
+</script>
+</body>
+</html>

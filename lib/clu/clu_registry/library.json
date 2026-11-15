@@ -1,0 +1,14 @@
+{
+  "name": "clu_registry",
+  "version": "0.1.0",
+  "description": "Compile-time registry of the built-in object classes (clu_objects, modules_objects) in the runtime catalogue; board-dependent classes (SmartPanel) come in as extra registrations. Thread safety: not thread-safe, module state; grenton task only.",
+  "dependencies": {
+    "clu_objects": "*",
+    "modules_objects": "*",
+    "grenton_runtime": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

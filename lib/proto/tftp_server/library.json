@@ -1,0 +1,10 @@
+{
+  "name": "tftp_server",
+  "version": "0.1.0",
+  "description": "Single-transfer RFC 1350 TFTP server (volumes a: and m:). No sockets: the Grenton task passes the packets, files go through the Store interface. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "keywords": ["grenton", "tftp"],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

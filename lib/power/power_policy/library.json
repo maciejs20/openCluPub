@@ -1,0 +1,12 @@
+{
+  "name": "power_policy",
+  "version": "0.1.0",
+  "description": "openClu power policy: decides when to change the power mode, does not touch hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "core_cpu_clock": "*"
+  }
+}

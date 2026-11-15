@@ -1,0 +1,9 @@
+{
+  "name": "telnet_log",
+  "version": "0.1.0",
+  "description": "Telnet log queue of the CLU emulation (port 23): user script logs, developer entries and CLU lines. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

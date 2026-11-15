@@ -1,0 +1,4 @@
+FAIL POST /api/open: handle_open does not start with require_auth(req)
+FAIL POST /api/unlisted: not listed in test/web/check_routes/fixtures/api.md
+FAIL DELETE /api/unlocked: not marked 🔒 in test/web/check_routes/fixtures/api.md
+8 routes, 3 findings

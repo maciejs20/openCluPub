@@ -1,0 +1,9 @@
+{
+  "name": "clu_emergency",
+  "version": "0.1.0",
+  "description": "CLU emergency mode decisions (Z-106, F-74): default EMERGNCY.LUA and the Lua error history file. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

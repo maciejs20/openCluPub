@@ -1,0 +1,9 @@
+{
+  "name": "frame_stats",
+  "version": "0.1.0",
+  "description": "Frame statistics of the LVGL screen (Z-200): render cost and frame switch confirmation. Pure logic, no LVGL or ESP-IDF. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

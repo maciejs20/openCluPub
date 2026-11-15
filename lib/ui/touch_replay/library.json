@@ -1,0 +1,9 @@
+{
+  "name": "touch_replay",
+  "version": "0.1.0",
+  "description": "Touch gesture trace from the web screen preview: validation, position at time t, replay merged with the real touch. Pure logic, no LVGL, no hardware. Tests: test_touch_replay. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

@@ -1,0 +1,385 @@
+{
+ "sram": {
+  "total": 393216,
+  "free": 97340,
+  "largest": 61440,
+  "min_free": 82100,
+  "used": 295876,
+  "listed": 66310,
+  "unattributed": 229566,
+  "blocks": [
+   {
+    "name": "lcd bounce buffers",
+    "owner": "bsp",
+    "bytes": 64000,
+    "count": 2,
+    "item_bytes": 32000
+   },
+   {
+    "name": "lvgl heap",
+    "owner": "ui",
+    "bytes": 2310,
+    "count": 0
+   }
+  ]
+ },
+ "psram": {
+  "total": 4718592,
+  "free": 402300,
+  "largest": 262144,
+  "min_free": 301000,
+  "used": 4316292,
+  "listed": 3860730,
+  "unattributed": 455562,
+  "blocks": [
+   {
+    "name": "lcd frame buffers",
+    "owner": "bsp",
+    "bytes": 1536000,
+    "count": 2,
+    "item_bytes": 768000
+   },
+   {
+    "name": "sp_bg_buf",
+    "owner": "sp_bg",
+    "bytes": 768000,
+    "count": 1,
+    "item_bytes": 768000
+   },
+   {
+    "name": "log ring",
+    "owner": "log",
+    "bytes": 216016,
+    "count": 1000
+   },
+   {
+    "name": "screen snapshot",
+    "owner": "screen",
+    "bytes": 196086,
+    "count": 1,
+    "item_bytes": 196086
+   },
+   {
+    "name": "sp_oled_scaled",
+    "owner": "sp_screen",
+    "bytes": 147456,
+    "count": 1,
+    "item_bytes": 147456
+   },
+   {
+    "name": "lvgl heap",
+    "owner": "ui",
+    "bytes": 118200,
+    "count": 0
+   },
+   {
+    "name": "workspace",
+    "owner": "clu",
+    "bytes": 98736,
+    "count": 1,
+    "item_bytes": 98736
+   },
+   {
+    "name": "sp_oled_hires",
+    "owner": "sp_screen",
+    "bytes": 73728,
+    "count": 1,
+    "item_bytes": 73728
+   },
+   {
+    "name": "lua heap",
+    "owner": "clu",
+    "bytes": 61480,
+    "count": 0,
+    "peak": 63210,
+    "limit": 2097152
+   },
+   {
+    "name": "storage",
+    "owner": "plugins",
+    "bytes": 60136,
+    "count": 1,
+    "item_bytes": 60136
+   },
+   {
+    "name": "mqtt plugin state",
+    "owner": "mqtt",
+    "bytes": 46328,
+    "count": 1,
+    "item_bytes": 46328
+   },
+   {
+    "name": "esp32 outputs snapshot",
+    "owner": "esp32_plugin",
+    "bytes": 41096,
+    "count": 1,
+    "item_bytes": 41096
+   },
+   {
+    "name": "mqtt outputs snapshot",
+    "owner": "mqtt",
+    "bytes": 41096,
+    "count": 1,
+    "item_bytes": 41096
+   },
+   {
+    "name": "onewire outputs snapshot",
+    "owner": "onewire",
+    "bytes": 41096,
+    "count": 1,
+    "item_bytes": 41096
+   },
+   {
+    "name": "port_outputs_snap",
+    "owner": "clu",
+    "bytes": 41096,
+    "count": 1,
+    "item_bytes": 41096
+   },
+   {
+    "name": "lua_vm",
+    "owner": "clu",
+    "bytes": 26828,
+    "count": 1,
+    "item_bytes": 26828
+   },
+   {
+    "name": "smart_panel_snap",
+    "owner": "clu",
+    "bytes": 22352,
+    "count": 1,
+    "item_bytes": 22352
+   },
+   {
+    "name": "smart_panel_snap_stage",
+    "owner": "clu",
+    "bytes": 22352,
+    "count": 1,
+    "item_bytes": 22352
+   },
+   {
+    "name": "sp_snap_ui",
+    "owner": "sp_screen",
+    "bytes": 22352,
+    "count": 1,
+    "item_bytes": 22352
+   },
+   {
+    "name": "panel_draw_cmds",
+    "owner": "plugins",
+    "bytes": 20480,
+    "count": 1,
+    "item_bytes": 20480
+   },
+   {
+    "name": "generated_file",
+    "owner": "clu",
+    "bytes": 16384,
+    "count": 1,
+    "item_bytes": 16384
+   },
+   {
+    "name": "thermostat",
+    "owner": "plugins",
+    "bytes": 9608,
+    "count": 3,
+    "item_bytes": 3160,
+    "max_count": 64
+   },
+   {
+    "name": "memory registry",
+    "owner": "core",
+    "bytes": 6144,
+    "count": 1,
+    "item_bytes": 6144
+   },
+   {
+    "name": "panel_sensor",
+    "owner": "plugins",
+    "bytes": 4448,
+    "count": 18,
+    "item_bytes": 216,
+    "max_count": 400
+   },
+   {
+    "name": "tjpgd_work",
+    "owner": "sp_bg",
+    "bytes": 4096,
+    "count": 1,
+    "item_bytes": 4096
+   },
+   {
+    "name": "value_io",
+    "owner": "plugins",
+    "bytes": 3136,
+    "count": 24,
+    "item_bytes": 128,
+    "max_count": 400
+   }
+  ],
+  "xip": {
+   "page_bytes": 65536,
+   "text_bytes": 1825588,
+   "rodata_bytes": 736140,
+   "text_in_psram": true,
+   "rodata_in_psram": true,
+   "text_pages": 28,
+   "rodata_pages": 12,
+   "bytes": 2621440,
+   "assets_moved_bytes": 1062243,
+   "rodata_pages_saved": 16,
+   "rodata_pages_before": 28,
+   "saved_bytes": 1048576
+  }
+ },
+ "flash": {
+  "chip_bytes": 16777216,
+  "partitions": [
+   {
+    "label": "nvs",
+    "type": "data",
+    "subtype": "nvs",
+    "offset": 36864,
+    "size": 20480
+   },
+   {
+    "label": "otadata",
+    "type": "data",
+    "subtype": "ota",
+    "offset": 57344,
+    "size": 8192
+   },
+   {
+    "label": "app0",
+    "type": "app",
+    "subtype": "ota_0",
+    "offset": 65536,
+    "size": 5242880,
+    "running": true,
+    "image_bytes": 2684704
+   },
+   {
+    "label": "app1",
+    "type": "app",
+    "subtype": "ota_1",
+    "offset": 5308416,
+    "size": 5242880,
+    "running": false,
+    "image_bytes": 2684704
+   },
+   {
+    "label": "assets",
+    "type": "data",
+    "subtype": "0x40",
+    "offset": 10551296,
+    "size": 2097152,
+    "assets_used": 1062538
+   },
+   {
+    "label": "storage",
+    "type": "data",
+    "subtype": "spiffs",
+    "offset": 12648448,
+    "size": 4063232,
+    "fs_total": 4063232,
+    "fs_used": 286720
+   },
+   {
+    "label": "coredump",
+    "type": "data",
+    "subtype": "coredump",
+    "offset": 16711680,
+    "size": 65536
+   }
+  ],
+  "nvs": {
+   "used_entries": 212,
+   "free_entries": 418,
+   "total_entries": 630,
+   "namespaces": 4
+  },
+  "assets": {
+   "state": "ok",
+   "error": "ok",
+   "partition_size": 2097152,
+   "image_bytes": 1062538,
+   "data_bytes": 1062243,
+   "entries": 6,
+   "bad_entries": 0,
+   "fonts": 3,
+   "skins": 3
+  }
+ },
+ "registry": {
+  "ready": true,
+  "in_psram": true,
+  "tracked": 37,
+  "dropped": 0,
+  "missed": 0
+ },
+ "stacks": [
+  {
+   "name": "ui",
+   "bytes": 9216,
+   "running": true,
+   "psram": false,
+   "min_free": 2970,
+   "stack_free": 2970,
+   "stack_low": false
+  },
+  {
+   "name": "net",
+   "bytes": 6144,
+   "running": true,
+   "psram": false,
+   "min_free": 2867,
+   "stack_free": 2867,
+   "stack_low": false
+  },
+  {
+   "name": "clu",
+   "bytes": 32768,
+   "running": true,
+   "psram": true,
+   "min_free": 7270,
+   "stack_free": 7270,
+   "stack_low": false
+  },
+  {
+   "name": "logcon",
+   "bytes": 4096,
+   "running": true,
+   "psram": true,
+   "min_free": 2048,
+   "stack_free": 2048,
+   "stack_low": false
+  },
+  {
+   "name": "cluplug",
+   "bytes": 8192,
+   "running": true,
+   "psram": true,
+   "min_free": 2765,
+   "stack_free": 2765,
+   "stack_low": false
+  },
+  {
+   "name": "httpd",
+   "bytes": 12288,
+   "running": true,
+   "psram": false,
+   "min_free": 3686,
+   "stack_free": 3686,
+   "stack_low": false
+  },
+  {
+   "name": "loopTask",
+   "bytes": 8192,
+   "running": true,
+   "psram": false,
+   "min_free": 4300,
+   "stack_free": 4300,
+   "stack_low": false
+  }
+ ]
+}

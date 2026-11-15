@@ -1,0 +1,5 @@
+DELETE /api/unlocked
+POST /api/ok
+POST /api/open
+POST /api/unlisted
+PUT /api/delegate

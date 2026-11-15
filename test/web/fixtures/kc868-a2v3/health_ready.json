@@ -1,0 +1,116 @@
+{
+ "checks": {
+  "display": true,
+  "touch": true,
+  "safe_mode": true,
+  "memory": true,
+  "stack": true,
+  "auth": true,
+  "firmware_confirmed": true,
+  "plugins": true,
+  "mqtt": true,
+  "onewire": true,
+  "rs485": true,
+  "clu": true,
+  "board": true,
+  "storage": true,
+  "nvs": true,
+  "rtc": true,
+  "oled": true
+ },
+ "status": "ready",
+ "reason": "",
+ "version": "1.9.0",
+ "build": "1a2b3c4",
+ "uptime_s": 1922,
+ "memory": {
+  "internal_free": 255760,
+  "internal_min_free": 252264,
+  "internal_largest": 192500,
+  "internal_free_limit": 24576,
+  "internal_largest_limit": 8192,
+  "stack_limit": 512,
+  "heap_low": false,
+  "stack_low": false
+ },
+ "tasks": [
+  {
+   "name": "app",
+   "core": 1,
+   "stack_free": 5608,
+   "stack_low": false
+  },
+  {
+   "name": "net",
+   "core": 0,
+   "stack_free": 3420,
+   "stack_low": false
+  },
+  {
+   "name": "clu",
+   "core": 1,
+   "stack_free": 14276,
+   "stack_low": false
+  },
+  {
+   "name": "log",
+   "core": 0,
+   "stack_free": 2076,
+   "stack_low": false
+  },
+  {
+   "name": "cluplug",
+   "core": 0,
+   "stack_free": 2516,
+   "stack_low": false
+  },
+  {
+   "name": "cluio",
+   "core": 0,
+   "stack_free": 2916,
+   "stack_low": false
+  },
+  {
+   "name": "httpd",
+   "core": 0,
+   "stack_free": 4032,
+   "stack_low": false
+  }
+ ],
+ "script": {
+  "engine": "lua",
+  "loaded": false,
+  "emergency": false,
+  "ready": false,
+  "load_error": "none",
+  "objects": {
+   "used": 0,
+   "max": 0
+  },
+  "events": 0,
+  "actions": 0,
+  "variables": 0,
+  "memory": {
+   "names": 0,
+   "pool": 0,
+   "objects": 0,
+   "texts": 0
+  },
+  "anomaly_total": 0,
+  "anomalies_dropped": 0,
+  "anomalies": [],
+  "req": {
+   "answered": 0,
+   "refused": 0,
+   "unanswered": 0,
+   "last_refused": "",
+   "last_kind": ""
+  },
+  "clients": 0,
+  "events_dropped": 0,
+  "action_errors": 0,
+  "remote_failed": 0,
+  "reports_dropped": 0,
+  "text_cut": 0
+ }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "board_spec",
+  "version": "0.1.0",
+  "description": "Board spec types, lookups and compile-time validation (one constexpr spec per board). Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

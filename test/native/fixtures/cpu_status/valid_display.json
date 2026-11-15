@@ -1,0 +1,1 @@
+{"window_ms":2003,"cores_permille":[87,412],"cores":[{"core":0,"label":"Rdzeń 0 – sieć","permille":87},{"core":1,"label":"Rdzeń 1 – ekran","permille":412}],"tasks":[{"name":"ui","core":1,"prio":4,"permille":301},{"name":"IDLE0","core":0,"prio":0,"permille":913},{"name":"loopTask","core":-1,"prio":1,"permille":5}]}

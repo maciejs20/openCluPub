@@ -1,0 +1,14 @@
+{
+ "enabled": false,
+ "active": false,
+ "pending": false,
+ "no_memory": false,
+ "count": 0,
+ "applied": 0,
+ "max": 160,
+ "a_min": 0.5,
+ "a_max": 1.5,
+ "b_min": -10,
+ "b_max": 10,
+ "items": []
+}

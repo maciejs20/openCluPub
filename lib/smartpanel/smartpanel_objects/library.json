@@ -1,0 +1,18 @@
+{
+  "name": "smartpanel_objects",
+  "version": "0.1.0",
+  "description": "SmartPanel CLU object classes (PANEL_BUTTON, PANEL, PANEL_PAGE, PANELSENSTEMP/PANELSENSLIGHT): Lua bindings over the smartpanel_* model libraries. Registered by clu_registry. Thread safety: not thread-safe, module state; grenton task only.",
+  "dependencies": {
+    "button_timing": "*",
+    "smartpanel_button": "*",
+    "smartpanel_page": "*",
+    "smartpanel_panel": "*",
+    "smartpanel_sensor": "*",
+    "object_table": "*",
+    "grenton_runtime": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

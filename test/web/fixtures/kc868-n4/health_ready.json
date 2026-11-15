@@ -1,0 +1,129 @@
+{
+ "status": "degraded",
+ "reason": "stack: zadanie ma mało wolnego stosu",
+ "checks": {
+  "safe_mode": true,
+  "memory": true,
+  "stack": false,
+  "auth": true,
+  "firmware_confirmed": true,
+  "plugins": true,
+  "mqtt": true,
+  "onewire": true,
+  "rs485": true,
+  "board": true
+ },
+ "version": "1.9.0",
+ "build": "1a2b3c4",
+ "uptime_s": 222,
+ "memory": {
+  "internal_free": 61200,
+  "internal_min_free": 48800,
+  "internal_largest": 28672,
+  "internal_free_limit": 12288,
+  "internal_largest_limit": 4096,
+  "stack_limit": 512,
+  "heap_low": false,
+  "stack_low": true
+ },
+ "tasks": [
+  {
+   "name": "app",
+   "core": 1,
+   "stack_free": 4300,
+   "stack_low": false
+  },
+  {
+   "name": "net",
+   "core": 0,
+   "stack_free": 2867,
+   "stack_low": false
+  },
+  {
+   "name": "clu",
+   "core": 0,
+   "stack_free": 7270,
+   "stack_low": false
+  },
+  {
+   "name": "log",
+   "core": 1,
+   "stack_free": 480,
+   "stack_low": true
+  },
+  {
+   "name": "cluplug",
+   "core": 0,
+   "stack_free": 2765,
+   "stack_low": false
+  },
+  {
+   "name": "httpd",
+   "core": 0,
+   "stack_free": 3686,
+   "stack_low": false
+  }
+ ],
+ "script": {
+  "engine": "static",
+  "loaded": true,
+  "emergency": false,
+  "ready": true,
+  "load_error": "none",
+  "objects": {
+   "used": 66,
+   "max": 80
+  },
+  "events": 8,
+  "actions": 40,
+  "variables": 2,
+  "memory": {
+   "names": 3784,
+   "pool": 2280,
+   "objects": 5832,
+   "texts": 0
+  },
+  "anomaly_total": 5,
+  "anomalies_dropped": 0,
+  "anomalies": [
+   {
+    "kind": "virtual_object",
+    "file": "om",
+    "line": 16
+   },
+   {
+    "kind": "user_variable",
+    "file": "om",
+    "line": 126
+   },
+   {
+    "kind": "user_call",
+    "file": "om",
+    "line": 187
+   },
+   {
+    "kind": "user_call",
+    "file": "om",
+    "line": 232
+   },
+   {
+    "kind": "module_type",
+    "file": "om",
+    "line": 240
+   }
+  ],
+  "req": {
+   "answered": 214,
+   "refused": 2,
+   "unanswered": 0,
+   "last_refused": "if DIN2201:get(0) == 1 then return 1 end",
+   "last_kind": "unsupported"
+  },
+  "clients": 1,
+  "events_dropped": 0,
+  "action_errors": 0,
+  "remote_failed": 3,
+  "reports_dropped": 0,
+  "text_cut": 0
+ }
+}

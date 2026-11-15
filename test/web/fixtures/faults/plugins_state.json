@@ -1,0 +1,203 @@
+{
+ "now_ms": 222400,
+ "lua_ready": false,
+ "channels": [
+  {
+   "id": "gpio6",
+   "label": "GPIO6",
+   "kind": "value",
+   "mode": "ain",
+   "enabled": true,
+   "available": true,
+   "value": 2100,
+   "gpio": 6,
+   "connector": "Sensor (HY2.0 3P)",
+   "volts": 3.42,
+   "range_mv": 5000,
+   "ports": [
+    {
+     "id": "ain0",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain1",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain2",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain3",
+     "range_v": 10,
+     "fit": false
+    },
+    {
+     "id": "ain4",
+     "range_v": 5,
+     "fit": true
+    },
+    {
+     "id": "ain5",
+     "range_v": 5,
+     "fit": true
+    }
+   ]
+  },
+  {
+   "id": "gpio11",
+   "label": "GPIO11",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 11,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "gpio12",
+   "label": "GPIO12",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 12,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "gpio13",
+   "label": "GPIO13",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 13,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "backlight",
+   "label": "Podświetlenie",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "lua_value": 0
+  }
+ ],
+ "binding_issue_count": 3,
+ "binding_issues": [
+  {
+   "sn": 100000003,
+   "port": "din1",
+   "target": "esp32/gpio99",
+   "issue": "unknown_channel"
+  },
+  {
+   "sn": 100000003,
+   "port": "dout2",
+   "target": "esp32/gpio6",
+   "issue": "kind_mismatch"
+  }
+ ],
+ "mqtt": {
+  "channels": [
+   {
+    "id": "temp-salon",
+    "dir": "in",
+    "bound": false,
+    "topic": "",
+    "sn": 100000004,
+    "port": "din1",
+    "has_value": false,
+    "value": "1",
+    "age_s": 4,
+    "errors": 4,
+    "last_error": "out_of_range",
+    "linked": true,
+    "paused": false,
+    "issue": "kind_mismatch",
+    "unit": ""
+   },
+   {
+    "id": "lampa",
+    "dir": "out",
+    "bound": true,
+    "topic": "dom/openclu/100000004/dout2/state",
+    "sn": 100000004,
+    "port": "dout2",
+    "has_value": true,
+    "value": "0",
+    "age_s": 61,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": true,
+    "paused": false,
+    "issue": "none",
+    "unit": ""
+   },
+   {
+    "id": "kanal3",
+    "dir": "in",
+    "bound": false,
+    "topic": "",
+    "has_value": false,
+    "value": "",
+    "age_s": 0,
+    "errors": 0,
+    "last_error": "ok",
+    "linked": false,
+    "paused": true
+   }
+  ],
+  "binding_issue_count": 2,
+  "binding_issues": [
+   {
+    "sn": 100000003,
+    "port": "din3",
+    "target": "mqtt/brak",
+    "issue": "unknown_channel"
+   },
+   {
+    "sn": 100000004,
+    "port": "din1",
+    "target": "mqtt/temp-salon",
+    "issue": "kind_mismatch"
+   }
+  ]
+ },
+ "expanders": [
+  {
+   "id": "pcf1",
+   "name": "Wejścia hali",
+   "builtin": false,
+   "state": "no_ack",
+   "bus": "i2c1",
+   "addr": 32,
+   "channels": [
+    {
+     "id": "p0",
+     "kind": "din",
+     "invert": false,
+     "value": 1,
+     "bound": true,
+     "sn": 100000003,
+     "port": "din0"
+    },
+    {
+     "id": "p1",
+     "kind": "dout",
+     "invert": true,
+     "value": 0,
+     "bound": false
+    }
+   ]
+  }
+ ]
+}

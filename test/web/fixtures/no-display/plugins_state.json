@@ -1,0 +1,96 @@
+{
+ "now_ms": 222400,
+ "lua_ready": true,
+ "channels": [
+  {
+   "id": "gpio6",
+   "label": "GPIO6",
+   "kind": "din",
+   "mode": "din",
+   "enabled": true,
+   "available": true,
+   "value": 1,
+   "gpio": 6,
+   "connector": "Sensor (HY2.0 3P)"
+  },
+  {
+   "id": "gpio11",
+   "label": "GPIO11",
+   "kind": "dout",
+   "mode": "dout",
+   "enabled": true,
+   "available": true,
+   "value": 0,
+   "gpio": 11,
+   "connector": "microSD (gniazdo)",
+   "lua_value": 0
+  },
+  {
+   "id": "gpio12",
+   "label": "GPIO12",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 12,
+   "connector": "microSD (gniazdo)"
+  },
+  {
+   "id": "gpio13",
+   "label": "GPIO13",
+   "kind": "din",
+   "mode": "off",
+   "enabled": false,
+   "available": true,
+   "value": 0,
+   "gpio": 13,
+   "connector": "microSD (gniazdo)"
+  }
+ ],
+ "binding_issue_count": 0,
+ "binding_issues": [],
+ "mqtt": {
+  "channels": [
+   {
+    "id": "temp-salon",
+    "dir": "in",
+    "bound": true,
+    "topic": "czujniki/salon",
+    "sn": 100000004,
+    "port": "din1",
+    "has_value": true,
+    "value": "1",
+    "age_s": 4,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "id": "lampa",
+    "dir": "out",
+    "bound": true,
+    "topic": "dom/openclu/100000004/dout2/state",
+    "sn": 100000004,
+    "port": "dout2",
+    "has_value": true,
+    "value": "0",
+    "age_s": 61,
+    "errors": 0,
+    "last_error": "ok"
+   },
+   {
+    "id": "kanal3",
+    "dir": "in",
+    "bound": false,
+    "topic": "",
+    "has_value": false,
+    "value": "",
+    "age_s": 0,
+    "errors": 0,
+    "last_error": "ok"
+   }
+  ],
+  "binding_issue_count": 0,
+  "binding_issues": []
+ }
+}

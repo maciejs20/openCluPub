@@ -1,0 +1,15 @@
+; Wzór ustawień tylko dla tej maszyny. Skopiuj jako platformio_local.ini
+; (plik jest w .gitignore) i dostosuj.
+
+[platformio]
+; Gdy projekt leży na udziale sieciowym, kompilacja na nim się wykłada
+; (SCons gubi pliki tymczasowe) – katalog roboczy na dysku lokalnym.
+; Gotowe obrazy i tak trafiają do <projekt>/bin (scripts/build/copy_bins.py).
+; "~" = katalog domowy (PlatformIO rozwija go na każdym systemie) – ten sam plik
+; działa na Windows i macOS; bezwzględna ścieżka "C:/..." na macOS jest względna.
+workspace_dir = ~/pio-build/waveshare-esp47
+
+[env:waveshare-s3-lcd43-n16r8-ota]
+; adres panelu i hasło administratora do wgrywania przez WWW
+upload_port = 192.168.1.50
+upload_flags = --password=zmien-to-haslo

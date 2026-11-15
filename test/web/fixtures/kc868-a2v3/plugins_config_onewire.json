@@ -1,0 +1,68 @@
+{
+ "id": "onewire",
+ "type": "onewire",
+ "name": "1-Wire",
+ "board": "kc868-a2v3",
+ "config": "ok",
+ "enabled": true,
+ "gpio": 18,
+ "buses": [
+  {
+   "id": "ow1",
+   "enabled": true,
+   "gpio": 18
+  },
+  {
+   "id": "ow2",
+   "enabled": false,
+   "gpio": 8
+  }
+ ],
+ "pins": [
+  {
+   "gpio": 4,
+   "connector": "P7 pin 1 (FIO1)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 5,
+   "connector": "P7 pin 2 (FIO2)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 6,
+   "connector": "P7 pin 3 (FIO3)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 8,
+   "connector": "P6 TMP2 (1-Wire)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 9,
+   "connector": "P4 pin 4 (gniazdo GSM, RXD)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 10,
+   "connector": "P4 pin 3 (gniazdo GSM, TXD)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 18,
+   "connector": "P6 TMP1 (1-Wire)",
+   "esp32_in_use": false
+  },
+  {
+   "gpio": 38,
+   "connector": "P7 pin 4 (FIO4)",
+   "esp32_in_use": false
+  }
+ ],
+ "limits": {
+  "sensors": 20,
+  "period_s": 60,
+  "lost_after_reads": 3
+ }
+}

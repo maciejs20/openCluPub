@@ -1,0 +1,140 @@
+{
+ "bus": "board",
+ "seq": 3,
+ "started_ms": 1034,
+ "now_ms": 222400,
+ "duration_ms": 41,
+ "complete": false,
+ "addresses": [
+  {
+   "addr": 32,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 33,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 34,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 35,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 36,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 37,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 38,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 39,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 48,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 49,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 50,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 51,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 52,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 53,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 54,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 55,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 56,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 57,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 58,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 59,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 60,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 61,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 62,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 63,
+   "owner": "CH422G (ekspander płytki)",
+   "owner_type": "board"
+  },
+  {
+   "addr": 72,
+   "owner": null,
+   "owner_type": "unknown"
+  },
+  {
+   "addr": 93,
+   "owner": "GT911 (dotyk)",
+   "owner_type": "board"
+  }
+ ]
+}

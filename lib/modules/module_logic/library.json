@@ -1,0 +1,17 @@
+{
+  "name": "module_logic",
+  "version": "0.1.0",
+  "description": "Lua-free CLU behaviour of the TF-Bus module objects (IO_MODULE_DIN_8 DOUT/DIN, the AnalogIN of the PowerSupplyVoltage, ONEW_SENSOR) and their feature tables behind the FeatureHost interface, driven by both engines: the Lua adapters of modules_objects and the static engine. Built on every board. Tests: test_module_logic. Thread safety: not thread-safe, module state; grenton task only.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "button_timing": "*",
+    "din_module_filter": "*",
+    "value_events": "*",
+    "clu_engine_core": "*",
+    "clu_xml_tables": "*",
+    "clu_number": "*"
+  }
+}

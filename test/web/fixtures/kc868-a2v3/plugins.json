@@ -1,0 +1,102 @@
+{
+ "plugins": [
+  {
+   "id": "esp32",
+   "type": "esp32",
+   "name": "ESP32",
+   "title": "ESP32 – piny sterownika",
+   "builtin": true,
+   "enabled": true,
+   "config": "missing",
+   "channels": 12,
+   "channels_enabled": 4,
+   "channels_unavailable": 0,
+   "binding_issues": 0,
+   "adc_errors": 0,
+   "level": "ok"
+  },
+  {
+   "id": "mqtt",
+   "type": "mqtt",
+   "name": "MQTT",
+   "title": "MQTT – broker wiadomości",
+   "builtin": true,
+   "enabled": false,
+   "config": "missing",
+   "channels": 0,
+   "binding_issues": 0,
+   "level": "off"
+  },
+  {
+   "id": "onewire",
+   "type": "onewire",
+   "name": "1-Wire",
+   "title": "1-Wire – czujniki temperatury",
+   "builtin": true,
+   "enabled": true,
+   "config": "ok",
+   "channels": 9,
+   "binding_issues": 0,
+   "level": "ok"
+  },
+  {
+   "id": "modbus",
+   "type": "modbus",
+   "name": "Modbus",
+   "title": "Modbus – rejestry urządzeń RS485",
+   "builtin": true,
+   "enabled": false,
+   "config": "missing",
+   "channels": 0,
+   "binding_issues": 0
+  }
+ ],
+ "files": [],
+ "types": [
+  {
+   "type": "esp32",
+   "title": "ESP32 – piny sterownika",
+   "builtin": true,
+   "max_instances": 1,
+   "instances": 1,
+   "can_add": false,
+   "reason": "wtyczka wbudowana"
+  },
+  {
+   "type": "mqtt",
+   "title": "MQTT – broker wiadomości",
+   "builtin": true,
+   "max_instances": 1,
+   "instances": 1,
+   "can_add": false,
+   "reason": "wtyczka wbudowana, włączana w Ustawieniach"
+  },
+  {
+   "type": "onewire",
+   "title": "1-Wire – czujniki temperatury",
+   "builtin": true,
+   "max_instances": 1,
+   "instances": 1,
+   "can_add": false,
+   "reason": "wtyczka wbudowana, włączana w zakładce Wtyczki"
+  },
+  {
+   "type": "modbus",
+   "title": "Modbus – rejestry urządzeń RS485",
+   "builtin": true,
+   "max_instances": 1,
+   "instances": 1,
+   "can_add": false,
+   "reason": "wtyczka wbudowana"
+  },
+  {
+   "type": "pcf857x",
+   "title": "Ekspander PCF857x",
+   "builtin": false,
+   "max_instances": 8,
+   "instances": 0,
+   "can_add": false,
+   "reason": "ekspandery dodaje się na liście magistral płytki"
+  }
+ ]
+}

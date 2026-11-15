@@ -1,0 +1,9 @@
+{
+  "name": "clu_number",
+  "version": "0.1.0",
+  "description": "Saturating number conversions of the CLU runtime (__aeabi_d2iz, __aeabi_d2uiz, __aeabi_d2ulz): header only, the one copy for the runtime, object, module and SmartPanel libraries. Tests: test_script_load (clu_d2*), test_smartpanel_panel, test_value_events. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

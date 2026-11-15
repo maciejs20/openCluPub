@@ -1,0 +1,9 @@
+{
+  "name": "clu_volume_owner",
+  "version": "0.1.0",
+  "description": "Grenton volumes a: and m: kept per Object Manager identity (CLU, GATE MODBUS): the swap plan at boot. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

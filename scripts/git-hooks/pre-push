@@ -1,0 +1,63 @@
+#!/bin/sh
+# Pre-push hook of the project (core.hooksPath, set by platform/scripts/build/check_secrets.py): refuses a push whose
+# new commits set the platform/ pointer to a commit absent from the origin of the submodule, because nobody else could
+# then check that commit out (Z-927). Commits that do not touch the pointer need no check, also with an empty
+# platform/. Input on stdin: "<local ref> <local sha> <remote ref> <remote sha>" per ref (githooks). Test:
+# test/scripts/git_hooks/run.sh. Exit code: 0 allowed, 1 refused.
+
+set -u
+
+readonly kZero=0000000000000000000000000000000000000000
+readonly kRemote="${1:-origin}"
+readonly kModeGitlink=160000
+
+# git may set these for a hook; they would point the calls inside platform/ at this repository.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+
+# Refreshes what the submodule knows of its origin, into refs of its own: a tag fetched from the working copy must not
+# count as published. Returns non-zero when platform/ is empty or origin cannot be read.
+refresh_origin()
+{
+  [ -e platform/.git ] || { echo "Push refused: platform/ is empty, the pointer cannot be checked" >&2; return 1; }
+  git -C platform fetch -q --no-tags --prune origin '+refs/heads/*:refs/remotes/origin/*' \
+    '+refs/tags/*:refs/remotes/origin-tags/*' < /dev/null ||
+    { echo "Push refused: origin of platform/ cannot be read, the pointer cannot be checked" >&2; return 1; }
+}
+
+# Returns 0 when commit $1 is reachable from a branch or tag of the origin of the submodule.
+on_origin()
+{
+  [ -n "$(git -C platform for-each-ref --count=1 --contains "$1" refs/remotes/origin refs/remotes/origin-tags \
+    2> /dev/null < /dev/null)" ]
+}
+
+# Prints the commits of a pushed ref that touch the pointer. $1 = local sha, $2 = remote sha (zero for a new ref).
+pointer_commits()
+{
+  if [ "$2" = "$kZero" ]; then
+    git rev-list "$1" --not "--remotes=$kRemote" -- platform < /dev/null
+  else
+    git rev-list "$1" "^$2" -- platform < /dev/null
+  fi
+}
+
+status=0
+refreshed=no
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+  [ "$local_sha" = "$kZero" ] && continue
+  for commit in $(pointer_commits "$local_sha" "$remote_sha"); do
+    # Older commits hold a plain directory (mode 040000) or no entry: they have no pointer.
+    entry=$(git ls-tree "$commit" platform < /dev/null)
+    [ "${entry%% *}" = "$kModeGitlink" ] || continue
+    if [ "$refreshed" = no ]; then
+      refresh_origin || exit 1
+      refreshed=yes
+    fi
+    pointer=$(git rev-parse "$commit:platform" < /dev/null)
+    if ! on_origin "$pointer"; then
+      echo "Push refused: commit $commit points platform/ to $pointer, absent from its origin; push espPlatform first" >&2
+      status=1
+    fi
+  done
+done
+exit "$status"

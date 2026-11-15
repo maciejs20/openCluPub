@@ -1,0 +1,7 @@
+{
+  "name": "smartpanel_oled",
+  "description": "SmartPanel OLED drawing of the module screen: canvases, fonts and icons. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "version": "1.0.0",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

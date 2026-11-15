@@ -1,0 +1,1 @@
+{"bus":"board","seq":1,"started_ms":191,"now_ms":2462811,"duration_ms":17,"complete":true,"addresses":[{"addr":34,"owner":"PCF8574 wejścia","owner_type":"board"},{"addr":36,"owner":"PCF8574 przekaźniki","owner_type":"board"}]}

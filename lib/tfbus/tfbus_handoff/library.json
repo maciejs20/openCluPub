@@ -1,0 +1,9 @@
+{
+  "name": "tfbus_handoff",
+  "version": "0.1.0",
+  "description": "Hand-off between the tfbus task and the ui task of the SmartPanel tfbus image: the sequence rules of the snapshot double buffer and the touch input events into the SmartPanel module model. Pure logic, no hardware.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

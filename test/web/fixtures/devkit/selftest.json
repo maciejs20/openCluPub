@@ -1,0 +1,14 @@
+{
+ "overall": "pass",
+ "duration_ms": 6,
+ "results": [
+  {"name": "psram", "status": "pass", "detail": "8192 KB, sterta 6336 KB, test 64 KB: 0 błędów"},
+  {"name": "flash", "status": "pass", "detail": "16 MB, JEDEC 0x204018"},
+  {"name": "partycje", "status": "pass", "detail": "uruchomiony app0, OTA do app1, coredump tak"},
+  {"name": "rollback", "status": "pass", "detail": "firmware potwierdzony"},
+  {"name": "nvs", "status": "pass", "detail": "wolne 410 z 504 wpisów"},
+  {"name": "ram", "status": "pass", "detail": "wolne 120 KB, min 98 KB, blok 64 KB"},
+  {"name": "wifi", "status": "pass", "detail": "openclu-demo, 10.77.11.50, -55 dBm"},
+  {"name": "czas", "status": "pass", "detail": "zsynchronizowany (NTP)"}
+ ]
+}

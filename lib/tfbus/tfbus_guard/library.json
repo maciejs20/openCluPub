@@ -1,0 +1,9 @@
+{
+  "name": "tfbus_guard",
+  "version": "0.1.0",
+  "description": "TF-Bus transmit guard of the panel as one TF-Bus module: send permission per reason, the latched timing trip, the receive blanking window and the two-entry transmit hand-off queue. Pure logic, no heap, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

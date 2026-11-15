@@ -1,0 +1,14 @@
+{
+  "name": "grenton_runtime",
+  "version": "0.1.0",
+  "description": "Lua host of the CLU: req: execution and the write of one value (F-31, F-32). The XML tables are in the clu_xml_tables library. Thread safety: not thread-safe, module state; grenton task only.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "clu_number": "*",
+    "clu_engine_core": "*",
+    "clu_xml_tables": "*"
+  }
+}

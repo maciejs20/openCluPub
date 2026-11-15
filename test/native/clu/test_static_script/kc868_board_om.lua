@@ -1,0 +1,284 @@
+-- FwType 00000003
+-- FwVersion 00000203
+-- HwType 00000013
+-- HwVersion 00000001
+
+--STORAGE
+STO99999 = OBJECT:new(44, "STO99999")
+
+
+-- setVar type support
+_type = {}
+CLU1215045468 = OBJECT:new(0, 0xA4D0B30, "CLU1215045468")
+-- NAME_CLU CLU1215045468=CLU1215045468
+
+CLU100000002 = OBJECT:new(1, 0xA4D0B2F, "CLU100000002")
+
+
+-- MODULES
+mm_1215045469 = OBJECT:new(2, 0x486c1f5d, 0x1e, "486c1f5d") -- 1215045469 02 02
+mm_1215045470 = OBJECT:new(2, 0x486c1f5e, 0x37, "486c1f5e") -- 1215045470 02 01
+mm_2990262196 = OBJECT:new(2, 0xb23bc7b4, 0xff, "b23bc7b4") -- 2990262196 28 03
+mm_2980487156 = OBJECT:new(2, 0xb1a69ff4, 0xff, "b1a69ff4") -- 2980487156 28 03
+mm_2985748876 = OBJECT:new(2, 0xb1f6e98c, 0xff, "b1f6e98c") -- 2985748876 28 03
+mm_2984567218 = OBJECT:new(2, 0xb1e4e1b2, 0xff, "b1e4e1b2") -- 2984567218 28 03
+mm_1631074802 = OBJECT:new(2, 0x613839f2, 0xff, "613839f2") -- 1631074802 28 03
+mm_2989983894 = OBJECT:new(2, 0xb2378896, 0xff, "b2378896") -- 2989983894 28 03
+mm_2984707998 = OBJECT:new(2, 0xb1e7079e, 0xff, "b1e7079e") -- 2984707998 28 03
+mm_2989697745 = OBJECT:new(2, 0xb2332ad1, 0xff, "b2332ad1") -- 2989697745 28 03
+mm_2982430175 = OBJECT:new(2, 0xb1c445df, 0xff, "b1c445df") -- 2982430175 28 03
+
+-- IO_MODULES
+ DOU5013 = OBJECT:new(4, mm_1215045469, 0, "DOU5013")
+-- NAME_IO x1215045469_DOUT_01=DOU5013
+ DOU2392 = OBJECT:new(4, mm_1215045469, 1, "DOU2392")
+-- NAME_IO x1215045469_DOUT_02=DOU2392
+ DOU2709 = OBJECT:new(4, mm_1215045469, 2, "DOU2709")
+-- NAME_IO x1215045469_DOUT_03=DOU2709
+ DOU2799 = OBJECT:new(4, mm_1215045469, 3, "DOU2799")
+-- NAME_IO x1215045469_DOUT_04=DOU2799
+ DOU2053 = OBJECT:new(4, mm_1215045469, 4, "DOU2053")
+-- NAME_IO x1215045469_DOUT_05=DOU2053
+ DOU1541 = OBJECT:new(4, mm_1215045469, 5, "DOU1541")
+-- NAME_IO x1215045469_DOUT_06=DOU1541
+ DOU8089 = OBJECT:new(4, mm_1215045469, 6, "DOU8089")
+-- NAME_IO x1215045469_DOUT_07=DOU8089
+ DOU7542 = OBJECT:new(4, mm_1215045469, 7, "DOU7542")
+-- NAME_IO x1215045469_DOUT_08=DOU7542
+ DIN9325 = OBJECT:new(3, mm_1215045469, 0, "DIN9325")
+-- NAME_IO x1215045469_DIN_01=DIN9325
+ DIN0318 = OBJECT:new(3, mm_1215045469, 1, "DIN0318")
+-- NAME_IO x1215045469_DIN_02=DIN0318
+ DIN5802 = OBJECT:new(3, mm_1215045469, 2, "DIN5802")
+-- NAME_IO x1215045469_DIN_03=DIN5802
+ DIN0377 = OBJECT:new(3, mm_1215045469, 3, "DIN0377")
+-- NAME_IO x1215045469_DIN_04=DIN0377
+ DIN2139 = OBJECT:new(3, mm_1215045469, 4, "DIN2139")
+-- NAME_IO x1215045469_DIN_05=DIN2139
+ DIN3890 = OBJECT:new(3, mm_1215045469, 5, "DIN3890")
+-- NAME_IO x1215045469_DIN_06=DIN3890
+ DIN2735 = OBJECT:new(3, mm_1215045469, 6, "DIN2735")
+-- NAME_IO x1215045469_DIN_07=DIN2735
+ DIN4429 = OBJECT:new(3, mm_1215045469, 7, "DIN4429")
+-- NAME_IO x1215045469_DIN_08=DIN4429
+ POW7249 = OBJECT:new(12, mm_1215045469, 0, "POW7249")
+-- NAME_IO x1215045469_PowerSupplyVoltage_01=POW7249
+ DIN2072 = OBJECT:new(3, mm_1215045470, 0, "DIN2072")
+-- NAME_IO x1215045470_DIN_01=DIN2072
+ DIN1463 = OBJECT:new(3, mm_1215045470, 1, "DIN1463")
+-- NAME_IO x1215045470_DIN_02=DIN1463
+ POW1715 = OBJECT:new(12, mm_1215045470, 0, "POW1715")
+-- NAME_IO x1215045470_PowerSupplyVoltage_01=POW1715
+ ONE0981 = OBJECT:new(23, mm_2990262196, 0, "ONE0981")
+-- NAME_IO x2990262196_ONEW_SENSOR_01=ONE0981
+ ONE1922 = OBJECT:new(23, mm_2980487156, 0, "ONE1922")
+-- NAME_IO x2980487156_ONEW_SENSOR_01=ONE1922
+ ONE8597 = OBJECT:new(23, mm_2985748876, 0, "ONE8597")
+-- NAME_IO x2985748876_ONEW_SENSOR_01=ONE8597
+ ONE0622 = OBJECT:new(23, mm_2984567218, 0, "ONE0622")
+-- NAME_IO x2984567218_ONEW_SENSOR_01=ONE0622
+ ONE2711 = OBJECT:new(23, mm_1631074802, 0, "ONE2711")
+-- NAME_IO x1631074802_ONEW_SENSOR_01=ONE2711
+ ONE5151 = OBJECT:new(23, mm_2989983894, 0, "ONE5151")
+-- NAME_IO x2989983894_ONEW_SENSOR_01=ONE5151
+ ONE4073 = OBJECT:new(23, mm_2984707998, 0, "ONE4073")
+-- NAME_IO x2984707998_ONEW_SENSOR_01=ONE4073
+ ONE1035 = OBJECT:new(23, mm_2989697745, 0, "ONE1035")
+-- NAME_IO x2989697745_ONEW_SENSOR_01=ONE1035
+ ONE2284 = OBJECT:new(23, mm_2982430175, 0, "ONE2284")
+-- NAME_IO x2982430175_ONEW_SENSOR_01=ONE2284
+
+
+function toboolean(value)
+    local valueType = type(value)
+    if valueType == "boolean" then
+      return value
+    elseif valueType == "number" then
+      return value ~= 0
+    elseif valueType == "string" then
+      local numeric = tonumber(value)
+      if numeric ~= nil then
+         return numeric ~= 0
+      elseif value == "false" then
+         return false
+      end
+      return value and true
+    elseif valueType == "nil" then
+      return false
+    end
+    return value and true
+end
+
+function setVar(name, value)
+    t = _type[name]
+    if(t == "string") then
+        _G[name] = tostring(value)
+    elseif(t == "number") then
+        _G[name] = tonumber(value)
+    elseif(t == "boolean") then
+        _G[name] = toboolean(value)
+    else
+        _G[name] = value
+    end
+end
+
+function getVar(name)
+	return _G[name]
+end
+
+
+
+function OnInit()
+
+-- INIT_CLU_OBJECTS
+CLU1215045468:set(18, 1)
+CLU1215045468:set(20, 50)
+CLU1215045468:set(21, 230)
+CLU1215045468:set(22, "tempus1.gum.gov.pl")
+CLU1215045468:set(23, 0)
+CLU1215045468:set(25, "8.8.8.8")
+CLU1215045468:set(26, "8.8.4.4")
+CLU1215045468:set(28, 0.5)
+CLU1215045468:set(29, 25)
+CLU1215045468:set(30, 23)
+CLU1215045468:set(31, 0)
+CLU1215045468:set(33, 0)
+CLU1215045468:set(34, "")
+DOU5013:set(0, 0)
+DOU5013:set(6, 0)
+DOU5013:set(1, 0)
+DOU5013:set(2, 0)
+DOU2392:set(0, 0)
+DOU2392:set(6, 0)
+DOU2392:set(1, 0)
+DOU2392:set(2, 0)
+DOU2709:set(0, 0)
+DOU2709:set(6, 0)
+DOU2709:set(1, 0)
+DOU2709:set(2, 0)
+DOU2799:set(0, 0)
+DOU2799:set(6, 0)
+DOU2799:set(1, 0)
+DOU2799:set(2, 0)
+DOU2053:set(0, 0)
+DOU2053:set(6, 0)
+DOU2053:set(1, 0)
+DOU2053:set(2, 0)
+DOU1541:set(0, 0)
+DOU1541:set(6, 0)
+DOU1541:set(1, 0)
+DOU1541:set(2, 0)
+DOU8089:set(0, 0)
+DOU8089:set(6, 0)
+DOU8089:set(1, 0)
+DOU8089:set(2, 0)
+DOU7542:set(0, 0)
+DOU7542:set(6, 0)
+DOU7542:set(1, 0)
+DOU7542:set(2, 0)
+DIN9325:set(1, 0)
+DIN9325:set(2, 500)
+DIN9325:set(3, 100)
+DIN9325:set(6, 0)
+DIN9325:set(4, 0)
+DIN9325:set(5, 0)
+DIN0318:set(1, 0)
+DIN0318:set(2, 500)
+DIN0318:set(3, 100)
+DIN0318:set(6, 0)
+DIN0318:set(4, 0)
+DIN0318:set(5, 0)
+DIN5802:set(1, 0)
+DIN5802:set(2, 500)
+DIN5802:set(3, 100)
+DIN5802:set(6, 0)
+DIN5802:set(4, 0)
+DIN5802:set(5, 0)
+DIN0377:set(1, 0)
+DIN0377:set(2, 500)
+DIN0377:set(3, 100)
+DIN0377:set(6, 0)
+DIN0377:set(4, 0)
+DIN0377:set(5, 0)
+DIN2139:set(1, 0)
+DIN2139:set(2, 500)
+DIN2139:set(3, 100)
+DIN2139:set(6, 0)
+DIN2139:set(4, 0)
+DIN2139:set(5, 0)
+DIN3890:set(1, 0)
+DIN3890:set(2, 500)
+DIN3890:set(3, 100)
+DIN3890:set(6, 0)
+DIN3890:set(4, 0)
+DIN3890:set(5, 0)
+DIN2735:set(1, 0)
+DIN2735:set(2, 500)
+DIN2735:set(3, 100)
+DIN2735:set(6, 0)
+DIN2735:set(4, 0)
+DIN2735:set(5, 0)
+DIN4429:set(1, 0)
+DIN4429:set(2, 500)
+DIN4429:set(3, 100)
+DIN4429:set(6, 0)
+DIN4429:set(4, 0)
+DIN4429:set(5, 0)
+POW7249:set(3, 0.5)
+POW7249:set(5, 21)
+POW7249:set(6, 24)
+DIN2072:set(1, 0)
+DIN2072:set(2, 500)
+DIN2072:set(3, 100)
+DIN2072:set(6, 0)
+DIN2072:set(4, 0)
+DIN2072:set(5, 0)
+DIN1463:set(1, 0)
+DIN1463:set(2, 500)
+DIN1463:set(3, 100)
+DIN1463:set(6, 0)
+DIN1463:set(4, 0)
+DIN1463:set(5, 0)
+POW1715:set(3, 0.5)
+POW1715:set(5, 21)
+POW1715:set(6, 24)
+ONE0981:set(1, 0.5)
+ONE0981:set(2, -55)
+ONE0981:set(3, 125)
+ONE0981:set(7, 0)
+ONE1922:set(1, 0.5)
+ONE1922:set(2, -55)
+ONE1922:set(3, 125)
+ONE1922:set(7, 0)
+ONE8597:set(1, 0.5)
+ONE8597:set(2, -55)
+ONE8597:set(3, 125)
+ONE8597:set(7, 0)
+ONE0622:set(1, 0.5)
+ONE0622:set(2, -55)
+ONE0622:set(3, 125)
+ONE0622:set(7, 0)
+ONE2711:set(1, 0.5)
+ONE2711:set(2, -55)
+ONE2711:set(3, 125)
+ONE2711:set(7, 0)
+ONE5151:set(1, 0.5)
+ONE5151:set(2, -55)
+ONE5151:set(3, 125)
+ONE5151:set(7, 0)
+ONE4073:set(1, 0.5)
+ONE4073:set(2, -55)
+ONE4073:set(3, 125)
+ONE4073:set(7, 0)
+ONE1035:set(1, 0.5)
+ONE1035:set(2, -55)
+ONE1035:set(3, 125)
+ONE1035:set(7, 0)
+ONE2284:set(1, 0.5)
+ONE2284:set(2, -55)
+ONE2284:set(3, 125)
+ONE2284:set(7, 0)
+
+end
+
+CLU1215045468:add_event(0, OnInit)

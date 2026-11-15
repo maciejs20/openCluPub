@@ -1,0 +1,202 @@
+{
+ "internal_free": 61200,
+ "internal_min_free": 48800,
+ "internal_largest": 28672,
+ "internal_free_limit": 12288,
+ "internal_largest_limit": 4096,
+ "stack_limit": 512,
+ "heap_low": false,
+ "stack_low": true,
+ "sram": {
+  "total": 180000,
+  "free": 61200,
+  "largest": 28672,
+  "min_free": 48800,
+  "used": 118800,
+  "listed": 5984,
+  "unattributed": 112816,
+  "blocks": [
+   {
+    "name": "log ring",
+    "owner": "log",
+    "bytes": 1728,
+    "count": 8,
+    "item_bytes": 216
+   },
+   {
+    "name": "mqtt outbox",
+    "owner": "mqtt",
+    "bytes": 2048,
+    "count": 1
+   },
+   {
+    "name": "registry rows",
+    "owner": "mem",
+    "bytes": 1408,
+    "count": 1
+   },
+   {
+    "name": "telnet queue",
+    "owner": "clu",
+    "bytes": 800,
+    "count": 1
+   }
+  ]
+ },
+ "psram": {
+  "total": 0,
+  "free": 0,
+  "largest": 0,
+  "min_free": 0,
+  "used": 0,
+  "listed": 0,
+  "unattributed": 0,
+  "blocks": [],
+  "xip": {
+   "page_bytes": 65536,
+   "text_bytes": 0,
+   "rodata_bytes": 0,
+   "text_in_psram": false,
+   "rodata_in_psram": false,
+   "text_pages": 0,
+   "rodata_pages": 0,
+   "bytes": 0,
+   "assets_moved_bytes": 0,
+   "rodata_pages_saved": 0,
+   "rodata_pages_before": 0,
+   "saved_bytes": 0
+  }
+ },
+ "flash": {
+  "chip_bytes": 4194304,
+  "partitions": [
+   {"label": "nvs", "type": "data", "subtype": "nvs", "offset": 36864, "size": 20480},
+   {"label": "otadata", "type": "data", "subtype": "ota", "offset": 57344, "size": 8192},
+   {"label": "app0", "type": "app", "subtype": "ota_0", "offset": 65536, "size": 1966080, "running": true,
+    "image_bytes": 1738944},
+   {"label": "app1", "type": "app", "subtype": "ota_1", "offset": 2031616, "size": 1966080, "running": false,
+    "image_bytes": 1738944},
+   {"label": "storage", "type": "data", "subtype": "spiffs", "offset": 3997696, "size": 131072,
+    "fs_total": 131072, "fs_used": 53248},
+   {"label": "coredump", "type": "data", "subtype": "coredump", "offset": 4128768, "size": 65536}
+  ],
+  "nvs": {
+   "used_entries": 212,
+   "free_entries": 418,
+   "total_entries": 630,
+   "namespaces": 4
+  }
+ },
+ "registry": {
+  "ready": true,
+  "in_psram": true,
+  "tracked": 37,
+  "dropped": 0,
+  "missed": 0
+ },
+ "stacks": [
+  {
+   "name": "app",
+   "bytes": 8192,
+   "running": true,
+   "psram": false,
+   "min_free": 4300,
+   "stack_free": 4300,
+   "stack_low": false
+  },
+  {
+   "name": "net",
+   "bytes": 6144,
+   "running": true,
+   "psram": false,
+   "min_free": 2867,
+   "stack_free": 2867,
+   "stack_low": false
+  },
+  {
+   "name": "clu",
+   "bytes": 12288,
+   "running": true,
+   "psram": false,
+   "min_free": 7270,
+   "stack_free": 7270,
+   "stack_low": false
+  },
+  {
+   "name": "log",
+   "bytes": 3072,
+   "running": true,
+   "psram": false,
+   "min_free": 480,
+   "stack_free": 480,
+   "stack_low": true
+  },
+  {
+   "name": "cluplug",
+   "bytes": 4096,
+   "running": true,
+   "psram": false,
+   "min_free": 2765,
+   "stack_free": 2765,
+   "stack_low": false
+  },
+  {
+   "name": "httpd",
+   "bytes": 6144,
+   "running": true,
+   "psram": false,
+   "min_free": 3686,
+   "stack_free": 3686,
+   "stack_low": false
+  }
+ ],
+ "objects": {
+  "bytes": 0,
+  "internal_bytes": 0
+ },
+ "boot_steps": [
+  {
+   "name": "log ring",
+   "owner": "app",
+   "bytes": 1728,
+   "free_after": 118272,
+   "largest_after": 98304
+  },
+  {
+   "name": "net init",
+   "owner": "net",
+   "bytes": 9840,
+   "free_after": 108432,
+   "largest_after": 90112
+  },
+  {
+   "name": "eth start",
+   "owner": "net",
+   "bytes": 22400,
+   "free_after": 86032,
+   "largest_after": 65536
+  },
+  {
+   "name": "mqtt client",
+   "owner": "mqtt",
+   "bytes": 6200,
+   "free_after": 79832,
+   "largest_after": 61440
+  },
+  {
+   "name": "plugins",
+   "owner": "cluplug",
+   "bytes": 8400,
+   "free_after": 71432,
+   "largest_after": 40960
+  },
+  {
+   "name": "grenton files",
+   "owner": "clu",
+   "bytes": 10232,
+   "free_after": 61200,
+   "largest_after": 28672
+  }
+ ],
+ "boot_steps_dropped": 0
+}

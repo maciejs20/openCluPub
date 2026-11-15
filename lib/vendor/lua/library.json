@@ -1,0 +1,29 @@
+{
+  "name": "lua",
+  "version": "5.3.6",
+  "description": "Lua 5.3.6, źródła oficjalne bez zmian (docs/grenton.md, D-02). lua.c i luac.c są wyłączone z kompilacji, bo mają własny main().",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "srcFilter": [
+      "+<*.c>",
+      "-<lua.c>",
+      "-<luac.c>"
+    ],
+    "flags": [
+      "-Wno-error",
+      "-Wno-unused-parameter",
+      "-Wno-unused-function",
+      "-include lua_stack_guard_c.h",
+      "-include lua_compat_c.h"
+    ]
+  },
+  "dependencies": [
+    {
+      "name": "clu_lua_stack_guard"
+    },
+    {
+      "name": "clu_lua_compat"
+    }
+  ]
+}

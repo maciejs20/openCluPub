@@ -1,0 +1,563 @@
+{
+ "board": "kc868-a2v3",
+ "config": "missing",
+ "rev": 1,
+ "pins": [
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 0,
+   "role": "button",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "przycisk S2 (Download)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 1,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet W5500 – RESET"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 2,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet W5500 – INT"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 3,
+   "role": "strap",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "pin rozruchowy (JTAG), rezystor na płytce"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 4,
+   "role": "none",
+   "caps": 127,
+   "strapping": false,
+   "available": true,
+   "connector": "P7 pin 1 (FIO1)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 5,
+   "role": "none",
+   "caps": 127,
+   "strapping": false,
+   "available": true,
+   "connector": "P7 pin 2 (FIO2)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 6,
+   "role": "none",
+   "caps": 127,
+   "strapping": false,
+   "available": true,
+   "connector": "P7 pin 3 (FIO3)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 7,
+   "role": "rs485_tx",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "RS485 TXD (nadajnik płytki) – nie jako GPIO"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 8,
+   "role": "none",
+   "caps": 59,
+   "strapping": false,
+   "available": true,
+   "connector": "P6 TMP2 (1-Wire)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 9,
+   "role": "none",
+   "caps": 127,
+   "strapping": false,
+   "available": true,
+   "connector": "P4 pin 4 (gniazdo GSM, RXD)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 10,
+   "role": "none",
+   "caps": 127,
+   "strapping": false,
+   "available": true,
+   "connector": "P4 pin 3 (gniazdo GSM, TXD)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 11,
+   "role": "sd_spi",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "microSD (gniazdo)",
+   "reason": "microSD CS – nieużywane"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 12,
+   "role": "sd_spi",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "microSD (gniazdo)",
+   "reason": "microSD MOSI – nieużywane"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 13,
+   "role": "sd_spi",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "microSD (gniazdo)",
+   "reason": "microSD SCK – nieużywane"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 14,
+   "role": "sd_spi",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "microSD (gniazdo)",
+   "reason": "microSD MISO – nieużywane"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 15,
+   "role": "rs485_rx",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "RS485 RXD (nadajnik płytki) – nie jako GPIO"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "esp32",
+    "use": "din",
+    "label": "gpio16"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 16,
+   "role": "none",
+   "caps": 257,
+   "strapping": false,
+   "available": true,
+   "connector": "P6 DI1 (transoptor)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "esp32",
+    "use": "din",
+    "label": "gpio17"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 17,
+   "role": "none",
+   "caps": 257,
+   "strapping": false,
+   "available": true,
+   "connector": "P6 DI2 (transoptor)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "onewire",
+    "use": "onewire",
+    "label": "ow1"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 18,
+   "role": "none",
+   "caps": 59,
+   "strapping": false,
+   "available": true,
+   "connector": "P6 TMP1 (1-Wire)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 19,
+   "role": "usb_jtag",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "USB D− (USB-Serial-JTAG, gniazdo USB-C)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 20,
+   "role": "usb_jtag",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "USB D+ (USB-Serial-JTAG, gniazdo USB-C)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 21,
+   "role": "sd_spi",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "microSD (gniazdo)",
+   "reason": "microSD wykrycie karty – nieużywane"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 35,
+   "role": "psram",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "pamięć PSRAM (moduł R8)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 36,
+   "role": "psram",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "pamięć PSRAM (moduł R8)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 37,
+   "role": "psram",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "pamięć PSRAM (moduł R8)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 38,
+   "role": "none",
+   "caps": 123,
+   "strapping": false,
+   "available": true,
+   "connector": "P7 pin 4 (FIO4)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "esp32",
+    "use": "dout",
+    "label": "gpio39"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 39,
+   "role": "none",
+   "caps": 2,
+   "strapping": false,
+   "available": false,
+   "connector": "P12 przekaźnik K2"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "esp32",
+    "use": "dout",
+    "label": "gpio40"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 40,
+   "role": "none",
+   "caps": 2,
+   "strapping": false,
+   "available": false,
+   "connector": "P11 przekaźnik K1"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 41,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet W5500 – CS"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 42,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet W5500 – SCLK"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 43,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet W5500 – MOSI (pin UART0 TXD)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 44,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet W5500 – MISO (pin UART0 RXD)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 45,
+   "role": "strap",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "pin rozruchowy (napięcie flash), rezystor na płytce"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 46,
+   "role": "strap",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "pin rozruchowy, rezystor na płytce"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 47,
+   "role": "i2c_scl",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "P8",
+   "reason": "I2C płytki (DS3231, EEPROM, OLED, złącze P8) – SCL"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 48,
+   "role": "i2c_sda",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "connector": "P8",
+   "reason": "I2C płytki (DS3231, EEPROM, OLED, złącze P8) – SDA"
+  }
+ ],
+ "functions": [],
+ "buses": {
+  "onewire": [
+   {
+    "id": "ow1",
+    "enabled": true,
+    "gpio": 18
+   },
+   {
+    "id": "ow2",
+    "enabled": false,
+    "gpio": 8
+   }
+  ],
+  "rs485": [
+   {
+    "id": "rs485-1",
+    "name": "RS485",
+    "enabled": false,
+    "uart": "board",
+    "tx": null,
+    "rx": null,
+    "de": null,
+    "baud": 9600,
+    "parity": "none",
+    "stop": 1
+   }
+  ],
+  "i2c": [],
+  "expanders": [],
+  "board_bus": {
+   "sda": 48,
+   "scl": 47,
+   "hz": 400000,
+   "reserved": [
+    {
+     "first": 60,
+     "last": 60,
+     "owner": "wyświetlacz OLED SSD1306 (ekran serwisowy)"
+    },
+    {
+     "first": 80,
+     "last": 80,
+     "owner": "EEPROM płytki (24C64)"
+    },
+    {
+     "first": 104,
+     "last": 104,
+     "owner": "DS3231 (zegar RTC płytki)"
+    }
+   ]
+  },
+  "uart_units": [
+   2
+  ],
+  "max": {
+   "uart": 2,
+   "onewire": 4,
+   "i2c": 1
+  }
+ }
+}

@@ -1,0 +1,26 @@
+{
+  "note": "Klucze syntetyczne. To nie są stałe fabryczne Grentona.",
+  "mix": {
+    "base": "11111111111111111111111111111111",
+    "secret": "ABCDEFGH",
+    "out": "50535255545756595956575455525350"
+  },
+  "mangle": {
+    "input": "ff05",
+    "output": "fae2"
+  },
+  "pkcs7": {
+    "key": "00112233445566778899aabbccddeeff",
+    "iv": "ffeeddccbbaa99887766554433221100",
+    "plain": "616263",
+    "cipher": "5467a363998369d08208e9c49c32d344"
+  },
+  "discoveryPlain": {
+    "rand": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "projectKey": "11223344556677889900aabbccddeeff",
+    "projectIv": "0102030405060708090a0b0c0d0e0f10",
+    "omIp": "10.0.0.2",
+    "plain": "77e7329e33ce066fa0266c73832279d28e6d324b106233d8a0ca03116d5a4d763a0102030405060708090a0b0c0d0e0f103a7265715f646973636f766572795f636c753a31302e302e302e320d0a"
+  },
+  "setKeyPlain": "44444444444444444444444444444444444444444444444444444444444444443a0102030405060708090a0b0c0d0e0f103a7265715f7365745f6b65793a11223344556677889900aabbccddeeff0d0a"
+}

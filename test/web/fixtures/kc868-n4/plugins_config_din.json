@@ -1,0 +1,45 @@
+{
+ "id": "din",
+ "type": "pcf857x",
+ "builtin": true,
+ "name": "Wejścia DI1–DI8 (PCF8574 0x22)",
+ "chip": "pcf8574",
+ "bus": "board",
+ "addr": 34,
+ "int": 16,
+ "active_low": true,
+ "channels": {
+  "di1": {
+   "mode": "din",
+   "invert": true
+  },
+  "di2": {
+   "mode": "din",
+   "invert": true
+  },
+  "di3": {
+   "mode": "din",
+   "invert": true
+  },
+  "di4": {
+   "mode": "din",
+   "invert": true
+  },
+  "di5": {
+   "mode": "din",
+   "invert": true
+  },
+  "di6": {
+   "mode": "din",
+   "invert": true
+  },
+  "di7": {
+   "mode": "din",
+   "invert": true
+  },
+  "di8": {
+   "mode": "din",
+   "invert": true
+  }
+ }
+}

@@ -1,0 +1,71 @@
+{
+ "overall": "fail",
+ "duration_ms": 57,
+ "results": [
+  {
+   "name": "psram",
+   "status": "pass",
+   "detail": "8192 KB, sterta 6336 KB, test 64 KB: 0 błędów"
+  },
+  {
+   "name": "flash",
+   "status": "pass",
+   "detail": "16 MB, JEDEC 0x204018"
+  },
+  {
+   "name": "partycje",
+   "status": "pass",
+   "detail": "uruchomiony app0, OTA do app1, coredump jest"
+  },
+  {
+   "name": "rollback",
+   "status": "pass",
+   "detail": "firmware potwierdzony"
+  },
+  {
+   "name": "nvs",
+   "status": "pass",
+   "detail": "wolne 410 z 504 wpisów"
+  },
+  {
+   "name": "ram",
+   "status": "pass",
+   "detail": "wolne 82 KB, min 67 KB, blok 31 KB"
+  },
+  {
+   "name": "ch422g",
+   "status": "pass",
+   "detail": "0x24: ok"
+  },
+  {
+   "name": "gt911",
+   "status": "fail",
+   "detail": "dotyk nie zainicjowany"
+  },
+  {
+   "name": "i2c",
+   "status": "warn",
+   "detail": "błędy od startu: 7"
+  },
+  {
+   "name": "lcd",
+   "status": "pass",
+   "detail": "panel RGB 800x480 aktywny"
+  },
+  {
+   "name": "lcd_psram",
+   "status": "warn",
+   "detail": "ekran bierze 63% przepustowości PSRAM"
+  },
+  {
+   "name": "wifi",
+   "status": "warn",
+   "detail": "openclu-demo, 10.77.11.47, -82 dBm"
+  },
+  {
+   "name": "czas",
+   "status": "pass",
+   "detail": "2026-10-10 07:05:12"
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "din_module_filter",
+  "version": "0.1.0",
+  "description": "Inertion input filter of the TF-Bus modules IO_MODULE_DIN_8 2.0.2 and DIGITAL_IN_FM 1.1.4 (stand-in for DIGITAL_INPUT_MINI_FM): window from the byte the CLU sends, sample-by-sample filter, pure logic. Tests: test_din_module_filter. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "clu_number": "*"
+  }
+}

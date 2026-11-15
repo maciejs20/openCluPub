@@ -1,0 +1,17 @@
+{
+  "name": "gate_objects",
+  "version": "0.1.0",
+  "description": "Object classes of the CLU_GATE_MODBUS identity (GATE CLU object fv578, GATE Timer v2, ModbusRTU master, Modbus RTU slave objects, ModbusClient and ModbusServer over TCP) over grenton_runtime and the shared clu_objects logic; registered by the firmware instead of the CLU classes in GATE mode (feature modbus). Thread safety: not thread-safe, module state; grenton task only.",
+  "dependencies": {
+    "grenton_runtime": "*",
+    "clu_objects": "*",
+    "object_table": "*",
+    "time_zones": "*",
+    "modbus_rtu": "*",
+    "clu_number": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

@@ -1,0 +1,10 @@
+# Literals the release scanner (platform/scripts/build/scan_release.py) accepts in the image although they hold a
+# deny-listed value.  Only names of firmware up to 0.9.x read once for the migration at the first start after the
+# update to 0.10.0 (op. 2026-11-05, Z-931; updates keep user data):
+# settings keys renamed to clu_sn, clu_pass, clu_identity (lib/core/settings_model/src/settings_legacy.cpp)
+grenton_sn
+grenton_pass
+grenton_identity
+# old ip_mode value (now "clu", settings_legacy.cpp) and old NVS namespace of the project key (now "clu_keys",
+# src/grenton/proto/keys/keys_nvs.cpp)
+grenton

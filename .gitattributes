@@ -1,0 +1,3 @@
+# Skrypty powłoki uruchamiane na macOS/Linux – zawsze LF (CRLF psuje bash).
+*.sh text eol=lf
+scripts/git-hooks/* text eol=lf

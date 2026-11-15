@@ -1,0 +1,9 @@
+{
+  "name": "grenton_ip",
+  "version": "0.1.0",
+  "description": "CLU IP address set from Object Manager (req_set_clu_ip) and the pending address state machine. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

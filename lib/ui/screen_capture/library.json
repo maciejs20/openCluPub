@@ -1,0 +1,9 @@
+{
+  "name": "screen_capture",
+  "version": "0.1.0",
+  "description": "Screen image for the web page (GET /api/screen): header and run-length packing of the frame. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

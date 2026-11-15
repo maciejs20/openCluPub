@@ -1,0 +1,9 @@
+{
+  "name": "log_repeat",
+  "version": "0.1.0",
+  "description": "Repeat filter of forwarded library log lines (LVGL warnings, Z-933): the same line again is counted, not logged. Pure logic, no hardware. Thread safety: no module state; one filter object per log source, used by its owner task only.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

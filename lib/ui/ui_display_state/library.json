@@ -1,0 +1,9 @@
+{
+  "name": "ui_display_state",
+  "version": "0.1.0",
+  "description": "Display state of the controller as the web page shows it (none, ok, failed) and the decisions that follow from it. Pure logic, built on every board. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

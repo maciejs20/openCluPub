@@ -1,0 +1,12 @@
+{
+  "name": "smartpanel_sensor",
+  "version": "0.1.0",
+  "description": "PANELSENSTEMP / PANELSENSLIGHT pure logic: CLU lSensClass conversions and report rule, SmartPanel module sampling, averaging and report threshold. Tests: test_smartpanel_sensor. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "dependencies": {
+    "smartpanel_panel": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

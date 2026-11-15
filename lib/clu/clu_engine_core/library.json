@@ -1,0 +1,17 @@
+{
+  "name": "clu_engine_core",
+  "version": "0.1.0",
+  "description": "Lua-free core shared by the Lua engine (grenton_runtime) and the static engine (clu_static_script, src/grenton/lite/): event ring, object timer, text builder, message fit, client table, the ReadableResult formatter (F-32), the CLU object model and OnInit gate (class 0) and the RemoteClu req: core (class 1). Built on every board. Thread safety: not thread-safe, module state; grenton task only.",
+  "keywords": [
+    "grenton",
+    "clu"
+  ],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "clu_number": "*",
+    "clu_xml_tables": "*"
+  }
+}

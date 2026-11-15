@@ -1,0 +1,9 @@
+{
+  "name": "telnet_shell",
+  "version": "0.1.0",
+  "description": "TF-Bus and Z-Wave commands of the port 24 shell with the CLU 5.13.02 handler texts. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

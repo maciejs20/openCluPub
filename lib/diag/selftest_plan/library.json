@@ -1,0 +1,14 @@
+{
+  "name": "diag_selftest_plan",
+  "version": "0.1.0",
+  "description": "Self-test item selection from the board features and network interfaces, and the Ethernet check verdict. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "dependencies": [
+    { "name": "board_spec" },
+    { "name": "net_uplink" },
+    { "name": "net_phy" }
+  ],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

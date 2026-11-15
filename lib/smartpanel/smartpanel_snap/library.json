@@ -1,0 +1,12 @@
+{
+  "name": "smart_panel_snap",
+  "version": "0.1.0",
+  "description": "SmartPanel snapshot data structures (PanelButtonSnap, PanelPageSnap, SmartPanelSnap) and snap_should_publish() comparison helper. Tests: test_smartpanel_snap. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "dependencies": {
+    "smartpanel_panel": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

@@ -1,0 +1,9 @@
+Skin: leather
+Source asset: Leather 030 (Leather030), colour map Leather030_2K-JPG_Color.jpg (2048 x 2048), stored here as source.jpg (1600 px)
+URL: https://ambientcg.com/view?id=Leather030
+Download: https://ambientcg.com/get?file=Leather030_2K-JPG.zip
+Author / site: ambientCG (ambientcg.com, Lennart Demes)
+Licence: CC0 1.0 Universal (Creative Commons Zero) – https://creativecommons.org/publicdomain/zero/1.0/
+         ambientCG licence statement: https://docs.ambientcg.com/license/
+Downloaded: 2026-10-15
+Derived files: 800x480.png (scripts/gen/skin_textures.py), assets/gen/skin_leather.jpg (scripts/gen/smartpanel_skins.py)

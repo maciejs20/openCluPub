@@ -1,0 +1,219 @@
+{
+ "limits": {
+  "per_hub": 20,
+  "total": 20
+ },
+ "bus": {
+  "enabled": true,
+  "state": "ok",
+  "scanning": false,
+  "scanned": true,
+  "last_scan_age_s": 1815
+ },
+ "buses": [
+  {
+   "id": "ow1",
+   "gpio": 14,
+   "state": "ok",
+   "sensors": 9,
+   "present": 9,
+   "lost": 0,
+   "crc_errors": 0,
+   "scanning": false,
+   "too_many": false,
+   "duplicate_roms": 0
+  }
+ ],
+ "mqtt_enabled": false,
+ "candidates": [
+  {
+   "rom": "28000000000003fc",
+   "sn": 100000038,
+   "family": "ds18b20",
+   "name": "1W 28000000000003fc",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28000000000003fc",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 29.1,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "28f49fa6b1220913",
+   "sn": 100000031,
+   "family": "ds18b20",
+   "name": "1W 28f49fa6b1220913",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28f49fa6b1220913",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 24,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "288ce9f6b1220903",
+   "sn": 100000035,
+   "family": "ds18b20",
+   "name": "1W 288ce9f6b1220903",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/288ce9f6b1220903",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 26,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "28b2e1e4b12209fc",
+   "sn": 100000033,
+   "family": "ds18b20",
+   "name": "1W 28b2e1e4b12209fc",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28b2e1e4b12209fc",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 29,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "28f23938612206a2",
+   "sn": 100000029,
+   "family": "ds18b20",
+   "name": "1W 28f23938612206a2",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28f23938612206a2",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 27.6,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "28968837b2220706",
+   "sn": 100000037,
+   "family": "ds18b20",
+   "name": "1W 28968837b2220706",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28968837b2220706",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 29.4,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "289e07e7b12209f9",
+   "sn": 100000034,
+   "family": "ds18b20",
+   "name": "1W 289e07e7b12209f9",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/289e07e7b12209f9",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 27.1,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "28d12a33b2220748",
+   "sn": 100000036,
+   "family": "ds18b20",
+   "name": "1W 28d12a33b2220748",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28d12a33b2220748",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 24.1,
+     "age_s": 14
+    }
+   ]
+  },
+  {
+   "rom": "28df45c4b1220929",
+   "sn": 100000032,
+   "family": "ds18b20",
+   "name": "1W 28df45c4b1220929",
+   "duplicate": false,
+   "sources": [
+    {
+     "kind": "bus",
+     "target": "onewire/28df45c4b1220929",
+     "bus": "ow1",
+     "gpio": 14,
+     "found": true,
+     "present": true,
+     "lost": false,
+     "has_value": true,
+     "temp": 29.4,
+     "age_s": 14
+    }
+   ]
+  }
+ ]
+}

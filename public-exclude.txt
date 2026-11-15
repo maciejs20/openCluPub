@@ -1,0 +1,42 @@
+# Paths left out of the public copy openCluPub (platform/scripts/release/make_public.py --exclude-file, gitignore
+# syntax; docs/public-release.md). Each group says why.
+# Copyrighted vendor material: firmware dumps, decompiled code, manuals, icons, OM projects and their inventory.
+docs/non-free/
+docs/non-free-inventory.md
+docs/clu-firmware/
+docs/module-firmware/
+docs/smartpanel-firmware/
+tools/fw-analysis/
+docs/grentonProjekt/
+# Captures of the operator's house bus (module serials, installation layout); no build or test reads them.
+docs/tf-bus/
+# Agent instructions, supervisor and task files, agent skills, pinned rule set of the maintainer.
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.bob/
+nadzor/
+todo/
+docs/coding-rules/
+scripts/dev/cloud_session_start.sh
+docs/public-release.md
+# Internal development records: history, backlog, hardware test log, reviews, branch workflow of the maintainer.
+docs/archiwum/
+docs/testy.md
+docs/zaleglosci.md
+docs/code-review-*.md
+docs/git-workflow.md
+docs/git-jak-pracowac.md
+# Remote acceptance suite against the operator's devices and CLU (IP allow-list of his network).
+test/remote/
+# Maintainer-only tools (operator's Mac, rule sync, local espPlatform working copy) and their self-tests.
+scripts/flash/flash_mac.sh
+scripts/dev/sync_coding_rules.sh
+scripts/dev/platform_use.sh
+test/scripts/flash_mac/
+test/scripts/sync_coding_rules/
+test/scripts/platform_use/
+# Calibration measured on the operator's own sensors.
+scripts/provision/kc868-a8/
+# Synology file system metadata.
+@eaDir/

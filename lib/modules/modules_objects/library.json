@@ -1,0 +1,18 @@
+{
+  "name": "modules_objects",
+  "version": "0.1.0",
+  "description": "TF-Bus module object classes (IO_MODULE_DIN_8 inputs/outputs, AnalogIN/AnalogOUT, ONEW_SENSOR): Lua bindings over the module logic libraries (module_logic, button_timing, din_module_filter, value_events). Registered by clu_registry. Thread safety: not thread-safe, module state; grenton task only.",
+  "dependencies": {
+    "button_timing": "*",
+    "din_module_filter": "*",
+    "value_events": "*",
+    "module_logic": "*",
+    "grenton_proto": "*",
+    "object_table": "*",
+    "grenton_runtime": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

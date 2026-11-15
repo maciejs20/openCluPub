@@ -1,0 +1,9 @@
+{
+  "name": "clu_lua_compat",
+  "version": "0.1.0",
+  "description": "Text forms of the CLU Lua build (Z-589): the pointer text of tostring/print as bare lower-case hex like the CLU, through a snprintf wrapper force-included into the Lua sources (lib/vendor/lua stays unchanged, D-02). Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

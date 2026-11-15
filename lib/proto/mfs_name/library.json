@@ -1,0 +1,10 @@
+{
+  "name": "proto_mfs_name",
+  "version": "0.1.0",
+  "description": "MFS long file name character rule (MFS_is_valid_lfn) shared by the TFTP server and the port 24 shell. No hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "keywords": ["grenton", "mfs"],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

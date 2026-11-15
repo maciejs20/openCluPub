@@ -1,0 +1,16 @@
+{
+ "status": "not-ready",
+ "reason": "touch: panel dotykowy nie odpowiada",
+ "checks": {
+  "display": true,
+  "touch": false,
+  "safe_mode": true,
+  "memory": false,
+  "auth": false,
+  "firmware_confirmed": false,
+  "plugins": false
+ },
+ "version": "1.9.0",
+ "build": "1a2b3c4",
+ "uptime_s": 95
+}

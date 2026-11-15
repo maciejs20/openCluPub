@@ -1,0 +1,9 @@
+{
+  "name": "clu_lua_stack_guard",
+  "version": "0.1.0",
+  "description": "C-stack guard of the Lua VM (Z-545): lua_lock check of the stack pointer against the guarded task stack. Pure logic, bounds injected by the host.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

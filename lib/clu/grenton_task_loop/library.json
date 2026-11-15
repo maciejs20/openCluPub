@@ -1,0 +1,9 @@
+{
+  "name": "grenton_task_loop",
+  "version": "0.1.0",
+  "description": "Pure decisions of the Grenton task loop: delay calculation, operator request priority, discovery and refresh_modules timing, object settings save interval. Firmware calls these functions and performs the hardware actions itself. No hardware, no logging; any thread, no shared state.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

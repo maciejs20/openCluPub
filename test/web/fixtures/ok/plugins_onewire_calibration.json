@@ -1,0 +1,28 @@
+{
+ "enabled": true,
+ "active": true,
+ "pending": false,
+ "no_memory": false,
+ "file": "ok",
+ "count": 2,
+ "applied": 1,
+ "max": 160,
+ "a_min": 0.5,
+ "a_max": 1.5,
+ "b_min": -10,
+ "b_max": 10,
+ "items": [
+  {
+   "id": "2800000000000140",
+   "a": 0.984573,
+   "b": 1.093883,
+   "enabled": true
+  },
+  {
+   "id": "28000000000003fc",
+   "a": 0.993452,
+   "b": 0.898702,
+   "enabled": false
+  }
+ ]
+}

@@ -1,0 +1,367 @@
+{
+ "board": "kc868-a8",
+ "config": "missing",
+ "rev": 1,
+ "pins": [
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 0,
+   "role": "button",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "BOOT – tryb serwisowy"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 1,
+   "role": "uart0_tx",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "UART0 TXD → CH340 (konsola USB)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 2,
+   "role": "rf433",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "odbiornik/nadajnik 433 MHz"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 3,
+   "role": "uart0_rx",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "UART0 RXD ← CH340 (konsola USB)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 4,
+   "role": "i2c_sda",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "I2C SDA płytki (PCF8574 0x22, 0x24, złącze I2C)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 5,
+   "role": "i2c_scl",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "I2C SCL płytki (PCF8574 0x22, 0x24, złącze I2C)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 12,
+   "role": "strap",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "MTDI – napięcie flash"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "esp32",
+    "use": "din",
+    "label": "gpio13"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 13,
+   "role": "none",
+   "caps": 59,
+   "strapping": false,
+   "available": true,
+   "connector": "TEM/HUMI 2#"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "onewire",
+    "use": "onewire",
+    "label": "ow1"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 14,
+   "role": "none",
+   "caps": 59,
+   "strapping": false,
+   "available": true,
+   "connector": "TEM/HUMI 1#"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 15,
+   "role": "rf433",
+   "caps": 0,
+   "strapping": true,
+   "available": false,
+   "reason": "odbiornik/nadajnik 433 MHz"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 16,
+   "role": "expander_int",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "przerwanie PCF8574 0x22 (wejścia)"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 17,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – zegar RMII 50 MHz"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 18,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – MDIO"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 19,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – RMII TXD0"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 21,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – RMII TX_EN"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 22,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – RMII TXD1"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 23,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – MDC"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 25,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – RMII RXD0"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 26,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – RMII RXD1"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 27,
+   "role": "eth",
+   "caps": 0,
+   "strapping": false,
+   "available": false,
+   "reason": "Ethernet – RMII CRS_DV"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": {
+    "plugin": "esp32",
+    "use": "din",
+    "label": "gpio32"
+   },
+   "conflict": [],
+   "warning": null,
+   "gpio": 32,
+   "role": "none",
+   "caps": 59,
+   "strapping": false,
+   "available": true,
+   "connector": "TEM/HUMI 3#"
+  },
+  {
+   "no_pull": false,
+   "ain_full_scale_mv": 0,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 33,
+   "role": "none",
+   "caps": 59,
+   "strapping": false,
+   "available": true,
+   "connector": "TEM/HUMI 4#"
+  },
+  {
+   "no_pull": true,
+   "ain_full_scale_mv": 5000,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 34,
+   "role": "none",
+   "caps": 165,
+   "strapping": false,
+   "available": true,
+   "connector": "A1 0–5 V"
+  },
+  {
+   "no_pull": true,
+   "ain_full_scale_mv": 5000,
+   "owner": null,
+   "conflict": [],
+   "warning": null,
+   "gpio": 35,
+   "role": "none",
+   "caps": 165,
+   "strapping": false,
+   "available": true,
+   "connector": "A2 0–5 V"
+  }
+ ],
+ "functions": [],
+ "buses": {
+  "onewire": [
+   {
+    "id": "ow1",
+    "enabled": true,
+    "gpio": 14
+   }
+  ],
+  "rs485": [],
+  "i2c": [],
+  "expanders": [],
+  "board_bus": {
+   "sda": 4,
+   "scl": 5,
+   "hz": 400000,
+   "reserved": [
+    {
+     "first": 34,
+     "last": 34,
+     "owner": "PCF8574 wejścia"
+    },
+    {
+     "first": 36,
+     "last": 36,
+     "owner": "PCF8574 przekaźniki"
+    }
+   ]
+  },
+  "uart_units": [],
+  "max": {
+   "uart": 0,
+   "onewire": 1,
+   "i2c": 0
+  }
+ }
+}
