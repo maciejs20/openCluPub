@@ -10,6 +10,7 @@
 
 #include <cstring>
 
+#include "core/flash_writes.h"
 #include "core/log.h"
 
 namespace grenton::keys_nvs
@@ -78,7 +79,9 @@ void erase_old_namespace()
   if (err != ESP_OK)
   {
     LOGW(kTag, "NVS old key namespace erase failed: %s", esp_err_to_name(err));
+    return;
   }
+  flash_writes::note("keys", 0);
 }
 
 } // namespace
@@ -129,6 +132,7 @@ bool save(const proto::KeyPair &pair)
     LOGW(kTag, "NVS pair write failed: %s", esp_err_to_name(err));
     return false;
   }
+  flash_writes::note("keys", sizeof blob);
   return true;
 }
 
@@ -159,6 +163,7 @@ bool clear()
     LOGW(kTag, "NVS pair clear failed: %s", esp_err_to_name(erase_failed ? err : committed));
     return false;
   }
+  flash_writes::note("keys", 0);
   return true;
 }
 
@@ -194,6 +199,7 @@ SeedState device_seed(std::uint8_t (&out)[kSeedLength])
     LOGW(kTag, "NVS device seed write failed: %s (seed valid for this boot only)", esp_err_to_name(err));
     return SeedState::Volatile;
   }
+  flash_writes::note("keys", sizeof out);
   return SeedState::Stored;
 }
 

@@ -701,7 +701,8 @@ constexpr uint32_t kBacklightRetryMs = 1000;
 // The pixel clock returns to the active value only at the next VSYNC, so one slow
 // frame may delay the wake by at most 100 ms: pclk >= 820 x 500 clocks / 0.1 s = 4.1 MHz; 4.3 MHz gives
 // a frame of about 95.3 ms (checked by a static_assert in src/bsp/display/display.cpp).
-// The active CPU clock is CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ of the SDK (240 MHz).
+// The active CPU clock is the cpu_clock setting (1.11.0, default 240 MHz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ of the SDK);
+// the screen-off clock is the lower-power of the setting and this one (a setting of 80 MHz stays 80 MHz).
 constexpr cpu_clock::Mode kScreenOffCpu = cpu_clock::Mode::Auto;
 // Longest delay of the wake caused by one slow frame (operator decision 2026-10-12).
 constexpr uint32_t kScreenWakeMaxFrameMs = 100;
@@ -757,6 +758,10 @@ constexpr uint32_t kServiceModeEthWaitMs = 60000;
 // op. 2026-10-29: 10 000 -> 3 000 ms (Z-882: the plugins were ready ~0.19 s after boot on the KC868-A2v3, so the cap
 // only bounds a hung plugin start, and the CLU emulation must come up as fast as possible).
 constexpr uint32_t kGrentonAfterPluginsMaxMs = 3000;
+// The CLU emulation starts only when the uplink (Wi-Fi or LAN) has an address (operator 2026-11-17: before that the
+// CLU serves nobody), at most this long after the plugins started; a board with no reachable network then runs its
+// project without it.  The pin sample gaps before the start are not irregularities (plugins StartLate).
+constexpr uint32_t kGrentonNetWaitMaxMs = 30000;
 // Ethernet start: attempts of ETH.begin() before PhyNotFound is final (a PHY that answers late at power-on), and the
 // time between them.
 constexpr uint8_t kEthStartAttempts = 3;
@@ -797,6 +802,11 @@ constexpr int8_t kWifiRoamThresholdDbm = -70;
 constexpr uint32_t kWifiRoamHoldMs = 30000;
 constexpr uint8_t kWifiRoamMarginDb = 8;
 constexpr uint32_t kWifiRoamMinIntervalMs = 5u * 60u * 1000u;
+// Periodic roam scan (espPlatform 0.18.0): 0 = off, the old behaviour; roaming itself is off above.
+constexpr uint32_t kWifiRoamPeriodicMs = 0;
+// Restart after a long station link loss (espPlatform 0.18.0): 0 = off, the old behaviour (a lost link is retried
+// without a restart; boards on Ethernet never bring the station up).
+constexpr uint32_t kWifiLinkLossRestartMs = 0;
 // Setup network name prefix: no vendor name in our device name (operator 2026-10-15), product name openClu
 // (op. 2026-11-06, Z-934).  The platform appends 4 hex digits of the MAC (wifi_ap.cpp "%s%02X%02X"); an SSID holds
 // at most 32 bytes.

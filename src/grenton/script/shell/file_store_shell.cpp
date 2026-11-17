@@ -12,6 +12,7 @@
 #include <new>
 
 #include "app/app_config.h"
+#include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "core/psram.h"
@@ -219,6 +220,10 @@ void FileStore::shell_copy_finish()
     LOGW(kTag, "shell copy: rename to %s failed", shell_.copy->final_path);
     LittleFS.remove(shell_.copy->tmp_path);
   }
+  else
+  {
+    flash_writes::note("shell", shell_.copy->pos);
+  }
   shell_copy_free();
   recount();
 }
@@ -270,6 +275,10 @@ bool FileStore::shell_rename(tftp::Volume volume, const char *from, const char *
     return false;
   }
   const bool ok = LittleFS.rename(old_path, new_path);
+  if (ok)
+  {
+    flash_writes::note("shell", 0);
+  }
   recount();
   return ok;
 }
@@ -284,7 +293,12 @@ bool FileStore::shell_mkdir(tftp::Volume volume, const char *dir)
   {
     return false;
   }
-  return LittleFS.mkdir(path);
+  const bool ok = LittleFS.mkdir(path);
+  if (ok)
+  {
+    flash_writes::note("shell", 0);
+  }
+  return ok;
 }
 
 // Removes an empty directory below the volume directory.
@@ -301,7 +315,12 @@ bool FileStore::shell_rmdir(tftp::Volume volume, const char *dir)
   const bool empty = folder && !first;
   first.close();
   folder.close();
-  return empty && LittleFS.rmdir(path);
+  const bool ok = empty && LittleFS.rmdir(path);
+  if (ok)
+  {
+    flash_writes::note("shell", 0);
+  }
+  return ok;
 }
 
 // fopen(name, "w") and fclose: an empty file (an existing one is truncated), the volume sizes counted again.
@@ -318,6 +337,7 @@ bool FileStore::shell_create_empty(tftp::Volume volume, const char *name)
     return false;
   }
   file.close();
+  flash_writes::note("shell", 0);
   recount();
   return true;
 }

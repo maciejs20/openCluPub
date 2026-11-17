@@ -118,15 +118,24 @@ void Model::key_set(uint8_t q, uint8_t m, uint8_t v) noexcept
 // `touch_key_value` 0xba28: the value, 2 while locked.
 uint8_t Model::key_value(uint8_t q) const noexcept
 {
-  return q < detail::kQuarters && keys_[q].mode != kLocked ? keys_[q].value : kValueLocked;
+  return q < detail::kQuarters ? key_value_of(keys_[q]) : kValueLocked;
+}
+
+// The value of one key, 2 while locked (`touch_key_value` 0xba28 without the index check).
+uint8_t Model::key_value_of(const detail::TouchKey &k) noexcept
+{
+  return k.mode != kLocked ? k.value : kValueLocked;
 }
 
 // `btn_on_quarter_change` 0x82ea: wake / redraw by the key mode, the event dispatch with the click feedback and the
 // LED feedback; a buttons-page event stores the value in the button and refreshes the quarters without LED codes.
+// `q` is 0..3, checked by every caller (key input, value set, all quarters); the key is read without a second index
+// check, so GCC sees no out-of-range path (-Warray-bounds, 1.10.1).
 void Model::on_quarter_change(uint8_t q, uint32_t now_ms) noexcept
 {
-  const uint8_t v = key_value(q);
-  const uint8_t m = keys_[q].mode;
+  const detail::TouchKey &k = keys_[q];
+  const uint8_t v = key_value_of(k);
+  const uint8_t m = k.mode;
   if (m <= kBistable)
   {
     disp_wake(now_ms);
@@ -150,7 +159,7 @@ void Model::on_quarter_change(uint8_t q, uint32_t now_ms) noexcept
   }
   else if (dispatch_event(q, v, store, now_ms))
   {
-    if (keys_[q].mode == kBistable)
+    if (k.mode == kBistable)
     {
       click_feedback(now_ms);
     }

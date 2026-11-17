@@ -78,8 +78,9 @@ void start_plugins()
   }
 }
 
-// Starts Grenton once the plugins finished their start (or the wait limit passed), unless the crash-loop escalation
-// left it out; logs the outcome once.  Returns true when this step is done.  loopTask only.
+// Starts Grenton once the plugins finished their start (or the wait limit passed) and the uplink has an address (or
+// cfg::kGrentonNetWaitMaxMs passed), unless the crash-loop escalation left it out; logs the outcome once and ends the
+// start grace of the pin samples (plugins::note_clu_started()).  Returns true when this step is done.  loopTask only.
 bool start_grenton_after_plugins()
 {
   const std::uint32_t now = static_cast<std::uint32_t>(millis());
@@ -88,10 +89,21 @@ bool start_grenton_after_plugins()
   {
     return false;
   }
+  // A snapshot that could not be read (read false) has uplink_up false: the next loop pass reads it again.
+  const bool uplink_up = net::status().uplink_up;
+  if (!net_uplink::grenton_net_ready(uplink_up, s_start.since_ms, now, cfg::kGrentonNetWaitMaxMs))
+  {
+    return false;
+  }
   if (s_start.plugins_on && !plugins::started())
   {
     LOGW(kTag, "plugins still starting after %u ms: CLU emulation starts now",
          static_cast<unsigned>(cfg::kGrentonAfterPluginsMaxMs));
+  }
+  if (!uplink_up)
+  {
+    LOGW(kTag, "no network after %u ms: CLU emulation starts without it",
+         static_cast<unsigned>(cfg::kGrentonNetWaitMaxMs));
   }
   const bool grenton_on = !supervisor::disabled(supervisor::Subsystem::Grenton);
   // What the plugins left for Grenton (Z-515): the grenton task runs its whole start before this task goes on.
@@ -102,6 +114,8 @@ bool start_grenton_after_plugins()
     supervisor::expect_task(supervisor::Task::Grenton);
     grenton::start();
   }
+  // The pin sample gaps count from here on (also when Grenton is left out: the start is over).
+  plugins::note_clu_started();
   if (grenton_on && s_start.plugins_on)
   {
     LOGI(kTag, "plugins and CLU emulation started");

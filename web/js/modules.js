@@ -8,7 +8,7 @@
 // are named as in Object Manager (D3); the supply voltage is a fact of the module line, not a port row.  Type, name
 // and serial number are behind „Edytuj nazwę i numer” (a fixed module has none).  A hub module
 // (DIGITAL_INPUT_MINI_FM, ANALOG_DIN) has one line
-// „Termometry 1-Wire: n z 20 · … · Termometry →” to „Źródła”, where thermometers are bound (D2,
+// „Termometry: n z 20 · … · Termometry →” to „Źródła”, where thermometers are bound (D2,
 // onewire.js); only a
 // locked board keeps its read-only table here.  „Podepnij
 // kolejno…” binds an expander's channels to the ports of an IO module in order; the count shows the board's
@@ -357,26 +357,6 @@ function pluginAnchor(target, ch) {
   if (target.startsWith('esp32/') || ch.exp) return 'chan-' + (ch.esp ? ch.id : termDomId(target));
   const views = { mqtt: 'mqtt-view', onewire: 'ow-view', modbus: 'mb-view' };
   return views[target.split('/')[0]] || '';
-}
-
-// Head of a port row: the port as OM names it (the id and the access in the title), its live value (modvalues.js),
-// the OM tree name (mono badge), range, an unknown channel badge and the „Źródło” link that opens
-// „Źródła”
-// at the row of the bound channel (on the port's own line, so a bound port stays one row).
-function portRowHead(mod, port, current, ch) {
-  const omName = mod.names && mod.names[port.id];
-  const range = valueRange(port);
-  const writable = port.kind === 'out' || port.kind === 'value_out';
-  const anchor = current ? pluginAnchor(current, ch) : '';
-  const link = anchor
-    ? h('button', { type: 'button', class: 'link', text: 'Źródło', onclick: () => openPluginPane(anchor) }) : null;
-  return h('div', { class: 'prow-id' },
-    h('b', { text: portShortName(port.id), translate: 'no',
-      title: `${port.id} · ${writable ? 'odczyt i zapis' : 'tylko odczyt'}` }),
-    portValueCell(mod.sn, typePorts(mod.type).indexOf(port), port),
-    omName ? h('span', { class: 'sym', text: omName, translate: 'no' }) : null,
-    range ? h('span', { class: 'prow-range', text: range }) : null,
-    current && !ch ? h('span', { class: 'badge warn', text: 'nieznany kanał' }) : null, link);
 }
 
 // 12 px lock of a port wired on the board.

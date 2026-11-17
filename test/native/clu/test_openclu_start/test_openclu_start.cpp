@@ -46,11 +46,23 @@ void test_grenton_after_plugins()
   TEST_ASSERT_TRUE(net_uplink::grenton_may_start(true, false, 0xFFFFFF00u, 0x00001288u, 5000));
 }
 
+// Grenton waits for the uplink address, at most the wait limit (exact boundary and timer wrap).
+void test_grenton_after_net()
+{
+  TEST_ASSERT_FALSE(net_uplink::grenton_net_ready(false, 1000, 1000, 30000));
+  TEST_ASSERT_FALSE(net_uplink::grenton_net_ready(false, 1000, 30999, 30000));
+  TEST_ASSERT_TRUE(net_uplink::grenton_net_ready(false, 1000, 31000, 30000));
+  TEST_ASSERT_TRUE(net_uplink::grenton_net_ready(true, 1000, 1000, 30000));
+  TEST_ASSERT_FALSE(net_uplink::grenton_net_ready(false, 0xFFFFFF00u, 0x00000100u, 30000));
+  TEST_ASSERT_TRUE(net_uplink::grenton_net_ready(false, 0xFFFFFF00u, 0x00007630u, 30000));
+}
+
 // Runs the tests of this suite.
 int main()
 {
   UNITY_BEGIN();
   RUN_TEST(test_start_step);
   RUN_TEST(test_grenton_after_plugins);
+  RUN_TEST(test_grenton_after_net);
   return UNITY_END();
 }

@@ -8,8 +8,9 @@
 //   2. driver life cycle of every bus (bsp/onewire_bus on RMT, one TX/RX pair per bus; a failed start is tried
 //      again after cfg::kOneWireRestartMs) and the pin conflict with the ESP32 plugin,
 //   3. bindings from the port-outputs snapshot (copied only when its seq changed): "onewire/<rom>" on the
-//      temperature port of a ONE_WIRE module; the ROM is the identity across buses (the target names no bus); a
-//      bound ROM no bus holds joins the table of the first running bus with room even before a scan,
+//      temperature port of a ONE_WIRE module or of a SmartPanel (a plain value there); the ROM is the identity
+//      across buses (the target names no bus); a bound ROM no bus holds joins the table of the first running bus
+//      with room even before a scan,
 //   4. one bus operation per step, the buses taken in turn (next_bus): chosen by lib/plugins/onewire_model Cycle
 //      of that bus: a search step, the conversion of all its sensors (skip ROM, convert T), or the scratchpad
 //      read of one sensor (match ROM, bounded retries); the wait for the conversion is a state, never a block; a
@@ -76,9 +77,11 @@ struct SensorRt
   bool found = false;          // seen by a scan of its bus since that bus' last scan started
   bool bound = false;          // a module port names it
   bool was_bound = false;      // binding before the current binding check (unbind_all)
-  uint32_t sn = 0;             // bound ONE_WIRE module
-  uint32_t hub = 0;            // its hub (devices.json "hub")
+  uint32_t sn = 0;             // bound module: ONE_WIRE, or SMART_PANEL_FM_4 (`panel`)
+  uint32_t hub = 0;            // hub of a ONE_WIRE module (devices.json "hub"); 0 for a panel
   uint8_t position = 0;        // its temperature port
+  bool panel = false;          // bound to the temperature port of a SmartPanel (operator 2026-11-17): a plain value,
+                               // no identity and no disconnect report (the panel keeps its last temperature)
   ow::Track track;
   ow::Average avg;             // last valid readings (D-42); cleared when the sensor is lost
   bool has_value = false;
@@ -381,11 +384,19 @@ bool drive_bus(BusRt &b, uint32_t now_ms)
 
 // --- Stage 3: bindings ---
 
-// True when port `p` of `mod` is the temperature port of a 1-Wire sensor module.
-bool sensor_port(const devices::OutputModule &mod, uint8_t p)
+// Sink of port `p` of `mod` for a temperature value (None for a port that takes none).
+devices::ValueSink port_sink(const devices::OutputModule &mod, uint8_t p)
 {
   devices::ValueReport r;
-  return devices::value_report(mod.type, p, 0.0, r) && r.sink == devices::ValueSink::OneWire;
+  return devices::value_report(mod.type, p, 0.0, r) ? r.sink : devices::ValueSink::None;
+}
+
+// True when port `p` of `mod` takes a thermometer: the temperature port of a 1-Wire sensor module or of a
+// SmartPanel.
+bool sensor_port(const devices::OutputModule &mod, uint8_t p)
+{
+  const devices::ValueSink sink = port_sink(mod, p);
+  return sink == devices::ValueSink::OneWire || sink == devices::ValueSink::PanelTemp;
 }
 
 // Bus slot and index of `rom` in the tables (removed buses excluded); false when no table holds it.
@@ -513,7 +524,8 @@ void bind_port(const devices::OutputModule &mod, uint8_t p)
   const bool moved = ow::binding_moved(x->was_bound, x->sn, x->position, mod.sn, p);
   x->bound = true;
   x->sn = mod.sn;
-  x->hub = mod.hub;
+  x->panel = port_sink(mod, p) == devices::ValueSink::PanelTemp;
+  x->hub = x->panel ? 0 : mod.hub;
   x->position = p;
   if (moved)
   {
@@ -888,7 +900,11 @@ void deliver(BusRt &b, bool lua_reloaded)
     SensorRt &x = b.s[i];
     // The disconnect goes before the bound test: a removed bus is unbound by the binding check that follows
     // its stop, and its entries still name their objects (ow::post_lost).
-    if (ow::post_lost(x.lost_pending, x.bound, b.removed))
+    if (x.panel)
+    {
+      x.lost_pending = false; // a panel keeps its last temperature; its object has no disconnect record
+    }
+    else if (ow::post_lost(x.lost_pending, x.bound, b.removed))
     {
       grenton::PortValueEvent ev{x.sn, x.position, false, 0.0f};
       ev.lost = true;
@@ -910,9 +926,10 @@ void deliver(BusRt &b, bool lua_reloaded)
       // raw / 4), corrected a * t + b rounded (lib/plugins/onewire_model cal_apply).
       const int32_t hundredths = ow::cal_apply(x.cal, x.sixteenths).hundredths;
       grenton::PortValueEvent ev{x.sn, x.position, true, static_cast<float>(hundredths) / 100.0f};
-      ev.has_ident = rep.ident;
-      ev.hub_sn = x.hub;
-      ev.sensor_sn = ow::clu_sensor_sn(b.roms[i]);
+      // A panel temperature is a plain value (PanelTemp sink); only a ONE_WIRE object takes the identity.
+      ev.has_ident = !x.panel && rep.ident;
+      ev.hub_sn = x.panel ? 0 : x.hub;
+      ev.sensor_sn = x.panel ? 0 : ow::clu_sensor_sn(b.roms[i]);
       if (grenton::post_port_value(ev))
       {
         x.value_pending = false;

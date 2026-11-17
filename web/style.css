@@ -700,7 +700,7 @@ fieldset.group > legend + * { clear: both; }
 /* Group widths: one control column per group, sized by its longest value. */
 #g-power { --ctl-w: 13rem; }
 /* "Grenton" keeps the default 19 rem: the identity switch ("CLU", "Bramka Modbus") must fit its labels (F05). */
-#g-time, #g-screen { --ctl-w: 17rem; }
+#g-screen, #g-cpu { --ctl-w: 17rem; }
 
 /* Setting row: label (+ one-line hint, "i" disclosure) left, the control right, a hairline above.
    Phone: the control under the label at full width. */
@@ -897,28 +897,19 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .pval.badge:not(.off) { color: var(--ink); font-weight: 600; }
 .mod-live { margin: 0 0 var(--s2); }
 
-/* Read-only port row of a locked board (modules_fixed.js): id, OM name and range on the left; the source as text at a
-   fixed width on the right.  The list stops at 56 rem, so on a wide card the source stays next to its port (F16). */
-.prows { max-width: 56rem; border-top: 1px solid var(--rule-soft); }
-.prow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px var(--s3); align-items: center;
-  padding: 6px 0; border-bottom: 1px solid var(--rule-soft); }
-.prow:last-child { border-bottom: 0; }
-.prow-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); min-width: 0; }
-.prow-id b { font-weight: 650; }
+/* Port table of a built-in module (modules_fixed.js, op. 2026-11-16): column heads Element CLU, Stan, Nazwa w
+   projekcie, (Źródło), Pin płytki; at most 56 rem wide, scrolls in its box on a phone. */
+.ptbl-box { max-width: 56rem; overflow-x: auto; }
+.ptbl { width: 100%; border-collapse: collapse; }
+.ptbl th, .ptbl td { padding: 6px var(--s3) 6px 0; border-top: 1px solid var(--rule-soft); text-align: left;
+  vertical-align: middle; white-space: nowrap; font-weight: 400; }
+.ptbl thead th { padding-top: var(--s1); border-top: 0; color: var(--ink-3); font-size: var(--fs-legend);
+  font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.ptbl tbody th b { font-weight: 650; }
+.ptbl tbody th .prow-range { margin-left: var(--s2); }
+.ptbl .link { min-height: 0; font-size: var(--fs-small); }
+.ptbl .prow-src { display: flex; align-items: center; gap: var(--s2); color: var(--ink-2); }
 .prow-range { color: var(--ink-3); font-size: var(--fs-small); }
-.prow-notes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); color: var(--ink-3);
-  font-size: var(--fs-small); }
-.prow-notes .warn { color: var(--warn-ink); font-weight: 600; }
-.prow-id .link { position: relative; min-height: 0; font-size: var(--fs-small); }
-.prow-id .link::after { content: ""; position: absolute; inset: 50% -6px auto; height: 44px;
-  transform: translateY(-50%); }
-/* Read-only port source of a locked board (modules_fixed.js): text where the select would be, ink-2. */
-.prow-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); min-width: 0;
-  color: var(--ink-2); }
-@media (min-width: 600px) {
-  .prow { grid-template-columns: minmax(0, 1fr) 17rem; }
-  .prow-notes { grid-column: 1 / -1; }
-}
 
 /* Port lines of an editable module (0.5.55, docs/web-connections.md §5): a bound port is one line of a fixed
    height, 40 px
@@ -1043,7 +1034,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .term-free > summary { gap: var(--s2); font-size: var(--fs-small); white-space: nowrap; }
 .term-free .tag { flex: none; }
 .term-free .hint { overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
-.plug-set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3); padding: var(--s2) 0; }
 .term-fields { display: grid; gap: var(--s3); }
 .mq-link-c { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-width: 0; }
 .mq-link { min-width: 0; }
@@ -1066,6 +1056,7 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .tline.cal { height: 112px; grid-template-rows: 24px 20px 20px 40px;
   grid-template-areas: "term st" "mode mode" "om act" "cal cal"; }
 .tline.ow .tl-term b { font-weight: 550; font-size: 12.5px; }
+.tline.ow .tl-term .ow-src { margin-left: var(--s2); vertical-align: 1px; }
 @media (pointer: coarse) { .tl-cal input[type=number] { height: 36px; } }
 @container (min-width: 640px) {
   .tline.ow { grid-template-columns: minmax(11rem, 1fr) minmax(7rem, .7fr) minmax(11rem, 1.2fr)
@@ -1114,9 +1105,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 /* Read-only value in the place of a control (the fixed mode of the backlight). */
 .static-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); min-height: var(--control-h);
   margin: 0; color: var(--ink-2); }
-.ow-cal-new { margin-top: var(--s3); }
-.ow-cal-add-row { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.ow-cal-add-row > input { flex: 1 1 12rem; max-width: 14rem; }
 
 /* MQTT channel tables (0.1.255): inputs and outputs, one channel = one row.  The pane is the container,
    so the table appears when the pane (not the window) is at least 640 px wide.  Narrower: a compact card -
@@ -1343,16 +1331,19 @@ html[data-auth="admin"] .ro-only { display: none; }
 html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-extra { display: none; }
 .fault-ink { color: var(--fault-ink); }
 
-/* Pin strip: one terminal cell per exposed GPIO, the state in fill and edge plus a hidden word. */
-.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; margin: 0;
+/* Pin strip: one terminal cell per exposed GPIO, the state in fill and edge plus a hidden word.  A cell is wide
+   enough for a legend such as „P7 PIN 4” or „ESP32 WE”; a longer one wraps to a second line
+   (op. 2026-11-16). */
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 4px; margin: 0;
   padding: 0; list-style: none; }
-.term > a, .term > span { display: flex; flex-direction: column; justify-content: center; height: 56px;
+.term > a, .term > span { display: flex; flex-direction: column; justify-content: center; min-height: 56px;
   padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--housing);
   color: var(--ink);
   text-decoration: none; }
 .term b { font: 650 15px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
-.term span span:not(.sr-only), .term a span:not(.sr-only) { overflow: hidden; font-size: 11px;
-  letter-spacing: 0.04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.term span span:not(.sr-only), .term a span:not(.sr-only) { display: -webkit-box; overflow: hidden; font-size: 11px;
+  line-height: 1.3; letter-spacing: 0.04em; text-transform: uppercase; overflow-wrap: anywhere;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .term[data-state="used"] > * { border-color: var(--signal); background: var(--signal-wash); }
 .term[data-state="reserved"] > * { border: 1px dashed var(--rule-strong); background: var(--plate);
   color: var(--ink-3); }
@@ -1361,7 +1352,7 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
 .term[data-state="conflict"] > * { border-color: var(--led-fault); background: var(--led-fault); color: var(--on-fault);
   font-weight: 650; }
 .term a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-@media (max-width: 479px) { .strip { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); } }
+@media (max-width: 479px) { .strip { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); } }
 .strip-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: var(--s2) 0; padding: 0;
   list-style: none; color: var(--ink-3); font-size: var(--fs-small); }
 .strip-key li::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;

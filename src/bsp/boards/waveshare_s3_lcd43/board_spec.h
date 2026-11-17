@@ -138,27 +138,14 @@ inline constexpr DefaultBus kDefaultBuses[] = { { BusKind::OneWire, "ow1", false
 // ESP32-S3-WROOM-1-N16R8: 16 MB flash, 8 MB octal PSRAM, OTA with 5 MB app slots.
 inline constexpr Variant kVariant_n16r8{ "n16r8", 16u << 20, 8u << 20, PsramType::Octal, true, 5u << 20,
                                          0x3E0000, 512u << 10, 2u << 20, Firmware::Full };
-// The tfbus image of the same module (docs/tfbus-spec.md 1.3, stage 1d-2): the same flash, PSRAM and partitions
-// (with the assets partition) and app size.
-inline constexpr Variant kVariant_n16r8_tfbus{ "n16r8_tfbus", 16u << 20, 8u << 20, PsramType::Octal, true, 5u << 20,
-                                               0x3E0000, 512u << 10, 2u << 20, Firmware::Tfbus };
-static_assert(kVariant_n16r8_tfbus.flash_bytes == kVariant_n16r8.flash_bytes &&
-                  kVariant_n16r8_tfbus.psram_bytes == kVariant_n16r8.psram_bytes &&
-                  kVariant_n16r8_tfbus.psram == kVariant_n16r8.psram &&
-                  kVariant_n16r8_tfbus.ota == kVariant_n16r8.ota &&
-                  kVariant_n16r8_tfbus.app_slot_bytes == kVariant_n16r8.app_slot_bytes &&
-                  kVariant_n16r8_tfbus.fs_bytes == kVariant_n16r8.fs_bytes &&
-                  kVariant_n16r8_tfbus.tftp_file_bytes == kVariant_n16r8.tftp_file_bytes &&
-                  kVariant_n16r8_tfbus.tftp_store_bytes == kVariant_n16r8.tftp_store_bytes,
-              "waveshare_s3_lcd43: the tfbus variant has the module facts of n16r8");
-inline constexpr Variant kVariants[] = { kVariant_n16r8, kVariant_n16r8_tfbus };
+inline constexpr Variant kVariants[] = { kVariant_n16r8 };
 
 // Order: display, touch, smartpanel, assets, deep_sleep, backlight_channel; wifi, ethernet, mqtt_tls;
 // onewire, rs485, modbus, i2c_expander, adc_value; lua, psram (the Lua engine, PSRAM on every variant); rtc (no
 // RTC chip on this board); eth_spi (no Ethernet);
 // clu, tfbus_slave, mqtt (the CLU emulation with MQTT, no TF-Bus module);
 // usb_console (off: the log console is UART0 or none); oled_service (off: no SSD1306 service OLED, Z-793);
-// ws_push (the WebSocket status push of the web page, operator 2026-11-02: classes full and tfbus).
+// ws_push (the WebSocket status push of the web page, operator 2026-11-02).
 inline constexpr Features kFeatures_full{true,true,true,true,true,true,true,false,true,
                                          true,true,true,true,true,true,true,false,false,
                                          true,false,true,false,false,true};
@@ -206,50 +193,6 @@ inline constexpr Limits kLimits_full{ 48, 1, 160, 20, 400, 2u << 20, 256, 16, 32
                                                     .log_tail_bytes = 4096 },
                                       512, 250, 10 };
 
-// Tfbus class (docs/tfbus-spec.md 5.7, stage 1d-2; operator 2026-10-23, Q5/Q13): the panel as one SMART_PANEL_FM_4
-// module on the board transceiver, configured over Wi-Fi; no CLU emulation, no Lua, no MQTT, no Modbus.  The display
-// and touch show the SmartPanel screen fed by the module model (stage 1d-3, operator 2026-10-24, A-117) with the
-// service screens as its fallback (the service minimum, CLAUDE.md ch. 8): smartpanel on (rule 17, the tfbus form) and
-// assets on (the skins and the hi-res fonts of the screen; the variant has the assets partition).  No deep sleep: a bus
-// module never sleeps (the original only switches its OLED off).  The backlight channel as the full class. Wi-Fi on, no
-// Ethernet (the board has none) and no MQTT TLS (no MQTT).  onewire, rs485, modbus, i2c_expander and adc_value off: the
-// CLU's plugin buses and expanders are not built, and the TF-Bus UART takes its unit and pins from kTfbus alone (rs485
-// gates the CLU's RS485 plugin).  PSRAM stays (the board has it); no RTC chip; no Ethernet over SPI.
-// Order: as kFeatures_full.
-inline constexpr Features kFeatures_tfbus{true,true,true,true,false,true,true,false,false,
-                                          false,false,false,false,false,false,true,false,false,
-                                          false,true,false,false,false,true};
-
-// Limits of the tfbus class: the values of the RS485-CAN tfbus class (the full values without the Lua engine,
-// rule 14, and without Modbus, rule 16; the config body without the Modbus file, 24 KB).  The CLU sizes size code
-// the tfbus image leaves out (features.py "clu").
-// Order: as kLimits_full.
-inline constexpr Limits kLimits_tfbus{ 48, 0, 160, 20, 400, 0, 0, 16, 0, 1000,
-                                       64u << 10, 16u << 10, 24u << 10, 24u << 10, 8u << 10,
-                                       256, 16, 24u << 10, 4, 8, 10, 0, 0, 0, 0,
-                                       BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
-                                                     .registry_rows = 32, .registry_blocks = 32,
-                                                     .tcp_conns = 30, .http_clients = 6,
-                                                     .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
-                                                     .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
-                                                     .modbus_file_bytes = 0, .fixed_internal_budget = 0,
-                                                     .mqtt_in_buffer_bytes = 1024, .mqtt_out_buffer_bytes = 1024,
-                                                     .mqtt_start_free_bytes = 32u << 10,
-                                                     .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
-                                                     .log_tail_bytes = 4096 },
-                                       512, 250, 10 };
-
-// Module families of the tfbus class: none (the CLU module tables are not built).
-inline constexpr ModuleTypes kModuleTypes_tfbus{false,false,false,false,false};
-
-// TF-Bus facts (TfbusSpec): UART1 on the board transceiver, TX 15, RX 16 (the Rs485Tx / Rs485Rx pins of the table),
-// no DE: the SP3485 circuit switches its direction itself (HARDWARE.md ch. 2.3, A/B only, not isolated).  Module
-// types: SMART_PANEL_FM_4 only (the board has a display).  No IO_MODULE_DIN_8 and no DIGITAL_INPUT_MINI_FM: the
-// display takes the GPIO, only GPIO6 is free (8 + 8 or 2 + 1-Wire lines are needed).
-inline constexpr TfbusSpec kTfbus{ 1, 15, 16, kNoTfbusPin, { false, false, true } };
-static_assert(kTfbus.tx == table_pin(Role::Rs485Tx, 0) && kTfbus.rx == table_pin(Role::Rs485Rx, 0),
-              "waveshare_s3_lcd43: TF-Bus pins are the RS485 pins of the table");
-
 // Display block (Z-578): ST7262 RGB panel 800x480, GT911 touch, CH422G expander (Waveshare schematic and examples).
 // Bounce lines 20 (2 x 32 KB SRAM): board test 2026-10-14, 10 lines made the image jump under web load (Z-200);
 // Waveshare recommends 20 lines against screen drift (ESP32_Display_Panel FAQ).  Reset: LCD_RST low 10 ms, the
@@ -293,12 +236,12 @@ inline constexpr StackPlan kStacks{ .grenton = 24u * 1024u, .httpd = 8u * 1024u,
                                     .psram = true,
                                     .httpd_psram = false, .lua_c_stack_reserve = 10u * 1024u };
 
-// Firmware classes of the board (docs/architektura.md "Build targets"): full and tfbus.
+// Firmware classes of the board (docs/architektura.md "Build targets"): full only (the tfbus class
+// was dropped in 1.12.0, operator 2026-11-15: TF-Bus module firmware only on the RS485-CAN board).
 inline constexpr ClassSpec kClasses[] = {
   { Firmware::Full, kFeatures_full, kLimits_full, kModuleTypes_full,
     // module list configured on the web page
     ModuleSet{ nullptr, 0, false, false } },
-  { Firmware::Tfbus, kFeatures_tfbus, kLimits_tfbus, kModuleTypes_tfbus, ModuleSet{ nullptr, 0, false, false } },
 };
 
 // The spec of this board (CH422G and GT911 are bsp chips, not plugin devices: no devices).
@@ -323,7 +266,7 @@ inline constexpr BoardDef kBoard{
   static_cast<uint8_t>(sizeof kVariants / sizeof kVariants[0]),
   RtcLoad::None,
   RtcChip::None,
-  kTfbus,
+  kNoTfbus, // no tfbus class
   kClasses,
   static_cast<uint8_t>(sizeof kClasses / sizeof kClasses[0]),
 };

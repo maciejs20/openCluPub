@@ -1,525 +1,573 @@
-# CLU_GATE_MODBUS – behaviour from the OM XML and the user manual
+# CLU_GATE_MODBUS – zachowanie według plików XML Object Managera i instrukcji
 
-Scope: what the OM 1.13.1 interface files and the Grenton user manual say about the GATE MODBUS controller
-(firmware 1.4.1-2334, fwApiVer 0x578) and its objects. The firmware image is encrypted (Z-521), so nothing here comes
-from code: every statement cites the XML or the manual. Where neither source settles a point, the text says
-**not stated** and names the probe on a real GATE that would settle it; those points are backlog entries Z-531…Z-539.
-Words like *hypothesis* mark our reading, never a fact. Texts are our own paraphrase, nothing is copied.
+Zakres: co pliki interfejsu Object Managera 1.13.1 i instrukcja użytkownika Grentona mówią o bramce GATE MODBUS
+(firmware 1.4.1-2334, fwApiVer 0x578) i jej obiektach. Obraz firmware bramki jest zaszyfrowany, więc nic tutaj nie
+pochodzi z jej kodu: każde stwierdzenie wskazuje XML albo instrukcję. Gdzie żadne źródło nie rozstrzyga sprawy,
+tekst mówi **nieustalone** i podaje, jak zachowuje się openClu. Słowo *hipoteza* oznacza naszą interpretację,
+nigdy fakt. Opisy są własne, nic nie jest skopiowane.
 
-How to read the citations, the source list and the open-question index: [README.md](README.md).
+Sposób czytania odwołań, lista źródeł i spis pytań otwartych: [README.md](README.md).
 
-## Contents
+## Spis treści
 
-1. [Identity, discovery and object limits](#1-identity-discovery-and-object-limits)
-2. [The GATE CLU object](#2-the-gate-clu-object)
-3. [GATE Timer v2 compared with CLU Timer v1](#3-gate-timer-v2-compared-with-clu-timer-v1)
-4. [ModbusRTU (203) and ModbusClient (205): master objects](#4-modbusrtu-203-and-modbusclient-205-master-objects)
-5. [Polling, synchronous calls and timing](#5-polling-synchronous-calls-and-timing)
-6. [Value conversion](#6-value-conversion)
-7. [Errors and events](#7-errors-and-events)
-8. [Slave side: ModbusSlaveConfigRTU (202), ModbusSlaveRTU (204), ModbusServer (206)](#8-slave-side)
-9. [Deprecated objects: Modbus (200) and ModbusValue (201)](#9-deprecated-objects)
-10. [Comparison with openClu's Modbus code](#10-comparison-with-the-panels-modbus-code)
-11. [Question index](#11-question-index)
+1. Tożsamość, wykrywanie i limity obiektów
+2. Obiekt CLU bramki
+3. GATE Timer v2 a Timer CLU v1
+4. ModbusRTU (203) i ModbusClient (205): obiekty master
+5. Odpytywanie, wywołania synchroniczne i czasy
+6. Przeliczanie wartości
+7. Błędy i zdarzenia
+8. Strona slave: ModbusSlaveConfigRTU (202), ModbusSlaveRTU (204), ModbusServer (206)
+9. Obiekty wycofane: Modbus (200) i ModbusValue (201)
+10. Tryb GATE w openClu
+11. Spis pytań
 
-## 1. Identity, discovery and object limits
+## 1. Tożsamość, wykrywanie i limity obiektów
 
-### 1.1 Identity
+### 1.1 Tożsamość
 
-| Field | GATE MODBUS | openClu today (CLU_ZWAVE_2) |
+| Pole | GATE MODBUS | openClu jako CLU |
 |---|---|---|
-| OM class / type name | `GATE` / `CLU_GATE_MODBUS` [G578:2] | `CLU` / `CLU_ZWAVE_2` |
+| klasa i nazwa typu w Object Managerze | `GATE` / `CLU_GATE_MODBUS` [G578:2] | `CLU` / `CLU_ZWAVE_2` |
 | hwType | 0x12 [G578:2-3] | 0x13 |
 | hwVer | 2 [G578:2-3] | 1 |
 | fwType | 1 [G578:2-3] | 3 |
 | fwApiVer | 0x578 (1400) [G578:2-3] | 0x203 |
-| Firmware named by the manual | 1.4.1-2334 or newer [M:5795-5796] | – |
+| firmware wymieniony w instrukcji | 1.4.1-2334 albo nowszy [M] | – |
 
-openClu values: `lib/proto/grenton_proto/src/grenton_descriptors.h:23-26`. OM picks the interface file only when all
-four numbers (fwType, fwApiVer, hwType, hwVer) match the `<CLU>` attributes exactly
-(`docs/clu-firmware/reference/discovery-tfbus-wifi.md:213`), so openClu, to be a GATE, must report all four.
+Wartości openClu jako CLU są w `lib/proto/grenton_proto/src/grenton_descriptors.h`. Object Manager wybiera plik
+interfejsu tylko wtedy, gdy wszystkie cztery liczby (fwType, fwApiVer, hwType, hwVer) dokładnie zgadzają się
+z atrybutami elementu `<CLU>`. Dlatego openClu w trybie GATE zgłasza wszystkie cztery wartości bramki. Tożsamość
+wybiera ustawienie `clu_identity` (rozdz. 10).
 
-### 1.2 Discovery and `config.txt`
+### 1.2 Wykrywanie i `config.txt`
 
-- OM handles a `GATE`-class device like a CLU: UDP discovery, `config.txt` over TFTP, generated `om.lua` uploaded
-  (`discovery-tfbus-wifi.md:185`). The XML options agree: `cipher`, `accept_udp` and `accept_tftp` true,
-  `accept_tcp` and `accept_wifi` false [G578:options]. The UDP frames themselves are not described in the XML or the
-  manual; openClu's CLU frames are the reference until a capture shows a difference.
-- `config.txt` layout is the CLU one (`discovery-tfbus-wifi.md:139-150`): a first line OM ignores, then SN, MAC,
-  fwType, fwApiVer, hwType, hwVer. For a GATE the first line was `00000001` in the production snapshot (the main CLU:
-  `00000000`) (`discovery-tfbus-wifi.md:206`). For a GATE MODBUS the last four of those six lines would carry 1,
-  0x578, 0x12 and 2.
-- Module lines: the GATE has no TF-Bus. The old interface files said `maxTfBusModules` 0 and `maxZwaveModules` 0
-  [G3e8/G44c/G456:options]; fv578 drops both options [G578:options]. *Hypothesis:* `config.txt` of a GATE has no
-  module lines. Not stated → Z-539.
-- `om.lua` of a GATE gets no `STO99999` Storage object (F-36, `docs/grenton.md`).
-- Hard reset (button held at power-on) wipes the configuration and the Lua objects; afterwards OM must run CLU
-  discovery again [M:6539-6548]. It is a button procedure; openClu has its own factory reset.
+- Object Manager obsługuje urządzenie klasy `GATE` tak jak CLU: wykrywanie przez UDP, `config.txt` przez TFTP,
+  wysłanie wygenerowanego `om.lua`. Opcje w XML to potwierdzają: `cipher`, `accept_udp` i `accept_tftp` mają
+  wartość true, `accept_tcp` i `accept_wifi` false [G578:options]. Samych ramek UDP nie opisuje ani XML, ani
+  instrukcja; odniesieniem są ramki CLU.
+- Układ `config.txt` jest taki jak w CLU: pierwsza linia, którą Object Manager pomija, potem numer seryjny, MAC,
+  fwType, fwApiVer, hwType i hwVer. W bramce pierwsza linia miała wartość `00000001`, a w głównym CLU `00000000`.
+  Dla GATE MODBUS cztery ostatnie linie niosą 1, 0x578, 0x12 i 2.
+- Linie modułów: bramka nie ma TF-Bus. Starsze pliki interfejsu podawały `maxTfBusModules` 0 i `maxZwaveModules` 0
+  [G3e8/G44c/G456:options]; fv578 usuwa obie opcje [G578:options]. *Hipoteza:* `config.txt` bramki nie ma linii
+  modułów. Nieustalone. openClu w trybie GATE nie ma listy modułów.
+- `om.lua` bramki nie dostaje obiektu Storage `STO99999` (F-36 w [grenton.md](../grenton.md)).
+- Twardy reset (przycisk przytrzymany przy włączeniu zasilania) kasuje konfigurację i obiekty Lua; potem Object
+  Manager musi ponownie wykryć CLU [M]. To procedura z przyciskiem; openClu ma własne przywracanie ustawień
+  fabrycznych.
 
-### 1.3 Objects and limits
+### 1.3 Obiekty i limity
 
-| Object (class) | maxInstances in fv578 | Note |
+| Obiekt (klasa) | maxInstances w fv578 | Uwaga |
 |---|---|---|
-| Timer v2 (6) | −1 [G578:objects] | section 3 |
-| ModbusRTU v1 (203) | −1 | master on RS-485 |
-| ModbusSlaveRTU v1 (204) | −1 | slave register |
-| ModbusSlaveConfigRTU v1 (202) | 1 | turns the RS-485 port into a slave |
-| ModbusClient v1 (205) | −1 | Modbus TCP master |
-| ModbusServer v1 (206) | −1 | Modbus TCP slave |
-| Modbus v2 (200) | 0 | deprecated, cannot be created |
-| ModbusValue v1 (201) | 0 | deprecated, cannot be created |
+| Timer v2 (6) | −1 [G578:objects] | rozdz. 3 |
+| ModbusRTU v1 (203) | −1 | master na RS-485 |
+| ModbusSlaveRTU v1 (204) | −1 | rejestr slave |
+| ModbusSlaveConfigRTU v1 (202) | 1 | przełącza port RS-485 w tryb slave |
+| ModbusClient v1 (205) | −1 | master Modbus TCP |
+| ModbusServer v1 (206) | −1 | slave Modbus TCP |
+| Modbus v2 (200) | 0 | wycofany, nie da się utworzyć |
+| ModbusValue v1 (201) | 0 | wycofany, nie da się utworzyć |
 
-- −1 means **unlimited per XML**. The manual says the same: there is no fixed object count, the device memory (and
-  how much Lua logic the project has) is the only bound [M:5803].
-- History: fv3e8, fv44c and fv456 carried `maxObjects` 400 [G3e8/G44c/G456:options] and offered `Modbus` (and from
-  fv456 `ModbusValue`) with −1; fv578 removed `maxObjects` and moved the old objects to 0.
-- `maxIOMs` 64 is present in every version [G578:options]; its meaning is not stated.
-- **Proposal for the panel limit (operator decision, Z-539):** all GATE virtual objects together share the board's
-  object-slot budget `board::kLimits.object_slots` (400 on the ESP32-S3 boards, 40 on KC868-A8,
-  `src/bsp/boards/*/board_spec.h`), the same pool and the same `nil` beyond it as the CLU virtual classes today. 400
-  equals the last `maxObjects` the GATE XML ever stated. Modbus TCP objects are further bounded by the free sockets
-  (`cfg::kModbusTcpSocketsMax` = 4 with logging on), see 8.4.
+- −1 oznacza brak limitu w XML. Instrukcja mówi to samo: nie ma stałej liczby obiektów, ogranicza ją tylko pamięć
+  urządzenia i ilość logiki Lua w projekcie [M].
+- Starsze wersje (fv3e8, fv44c, fv456) miały `maxObjects` 400 [G3e8/G44c/G456:options] i oferowały obiekt
+  `Modbus` (a od fv456 także `ModbusValue`) z limitem −1. fv578 usunął `maxObjects` i ustawił starym obiektom 0.
+- `maxIOMs` 64 jest w każdej wersji [G578:options]; znaczenie nieustalone.
+- openClu: maszyna Lua ma jeden limit obiektów, `board::kLimits.object_slots` (400 na płytkach z ESP32-S3). 400
+  to także ostatnia wartość `maxObjects` podana w XML bramki. Obiekty Modbus TCP ogranicza dodatkowo liczba gniazd
+  (`cfg::kModbusTcpSocketsMax` = 4), patrz 8.4.
 
-## 2. The GATE CLU object
+## 2. Obiekt CLU bramki
 
-The fv578 CLU object has 19 features, 6 methods and one event [G578:interface]. The indices are **not** those of
-the CLU_ZWAVE_2 object (e.g. PrimaryDNS 2 here, 25 on the CLU; TimeZone 14 here, 23 on the CLU; TelnetLogLevel 23
-here, 31 on the CLU) and OnInit is event address 1 here, 0 on the CLU and on older GATE files [G3e8:OnInit].
+Obiekt CLU w fv578 ma 19 cech, 6 metod i jedno zdarzenie [G578:interface]. Indeksy **nie** są takie jak w obiekcie
+CLU_ZWAVE_2 (np. PrimaryDNS ma tu 2, a w CLU 25; TimeZone 14, a w CLU 23; TelnetLogLevel 23, a w CLU 31).
+OnInit ma tu adres zdarzenia 1, a w CLU i starszych plikach bramki 0 [G3e8:OnInit].
 
-Column *openClu*: **can** = openClu can provide the element with the GATE meaning; **cannot** = cloud, console or
-hardware openClu does not have. The **cannot** rows are the item list of the accepted deviation "GATE identity:
-features openClu cannot have" (operator 2026-10-14; same kind as A-3/A-21 in `docs/odstepstwa.md`).
+Kolumna *openClu*: **jest** = openClu udostępnia element ze znaczeniem bramki; **brak** = chmura, konsola albo
+sprzęt, których openClu nie ma. Wiersze **brak** to lista elementów odstępstwa „tożsamość GATE: cechy, których
+openClu nie może mieć” (ten sam rodzaj co A-3 i A-21 w [odstepstwa.md](../odstepstwa.md)).
 
-### 2.1 Features
+### 2.1 Cechy
 
-| Idx | Name | Type, access | Range / default | Meaning (our words) | openClu |
+| Idx | Nazwa | Typ, dostęp | Zakres / domyślnie | Znaczenie | openClu |
 |---|---|---|---|---|---|
-| 0 | Uptime | num s, get | – | seconds since the last start | can |
-| 1 | ClientReportInterval | num ms, get/set | 1000-10000 / 1000 | period of feature-change reports | can |
-| 2 | PrimaryDNS | str, get/set | 8.8.8.8 | first DNS server | can (as A-3) |
-| 3 | SecondaryDNS | str, get/set | 8.8.4.4 | second DNS server | can (as A-3) |
-| 5 | Date | str, get | – | current date | can |
-| 6 | Time | str, get | – | current time hh:mm:ss | can |
-| 13 | LocalTime | num s, get | – | local timestamp | can |
-| 14 | TimeZone | num enum, get/set | 0-22 / 0 | zone from a fixed list (0 Warsaw … 22 UTC) | can |
-| 15 | UnixTime | num s, get | – | Unix timestamp | can |
-| 17 | FirmwareVersion | str, get | – | GATE firmware version text | can (text: Z-539) |
-| 18 | UseCloud | bool, get/set | 1 | connect to the Grenton cloud | **cannot** (cloud) |
-| 19 | CloudConnection | bool, get | 0 | cloud link state | **cannot** (cloud) |
-| 20 | NTPTimeout | num ms, get/set | 1000-10000 / 5000 | wait for the NTP answer | can |
-| 21 | UseNTP | bool, get/set | 1 | take time from NTP | can |
-| 23 | TelnetLogLevel | num enum, get/set | 0-4 / 0 | log level on telnet (off…debug) | can |
-| 24 | TelnetBusLogLevel | num enum, get/set | 0-4 / 0 | Modbus log level on telnet | can (texts: Z-539) |
-| 25 | OverloadDetection | bool, get/set | 0 | show CPU overload on the red LED | **cannot** (no red LED) |
-| 26 | ResetReason | num, get | – | 0 power-on, 2 config reload, 3 exception | can (mapping: Z-539) |
-| 27 | ModbusMasterFrameSpace | num, get/set | 0-50 / 0 | extra silent gap between frames, in chars | can (5.4) |
+| 0 | Uptime | liczba s, odczyt | – | sekundy od ostatniego startu | jest |
+| 1 | ClientReportInterval | liczba ms, odczyt/zapis | 1000–10000 / 1000 | okres raportów zmian cech | jest |
+| 2 | PrimaryDNS | tekst, odczyt/zapis | 8.8.8.8 | pierwszy serwer DNS | jest (jak A-3) |
+| 3 | SecondaryDNS | tekst, odczyt/zapis | 8.8.4.4 | drugi serwer DNS | jest (jak A-3) |
+| 5 | Date | tekst, odczyt | – | bieżąca data | jest |
+| 6 | Time | tekst, odczyt | – | bieżący czas hh:mm:ss | jest |
+| 13 | LocalTime | liczba s, odczyt | – | lokalny znacznik czasu | jest |
+| 14 | TimeZone | wyliczenie, odczyt/zapis | 0–22 / 0 | strefa ze stałej listy (0 Warszawa … 22 UTC) | jest |
+| 15 | UnixTime | liczba s, odczyt | – | znacznik czasu Unix | jest |
+| 17 | FirmwareVersion | tekst, odczyt | – | tekst wersji firmware bramki | jest (dokładny tekst nieustalony) |
+| 18 | UseCloud | bool, odczyt/zapis | 1 | łączenie z chmurą Grentona | **brak** (chmura) |
+| 19 | CloudConnection | bool, odczyt | 0 | stan połączenia z chmurą | **brak** (chmura) |
+| 20 | NTPTimeout | liczba ms, odczyt/zapis | 1000–10000 / 5000 | czekanie na odpowiedź NTP | jest |
+| 21 | UseNTP | bool, odczyt/zapis | 1 | czas z NTP | jest |
+| 23 | TelnetLogLevel | wyliczenie, odczyt/zapis | 0–4 / 0 | poziom dziennika na telnecie (wyłączony … debug) | jest |
+| 24 | TelnetBusLogLevel | wyliczenie, odczyt/zapis | 0–4 / 0 | poziom dziennika Modbus na telnecie | jest (teksty nieustalone) |
+| 25 | OverloadDetection | bool, odczyt/zapis | 0 | sygnalizacja przeciążenia procesora czerwoną diodą | **brak** (nie ma czerwonej diody) |
+| 26 | ResetReason | liczba, odczyt | – | 0 włączenie zasilania, 2 przeładowanie konfiguracji, 3 wyjątek | jest (przypisanie przyczyn: hipoteza) |
+| 27 | ModbusMasterFrameSpace | liczba, odczyt/zapis | 0–50 / 0 | dodatkowa cisza między ramkami, w znakach | jest (5.4) |
 
-Sources: each row is the feature of that index in [G578:features]; the manual repeats the list without new
-facts [M:6552-6567]. Extra facts from the manual:
+Źródła: każdy wiersz to cecha o tym indeksie w [G578:features]; instrukcja powtarza listę bez nowych faktów [M].
+Dodatkowe fakty z instrukcji:
 
-- NTP: time comes from `pool.ntp.org`, the zone includes summer time, NTP needs internet access; setting UseCloud to
-  true forces UseNTP to true [M:5811-5819].
-- ResetReason has no value 1 in the list [G578:ResetReason/26]; which openClu restart cause maps to which number is
-  not stated → Z-539.
-- The XML `TimeZone` list grew from 0-21 (fv44c, fv456) to 0-22 (UTC added) in fv578 [G456:TimeZone/14].
-- ClientReportInterval default was 10000 in fv3e8 and is 1000 from fv44c [G3e8:ClientReportInterval/1].
-- TelnetLogLevel DEBUG lets a telnet client see where a Lua configuration failed (emergency mode); the manual says it
-  for GATE HTTP [M:7761-7763]. The content of the Modbus log lines is not stated → Z-539.
+- NTP: czas pochodzi z `pool.ntp.org`, strefa uwzględnia czas letni, NTP wymaga dostępu do internetu. Ustawienie
+  UseCloud na true wymusza UseNTP = true [M].
+- ResetReason nie ma na liście wartości 1 [G578:ResetReason/26]. Które zdarzenie bramka liczy jako którą
+  przyczynę, jest nieustalone. openClu: pierwszy start po restarcie z powodu błędu krytycznego albo watchdoga to
+  wyjątek (3), po każdym innym restarcie włączenie zasilania (0), każde późniejsze wczytanie skryptów to
+  przeładowanie konfiguracji (2).
+- Lista `TimeZone` w XML urosła z 0–21 (fv44c, fv456) do 0–22 (doszło UTC) w fv578 [G456:TimeZone/14].
+- ClientReportInterval miał domyślnie 10000 w fv3e8, a od fv44c ma 1000 [G3e8:ClientReportInterval/1].
+- TelnetLogLevel DEBUG pozwala klientowi telnet zobaczyć, gdzie konfiguracja Lua się nie powiodła (tryb
+  awaryjny); instrukcja mówi to o GATE HTTP [M]. Treść linii dziennika Modbus jest nieustalona.
 
-### 2.2 Methods and event
+### 2.2 Metody i zdarzenie
 
-| Kind, index | Name | Parameter | openClu |
+| Rodzaj, indeks | Nazwa | Parametr | openClu |
 |---|---|---|---|
-| execute 2 | SetDateTime | local timestamp | can |
-| set 1 | SetClientReportInterval | num 1000-10000 ms | can |
-| set 2 | SetPrimaryDNS | `IP`, declared as num | can |
-| set 3 | SetSecondaryDNS | `IP`, declared as num | can |
-| set 23 | SetTelnetLogLevel | num | can |
-| set 24 | SetTelnetBusLogLevel | num | can |
-| event 1 | OnInit | – (once at start) | can |
+| wykonawcza 2 | SetDateTime | lokalny znacznik czasu | jest |
+| ustawiająca 1 | SetClientReportInterval | liczba 1000–10000 ms | jest |
+| ustawiająca 2 | SetPrimaryDNS | `IP`, zadeklarowany jako liczba | jest |
+| ustawiająca 3 | SetSecondaryDNS | `IP`, zadeklarowany jako liczba | jest |
+| ustawiająca 23 | SetTelnetLogLevel | liczba | jest |
+| ustawiająca 24 | SetTelnetBusLogLevel | liczba | jest |
+| zdarzenie 1 | OnInit | – (raz na starcie) | jest |
 
-Sources: [G578:methods], [G578:events], [M:6581-6594]. The DNS setters declare a numeric parameter while the
-features are strings [G578:SetPrimaryDNS/set2]; what the GATE accepts is not stated (openClu's CLU object takes
-the string form). No `SetUseCloud`, `SetUseNTP`, `SetTimeZone`, `SetNTPTimeout` or setter of feature 25/27 exists:
-those are set only through the OM configuration (features with `set="true"`).
+Źródła: [G578:methods], [G578:events], [M]. Metody ustawiające DNS deklarują parametr liczbowy, a cechy są
+tekstami [G578:SetPrimaryDNS/set2]. Co przyjmuje bramka, jest nieustalone; obiekt CLU w openClu przyjmuje postać
+tekstową. Nie ma metod `SetUseCloud`, `SetUseNTP`, `SetTimeZone`, `SetNTPTimeout` ani metod ustawiających cechy
+25 i 27: te wartości ustawia się tylko w konfiguracji Object Managera (cechy z `set="true"`).
 
-Removed since older files (not in fv578, so openClu must **not** offer them): `BuildTime` feature (5 in fv3e8,
-16 in fv44c/fv456), methods `StartConsole` (execute 7), `StartConsoleOnReboot` (execute 8), `FactoryReset`
-(execute 9) [G3e8/G456:methods]. The CLU-only members (Log, State, bus voltage, Z-Wave, QoS, measurement, the
-bus-voltage events) are absent on the GATE and must be absent on an openClu device in GATE mode.
+Elementy usunięte względem starszych plików, których openClu **nie** udostępnia: cecha `BuildTime` (5 w fv3e8,
+16 w fv44c i fv456), metody `StartConsole` (wykonawcza 7), `StartConsoleOnReboot` (8) i `FactoryReset` (9)
+[G3e8/G456:methods]. Elementów właściwych tylko dla CLU (Log, State, napięcie magistrali, Z-Wave, QoS, pomiary,
+zdarzenia napięcia magistrali) bramka nie ma i nie ma ich też openClu w trybie GATE.
 
-## 3. GATE Timer v2 compared with CLU Timer v1
+## 3. GATE Timer v2 a Timer CLU v1
 
-Both are class 6. Differences only [TMR2] vs [csv:9779-9791]:
+Oba mają klasę 6. Różnice [TMR2] względem [TMR1]:
 
-| Element | CLU Timer v1 | GATE Timer v2 |
+| Element | Timer CLU v1 | GATE Timer v2 |
 |---|---|---|
-| `State` values | 0 stopped, 1 counting, 2 paused | 0 stopped, 1 counting |
-| `Value` (3, ms left) | present | absent |
-| `Pause` (execute 2) | present | absent |
-| `OnPause` (event 3) | present | absent |
-| Owner | CLU | `className="GATE"` |
+| wartości `State` | 0 zatrzymany, 1 liczy, 2 wstrzymany | 0 zatrzymany, 1 liczy |
+| `Value` (3, pozostałe ms) | jest | brak |
+| `Pause` (wykonawcza 2) | jest | brak |
+| `OnPause` (zdarzenie 3) | jest | brak |
+| właściciel | CLU | `className="GATE"` |
 
-Everything else is the same: `Time` (0, ms), `Mode` (1: 0 count-down, 1 interval), `State` (2), `Start`
-(execute 0), `Stop` (execute 1), `SetTime` (set 0), `SetMode` (set 1), events `OnTimer` 0, `OnStart` 1,
-`OnStop` 2. The manual's description of the two modes (count-down stops after one OnTimer; interval repeats until
-Stop) matches the CLU timer [M:5551-5557, M:5745-5788].
+Reszta jest taka sama: `Time` (0, ms), `Mode` (1: 0 odliczanie, 1 interwał), `State` (2), `Start` (wykonawcza 0),
+`Stop` (wykonawcza 1), `SetTime` (ustawiająca 0), `SetMode` (ustawiająca 1), zdarzenia `OnTimer` 0, `OnStart` 1,
+`OnStop` 2. Opis obu trybów w instrukcji (odliczanie kończy się po jednym OnTimer; interwał powtarza się do Stop)
+zgadza się z timerem CLU [M].
 
-## 4. ModbusRTU (203) and ModbusClient (205): master objects
+## 4. ModbusRTU (203) i ModbusClient (205): obiekty master
 
-The manual states that the register features of the RTU and the TCP master are configured the same way; only the
-transport differs [M:6039-6042]. Indices differ between the two classes:
+Instrukcja podaje, że cechy rejestru w masterze RTU i TCP konfiguruje się tak samo; różni się tylko transport
+[M]. Indeksy w obu klasach są różne:
 
-| Feature | RTU idx | Client idx | Range / default (RTU; Client where different) |
+| Cecha | idx RTU | idx Client | Zakres / domyślnie (RTU; Client, gdy inaczej) |
 |---|---|---|---|
 | TransmissionSpeed | 0 | – | 1200…115200 / 19200 |
-| Parity | 1 | – | 0 none, 1 odd, 2 even / 0 |
-| StopBits | 2 | – | 0 = 1, 1 = 1.5, 2 = 2 / 0 |
-| SocketAddress | – | 1 | IP text, optional `:port` (default 502) |
-| DeviceAddress | 5 | 2 | 0-255 / none; Client 255 |
-| ResponseTimeout | 6 | 3 | 25-6400 ms / 300; Client 1500 |
-| RefreshInterval | 7 | 4 | 0-300000 ms / 1000 |
-| RegisterAddress | 8 | 5 | 0-65535 / 0 |
-| RegisterType | 10 | 7 | 0 coils, 1 discrete inputs, 2 holding, 3 input / 2 |
+| Parity | 1 | – | 0 brak, 1 nieparzysta, 2 parzysta / 0 |
+| StopBits | 2 | – | 0 = 1, 1 = 1,5, 2 = 2 / 0 |
+| SocketAddress | – | 1 | adres IP, opcjonalnie `:port` (domyślnie 502) |
+| DeviceAddress | 5 | 2 | 0–255 / brak; Client 255 |
+| ResponseTimeout | 6 | 3 | 25–6400 ms / 300; Client 1500 |
+| RefreshInterval | 7 | 4 | 0–300000 ms / 1000 |
+| RegisterAddress | 8 | 5 | 0–65535 / 0 |
+| RegisterType | 10 | 7 | 0 cewki, 1 wejścia dyskretne, 2 rejestry przechowujące, 3 rejestry wejściowe / 2 |
 | AlwaysWriteMultiple | 11 | 8 | 0/1 / 0 |
-| InputOutputCount | 12 | 9 | 1-64 / 1 |
-| DataType | 14 | 11 | 0 unsigned, 1 signed, 2 float / 0 |
+| InputOutputCount | 12 | 9 | 1–64 / 1 |
+| DataType | 14 | 11 | 0 bez znaku, 1 ze znakiem, 2 zmiennoprzecinkowy / 0 |
 | DataWidth | 15 | 12 | 16, 32, 48, 64 / 16 |
-| Endianness | 16 | 13 | 0-3 / 1 |
-| BitFieldWidth | 17 | 14 | 0-64 / 0 |
-| BitFieldPosition | 18 | 15 | 0-63 / 0 |
-| Divisor | 19 | 16 | string / "1" |
-| InitialValueAccess | 20 | 17 | 0 read, 1 write / 0 |
-| InitialValue | 21 | 18 | string, set only (get false) / "0" |
-| Value | 22 | 19 | num, get only |
-| RawValue | 23 | 20 | num, get only |
-| IsValueValid | 24 | 21 | num (bool), get only |
-| ErrorCode | 25 | 22 | num, get only (section 7) |
+| Endianness | 16 | 13 | 0–3 / 1 |
+| BitFieldWidth | 17 | 14 | 0–64 / 0 |
+| BitFieldPosition | 18 | 15 | 0–63 / 0 |
+| Divisor | 19 | 16 | tekst / „1” |
+| InitialValueAccess | 20 | 17 | 0 odczyt, 1 zapis / 0 |
+| InitialValue | 21 | 18 | tekst, tylko zapis / „0” |
+| Value | 22 | 19 | liczba, tylko odczyt |
+| RawValue | 23 | 20 | liczba, tylko odczyt |
+| IsValueValid | 24 | 21 | liczba (bool), tylko odczyt |
+| ErrorCode | 25 | 22 | liczba, tylko odczyt (rozdz. 7) |
 
-Sources: [RTU:features], [CLI:features], [M:5850, M:5983, M:6001]. Every feature has a setter of the same index
-(RTU `SetRefreshPeriod`/7, Client `SetRefreshInterval`/4); `SetInitialValueAccess`, `SetInitialValue` (both
-classes) and the Client `SetSocketAddress` are hidden in OM (`visible="false"`) [RTU:SetInitialValue/set21,
-CLI:SetSocketAddress/set1]. Execute methods: `ReadValue` 0, `WriteValue(str)` 1. Events: `OnValueChange` 0,
+Źródła: [RTU:features], [CLI:features], [M]. Każda cecha ma metodę ustawiającą o tym samym indeksie (RTU
+`SetRefreshPeriod`/7, Client `SetRefreshInterval`/4). `SetInitialValueAccess` i `SetInitialValue` (obie klasy)
+oraz `SetSocketAddress` klienta są w Object Managerze ukryte (`visible="false"`) [RTU:SetInitialValue/set21,
+CLI:SetSocketAddress/set1]. Metody wykonawcze: `ReadValue` 0, `WriteValue(tekst)` 1. Zdarzenia: `OnValueChange` 0,
 `OnValueRead` 1, `OnValueWritten` 2, `OnError` 3 [RTU:events, CLI:events].
 
-XML quirk: the `SetTransmissionSpeed` parameter carries default 9600 while the feature default is 19200
-[RTU:SetTransmissionSpeed/set0]. The OM feature default (19200) is what a new object gets; the method default only
-pre-fills the OM method dialog (*hypothesis*, it changes nothing on the device).
+Osobliwość XML: parametr `SetTransmissionSpeed` ma wartość domyślną 9600, a cecha 19200
+[RTU:SetTransmissionSpeed/set0]. Nowy obiekt dostaje wartość domyślną cechy (19200); wartość domyślna metody
+tylko wypełnia okno metody w Object Managerze (*hipoteza*, na urządzeniu nic nie zmienia).
 
-### 4.1 Serial parameters per object (one bus)
+### 4.1 Parametry portu szeregowego obiektu
 
-Each ModbusRTU object carries its own speed, parity and stop bits [RTU:TransmissionSpeed/0, Parity/1, StopBits/2].
-The manual warns that objects with different serial settings may make the GATE misbehave and asks for the same
-settings on every ModbusRTU object [M:5866-5868]. So the XML allows a mix, the manual does not support it. What the
-GATE really does with a mix (re-configure the UART per frame, use the first object's settings, something else) is
-not stated → Z-533.
+Każdy obiekt ModbusRTU ma własną prędkość, parzystość i bity stopu [RTU:TransmissionSpeed/0, Parity/1,
+StopBits/2]. Instrukcja ostrzega, że obiekty o różnych parametrach mogą powodować błędne działanie bramki,
+i zaleca te same ustawienia we wszystkich obiektach ModbusRTU [M]. XML dopuszcza więc mieszanie, a instrukcja go
+nie wspiera. Co bramka robi przy różnych ustawieniach, jest nieustalone. openClu wysyła każdą transakcję
+z parametrami jej obiektu.
 
-### 4.2 Register type, function codes, InputOutputCount, AlwaysWriteMultiple
+### 4.2 Rodzaj rejestru, kody funkcji, InputOutputCount, AlwaysWriteMultiple
 
-| RegisterType | Read FC | Write FC |
+| RegisterType | Funkcja odczytu | Funkcja zapisu |
 |---|---|---|
-| 0 coils | 1 | 5 for one coil, 15 for several; 15 always with AlwaysWriteMultiple |
-| 1 discrete inputs | 2 | – (read only) |
-| 2 holding registers | 3 | 6 for one register, 16 for several; 16 always with AlwaysWriteMultiple |
-| 3 input registers | 4 | – (read only) |
+| 0 cewki | 1 | 5 dla jednej cewki, 15 dla kilku; zawsze 15 przy AlwaysWriteMultiple |
+| 1 wejścia dyskretne | 2 | – (tylko odczyt) |
+| 2 rejestry przechowujące | 3 | 6 dla jednego rejestru, 16 dla kilku; zawsze 16 przy AlwaysWriteMultiple |
+| 3 rejestry wejściowe | 4 | – (tylko odczyt) |
 
-Sources: [RTU:RegisterType/10, RTU:AlwaysWriteMultiple/11], [M:6048-6099, M:6447-6516].
+Źródła: [RTU:RegisterType/10, RTU:AlwaysWriteMultiple/11], [M].
 
-- InputOutputCount 1-64 is the number of coils or discrete inputs moved by one request [RTU:InputOutputCount/12].
-  Writing one coil uses FC 5, two or more FC 15; FC 15 for a single coil needs AlwaysWriteMultiple = 1
-  [M:6476-6515].
-- For coils and discrete inputs, DataType, DataWidth, Endianness, the bit field and Divisor have no effect and read
-  as 0 [M:6459-6461].
-- How Value encodes several coils (bit mask with the first coil in bit 0? something else?) and how 64 coils fit a
-  Lua number (2^53) is not stated → Z-536.
-- Holding registers wider than 16 bits are written with FC 16 [M:6190-6200]. The manual lists FC 6 for bit-field
-  writes in 32- and 64-bit registers and for whole 64-bit integers [M:6253, M:6332, M:6398]; FC 6 moves one
-  register only, so these lines are inconsistent with the width. Which FC the GATE uses there is not stated → Z-536.
-- What a write to a read-only type (1, 3) does (refused locally, ErrorCode -6?, nothing) is not stated → Z-534.
+- InputOutputCount 1–64 to liczba cewek albo wejść dyskretnych w jednym żądaniu [RTU:InputOutputCount/12]. Zapis
+  jednej cewki używa funkcji 5, dwóch i więcej funkcji 15; funkcja 15 dla jednej cewki wymaga
+  AlwaysWriteMultiple = 1 [M].
+- Dla cewek i wejść dyskretnych DataType, DataWidth, Endianness, pole bitowe i Divisor nie mają znaczenia
+  i czytają się jako 0 [M].
+- Jak Value koduje kilka cewek (maska bitowa z pierwszą cewką w bicie 0?) i jak 64 cewki mieszczą się w liczbie
+  Lua (2^53), jest nieustalone.
+- Rejestry przechowujące szersze niż 16 bitów są zapisywane funkcją 16 [M]. Instrukcja podaje funkcję 6 dla
+  zapisów pola bitowego w rejestrach 32- i 64-bitowych oraz dla całych liczb 64-bitowych; funkcja 6 przenosi
+  jeden rejestr, więc te opisy nie zgadzają się z szerokością. Której funkcji bramka tam używa, jest nieustalone.
+- Co robi zapis do typu tylko do odczytu (1, 3), jest nieustalone.
 
-## 5. Polling, synchronous calls and timing
+## 5. Odpytywanie, wywołania synchroniczne i czasy
 
-### 5.1 Units of ResponseTimeout and RefreshInterval
+### 5.1 Jednostki ResponseTimeout i RefreshInterval
 
 | | ResponseTimeout | RefreshInterval |
 |---|---|---|
-| XML unit attribute | ms [RTU:ResponseTimeout/6] | ms [RTU:RefreshInterval/7] |
-| XML range / default | 25-6400 / 300 (Client 1500) | 0-300000 / 1000 |
-| XML hint | value moves in 25 ms steps | minimum period, 5 ms steps, 0 = no auto refresh |
-| Manual | 25 ms steps [M:5945, M:6629]; exceeded → ErrorCode -2 [M:5855] | 5 ms steps, 0 disables [M:5946, M:6634] |
-| Old Modbus (200) | 10-65535 / 100 ms, no step note [MB2:ResponseTimeout/9] | 0-65535 / 1000 [MB2:RefreshInterval/8] |
+| atrybut jednostki w XML | ms [RTU:ResponseTimeout/6] | ms [RTU:RefreshInterval/7] |
+| zakres / domyślnie w XML | 25–6400 / 300 (Client 1500) | 0–300000 / 1000 |
+| podpowiedź w XML | wartość zmienia się krokami 25 ms | okres minimalny, kroki 5 ms, 0 = bez odświeżania |
+| instrukcja | kroki 25 ms; przekroczenie → ErrorCode −2 [M] | kroki 5 ms, 0 wyłącza [M] |
+| stary obiekt Modbus (200) | 10–65535 / 100 ms, bez uwagi o kroku [MB2:ResponseTimeout/9] | 0–65535 / 1000 [MB2:RefreshInterval/8] |
 
-Reading: the number is in milliseconds (unit attribute; the range starts at one step, 25). The "steps" are the
-resolution of the setting, not its unit: 6400 / 25 = 256 steps (fits one byte) and 300000 / 5 = 60000 steps (fits
-16 bits). If the steps were the unit, the defaults would be 7.5 s and 5 s, which nothing in the manual supports.
-**Hypothesis**, not a fact: the GATE stores the value divided by 25 (or 5). How a value between steps is rounded
-(down, up, nearest) and whether 0 or values below 25 sent from Lua are clamped is not stated → Z-531.
+Interpretacja: liczba jest w milisekundach (atrybut jednostki; zakres zaczyna się od jednego kroku, 25). „Kroki”
+to rozdzielczość ustawienia, a nie jednostka: 6400 / 25 = 256 kroków (mieści się w bajcie), 300000 / 5 = 60000
+kroków (mieści się w 16 bitach). Gdyby kroki były jednostką, wartości domyślne wynosiłyby 7,5 s i 5 s, czego nic
+w instrukcji nie potwierdza. **Hipoteza:** bramka przechowuje wartość podzieloną przez 25 (albo 5). Jak
+zaokrąglana jest wartość między krokami i czy 0 albo wartości poniżej 25 wysłane z Lua są obcinane do zakresu,
+jest nieustalone. openClu przyjmuje dla cech liczbowych tylko liczby całkowite z zakresu XML; przy innej
+wartości zostawia poprzednią.
 
-### 5.2 Polling
+### 5.2 Odpytywanie
 
-- RefreshInterval is the **shortest** period between two automatic reads of one object [RTU:RefreshInterval/7];
-  with many objects and a short interval the polls cannot keep up, which the manual counters with the frame space
-  (5.4) [M:5861]. So the real period can be longer than the setting.
-- RefreshInterval 0 turns automatic reading off; the object then reads only on `ReadValue` [RTU:RefreshInterval/7,
-  M:6634].
-- In which order objects are polled (creation order, address, earliest due), whether a write (WriteValue, a Lua
-  set) goes before queued polls, and whether a failed request is retried are **not stated** → Z-532.
-- Whether an object with RefreshInterval 0 still does one read at start for InitialValueAccess = 0 is not stated
-  → Z-537.
+- RefreshInterval to **najkrótszy** okres między dwoma automatycznymi odczytami jednego obiektu
+  [RTU:RefreshInterval/7]. Przy wielu obiektach i krótkim okresie odpytywanie nie nadąża; instrukcja proponuje
+  na to odstęp między ramkami (5.4) [M]. Rzeczywisty okres może więc być dłuższy od ustawionego.
+- RefreshInterval 0 wyłącza automatyczny odczyt; obiekt czyta wtedy tylko po `ReadValue`
+  [RTU:RefreshInterval/7, M].
+- W jakiej kolejności bramka odpytuje obiekty, czy zapis idzie przed czekającymi odczytami i czy nieudane
+  żądanie jest powtarzane, jest **nieustalone**. openClu: każdy obiekt wykonuje najpierw transfer początkowy,
+  potem `WriteValue`, potem `ReadValue`, a na końcu odczyt okresowy, gdy od poprzedniego minął RefreshInterval.
+- Czy obiekt z RefreshInterval 0 wykonuje na starcie jeden odczyt dla InitialValueAccess = 0, jest nieustalone.
+  openClu wykonuje transfer początkowy także przy RefreshInterval 0.
 
-### 5.3 ReadValue and WriteValue, with and without handlers
+### 5.3 ReadValue i WriteValue, z obsługą zdarzeń i bez niej
 
-- `ReadValue` starts a read. When the object has **no** OnValueRead handler, the call waits until the read has ended,
-  so the script sees the new Value and ErrorCode on the next line; with a handler the call returns at once and
-  OnValueRead runs when the read is done [RTU:ReadValue/exec0, M:6747-6749].
-- `WriteValue(value)` sends a new value [RTU:WriteValue/exec1]. For a write followed by reading Value or ErrorCode
-  in the same script, the manual asks to leave **both** OnValueChange and OnValueRead without handlers and
-  recommends RefreshInterval 0 [M:6045-6046]. *Hypothesis:* WriteValue waits for completion when those handlers are
-  empty, and RefreshInterval 0 keeps a poll from changing Value between the write and the read.
-- Not stated → Z-535: whether WriteValue waits when only OnValueWritten has a handler; the longest wait (one
-  ResponseTimeout, or queue time too); whether a waiting call blocks other Lua events or other objects' polls; what
-  `WriteValue` with a value outside the type range does.
+- `ReadValue` rozpoczyna odczyt. Gdy obiekt **nie** ma obsługi OnValueRead, wywołanie czeka do końca odczytu,
+  więc skrypt widzi nowe Value i ErrorCode w następnej linii. Z obsługą wywołanie wraca od razu, a OnValueRead
+  wykonuje się po zakończeniu odczytu [RTU:ReadValue/exec0, M].
+- `WriteValue(wartość)` wysyła nową wartość [RTU:WriteValue/exec1]. Dla zapisu, po którym skrypt czyta Value albo
+  ErrorCode, instrukcja każe zostawić OnValueChange i OnValueRead bez obsługi i zaleca RefreshInterval 0 [M].
+  *Hipoteza:* WriteValue czeka na zakończenie, gdy te zdarzenia nie mają obsługi, a RefreshInterval 0 zapobiega
+  zmianie Value przez odczyt okresowy między zapisem a odczytem.
+- Nieustalone: czy WriteValue czeka, gdy obsługę ma tylko OnValueWritten; najdłuższe czekanie (jeden
+  ResponseTimeout czy także czas w kolejce); czy czekające wywołanie blokuje inne zdarzenia Lua albo odpytywanie
+  innych obiektów; co robi `WriteValue` z wartością spoza zakresu typu.
 
 ### 5.4 ModbusMasterFrameSpace
 
-Feature 27 of the GATE object, 0-50, default 0 [G578:ModbusMasterFrameSpace/27]: an **additional** silent gap
-between master frames, counted in character times. The manual adds that it exists from firmware 1.4.1-2334 and is
-meant for projects with many ModbusRTU objects and short RefreshInterval, with 1-50 characters as the useful
-range [M:5861]. Not stated → Z-532: whether the gap is added to the standard 3.5-character gap or replaces it,
-which character length is used (11 bits per character for every format, or start + 8 + parity + stop of the
-current object), and whether it also delays ModbusClient (TCP) requests (the manual mentions it only for RTU).
+Cecha 27 obiektu bramki, 0–50, domyślnie 0 [G578:ModbusMasterFrameSpace/27]: **dodatkowa** cisza między ramkami
+mastera, liczona w czasach znaku. Instrukcja dodaje, że istnieje od firmware 1.4.1-2334 i jest przeznaczona dla
+projektów z wieloma obiektami ModbusRTU i krótkim RefreshInterval, z użytecznym zakresem 1–50 znaków [M].
+Nieustalone: czy odstęp dodaje się do standardowych 3,5 znaku, czy je zastępuje; jaka długość znaku jest
+używana; czy opóźnia też żądania ModbusClient (instrukcja wspomina o nim tylko dla RTU). openClu przekazuje
+wartość do transportu RS485 jako liczbę znaków ciszy dla każdej transakcji obiektów ModbusRTU.
 
-## 6. Value conversion
+## 6. Przeliczanie wartości
 
-### 6.1 DataType and DataWidth
+### 6.1 DataType i DataWidth
 
-- DataType 0 unsigned, 1 signed, 2 float; DataWidth 16/32/48/64 bits = 1 to 4 registers [RTU:DataType/14,
-  RTU:DataWidth/15].
-- Float is shown with widths 32 and 64 only [M:6270-6300, M:6415-6445]. Float with DataWidth 16 or 48 is a
-  configuration error that sends the GATE into emergency mode [M:6304] (answers part of Z-519).
-- With float, BitFieldWidth, BitFieldPosition and Divisor are ignored and read as 0 [M:6281-6283, M:6426-6428].
+- DataType 0 bez znaku, 1 ze znakiem, 2 zmiennoprzecinkowy; DataWidth 16/32/48/64 bity = 1 do 4 rejestrów
+  [RTU:DataType/14, RTU:DataWidth/15].
+- Typ zmiennoprzecinkowy jest pokazany tylko z szerokością 32 i 64 [M]. Typ zmiennoprzecinkowy z DataWidth 16
+  albo 48 to błąd konfiguracji, który wprowadza bramkę w tryb awaryjny [M]. openClu robi to samo.
+- Przy typie zmiennoprzecinkowym BitFieldWidth, BitFieldPosition i Divisor są pomijane i czytają się jako 0 [M].
 
 ### 6.2 Endianness
 
-| Value | Word order | Byte order in a word | Name in OM |
+| Wartość | Kolejność słów | Kolejność bajtów w słowie | Nazwa w Object Managerze |
 |---|---|---|---|
-| 0 | big (high word first) | big | SwapBytesAndWords |
-| 1 (default) | little (low word first) | big | SwapBytes |
-| 2 | big | little | SwapWords |
-| 3 | little | little | NoSwap |
+| 0 | od najstarszego | od najstarszego | SwapBytesAndWords |
+| 1 (domyślna) | od najmłodszego | od najstarszego | SwapBytes |
+| 2 | od najstarszego | od najmłodszego | SwapWords |
+| 3 | od najmłodszego | od najmłodszego | NoSwap |
 
-Source: [RTU:Endianness/16]. The OM names describe the swaps a little-endian CPU needs. For one 16-bit register
-the word order does not matter, so 0 and 1 both give the standard Modbus byte order. The manual's examples use the
-default for 16-bit and "Big Endian" (0) for 32-bit integers and floats [M:6164-6200, M:6270-6300].
+Źródło: [RTU:Endianness/16]. Nazwy w Object Managerze opisują zamiany potrzebne procesorowi little-endian. Dla
+jednego rejestru 16-bitowego kolejność słów nie ma znaczenia, więc 0 i 1 dają standardową kolejność bajtów
+Modbus. Przykłady w instrukcji używają wartości domyślnej dla 16 bitów i „Big Endian” (0) dla liczb całkowitych
+i zmiennoprzecinkowych 32-bitowych [M].
 
-### 6.3 Bit field
+### 6.3 Pole bitowe
 
-- BitFieldWidth 0-64 (0 = the whole DataWidth), BitFieldPosition 0-63 = lowest bit of the field; Width + Position
-  must not exceed DataWidth [RTU:BitFieldWidth/17, RTU:BitFieldPosition/18].
-- The usable range follows DataWidth: 0-16 / 0-15 for 16 bits, 0-32 / 0-31 for 32, 0-64 / 0-63 for 64
-  [M:6120-6126, M:6219-6231, M:6359-6371].
-- When Width + Position is too large, Width is cut to DataWidth − Position (examples: 16/16/15 → 1, 32/32/15 → 17,
-  64/60/15 → 49) [M:6129, M:6233, M:6373-6377].
-- Width 0 forces Position 0; after the configuration is sent, Width 0 reads back as the full DataWidth
-  [M:6120, M:6237, M:6380]. Whether OM or the GATE does these corrections, and whether a Lua `set` of Width/Position
-  is corrected the same way, is not stated → Z-536.
-- Writing a bit field: the manual shows bit-field writes [M:6146-6161]; whether the GATE reads the register first
-  and changes only the field bits, and with which FC (see 4.2), is not stated → Z-536.
+- BitFieldWidth 0–64 (0 = cała DataWidth), BitFieldPosition 0–63 = najmłodszy bit pola; suma szerokości
+  i pozycji nie może przekroczyć DataWidth [RTU:BitFieldWidth/17, RTU:BitFieldPosition/18].
+- Użyteczny zakres wynika z DataWidth: 0–16 / 0–15 dla 16 bitów, 0–32 / 0–31 dla 32, 0–64 / 0–63 dla 64 [M].
+- Gdy suma szerokości i pozycji jest za duża, szerokość jest obcinana do DataWidth − pozycja (przykłady:
+  16/16/15 → 1, 32/32/15 → 17, 64/60/15 → 49) [M].
+- Szerokość 0 wymusza pozycję 0; po wysłaniu konfiguracji szerokość 0 czyta się jako pełna DataWidth [M]. Czy te
+  korekty robi Object Manager, czy bramka, i czy ustawienie szerokości albo pozycji z Lua jest korygowane tak
+  samo, jest nieustalone.
+- Zapis pola bitowego: instrukcja pokazuje takie zapisy [M]. Czy bramka najpierw czyta rejestr i zmienia tylko
+  bity pola i jakiej funkcji używa (patrz 4.2), jest nieustalone. openClu wpisuje pole do ostatniego
+  znanego słowa surowego i zachowuje jego pozostałe bity.
 
 ### 6.4 Divisor, Value, RawValue
 
-- Divisor is a **string**, default "1", described as the scale of the value [RTU:Divisor/19]. In the old Modbus
-  object it was a number 1-65535 [MB2:Divisor/10].
-- Value: the last value read (after conversion) [RTU:Value/22]. RawValue: the value before scaling ("unscaled" in the
-  manual for the older objects) [RTU:RawValue/23, M:7090, M:7218].
-- *Hypothesis:* Value = RawValue / Divisor on read and the written register = value × Divisor on write.
-  Not stated → Z-536: whether RawValue is taken before or after the bit field and the sign; why Divisor is a string
-  (fractions such as "0.1", "1e3"?); what an invalid or "0" divisor does; how a value written with WriteValue is
-  scaled and rounded.
+- Divisor jest **tekstem**, domyślnie „1”, opisanym jako skala wartości [RTU:Divisor/19]. W starym obiekcie
+  Modbus był liczbą 1–65535 [MB2:Divisor/10].
+- Value to ostatnia odczytana wartość po przeliczeniu [RTU:Value/22]. RawValue to wartość przed skalowaniem
+  [RTU:RawValue/23, M].
+- *Hipoteza:* przy odczycie Value = RawValue / Divisor, przy zapisie rejestr = wartość × Divisor. Nieustalone:
+  czy RawValue jest brane przed polem bitowym i znakiem, czy po nich; po co Divisor jest tekstem (ułamki takie
+  jak „0.1”, „1e3”?); co robi dzielnik błędny albo „0”; jak skalowana i zaokrąglana jest wartość zapisywana przez
+  WriteValue. openClu trzyma dzielnik jako dokładny ułamek dziesiętny i sprawdza jego tekst dopiero przy użyciu.
 
 ### 6.5 IsValueValid
 
-Numeric flag (0/1) saying whether Value can be trusted [RTU:IsValueValid/24]; for ModbusValue the manual words it
-as "the value matches the object's state" [M:7220]. When it becomes 0 (before the first read, after a failed read,
-after a parameter change) is not stated → Z-534.
+Znacznik liczbowy (0/1), który mówi, czy Value można ufać [RTU:IsValueValid/24]; dla ModbusValue instrukcja
+opisuje go jako „wartość zgadza się ze stanem obiektu” [M]. Kiedy przyjmuje 0 (przed pierwszym odczytem, po
+nieudanym odczycie, po zmianie parametru), jest nieustalone.
 
-### 6.6 InitialValueAccess and InitialValue
+### 6.6 InitialValueAccess i InitialValue
 
-- InitialValueAccess 0: the first Value is read from the device; 1: InitialValue is written to the device
-  [RTU:InitialValueAccess/20].
-- InitialValue is a string that can only be set (no get) and its setter is hidden in OM [RTU:InitialValue/21,
-  RTU:SetInitialValue/set21]: it is part of the OM configuration, not of the Lua API.
-- With access 1 the GATE sends the write frame after OM has sent the configuration; with access 0 InitialValue is
-  ignored [M:5960, M:5985-5990].
-- The manual's ModbusValue list gives the opposite meaning of 0 and 1 [M:5955-5958], while its own note and the XML
-  agree with the reading above; the XML is taken as the source.
-- Not stated → Z-537: when exactly the initial read or write happens (OnInit before or after it), whether it fires
-  OnValueChange / OnValueWritten / OnError, and whether it is repeated when the device does not answer.
+- InitialValueAccess 0: pierwsza wartość Value jest czytana z urządzenia; 1: InitialValue jest zapisywane do
+  urządzenia [RTU:InitialValueAccess/20].
+- InitialValue to tekst, który można tylko ustawić, a jego metoda ustawiająca jest w Object Managerze ukryta
+  [RTU:InitialValue/21, RTU:SetInitialValue/set21]. Należy do konfiguracji Object Managera, nie do API Lua.
+- Przy dostępie 1 bramka wysyła ramkę zapisu po tym, jak Object Manager wyśle konfigurację; przy dostępie 0
+  InitialValue jest pomijane [M].
+- Lista ModbusValue w instrukcji podaje odwrotne znaczenie 0 i 1, podczas gdy jej własna uwaga i XML zgadzają się
+  z opisem powyżej; za źródło przyjęto XML.
+- Nieustalone: kiedy dokładnie następuje początkowy odczyt albo zapis (przed OnInit czy po nim), czy wywołuje
+  OnValueChange, OnValueWritten albo OnError i czy jest powtarzany, gdy urządzenie nie odpowiada.
 
-## 7. Errors and events
+## 7. Błędy i zdarzenia
 
 ### 7.1 ErrorCode
 
-| Code | Meaning (our words) | Source |
+| Kod | Znaczenie | Źródło |
 |---|---|---|
-| 0 | last read or write succeeded | [RTU:ErrorCode/25], [M:5913] |
-| 1-8, 10, 11 | Modbus exception code returned by the slave (see below) | [RTU:ErrorCode/25] |
-| -1 | old objects only: last register value out of date | [MB2:ErrorCode/13] (note 1) |
-| -2 | no answer within ResponseTimeout | [RTU:ErrorCode/25], [M:5855] |
-| -3 | answer could not be decoded (frame error) | [RTU:ErrorCode/25] |
-| -4 | answer has an unexpected length | [RTU:ErrorCode/25] |
-| -5 | answer has an unexpected function code | [RTU:ErrorCode/25] |
-| -6 | object is in an invalid state | [RTU:ErrorCode/25] |
-| -7 | connection error | [CLI:ErrorCode/22], [M:6721] (note 2) |
+| 0 | ostatni odczyt albo zapis się udał | [RTU:ErrorCode/25], [M] |
+| 1–8, 10, 11 | kod wyjątku Modbus zwrócony przez urządzenie | [RTU:ErrorCode/25] |
+| −1 | tylko stare obiekty: ostatnia wartość rejestru jest nieaktualna | [MB2:ErrorCode/13] (uwaga 1) |
+| −2 | brak odpowiedzi w czasie ResponseTimeout | [RTU:ErrorCode/25], [M] |
+| −3 | odpowiedzi nie udało się zdekodować (błąd ramki) | [RTU:ErrorCode/25] |
+| −4 | odpowiedź ma nieoczekiwaną długość | [RTU:ErrorCode/25] |
+| −5 | odpowiedź ma nieoczekiwany kod funkcji | [RTU:ErrorCode/25] |
+| −6 | obiekt jest w nieprawidłowym stanie | [RTU:ErrorCode/25] |
+| −7 | błąd połączenia | [CLI:ErrorCode/22], [M] (uwaga 2) |
 
-- Exception codes are the standard Modbus ones: 1 illegal function, 2 illegal data address, 3 illegal data value,
-  4 server device failure, 5 acknowledge, 6 server busy, 7 negative acknowledge, 8 memory parity error, 10 gateway
-  path unavailable, 11 gateway target failed to respond [RTU:ErrorCode/25].
-- Note 1: -1 also appears in the German hint of RTU, Client and ModbusValue, not in the English or Polish one.
-- Note 2: the RTU XML has no -7; the manual lists it in the RTU table too [M:6721].
-- Positive codes come from the slave unchanged; their meaning is in the device's documentation [M:6723-6725].
-- Not stated → Z-534: whether a CRC error is -3 (*hypothesis*: yes, a frame that fails its check cannot be
-  decoded); what makes the state "invalid" (-6: bad configuration such as a bit field outside DataWidth, a write to
-  a read-only type, a call while another is running?); whether an RTU object can ever show -7; whether ErrorCode
-  keeps the last error until the next success.
+- Kody wyjątków są standardowe: 1 niedozwolona funkcja, 2 niedozwolony adres danych, 3 niedozwolona wartość
+  danych, 4 awaria urządzenia, 5 potwierdzenie, 6 urządzenie zajęte, 7 potwierdzenie negatywne, 8 błąd
+  parzystości pamięci, 10 ścieżka bramy niedostępna, 11 urządzenie docelowe bramy nie odpowiada
+  [RTU:ErrorCode/25].
+- Uwaga 1: −1 występuje też w niemieckiej podpowiedzi dla RTU, Client i ModbusValue, ale nie w angielskiej ani
+  polskiej.
+- Uwaga 2: XML dla RTU nie ma −7; instrukcja wymienia go także w tabeli RTU [M].
+- Kody dodatnie pochodzą od urządzenia bez zmian; ich znaczenie jest w dokumentacji urządzenia [M].
+- Nieustalone: czy błąd CRC to −3 (*hipoteza*: tak, ramki z błędną sumą nie da się zdekodować); co czyni stan
+  „nieprawidłowym” (−6); czy obiekt RTU może pokazać −7; czy ErrorCode trzyma ostatni błąd do następnego sukcesu.
+  openClu ustawia −7 w obiekcie ModbusRTU, gdy nie ma dostępnej magistrali RS485.
 
-### 7.2 Events
+### 7.2 Zdarzenia
 
-| Event | Fires when | Source |
+| Zdarzenie | Kiedy występuje | Źródło |
 |---|---|---|
-| OnValueChange (0) | Value has changed (see the note below) | [RTU:OnValueChange/ev0], [M:6755] |
-| OnValueRead (1) | a read started by `ReadValue` has finished, not after polls | [RTU:OnValueRead/ev1], [M:6755-6758] |
-| OnValueWritten (2) | a write started by `WriteValue` has finished | [RTU:OnValueWritten/ev2], [M:6760-6763] |
-| OnError (3) | the device reported an error (RTU: slave, Client: server) | [RTU/CLI:OnError/ev3], [M:6765] |
+| OnValueChange (0) | zmieniło się Value (patrz uwaga niżej) | [RTU:OnValueChange/ev0], [M] |
+| OnValueRead (1) | zakończył się odczyt rozpoczęty przez `ReadValue`; nie po odczytach okresowych | [RTU:OnValueRead/ev1], [M] |
+| OnValueWritten (2) | zakończył się zapis rozpoczęty przez `WriteValue` | [RTU:OnValueWritten/ev2], [M] |
+| OnError (3) | urządzenie zgłosiło błąd (RTU: slave, Client: serwer) | [RTU/CLI:OnError/ev3], [M] |
 
-Note: for OnValueChange the XML also names a change of the object's parameters, while the manual's RTU table speaks
-only of a change over Modbus; the manual's ModbusValue table follows the XML [M:7268-7270].
+Uwaga: dla OnValueChange XML wymienia też zmianę parametrów obiektu, a tabela RTU w instrukcji mówi tylko
+o zmianie przez Modbus; tabela ModbusValue w instrukcji jest zgodna z XML.
 
-Not stated → Z-534 / Z-535: whether OnError fires for the negative codes (timeout, frame) or only for exception
-replies; whether it fires on every failed request or once per change of ErrorCode; whether OnValueRead and
-OnValueWritten also fire when the operation failed; whether OnValueChange fires on the first read after start and
-on a parameter `set` from Lua (the XML wording suggests yes for parameters, *hypothesis*).
+Nieustalone: czy OnError występuje dla kodów ujemnych (limit czasu, ramka), czy tylko dla odpowiedzi
+z wyjątkiem; czy przy każdym nieudanym żądaniu, czy raz na zmianę ErrorCode; czy OnValueRead i OnValueWritten
+występują także po nieudanej operacji; czy OnValueChange występuje przy pierwszym odczycie po starcie i po
+ustawieniu parametru z Lua.
 
-## 8. Slave side
+openClu po zakończonej transakcji wywołuje zdarzenia w kolejności OnError, OnValueChange, OnValueRead albo
+OnValueWritten:
 
-### 8.1 Master or slave on RS-485
+- OnError przy każdym niepowodzeniu,
+- OnValueChange, gdy udany transfer zmienił Value albo dał pierwszą poprawną wartość,
+- OnValueRead tylko po `ReadValue`, a OnValueWritten tylko po `WriteValue`, także po niepowodzeniu.
 
-- One GATE is either RTU master or RTU slave: once a ModbusSlaveConfigRTU object exists and the configuration is
-  sent, the GATE works only as a slave serving ModbusSlaveRTU objects, and ModbusRTU objects are ignored
-  [M:5830-5832, M:5886]. So master and slave share the one RS-485 port and never run together.
-- Allowed sets that work at the same time: {ModbusRTU, ModbusClient, ModbusServer} and {ModbusSlaveRTU,
-  ModbusClient, ModbusServer} [M:5836-5839]. TCP objects run beside either role.
+## 8. Strona slave
+
+### 8.1 Master albo slave na RS-485
+
+- Bramka jest albo masterem RTU, albo slave RTU. Gdy istnieje obiekt ModbusSlaveConfigRTU i konfiguracja została
+  wysłana, bramka pracuje tylko jako slave obsługujący obiekty ModbusSlaveRTU, a obiekty ModbusRTU są pomijane
+  [M]. Master i slave dzielą jeden port RS-485 i nigdy nie działają razem.
+- Dozwolone zestawy działające jednocześnie: {ModbusRTU, ModbusClient, ModbusServer} oraz {ModbusSlaveRTU,
+  ModbusClient, ModbusServer} [M]. Obiekty TCP działają przy obu rolach.
 
 ### 8.2 ModbusSlaveConfigRTU (202)
 
-One instance [G578:objects]. Features TransmissionSpeed (1; default 19200), Parity (2; 0), StopBits (3; 0) – note
-the indices start at 1 here, at 0 in ModbusRTU; setters exist but are hidden in OM, no events
-[SCFG:features, SCFG:methods], [M:5870-5886].
+Jeden egzemplarz [G578:objects]. Cechy TransmissionSpeed (1; domyślnie 19200), Parity (2; 0), StopBits (3; 0).
+Indeksy zaczynają się tu od 1, a w ModbusRTU od 0. Metody ustawiające istnieją, ale są ukryte w Object
+Managerze; zdarzeń nie ma [SCFG:features, SCFG:methods], [M].
 
-### 8.3 ModbusSlaveRTU (204) and ModbusServer (206)
+### 8.3 ModbusSlaveRTU (204) i ModbusServer (206)
 
-| Feature | SlaveRTU idx | Server idx | Range / default |
+| Cecha | idx SlaveRTU | idx Server | Zakres / domyślnie |
 |---|---|---|---|
-| Port | – | 1 | number / 502 |
-| DeviceAddress | 2 | 2 | 0-255 / none; Server 255 |
-| RegisterAddress | 3 | 3 | 0-65535 / none |
-| RegisterType | 4 | 4 | 0-3 / 2 |
-| DataType | 6 | 6 | 0-2 / 0 |
-| DataWidth | 7 | 7 | 16-64 / 16 |
-| Endianness | 8 | 8 | 0-3 / 1 |
-| InitialValue | 9 | 9 | string, set only / "0" |
-| Value | 10 | 10 | num, get only |
-| RawValue | 11 | 11 | num, get only |
+| Port | – | 1 | liczba / 502 |
+| DeviceAddress | 2 | 2 | 0–255 / brak; Server 255 |
+| RegisterAddress | 3 | 3 | 0–65535 / brak |
+| RegisterType | 4 | 4 | 0–3 / 2 |
+| DataType | 6 | 6 | 0–2 / 0 |
+| DataWidth | 7 | 7 | 16–64 / 16 |
+| Endianness | 8 | 8 | 0–3 / 1 |
+| InitialValue | 9 | 9 | tekst, tylko zapis / „0” |
+| Value | 10 | 10 | liczba, tylko odczyt |
+| RawValue | 11 | 11 | liczba, tylko odczyt |
 
-Sources: [SRTU:features], [SRV:features], [M:5890-5904, M:6003-6026]. All setters are hidden in OM; the one visible
-method is `SetValue(str)` (execute 0); the one event is `OnValueChange` (0), which fires when a Modbus master/client
-changed the value [SRTU:OnValueChange/ev0, SRV:OnValueChange/ev0]. There is no Divisor, bit field, IsValueValid or
-ErrorCode on the slave side.
+Źródła: [SRTU:features], [SRV:features], [M]. Wszystkie metody ustawiające są ukryte w Object Managerze. Jedyną
+widoczną metodą jest `SetValue(tekst)` (wykonawcza 0), a jedynym zdarzeniem `OnValueChange` (0), które występuje,
+gdy master albo klient Modbus zmienił wartość [SRTU:OnValueChange/ev0, SRV:OnValueChange/ev0]. Po stronie slave
+nie ma cech Divisor, pola bitowego, IsValueValid ani ErrorCode.
 
-- Each object defines one register (or 2-4 registers for wider DataWidth) at its DeviceAddress and RegisterAddress.
-  For coils and discrete inputs one object is one bit; the next bit needs the next object [M:6535-6537].
-- Values reach Lua through `Value` and `OnValueChange`; Lua publishes a value with `SetValue` [SRTU, SRV].
-- Not stated → Z-538: which unit addresses the GATE answers (every DeviceAddress used by an object, or one); the
-  reply to an address or register no object defines (exception 1/2, silence); how a master's write to input
-  registers or discrete inputs is answered; whether a read of a 32-bit value split across two requests is allowed;
-  whether `SetValue` from Lua also fires OnValueChange (the XML wording says "over Modbus", *hypothesis*: no);
-  whether InitialValue is applied once at start or after every configuration send; how a slave decodes the value
-  written by a master when DataType is float with width 16/48 (see 6.1).
+- Każdy obiekt definiuje jeden rejestr (albo 2–4 rejestry przy szerszej DataWidth) pod swoim DeviceAddress
+  i RegisterAddress. Dla cewek i wejść dyskretnych jeden obiekt to jeden bit; następny bit wymaga następnego
+  obiektu [M].
+- Wartości docierają do Lua przez `Value` i `OnValueChange`; Lua publikuje wartość metodą `SetValue`.
+- Nieustalone: na jakie adresy urządzeń bramka odpowiada (każdy DeviceAddress użyty w obiekcie czy jeden);
+  odpowiedź na adres albo rejestr, którego nie definiuje żaden obiekt (wyjątek 1 lub 2, cisza); odpowiedź na
+  zapis mastera do rejestrów wejściowych albo wejść dyskretnych; czy wolno czytać wartość 32-bitową dwoma
+  żądaniami; czy `SetValue` z Lua też wywołuje OnValueChange (*hipoteza*: nie); czy InitialValue jest stosowane
+  raz na starcie, czy po każdym wysłaniu konfiguracji; jak slave dekoduje wartość zapisaną przez mastera, gdy
+  DataType jest zmiennoprzecinkowy o szerokości 16 albo 48.
 
-### 8.4 Modbus TCP: ModbusClient (205) and ModbusServer (206)
+### 8.4 Modbus TCP: ModbusClient (205) i ModbusServer (206)
 
-- Client: SocketAddress is the server's IP; another port is given as `IP:port`, default 502
-  [CLI:SocketAddress/1, M:5999-6001]. DeviceAddress (the unit id) defaults to 255 [CLI:DeviceAddress/2].
-  ResponseTimeout defaults to 1500 ms [CLI:ResponseTimeout/3]. A failed connection is ErrorCode -7 [CLI:ErrorCode/22].
-- Server: listens on `Port` (default 502) and answers as unit `DeviceAddress` (default 255)
+- Klient: SocketAddress to adres IP serwera; inny port podaje się jako `IP:port`, domyślnie 502
+  [CLI:SocketAddress/1, M]. DeviceAddress (identyfikator jednostki) ma domyślnie 255 [CLI:DeviceAddress/2].
+  ResponseTimeout ma domyślnie 1500 ms [CLI:ResponseTimeout/3]. Nieudane połączenie to ErrorCode −7
+  [CLI:ErrorCode/22].
+- Serwer: słucha na porcie `Port` (domyślnie 502) i odpowiada jako jednostka `DeviceAddress` (domyślnie 255)
   [SRV:Port/1, SRV:DeviceAddress/2].
-- Not stated → Z-538: whether Client objects with the same SocketAddress share one TCP connection; when a connection
-  is opened (at start, on first request) and closed (idle time, after an error); the reconnect delay; whether
-  several Server objects with the same Port share one listener (*hypothesis*: one listener per port, objects as the
-  register map); how many TCP clients a server takes at once; the server's idle timeout.
-- openClu budget (fact of 0.3.2): `cfg::kModbusTcpSocketsMax` = 4 free sockets with logging on. The answers above
-  decide how far 4 sockets go (shared connections per server address vs one per object).
+- Nieustalone: czy obiekty klienta z tym samym SocketAddress dzielą jedno połączenie TCP; kiedy połączenie jest
+  otwierane i zamykane; opóźnienie ponownego połączenia; czy kilka obiektów serwera z tym samym portem dzieli
+  jeden nasłuch; ilu klientów TCP serwer przyjmuje naraz; limit bezczynności serwera.
 
-## 9. Deprecated objects
+openClu:
 
-- Modbus (200, v1/v2) and ModbusValue (201) are kept so old projects still load; new ones cannot be created; the
-  ModbusRTU object replaces both [M:5846, M:5907, M:5925, M:7047, M:7126]. fv578 sets their maxInstances to 0
-  [G578:objects]. What OM or the GATE does with such objects in a project
-  sent to a 1.4.1 GATE is not stated → Z-539.
-- The old Modbus object differs a lot from ModbusRTU (AccessRights, ValueType 1 number / 2 float / 3 bit,
-  BitPosition, BitCount, Endianess 0-3 with other names, `OnChange` on every read, ErrorCode with -1)
-  [MB2:features, M:7041-7120]; it is listed for history only.
+- wszystkie gniazda Modbus TCP (nasłuchy, połączenia klientów i połączenia serwerów) mieszczą się w limicie
+  `cfg::kModbusTcpSocketsMax` = 4. Przy limicie najpierw zamykane jest bezczynne połączenie klienta; gdy takiego
+  nie ma, gniazdo jest odmawiane i liczone na stronie Przegląd,
+- obiekty klienta z tym samym adresem serwera dzielą jedno połączenie; na połączeniu trwa jedna transakcja
+  naraz,
+- połączenie klienta otwiera się przy pierwszej transakcji, zostaje otwarte i zamyka się po nieudanej transakcji
+  (następna łączy ponownie) albo przy ponownym wczytaniu skryptów; łączenie i odpowiedź mieszczą się w jednym
+  ResponseTimeout,
+- obiekty serwera z tym samym portem mają jeden nasłuch. Nasłuch, którego nie udało się otworzyć, jest ponawiany
+  co 5 s (`cfg::kGateTcpListenRetryMs`),
+- połączenie serwera zamyka się, gdy zamknie je klient, po błędnym nagłówku albo po 60 s bez żądania
+  (`cfg::kGateTcpIdleMs`).
 
-## 10. Comparison with openClu's Modbus code
+## 9. Obiekty wycofane
 
-`lib/proto/modbus_rtu` (stage 23) and `src/plugins/rs485/` (stage 23/25) are openClu's Modbus RTU master for
-plugin channels, not a GATE emulation. Points where the GATE sources matter:
+- Modbus (200, v1/v2) i ModbusValue (201) zostały po to, żeby stare projekty dalej się wczytywały. Nowych nie da
+  się utworzyć; oba zastępuje obiekt ModbusRTU [M]. fv578 ustawia im maxInstances 0 [G578:objects]. Co Object
+  Manager albo bramka robi z takimi obiektami w projekcie wysłanym do bramki 1.4.1, jest nieustalone.
+- Stary obiekt Modbus bardzo różni się od ModbusRTU (AccessRights, ValueType 1 liczba / 2 zmiennoprzecinkowy /
+  3 bit, BitPosition, BitCount, Endianess 0–3 z innymi nazwami, `OnChange` przy każdym odczycie, ErrorCode z −1)
+  [MB2:features, M]. Jest wymieniony tylko dla porządku.
 
-- openClu sends each transaction with its own serial settings and its own timeout (`modbus_bus.h`, `Job`); the
-  GATE does the same per object but the manual discourages mixed settings (4.1, Z-533).
-- openClu queue is first-in first-out and keeps the standard 3.5-character gap (`modbus_bus.h`); the GATE order and
-  the frame space are open (5.2, 5.4, Z-532).
-- openClu codec decodes float 32/64 and refuses other float widths (`modbus_codec.h`); the GATE treats float 16/48
-  as a configuration error that ends in emergency mode (6.1, Z-519).
-- openClu's timeout is a plain millisecond value; the GATE may round to 25 ms (5.1, Z-531).
+## 10. Tryb GATE w openClu
 
-## 11. Question index
+openClu może przedstawiać się w Object Managerze jako bramka. W zakładce Ustawienia pole „Tożsamość w Object
+Managerze” (ustawienie `clu_identity`) ma dwie wartości: „CLU z modułami” (`CLU_ZWAVE_2`) i „Bramka Modbus”
+(`CLU_GATE_MODBUS`). Zmiana działa po restarcie. Tryb GATE wymaga Lua oraz funkcji płytki `rs485` i `modbus`,
+więc jest dostępny w obrazach pełnych płytek z ESP32-S3.
 
-Status: **answered** = the sources settle it; **partly** = the main point is settled, details are open;
-**open** = not stated, probe needed.
+W trybie GATE:
 
-| # | Question | Status | Where | Backlog |
-|---|---|---|---|---|
-| 1 | ResponseTimeout unit | partly | 5.1 | Z-531 |
-| 2 | RefreshInterval unit | partly | 5.1 | Z-531 |
-| 3 | Order in which objects are polled | open | 5.2 | Z-532 |
-| 4 | Priority of writes over polls | open | 5.2 | Z-532 |
-| 5 | RefreshInterval 0 | answered | 5.2 | – |
-| 6 | ReadValue with / without OnValueRead | answered | 5.3 | – |
-| 7 | WriteValue with / without handlers | partly | 5.3 | Z-535 |
-| 8 | ModbusMasterFrameSpace | partly | 5.4 | Z-532 |
-| 9 | Retries | open | 5.2 | Z-532 |
-| 10 | Serial parameters per object | partly | 4.1 | Z-533 |
-| 11 | ErrorCode values | partly | 7.1 | Z-534 |
-| 12 | When OnError fires | open | 7.2 | Z-534 |
-| 13 | When OnValueChange fires | partly | 7.2 | Z-535 |
-| 14 | When OnValueRead fires | answered | 7.2 | – |
-| 15 | When OnValueWritten fires | partly | 7.2 | Z-535 |
-| 16 | Value vs RawValue | partly | 6.4 | Z-536 |
-| 17 | Divisor as a string | partly | 6.4 | Z-536 |
-| 18 | Bit field | partly | 6.3 | Z-536 |
-| 19 | Endianness | answered | 6.2 | – |
-| 20 | DataType / DataWidth (float 16/48) | answered | 6.1 | – |
-| 21 | IsValueValid | open | 6.5 | Z-534 |
-| 22 | InputOutputCount for coils / discrete | partly | 4.2 | Z-536 |
-| 23 | AlwaysWriteMultiple | answered | 4.2 | – |
-| 24 | InitialValueAccess / InitialValue at start | partly | 6.6 | Z-537 |
-| 25 | Slave RTU: shared port, address, map, Lua | partly | 8.1-8.3 | Z-538 |
-| 26 | Client TCP: port, unit id, connections | partly | 8.4 | Z-538 |
-| 27 | Server TCP: port, unit id, clients | partly | 8.4 | Z-538 |
-| 28 | GATE CLU object, openClu can / cannot | answered | 2 | Z-539 (details) |
-| 29 | GATE Timer v2 vs CLU Timer v1 | answered | 3 | – |
-| 30 | Identity / discovery / config.txt | partly | 1.1-1.2 | Z-539 |
-| 31 | Object limits and panel limit | answered (proposal) | 1.3 | Z-539 (decision) |
+- openClu zgłasza cztery liczby tożsamości bramki (1.1) i nie ma listy modułów,
+- zarejestrowane są klasy: obiekt CLU bramki (klasa 0), GATE Timer (6), ModbusRTU (203), ModbusSlaveConfigRTU
+  (202), ModbusSlaveRTU (204), ModbusClient (205) i ModbusServer (206). Nie ma klas CLU, modułów ani SmartPanelu,
+- magistrala `rs485-1` jest zawsze włączona. Portem obiektów ModbusRTU jest pierwsza włączona magistrala RS485
+  (o najniższym numerze), bo bramka ma jeden port RS-485,
+- kanały Modbus wtyczki `modbus` są ukryte i nie działają ([clu-plugins.md](../clu-plugins.md)).
 
-Totals: 9 answered, 17 partly, 5 open (31 questions).
+Kod: `lib/clu/gate_objects` (logika obiektów), `src/grenton/script/gate/` (tożsamość, port RS-485, gniazda TCP),
+`lib/proto/modbus_rtu` (ramki, rola slave, Modbus TCP), `src/plugins/rs485/` (transport).
+
+Zachowanie w punktach, których źródła nie rozstrzygają:
+
+| Sprawa | openClu |
+|---|---|
+| transakcje RTU | jedna naraz dla wszystkich obiektów; każda z parametrami portu i limitem czasu swojego obiektu |
+| odstęp między ramkami | ModbusMasterFrameSpace (0–50 znaków) przekazywany do transportu |
+| wartości cech liczbowych spoza zakresu XML ustawiane z Lua | odrzucane, zostaje poprzednia wartość; ResponseTimeout przyjmuje liczby całkowite 25–6400 |
+| transfer początkowy | wykonywany także przy RefreshInterval 0 |
+| kolejność działań obiektu | transfer początkowy, `WriteValue`, `ReadValue`, odczyt okresowy |
+| zdarzenia | jak w 7.2 |
+| typ zmiennoprzecinkowy z DataWidth 16 albo 48 | tryb awaryjny, jak w bramce |
+| ModbusRTU bez magistrali | ErrorCode −7 |
+| rola slave | gdy istnieje obiekt ModbusSlaveConfigRTU, port jest slave, a obiekty ModbusRTU nie rozpoczynają transakcji; transport odpowiada masterowi z mapy rejestrów obiektów ModbusSlaveRTU |
+| Modbus TCP | jak w 8.4 |
+| ResetReason | jak w 2.1 |
+
+## 11. Spis pytań
+
+Stan: **rozstrzygnięte** = źródła dają odpowiedź; **częściowo** = główna sprawa jest rozstrzygnięta, szczegóły
+otwarte; **otwarte** = nieustalone, potrzebna próba na bramce.
+
+| # | Pytanie | Stan | Gdzie |
+|---|---|---|---|
+| 1 | jednostka ResponseTimeout | częściowo | 5.1 |
+| 2 | jednostka RefreshInterval | częściowo | 5.1 |
+| 3 | kolejność odpytywania obiektów | otwarte | 5.2 |
+| 4 | pierwszeństwo zapisów przed odczytami | otwarte | 5.2 |
+| 5 | RefreshInterval 0 | rozstrzygnięte | 5.2 |
+| 6 | ReadValue z obsługą OnValueRead i bez niej | rozstrzygnięte | 5.3 |
+| 7 | WriteValue z obsługą zdarzeń i bez niej | częściowo | 5.3 |
+| 8 | ModbusMasterFrameSpace | częściowo | 5.4 |
+| 9 | powtórzenia | otwarte | 5.2 |
+| 10 | parametry portu szeregowego obiektu | częściowo | 4.1 |
+| 11 | wartości ErrorCode | częściowo | 7.1 |
+| 12 | kiedy występuje OnError | otwarte | 7.2 |
+| 13 | kiedy występuje OnValueChange | częściowo | 7.2 |
+| 14 | kiedy występuje OnValueRead | rozstrzygnięte | 7.2 |
+| 15 | kiedy występuje OnValueWritten | częściowo | 7.2 |
+| 16 | Value a RawValue | częściowo | 6.4 |
+| 17 | Divisor jako tekst | częściowo | 6.4 |
+| 18 | pole bitowe | częściowo | 6.3 |
+| 19 | Endianness | rozstrzygnięte | 6.2 |
+| 20 | DataType i DataWidth (zmiennoprzecinkowy 16/48) | rozstrzygnięte | 6.1 |
+| 21 | IsValueValid | otwarte | 6.5 |
+| 22 | InputOutputCount dla cewek i wejść dyskretnych | częściowo | 4.2 |
+| 23 | AlwaysWriteMultiple | rozstrzygnięte | 4.2 |
+| 24 | InitialValueAccess i InitialValue na starcie | częściowo | 6.6 |
+| 25 | slave RTU: wspólny port, adres, mapa, Lua | częściowo | 8.1–8.3 |
+| 26 | klient TCP: port, identyfikator jednostki, połączenia | częściowo | 8.4 |
+| 27 | serwer TCP: port, identyfikator jednostki, klienci | częściowo | 8.4 |
+| 28 | obiekt CLU bramki: co jest, czego brak w openClu | rozstrzygnięte | 2 |
+| 29 | GATE Timer v2 a Timer CLU v1 | rozstrzygnięte | 3 |
+| 30 | tożsamość, wykrywanie, config.txt | częściowo | 1.1–1.2 |
+| 31 | limity obiektów | rozstrzygnięte | 1.3 |
+
+Razem: 9 rozstrzygniętych, 17 częściowo, 5 otwartych (31 pytań).

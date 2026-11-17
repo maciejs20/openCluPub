@@ -1429,6 +1429,66 @@ void test_screen_settings_round_trip()
   TEST_ASSERT_EQUAL_STRING("dark-wood", out.smartpanel_skin);
 }
 
+// cpu_clock default is "240" (the clock of firmware before 1.11.0, so an update changes nothing).
+void test_cpu_clock_default_is_240()
+{
+  TEST_ASSERT_EQUAL_STRING("240", defaults().cpu_clock);
+}
+
+// cpu_clock accepts exactly "80", "160", "240" and "auto".
+void test_cpu_clock_accepts_every_value()
+{
+  const char *const values[] = {"80", "160", "240", "auto"};
+  for (const char *v : values)
+  {
+    JsonDocument doc;
+    doc["cpu_clock"] = v;
+    Settings out;
+    const auto r = settings::apply_json(defaults(), doc.as<JsonObjectConst>(), out);
+    TEST_ASSERT_TRUE_MESSAGE(r.ok(), v);
+    TEST_ASSERT_EQUAL_STRING(v, out.cpu_clock);
+  }
+}
+
+// cpu_clock rejects other texts (empty, other clock, upper case) with its field and message.
+void test_cpu_clock_rejects_other_values()
+{
+  const char *const values[] = {"", "120", "AUTO", "24"};
+  for (const char *v : values)
+  {
+    JsonDocument doc;
+    doc["cpu_clock"] = v;
+    Settings out;
+    const auto r = settings::apply_json(defaults(), doc.as<JsonObjectConst>(), out);
+    assert_error(Error::CpuClockInvalid, r);
+    TEST_ASSERT_EQUAL_STRING("cpu_clock", r.field);
+  }
+  TEST_ASSERT_EQUAL_STRING("taktowanie procesora: 80, 160, 240 albo auto",
+                           settings::error_message(Error::CpuClockInvalid));
+}
+
+// cpu_clock too long for its buffer or of the wrong type is refused.
+void test_cpu_clock_too_long_or_wrong_type()
+{
+  Settings out;
+  assert_error(Error::FieldTooLong, apply(R"({"cpu_clock":"autos"})", out));
+  assert_error(Error::FieldTypeMismatch, apply(R"({"cpu_clock":240})", out));
+}
+
+// cpu_clock survives the stored record: save with secrets -> fresh defaults -> load.
+void test_cpu_clock_stored_round_trip()
+{
+  Settings s = defaults();
+  std::snprintf(s.cpu_clock, sizeof(s.cpu_clock), "%s", "auto");
+  JsonDocument doc;
+  settings::to_json(s, doc.to<JsonObject>(), settings::Secrets::Include);
+  TEST_ASSERT_EQUAL_STRING("auto", doc["cpu_clock"].as<const char *>());
+  Settings out;
+  const auto r = settings::apply_stored_json(defaults(), doc.as<JsonObjectConst>(), out);
+  TEST_ASSERT_TRUE(r.ok());
+  TEST_ASSERT_EQUAL_STRING("auto", out.cpu_clock);
+}
+
 
 // Every Error value has its own message from the table (Z-113: the switch became a table); the texts of
 // the first, a middle and the last value are exact, a value past the enum gives "?".
@@ -2751,6 +2811,11 @@ int main(int, char **)
   RUN_TEST(test_smartpanel_skin_valid_ids);
   RUN_TEST(test_smartpanel_skin_invalid_is_rejected);
   RUN_TEST(test_screen_settings_round_trip);
+  RUN_TEST(test_cpu_clock_default_is_240);
+  RUN_TEST(test_cpu_clock_accepts_every_value);
+  RUN_TEST(test_cpu_clock_rejects_other_values);
+  RUN_TEST(test_cpu_clock_too_long_or_wrong_type);
+  RUN_TEST(test_cpu_clock_stored_round_trip);
   RUN_TEST(test_smartpanel_skin_ids_0_3_3);
   RUN_TEST(test_smartpanel_skin_message_lists_ids);
   RUN_TEST(test_smartpanel_skin_stored_light_wood_falls_back);

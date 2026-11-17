@@ -7,9 +7,9 @@
 // docs/clu-plugins.md 4.1, 4.2
 //
 // Thread safety:
-//   s_ready, s_shutdown_requested, s_hold_applied, s_lua_loaded, s_pin_missed, s_pin_last_late, s_pass_max_us –
-//   std::atomic (the cluplug task writes s_lua_loaded and the sampler figures, HTTP handlers read them through
-//   lua_ready() and sampler_view())
+//   s_ready, s_shutdown_requested, s_hold_applied, s_lua_loaded, s_pin_missed, s_pin_last_late, s_pass_max_us,
+//   s_clu_started – std::atomic (the cluplug task writes s_lua_loaded and the sampler figures, HTTP handlers read
+//   them through lua_ready() and sampler_view(); the app loop writes s_clu_started, the cluplug task reads it)
 
 #include "plugins/plugins.h"
 #include "plugins/host/host_internal.h"
@@ -26,11 +26,14 @@
 
 #include "app/app_config.h"
 #include "bsp/board.h"
+#include "core/cpu_load.h"
+#include "core/flash_writes.h"
 #include "core/log.h"
 #include "core/mem_steps.h"
 #include "core/supervisor.h"
 #include "core/task_start.h"
 #include "grenton/grenton.h"
+#include "late_context.h"
 #include "pin_clock.h"
 #include "status_hold.h"
 
@@ -68,18 +71,70 @@ std::atomic<uint32_t> s_pass_max_us{0};
 // run-time counter clock it is measured with (Z-771).
 uint32_t s_pass_max = 0;
 PassCpuClock s_pass_cpu;
+// The CLU emulation started (app loop, note_clu_started()): the start grace of the pin samples is over.  The failed
+// gaps of the start and whether their summary was logged (cluplug task only).
+std::atomic<bool> s_clu_started{false};
+StartLate s_start_late;
+bool s_start_late_logged = false;
+
+// Logs the context of a failed sample gap read at `now_ms` (Z-924): the flash write that ended within the gap, if any
+// (flash_writes::last_write()), and the busiest core-0 task of the last CPU load window (cpu_load::snapshot(), "no cpu
+// window" while the sampling is paused).  Only on a new failed gap, so the two snapshot reads (each a short bounded
+// lock wait) never run on the regular pass.  Its own frame (noinline) keeps the snapshot copy off the task loop's
+// frame.  cluplug task.
+[[gnu::noinline]] void log_late_context(uint32_t now_ms, uint32_t late_ms)
+{
+  LateContext c;
+  const char *writer = nullptr;
+  uint32_t write_ms = 0;
+  if (flash_writes::last_write(writer, write_ms) && write_in_gap(now_ms, late_ms, cfg::kPinSampleMs, write_ms))
+  {
+    c.writer = writer;
+    c.write_ago_ms = now_ms - write_ms;
+  }
+  const cpu_load::Snapshot cpu = cpu_load::snapshot();
+  if (cpu.valid && cpu.read_ok)
+  {
+    const int top = busiest_core0(cpu.tasks, cpu.task_count);
+    c.task = top < 0 ? "" : cpu.tasks[top].name;
+    c.task_permille = top < 0 ? 0 : cpu.tasks[top].permille;
+    c.window_ms = cpu.window_ms;
+  }
+  char line[160];
+  format_late_context(line, sizeof line, c);
+  LOGW(kTag, "%s", line);
+}
 
 // Whether this pass samples the pins (pin clock).  A sample later than the tolerance is one failed gap: logged once
-// per gap (one line per stall, never per sample) with its lateness, and the count is published.  cluplug task.
+// per gap (one line per stall, never per sample) with its lateness and a second line with its context
+// (log_late_context()), and the count is published.  Until the CLU emulation started (start grace, operator
+// 2026-11-17) a failed gap is only summed (pin_gap_counts()) and the sum logged once as info when the start ends.
+// cluplug task.
 bool pin_sample_due(uint32_t now_ms)
 {
   const uint32_t before = s_pin_clock.missed;
   const bool due = pin_read_due(s_pin_clock, now_ms, cfg::kPinSampleMs, cfg::kPinSampleLateTolerance);
+  const bool clu_started = s_clu_started.load(std::memory_order_acquire);
+  if (clu_started && !s_start_late_logged)
+  {
+    s_start_late_logged = true;
+    if (s_start_late.gaps > 0)
+    {
+      LOGI(kTag, "pin samples late before the CLU start: %lu gap(s), worst %lu ms (not counted)",
+           static_cast<unsigned long>(s_start_late.gaps), static_cast<unsigned long>(s_start_late.worst_ms));
+    }
+  }
+  if (s_pin_clock.missed != before && !pin_gap_counts(s_start_late, clu_started, s_pin_clock.last_late_ms))
+  {
+    // A gap of the start: off the failed-gap count of the dashboard.
+    s_pin_clock.missed = before;
+  }
   if (s_pin_clock.missed != before)
   {
     LOGW(kTag, "pin samples missed (cluplug late): read %lu ms after due, tolerance %u ms",
          static_cast<unsigned long>(s_pin_clock.last_late_ms),
          static_cast<unsigned>(cfg::kPinSampleLateTolerance * cfg::kPinSampleMs));
+    log_late_context(now_ms, s_pin_clock.last_late_ms);
     s_pin_last_late.store(s_pin_clock.last_late_ms, std::memory_order_relaxed);
     s_pin_missed.store(s_pin_clock.missed, std::memory_order_relaxed);
   }
@@ -267,6 +322,12 @@ void start()
 bool started()
 {
   return s_ready.load(std::memory_order_acquire) && host::cluio_started();
+}
+
+// End of the start grace of the pin samples.
+void note_clu_started()
+{
+  s_clu_started.store(true, std::memory_order_release);
 }
 
 // Requests the GPIO hold of the current output levels and waits until it is applied (at most

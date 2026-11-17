@@ -32,6 +32,8 @@ namespace
 
 // Valid screen_mode values (must stay in sync with screen_mode field comment in settings_model.h).
 static const char *const kScreenModes[] = { "smartpanel", "service", nullptr };
+// Valid cpu_clock values (must stay in sync with the cpu_clock field comment in settings_model.h).
+static const char *const kCpuClocks[] = { "80", "160", "240", "auto", nullptr };
 
 
 // Returns true when every character of `s` is a hexadecimal digit (0-9, a-f, A-F).
@@ -341,6 +343,7 @@ constexpr ErrorText kErrorTexts[] = {
     {Error::TfbusLightOutOfRange, "jasność SmartPanelu: 0..1000 (0,1 %)"},
     {Error::PortalUrlInvalid, "adres portalu: http://host[:port] bez ścieżki albo puste (wyszukiwanie)"},
     {Error::PortalTokenInvalid, "token portalu: do 64 znaków ASCII bez spacji"},
+    {Error::CpuClockInvalid, "taktowanie procesora: 80, 160, 240 albo auto"},
 };
 
 } // namespace
@@ -445,6 +448,10 @@ ValidationResult validate_power_screen(const Settings &s)
   if (!in_range_or_zero(s.wake_interval_s, kWakeIntervalMinS, kWakeIntervalMaxS))
   {
     return {Error::WakeIntervalOutOfRange, "wake_interval_s"};
+  }
+  if (!in_string_table(s.cpu_clock, kCpuClocks))
+  {
+    return {Error::CpuClockInvalid, "cpu_clock"};
   }
   if (!in_string_table(s.screen_mode, kScreenModes))
   {
@@ -721,6 +728,7 @@ void detail::to_json(const Settings &s, JsonObject out, Secrets secrets, const G
   out["deep_sleep_s"] = s.deep_sleep_s;
   out["deep_sleep_auto"] = s.deep_sleep_auto;
   out["wake_interval_s"] = s.wake_interval_s;
+  out["cpu_clock"] = static_cast<const char *>(s.cpu_clock);
   out["screen_mode"] = static_cast<const char *>(s.screen_mode);
   out["smartpanel_skin"] = static_cast<const char *>(s.smartpanel_skin);
   out["ow_calibration"] = s.ow_calibration;
@@ -805,7 +813,8 @@ ValidationResult read_other_fields(JsonObjectConst in, Settings &s)
       !(r = read_u32(in, "screen_off_s", s.screen_off_s)).ok() ||
       !(r = read_u32(in, "deep_sleep_s", s.deep_sleep_s)).ok() ||
       !(r = read_bool(in, "deep_sleep_auto", s.deep_sleep_auto)).ok() ||
-      !(r = read_u32(in, "wake_interval_s", s.wake_interval_s)).ok())
+      !(r = read_u32(in, "wake_interval_s", s.wake_interval_s)).ok() ||
+      !(r = read_str(in, "cpu_clock", s.cpu_clock)).ok())
   {
     return r;
   }

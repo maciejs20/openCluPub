@@ -20,6 +20,7 @@
  "deep_sleep_auto": false,
  "deep_sleep_s": 0,
  "wake_interval_s": 0,
+ "cpu_clock": "240",
  "grenton_enabled": true,
  "clu_sn": 100000002,
  "clu_pass": "ABCD1234",

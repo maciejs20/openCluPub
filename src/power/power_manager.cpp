@@ -80,10 +80,15 @@ constexpr cpu_clock::Mode active_cpu_mode()
 // Value outside the mode enum: "no mode known", printed as "?".
 constexpr cpu_clock::Mode kCpuModeUnknown = static_cast<cpu_clock::Mode>(0xFF);
 
-// Clock sets of the two screen states: active = the SDK start-up CPU clock and the board pixel clock,
-// screen off = app_config.h (operator decision 2026-10-12).
+// Base clock sets of the two screen states: active = the SDK start-up CPU clock and the board pixel clock,
+// screen off = app_config.h (operator decision 2026-10-12).  The CPU clocks in effect come from the cpu_clock setting
+// (s_clock_config, 1.11.0); the pixel clocks and the LCD reset only from here.
 constexpr power::ScreenProfileConfig kClockConfig{active_cpu_mode(), board::kLcdPclkHz, cfg::kScreenOffCpu,
                                                   display::kScreenOffPclkHz};
+// Clock sets with the CPU clock setting applied (power::with_cpu_setting, op. 2026-11-15).  Starts as the base sets
+// (the SDK clock, the clock before the first settings read); written by init() and tick() (app loop), read by
+// apply_cpu() and set_cpu_boost() (grenton task), all under s_mutex.
+power::ScreenProfileConfig s_clock_config = kClockConfig;
 
 // Profile in effect on the hardware: a field changes only after its call succeeded, so the next
 // transition repeats a failed step.  Starts as the start-up state (screen on).  cpu is written by the
@@ -244,6 +249,32 @@ void step_cpu(cpu_clock::Mode mode)
   }
 }
 
+// Clock mode of the cpu_clock setting; the base active clock for a text the settings model would refuse (never
+// stored: validation rejects it).
+cpu_clock::Mode cpu_setting(const settings::Settings &s)
+{
+  cpu_clock::Mode mode = kClockConfig.active_cpu;
+  (void)power::cpu_mode_from_setting(s.cpu_clock, mode);
+  return mode;
+}
+
+// Applies the CPU clock setting `setting`: new clock sets and, when the screen state and boost now want another
+// clock, that clock at once (no restart).  One log line when the setting changes.  Caller holds s_mutex (app loop).
+void apply_cpu_setting(cpu_clock::Mode setting)
+{
+  if (setting == s_clock_config.active_cpu)
+  {
+    return;
+  }
+  s_clock_config = power::with_cpu_setting(kClockConfig, setting);
+  cpu_clock::Mode mode;
+  if (power::cpu_step(s_clock_state, s_cpu_boost, s_hw_profile.cpu, s_clock_config, mode))
+  {
+    step_cpu(mode);
+  }
+  LOGI(kTag, "CPU clock setting %s, CPU %s", cpu_clock::mode_name(setting), cpu_clock::mode_name(s_hw_profile.cpu));
+}
+
 // Sets the LCD pixel clock and records it (display logs the failure).  Never asked without a display (the steps
 // need a running panel), and compiled out there.
 void step_pclk(uint32_t hz)
@@ -310,7 +341,7 @@ bool apply_cpu(power::State state, cpu_clock::Mode &cpu)
   }
   s_clock_state = state;
   cpu_clock::Mode mode;
-  const bool step = power::cpu_step(state, s_cpu_boost, s_hw_profile.cpu, kClockConfig, mode);
+  const bool step = power::cpu_step(state, s_cpu_boost, s_hw_profile.cpu, s_clock_config, mode);
   if (step)
   {
     step_cpu(mode);
@@ -508,11 +539,13 @@ void init()
   // Settings read before the power lock into a heap block (audit A1-06, Z-874: no 1 KB Settings in this frame, no
   // power -> config lock nesting); without memory the default policy starts and tick() applies the settings.
   power::PolicyConfig config;
+  cpu_clock::Mode cpu = kClockConfig.active_cpu;
   {
     const psram::Array<settings::Settings> s = config_store::copy();
     if (s)
     {
       config = policy_config(s[0]);
+      cpu = cpu_setting(s[0]);
     }
     else
     {
@@ -534,6 +567,7 @@ void init()
     }
     const uint32_t now = millis();
     s_policy = power::Policy(config, now, initial);
+    apply_cpu_setting(cpu);
     sync_ota_verify_inhibit(now);
     sync_requested_inhibit(now);
   }
@@ -549,6 +583,7 @@ void tick()
   // 1 KB Settings on the loopTask stack); without memory the flag stays set and the next pass tries again.
   bool config_ready = false;
   power::PolicyConfig config;
+  cpu_clock::Mode cpu = kClockConfig.active_cpu;
   if (s_config_dirty.exchange(false))
   {
     const psram::Array<settings::Settings> s = config_store::copy();
@@ -556,6 +591,7 @@ void tick()
     if (config_ready)
     {
       config = policy_config(s[0]);
+      cpu = cpu_setting(s[0]);
     }
     else
     {
@@ -576,6 +612,7 @@ void tick()
     if (config_ready)
     {
       s_policy.set_config(config, now);
+      apply_cpu_setting(cpu);
     }
     apply_backlight_request(now);
     if (s_activity.exchange(false))
@@ -742,7 +779,7 @@ void set_cpu_boost(bool on)
   }
   s_cpu_boost = on;
   cpu_clock::Mode mode;
-  if (power::cpu_step(s_clock_state, on, s_hw_profile.cpu, kClockConfig, mode))
+  if (power::cpu_step(s_clock_state, on, s_hw_profile.cpu, s_clock_config, mode))
   {
     step_cpu(mode);
     LOGI(kTag, "CPU %s (script load %s)", cpu_clock::mode_name(s_hw_profile.cpu), on ? "starts" : "ended");

@@ -21,6 +21,7 @@
  "deep_sleep_s": 0,
  "deep_sleep_auto": false,
  "wake_interval_s": 0,
+ "cpu_clock": "240",
  "screen_mode": "smartpanel",
  "smartpanel_skin": "leather",
  "ow_calibration": false,

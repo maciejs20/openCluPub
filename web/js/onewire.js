@@ -224,7 +224,48 @@ function owTempCell(line) {
     const v = src.kind === 'bus' ? fmtTemp(src.temp) : String(src.value).replace('.', ',') + ' °C';
     return { text: `${v} · ${src.age_s || 0} s`, title: src.topic || '' };
   }
+  if (src && src.kind === 'mqtt') {
+    return { text: 'brak wiadomości MQTT', title: src.topic ? 'temat ' + src.topic : '' };
+  }
   return { text: '—', title: '' };
+}
+
+// Number of the thermometers of the table fed by an MQTT channel.
+function owMqttCount() {
+  return owCurrentLines().filter(l => l.source && l.source.kind === 'mqtt').length;
+}
+
+// Kind of the „Podłącz” items of thermometer source `x`: an MQTT input channel or a bus ROM.
+function owSourceKind(x) {
+  return x.kind === 'mqtt' ? 'mqtt_in' : 'onewire';
+}
+
+// Temperature ports of the other modules (the SmartPanel „TEMP”) that source `x` can feed, as „Podłącz” items
+// (operator 2026-11-17: „Podepnij” is not only a new sensor object on a hub).
+function owPortItems(x) {
+  if (!x || !plugView.devices || !plugView.edit) return [];
+  const types = plugView.devices.types || [];
+  const isTemp = it => ((types.find(t => t.name === it.module.type) || {}).ports || [])
+    .some(p => p.id === it.port && p.value === 'temperature');
+  return plugPortItems({ target: x.target, kind: owSourceKind(x), off: false }).filter(isTemp);
+}
+
+// Port of a module other than a sensor that a source of `line` is bound to: { module, port, target }, or null.
+function owPortOf(line) {
+  if (!plugView.edit || !plugView.devices) return null;
+  const targets = (line.sources || []).map(x => x.target);
+  for (const m of devicesWithBindings(plugView.edit)) {
+    if (plugSensorType(m.type)) continue;
+    const hit = Object.entries(m.ports || {}).find(([, t]) => targets.includes(t));
+    if (hit) return { module: m, port: hit[0], target: hit[1] };
+  }
+  return null;
+}
+
+// State of a line (connOwState); a thermometer on a module port counts as bound there.
+function owState(line) {
+  const read = line.rom ? owRead(line.rom) : null;
+  return connOwState(line.port ? Object.assign({}, line, { bound: line.port.module }) : line, read, OW_READ);
 }
 
 // True when the module-list parts of a line can change here: a logged-in board with an open module set.
@@ -232,46 +273,71 @@ function owCanBind() {
   return !plugBindingsLocked() && !!plugView.devices && !!plugView.edit;
 }
 
-// Reason „Podepnij” of free line `line` is off, '' when it works.
+// Reason „Podepnij” of free line `line` is off, '' when it works: a hub with room or a free temperature port.
 function owBindBlock(line) {
   const hubs = owHubs();
-  if (!hubs.length) return 'najpierw dodaj moduł DIGITAL_INPUT_MINI_FM albo ANALOG_DIN';
+  const port = line.sources.some(x => owPortItems(x).some(i => i.state === 'free'));
+  if (!hubs.length && !port) return 'najpierw dodaj moduł DIGITAL_INPUT_MINI_FM albo ANALOG_DIN';
   const devs = owDevices();
-  if (!hubs.some(m => !connOwNoRoom(m.sn, devs, owLimits()))) return connOwNoRoom(hubs[0].sn, devs, owLimits());
+  if (!port && !hubs.some(m => !connOwNoRoom(m.sn, devs, owLimits()))) {
+    return connOwNoRoom(hubs[0].sn, devs, owLimits());
+  }
   const list = boundPorts({ modules: devicesWithBindings(plugView.edit) });
   const taken = line.sources.length === 1 && Object.values(list).includes(line.sources[0].target);
   return taken ? 'to źródło jest już podpięte do portu' : '';
 }
 
-// Dialog of „Podepnij”, only for what has a choice: the hub with more than one,
-// the source of a sensor seen on the bus and in MQTT, the ROM of an MQTT sensor without
-// one.  Returns { hub, target, id } or null when cancelled.
-async function owBindDialog(line) {
+// Places of source `x` in the dialog of „Podepnij”: a hub with room (a new ONEW_SENSOR object there) and the
+// temperature ports of other modules (the SmartPanel „TEMP”, operator 2026-11-17); taken ones stay visible, off.
+function owPlaces(x) {
   const devs = owDevices();
-  const hubs = owHubs();
   const limits = owLimits();
-  const free = hubs.filter(m => !connOwNoRoom(m.sn, devs, limits));
-  const body = [];
-  const hub = h('select', { id: 'ow-hub' }, hubs.map(m => {
+  const hubs = owHubs().map(m => {
     const full = connOwNoRoom(m.sn, devs, limits);
-    return h('option', { value: String(m.sn), disabled: !!full, selected: m === free[0],
-      text: `${m.name || m.type} · SN ${m.sn}` + (full ? ' – ' + full : '') });
-  }));
-  if (hubs.length > 1) body.push(h('div', { class: 'field' }, h('label', { for: 'ow-hub', text: 'Moduł' }), hub));
+    return { value: 'hub:' + m.sn, hub: m.sn, off: !!full,
+      text: `${m.name || m.type} · SN ${m.sn} – nowy czujnik` + (full ? ' – ' + full : '') };
+  });
+  const ports = owPortItems(x).map(i => ({ value: 'port:' + i.key, key: i.key, off: i.state === 'taken',
+    text: `${i.group} · ${i.main}` + (i.sub ? ` (${i.sub})` : '') +
+      (i.state === 'taken' ? ' – zajęty: ' + i.why : '') }));
+  return hubs.concat(ports);
+}
+
+// Dialog of „Podepnij”, only for what has a choice: where it goes (a hub or a temperature port), the source of a
+// sensor seen on the bus and in MQTT, the ROM of an MQTT sensor without one that goes to a hub.  Returns
+// { hub, port, target, id } or null when cancelled.
+async function owBindDialog(line) {
   const src = h('select', { id: 'ow-src' }, line.sources.map(x =>
     h('option', { value: x.target, text: owSourceText(x) })));
+  const place = h('select', { id: 'ow-place' });
+  const fill = () => {
+    const x = line.sources.find(s => s.target === src.value) || line.sources[0];
+    const list = owPlaces(x);
+    const first = list.find(o => !o.off);
+    place.replaceChildren(...list.map(o => h('option', { value: o.value, disabled: o.off, selected: o === first,
+      text: o.text })));
+    return list;
+  };
+  src.addEventListener('change', fill);
+  const places = fill();
+  const body = [];
+  if (places.length > 1) body.push(h('div', { class: 'field' }, h('label', { for: 'ow-place', text: 'Gdzie' }), place));
   if (line.sources.length > 1) {
     body.push(h('div', { class: 'field' }, h('label', { for: 'ow-src', text: 'Źródło' }), src));
   }
   const typed = h('input', { id: 'ow-typed', type: 'text', maxlength: '24', autocomplete: 'off', spellcheck: 'false',
     translate: 'no' });
-  if (!line.rom) {
+  const toHub = places.some(o => o.hub && !o.off);
+  if (!line.rom && toHub) {
     body.push(h('div', { class: 'field' }, h('label', { for: 'ow-typed',
-      text: 'ROM termometru (16 znaków) albo numer seryjny' }), typed));
+      text: 'ROM termometru (16 znaków) albo numer seryjny – dla nowego czujnika' }), typed));
   }
-  if (!body.length) return { hub: free[0].sn, target: line.sources[0].target, id: '' };
-  const ok = await ask({ title: 'Podepnij termometr', ok: 'Podepnij', body });
-  return ok ? { hub: Number(hub.value), target: src.value, id: typed.value.trim() } : null;
+  if (!body.length || (await ask({ title: 'Podepnij termometr', ok: 'Podepnij', body }))) {
+    const v = place.value || '';
+    return { hub: v.startsWith('hub:') ? Number(v.slice(4)) : 0, port: v.startsWith('port:') ? v.slice(5) : '',
+      target: src.value, id: typed.value.trim() };
+  }
+  return null;
 }
 
 // „Podepnij”: adds the sensor device to the pending list: SN and name of the ROM (F-82), or as the firmware answers
@@ -280,6 +346,13 @@ async function owBindDialog(line) {
 async function owBind(line) {
   const c = await owBindDialog(line);
   if (!c) return;
+  if (c.port) {
+    // A temperature port of another module: the source is bound to it like from „Podłącz”, no new object.
+    plugView.edit.bind[c.target] = c.port;
+    setPlugDirty(plugChangedParts().any);
+    renderOneWire();
+    return;
+  }
   let sn = line.sn;
   let name = line.name;
   if (!line.rom) {
@@ -320,14 +393,23 @@ async function owUnbind(line) {
   renderOneWire();
 }
 
-// OM object cell of a line: the object in mono, an unbound line says where it goes; a pending binding says when.
+// OM object cell of a line: the object in mono, an unbound line says where it goes; a pending binding says when;
+// a thermometer on a module port names that port („SmartPanel · TEMP”).
 function owObjectCell(line) {
   if (line.other) return [h('span', { class: 'io-none', text: '—' })];
+  if (line.port) {
+    const m = line.port.module;
+    const om = m.names && m.names[line.port.port];
+    return [h('span', { class: 'tl-obj', translate: 'no',
+      text: om || `${m.name || m.type} · ${portShortName(line.port.port)}` })];
+  }
   if (!line.bound) {
-    const hubs = owHubs();
     if (plugBindingsLocked()) return [h('span', { class: 'io-none', text: 'nie podpięty' })];
+    const places = line.sources.length ? owPlaces(line.sources[0]).filter(o => !o.off) : [];
+    const hubs = owHubs();
+    const only = places.length === 1 && places[0].hub ? hubs.find(m => m.sn === places[0].hub) : null;
     return [h('span', { class: 'io-none', translate: 'no',
-      text: hubs.length === 1 ? 'trafi do ' + (hubs[0].name || hubs[0].type) : 'nie podpięty' })];
+      text: only ? 'trafi do ' + (only.name || only.type) : 'nie podpięty' })];
   }
   const om = line.bound.names && line.bound.names.temp;
   return [h('span', { class: om ? 'tl-obj' : 'io-none', translate: 'no', text: om || 'obiekt po zapisie' })];
@@ -337,6 +419,15 @@ function owObjectCell(line) {
 // device.
 function owAction(line) {
   if (!owCanBind() || line.other) return null;
+  if (line.port) {
+    // „Odepnij” of a module port: the port loses the source, its object stays (like „Odłącz”, D9).
+    return h('button', { type: 'button', class: 'link needs-auth', text: 'Odepnij',
+      'aria-label': 'Odepnij ' + (line.rom || line.name), onclick: () => {
+        plugView.edit.bind[line.port.target] = '';
+        setPlugDirty(plugChangedParts().any);
+        renderOneWire();
+      } });
+  }
   if (line.bound) {
     return h('button', { type: 'button', class: 'link needs-auth', text: 'Odepnij',
       'aria-label': 'Odepnij ' + (line.rom || line.name), onclick: () => owUnbind(line) });
@@ -375,14 +466,19 @@ function owCalCell(id) {
 function owLine(line, cal) {
   const read = line.rom ? owRead(line.rom) : null;
   const temp = owTempCell(line);
-  const st = connOwState(line, read, OW_READ);
+  const st = owState(line);
   const fam = OW_FAMILY[line.family] || line.family || '';
   const title = [fam, line.sn ? 'SN wg CLU ' + line.sn : '', read && read.bus ? oneWireBusText(read) : '']
     .filter(Boolean).join(' · ');
   const name = line.rom || line.name || (line.source && line.source.topic) || line.key;
+  // A thermometer fed by an MQTT channel (not by a bus) says so next to its ROM (operator 2026-11-16: with the bus
+  // off it looked like a sensor from nowhere).
+  const src = line.source || {};
+  const mqtt = src.kind === 'mqtt' ? h('span', { class: 'tag ow-src', translate: 'no', text: 'MQTT: ' + (src.id || ''),
+    title: src.topic ? 'temat ' + src.topic : '' }) : null;
   const row = h('div', { class: 'tline ow' + (cal ? ' cal' : '') + (st.isNew ? ' fresh' : '') +
     (owLineChanged(line) ? ' changed' : ''), 'data-ow': line.key },
-  h('span', { class: 'tl-term', title }, h('b', { class: 'mono', translate: 'no', text: name })),
+  h('span', { class: 'tl-term', title }, h('b', { class: 'mono', translate: 'no', text: name }), mqtt),
   h('span', { class: 'tl-mode', title: temp.title, text: temp.text }),
   h('span', { class: 'tl-om' }, owObjectCell(line)),
   owStateCell(st), cal ? owCalCell(line.rom) : null, h('span', { class: 'tl-act pl-act' }, owAction(line)));
@@ -406,8 +502,14 @@ function owCalOnlyLine(id) {
 
 // The lines of the table with the current edits.
 function owCurrentLines() {
-  return connOwLines((oneWireView.sensors && oneWireView.sensors.candidates) || [],
+  const lines = connOwLines((oneWireView.sensors && oneWireView.sensors.candidates) || [],
     (oneWireView.state && oneWireView.state.sensors) || [], owDevices());
+  for (const l of lines) {
+    if (l.bound || l.other) continue;
+    l.port = owPortOf(l);
+    if (l.port) l.source = l.sources.find(x => x.target === l.port.target) || l.source;
+  }
+  return lines;
 }
 
 // Draws the lines, or only their cells when the set of lines is the same (`force` redraws; a focused field stops a
@@ -418,7 +520,7 @@ function renderOneWireLines(force) {
   const cal = !!owCal.cfg && owCal.switchOn;
   const extra = cal ? owCalRowIds().filter(id => !lines.some(l => l.rom === id)) : [];
   const shape = JSON.stringify([cal, extra, (owCal.edit || []).map(e => e.id), lines.map(l => [l.key, !!l.bound,
-    l.bound && l.bound.sn, connOwState(l, l.rom ? owRead(l.rom) : null, OW_READ).isNew]), owCanBind()]);
+    l.bound && l.bound.sn, l.port && l.port.target, owState(l).isNew]), owCanBind()]);
   if (force || (shape !== oneWireView.shape && !root.contains(document.activeElement))) {
     oneWireView.shape = shape;
     owDrawLines(root, lines, cal, extra);
@@ -430,7 +532,7 @@ function renderOneWireLines(force) {
     const t = owTempCell(l);
     setCellText($('.tl-mode', row), t.text);
     $('.tl-mode', row).title = t.title;
-    const st = connOwState(l, l.rom ? owRead(l.rom) : null, OW_READ);
+    const st = owState(l);
     const fresh = owStateCell(st);
     const old = $('.tl-st', row);
     if (old.textContent !== fresh.textContent || old.className !== fresh.className) old.replaceWith(fresh);
@@ -496,11 +598,19 @@ function renderOneWireLine() {
   const n = owDevices().length;
   setText('ow-count', `${n} ${plural(n, 'podpięty', 'podpięte', 'podpiętych')} · limit ${lim.per_hub} na moduł, ` +
     `${lim.total} razem`);
-  // Off: the empty state of the sensor list says it once, with the action (F20).
-  $('#ow-state-line').hidden = !o.enabled;
-  if (!o.enabled) return;
-  setText('ow-state-line', o.scanning ? 'Skanowanie…' : (o.scanned ? `Ostatni skan ${o.last_scan_age_s} s temu, ` +
-    `znaleziono ${o.last_scan_found}.` : 'Bez skanu.'));
+  // Off: the empty state of the sensor list says it once, with the action (F20); thermometers that still show come
+  // from MQTT channels, and the line says so (operator 2026-11-16).
+  const mqtt = owMqttCount();
+  $('#ow-state-line').hidden = !o.enabled && !mqtt;
+  if (!o.enabled) {
+    if (mqtt) {
+      setText('ow-state-line', `Magistrala 1-Wire jest wyłączona. ${mqtt === 1 ? 'Termometr na liście przychodzi'
+        : 'Termometry na liście przychodzą'} z kanałów MQTT (Źródła → MQTT – kanały).`);
+    }
+    return;
+  }
+  setText('ow-state-line', (o.scanning ? 'Skanowanie…' : (o.scanned ? `Ostatni skan ${o.last_scan_age_s} s temu, ` +
+    `znaleziono ${o.last_scan_found}.` : 'Bez skanu.')) + (mqtt ? ` Z kanałów MQTT: ${mqtt}.` : ''));
 }
 
 // Correction switch of the section (D8): the edit, a text in the read-only view; hidden without the setting.
@@ -716,7 +826,7 @@ function owCalLine() {
   return `Korekta włączona dla ${c.applied || 0} z ${c.count || 0} czujników w tablicy (najwyżej ${c.max || 0}).`;
 }
 
-// Draws the part under the table (state line, the field of a sensor off the bus) while the correction is on.
+// Draws the state line under the table while the correction is on.
 function renderOwCal() {
   const sec = $('#ow-cal');
   if (!sec) return;
@@ -727,28 +837,6 @@ function renderOwCal() {
   line.textContent = owCalLine();
   line.classList.toggle('warn', !!(owCal.cfg.no_memory || ['invalid', 'read_error', 'no_files']
     .includes(owCal.cfg.file)));
-  const full = (owCal.edit || []).length >= (owCal.cfg.max || 0);
-  $('#ow-cal-add').disabled = full;
-  $('#ow-cal-add').title = full ? 'Tablica jest pełna.' : '';
-}
-
-// Adds the ROM typed under the table (16 hex digits; the firmware also checks the CRC on save).
-function addOwCal() {
-  const input = $('#ow-cal-new');
-  const id = owCalId(input.value);
-  const err = /^[0-9a-f]{16}$/.test(id) ? (owCalEntry(id) ? 'Ten czujnik jest już w tablicy.' : '')
-    : 'ROM to 16 cyfr szesnastkowych, np. 28b4c73bb222074a.';
-  setText('ow-cal-new-err', err);
-  $('#ow-cal-new-err').hidden = !err;
-  input.setAttribute('aria-invalid', err ? 'true' : 'false');
-  if (err) {
-    input.focus();
-    return;
-  }
-  owCal.edit.push({ id, a: 1, b: 0, enabled: true });
-  input.value = '';
-  onOwCalEdit();
-  renderOneWireLines(true);
 }
 
 // Loads the correction (unless there are unsaved edits); an older firmware without the route hides the section.
@@ -803,16 +891,3 @@ async function saveOwCal() {
   owCal.dirty = false;
   return true;
 }
-
-// Controls of the section: the add row (Enter in the ROM field adds too).
-onPageStart(() => {
-  const add = $('#ow-cal-add');
-  if (!add) return;
-  add.addEventListener('click', addOwCal);
-  $('#ow-cal-new').addEventListener('keydown', ev => {
-    if (ev.key === 'Enter') {
-      ev.preventDefault();
-      addOwCal();
-    }
-  });
-});

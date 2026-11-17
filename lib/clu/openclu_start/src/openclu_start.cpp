@@ -25,4 +25,10 @@ bool grenton_may_start(bool plugins_on, bool plugins_ready, uint32_t since_ms, u
   return !plugins_on || plugins_ready || now_ms - since_ms >= limit_ms;
 }
 
+// The network part of the Grenton start, bounded by the wait limit.
+bool grenton_net_ready(bool uplink_up, uint32_t since_ms, uint32_t now_ms, uint32_t limit_ms)
+{
+  return uplink_up || now_ms - since_ms >= limit_ms;
+}
+
 } // namespace net_uplink

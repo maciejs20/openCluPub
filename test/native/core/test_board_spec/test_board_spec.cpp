@@ -507,15 +507,12 @@ void test_rule16_log_tail_bytes()
   TEST_ASSERT_EQUAL_UINT32(4096u, board_spec::kc868_a2v3::kSpec.limits.buffers.log_tail_bytes);
 }
 
-// Socket counts of the tfbus classes (Z-877): 30 TCP 2001 connections and 6 web clients like the full class.
+// Socket counts of the tfbus class (Z-877): 30 TCP 2001 connections and 6 web clients like the full class.
 void test_socket_counts_tfbus_class()
 {
-  for (const BufferLimits &b : { board_spec::waveshare_s3_lcd43::kLimits_tfbus.buffers,
-                                 board_spec::waveshare_s3_rs485can::kLimits_tfbus.buffers })
-  {
-    TEST_ASSERT_EQUAL_UINT32(30u, b.tcp_conns);
-    TEST_ASSERT_EQUAL_UINT32(6u, b.http_clients);
-  }
+  const BufferLimits &b = board_spec::waveshare_s3_rs485can::kLimits_tfbus.buffers;
+  TEST_ASSERT_EQUAL_UINT32(30u, b.tcp_conns);
+  TEST_ASSERT_EQUAL_UINT32(6u, b.http_clients);
 }
 
 // Rule 16 socket counts (Z-877): TCP 2001 connections 1..30 (the CLU's MAX_CLIENTS) pass, 0 and 31 fail; web
@@ -2034,56 +2031,23 @@ void test_rs485can_tfbus_class()
   TEST_ASSERT_FALSE(tf.tfbus.module_types.smartpanel);
   TEST_ASSERT_TRUE(validate(tf) == SpecError::Ok);
   TEST_ASSERT_TRUE(validate_stacks(rc::kStacks, tf) == StackError::Ok);
-  // The boards without a tfbus class yet (the Touch-LCD-4.3 has one since 0.5.21, test_lcd43_tfbus_class).
+  // The boards without a tfbus class (the Touch-LCD-4.3 lost its class in 1.12.0, operator 2026-11-15).
   for (const BoardDef *d : { &board_spec::esp32s3_devkit::kBoard, &board_spec::kc868_a2v3::kBoard,
-                             &board_spec::kc868_a8::kBoard })
+                             &board_spec::kc868_a8::kBoard, &board_spec::waveshare_s3_lcd43::kBoard })
   {
     TEST_ASSERT_EQUAL_UINT8(d->class_count, class_index(*d, Firmware::Tfbus));
     TEST_ASSERT_EQUAL_UINT8(kNoTfbusPin, d->tfbus.uart);
   }
 }
 
-// Features of the Touch-LCD-4.3 tfbus class (stages 1d-2, 1d-3): display, touch, backlight, the SmartPanel screen and
-// its assets on (fed by the module model, rule 17 in its tfbus form); deep sleep off; Wi-Fi only; no plugin buses;
-// no Lua; PSRAM; no RTC; no CLU, the TF-Bus module, no MQTT.
-void check_lcd43_tfbus_features(const Features &f)
-{
-  TEST_ASSERT_TRUE(f.display && f.touch && f.backlight_channel && f.smartpanel && f.assets);
-  TEST_ASSERT_FALSE(f.deep_sleep);
-  TEST_ASSERT_TRUE(f.wifi && !f.ethernet && !f.mqtt_tls);
-  TEST_ASSERT_FALSE(f.onewire || f.rs485 || f.modbus || f.i2c_expander || f.adc_value);
-  TEST_ASSERT_TRUE(!f.lua && f.psram && !f.rtc && !f.eth_spi);
-  TEST_ASSERT_TRUE(!f.clu && f.tfbus_slave && !f.mqtt);
-}
-
-// Touch-LCD-4.3 tfbus class (stages 1d-2, 1d-3): variant n16r8_tfbus with the n16r8 module facts; display, touch,
-// the backlight channel, the SmartPanel screen and its assets on, deep sleep off, Wi-Fi only, no plugin buses,
-// no Lua, PSRAM, no RTC, no CLU, the TF-Bus module, no MQTT; no module families; UART1 TX 15 / RX 16 without DE
-// (automatic direction) and only the SmartPanel type; the spec passes validate().
-void test_lcd43_tfbus_class()
+// Touch-LCD-4.3 without a tfbus class (1.12.0, operator 2026-11-15: TF-Bus module firmware only on the RS485-CAN
+// board): one variant n16r8 (full), one class (full) with Lua, the SmartPanel screen and the CLU, no TF-Bus module.
+void test_lcd43_full_only()
 {
   namespace lc = board_spec::waveshare_s3_lcd43;
-  TEST_ASSERT_EQUAL_UINT8(2, lc::kBoard.variant_count);
-  TEST_ASSERT_TRUE(lc::kVariant_n16r8_tfbus.firmware == Firmware::Tfbus);
-  TEST_ASSERT_EQUAL_STRING("n16r8_tfbus", lc::kVariant_n16r8_tfbus.id);
-  TEST_ASSERT_EQUAL_UINT32(lc::kVariant_n16r8.fs_bytes, lc::kVariant_n16r8_tfbus.fs_bytes);
-  TEST_ASSERT_EQUAL_UINT32(lc::kVariant_n16r8.app_slot_bytes, lc::kVariant_n16r8_tfbus.app_slot_bytes);
-  const uint8_t i = class_index(lc::kBoard, Firmware::Tfbus);
-  TEST_ASSERT_EQUAL_UINT8(1, i);
-  const BoardSpec tf = resolve(lc::kBoard, lc::kBoard.classes[i]);
-  check_lcd43_tfbus_features(tf.features);
-  TEST_ASSERT_EQUAL_UINT32(0, tf.limits.lua_heap_bytes);
-  TEST_ASSERT_FALSE(tf.module_types.io_din8 || tf.module_types.din_mini || tf.module_types.analog_din ||
-                    tf.module_types.one_wire || tf.module_types.smartpanel);
-  TEST_ASSERT_EQUAL_UINT8(1, tf.tfbus.uart);
-  TEST_ASSERT_EQUAL_UINT8(15, tf.tfbus.tx);
-  TEST_ASSERT_EQUAL_UINT8(16, tf.tfbus.rx);
-  TEST_ASSERT_EQUAL_UINT8(kNoTfbusPin, tf.tfbus.de);
-  TEST_ASSERT_FALSE(tf.tfbus.module_types.io_din8 || tf.tfbus.module_types.din_mini);
-  TEST_ASSERT_TRUE(tf.tfbus.module_types.smartpanel);
-  TEST_ASSERT_TRUE(validate(tf) == SpecError::Ok);
-  TEST_ASSERT_TRUE(validate_stacks(lc::kStacks, tf) == StackError::Ok);
-  // The full class is unchanged: index 0, Lua, the SmartPanel screen.
+  TEST_ASSERT_EQUAL_UINT8(1, lc::kBoard.variant_count);
+  TEST_ASSERT_TRUE(lc::kVariant_n16r8.firmware == Firmware::Full);
+  TEST_ASSERT_EQUAL_UINT8(1, lc::kBoard.class_count);
   const BoardSpec full = resolve(lc::kBoard, lc::kBoard.classes[0]);
   TEST_ASSERT_TRUE(full.features.lua && full.features.smartpanel && full.features.clu && !full.features.tfbus_slave);
 }
@@ -2363,7 +2327,7 @@ int main(int, char **)
   RUN_TEST(test_board_stacks_per_class);
   RUN_TEST(test_every_board_def_valid);
   RUN_TEST(test_rs485can_tfbus_class);
-  RUN_TEST(test_lcd43_tfbus_class);
+  RUN_TEST(test_lcd43_full_only);
   RUN_TEST(test_rule26_tfbus_line_pins);
   RUN_TEST(test_rule25_plugin_features);
   RUN_TEST(test_rule24_per_variant);

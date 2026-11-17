@@ -266,7 +266,30 @@
     "label": "Rdzeń 1 – CLU",
     "permille": 6
    }
-  ]
+  ],
+  "clock": {
+   "since_ms": 1790122,
+   "modes": [
+    {
+     "mode": "APB_MIN",
+     "mhz": 80,
+     "ms": 1234567,
+     "permille": 689
+    },
+    {
+     "mode": "APB_MAX",
+     "mhz": 80,
+     "ms": 98765,
+     "permille": 55
+    },
+    {
+     "mode": "CPU_MAX",
+     "mhz": 240,
+     "ms": 456789,
+     "permille": 255
+    }
+   ]
+  }
  },
  "tasks": [
   {

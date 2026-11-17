@@ -984,8 +984,6 @@ function renderPluginView() {
   var root = $('#plug-channels');
   if (!root || !plugView.cfg || !plugView.edit) return;
   plugView.display = hasScreen(); // track the screen state to detect the first status (pluginsDisplayChanged)
-  var name = $('#plug-name');
-  if (name && name.value !== plugView.edit.name) name.value = plugView.edit.name;
   if (!termChannels().length) {
     root.replaceChildren(h('p', { class: 'hint', text: 'Ta płytka nie ma wolnych pinów.' }));
   } else {
@@ -1170,23 +1168,6 @@ onPageStart(function() {
       onCancel: discardPluginChanges,
     }, [h('span', { class: 'savebar-detail', id: 'plug-save-list' }),
       h('span', { class: 'savebar-detail fault-ink', id: 'plug-save-err', role: 'alert', hidden: true })]);
-  }
-  var reload = $('#plug-reload');
-  if (reload) {
-    reload.addEventListener('click', async function() {
-      if (pluginsHaveChanges() && !(await ask({ title: 'Odrzucić zmiany?',
-        body: ['Niezapisane zmiany na tej stronie przepadną.'],
-        ok: 'Odrzuć' }))) return;
-      loadPlugins(true);
-    });
-  }
-  var name = $('#plug-name');
-  if (name) {
-    name.addEventListener('input', function() {
-      if (!plugView.edit) return;
-      plugView.edit.name = name.value;
-      onPlugEdit(name);
-    });
   }
   window.addEventListener('beforeunload', function(e) {
     if (pluginsHaveChanges()) e.preventDefault();

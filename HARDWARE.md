@@ -1,79 +1,96 @@
-# openClu hardware: supported targets and what the firmware drives
+# Sprzęt openClu: obsługiwane płytki i to, czym firmware na nich steruje
 
-Every board the firmware is built for (the board directories `src/bsp/boards/<dir>/`) and what the firmware can
-drive on it. Facts come only from the board files (`board_spec.h`, `board.ini`), [docs/targets.md](docs/targets.md)
-and `docs/boards/*.md`. [docs/targets.md](docs/targets.md) is the build and variant table (envs, images, limits,
-stacks, pins offered to plugins, build and flash); this file is the capability listing. Any change to a board spec, a
-board feature, a driver or a plugin capability updates this file in the same change.
+Dokument opisuje każdą płytkę, dla której buduje się firmware (katalogi `src/bsp/boards/<katalog>/`), i to, czym
+firmware potrafi na niej sterować. Źródłem faktów są pliki płytek (`board_spec.h`, `board.ini`). Cele kompilacji,
+obrazy, limity, stosy, piny dostępne dla wtyczek oraz kompilację i wgrywanie opisuje
+[docs/targets.md](docs/targets.md), a uwagi do poszczególnych płytek są w `docs/boards/`.
 
-Test state (operator statement 2026-11-15): hardware-tested boards are the Kincony KC868-A2v3 and the Waveshare
-ESP32-S3-Touch-LCD-4.3; the ESP32-S3-DevKitC-1, the Waveshare ESP32-S3-RS485-CAN and the KC868-A8 (LITE) are only
-built and covered by the automated tests (the LITE env builds again in 0.16.0, Z-716).
+Sprawdzone na sprzęcie są dwie płytki: Kincony KC868-A2v3 i Waveshare ESP32-S3-Touch-LCD-4.3. ESP32-S3-DevKitC-1,
+Waveshare ESP32-S3-RS485-CAN i Kincony KC868-A8 (LITE) są tylko kompilowane i objęte testami automatycznymi.
 
-The Kincony KC868-A2v3 is a target since 0.5.17 (ch. 6; the OLED service screen since 0.5.28).
-The Waveshare ESP32-S3-RS485-CAN is a target since 0.5.14 (ch. 5). The Kincony KC868-A8 is back as the LITE target (board spec 0.5.2, ch. 4).
-
-## 1. Overview
+## 1. Przegląd
 
 | | Waveshare ESP32-S3-Touch-LCD-4.3 | ESP32-S3-DevKitC-1 N16R8 | Waveshare ESP32-S3-RS485-CAN | Kincony KC868-A8 (LITE) | Kincony KC868-A2v3 |
 |---|---|---|---|---|---|
-| Board dir / spec id | `waveshare_s3_lcd43` / `waveshare-s3-lcd43` | `esp32s3_devkit` / `esp32s3-devkit` | `waveshare_s3_rs485can` / `waveshare-s3-rs485can` | `kc868_a8` / `kc868-a8` | `kc868_a2v3` / `kc868-a2v3` |
-| Envs | `waveshare-s3-lcd43-n16r8` (default env; `-ota`, `-test`), `waveshare-s3-lcd43-n16r8-tfbus` (tfbus class, SMART_PANEL_FM_4 on the RS485 connector, 0.5.21) | `esp32s3-devkit-n16r8` | `waveshare-s3-rs485can-n16r8` (`-ota`; only compiled, 0.5.14) | `kc868a8-n4` (builds in 0.16.0, not tested on hardware) | `kc868-a2v3-n16r8` (`-ota`; 0.5.17; hardware-tested, 2026-11-15) |
-| Chip, flash, PSRAM | ESP32-S3-WROOM-1-N16R8: 16 MB flash, 8 MB octal PSRAM | ESP32-S3-WROOM-1-N16R8: 16 MB flash, 8 MB octal PSRAM | ESP32-S3R8 + W25Q128JVSI: 16 MB flash, 8 MB octal PSRAM | ESP32-WROOM-32: 4 MB flash, no PSRAM | ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB octal PSRAM |
-| Partition table | `16mb_ota_assets.csv` (OTA, 5 MB app slots, 2 MB assets) | `16mb_ota.csv` (OTA, 5 MB app slots, no assets) | `16mb_ota.csv` (OTA, 5 MB app slots, no assets) | `4mb_ota.csv` (OTA, 1 920 KB app slots, 128 KB storage; 0.5.10) | `16mb_ota.csv` (OTA, 5 MB app slots, no assets) |
-| Display, touch | 4.3" 800×480 RGB (ST7262), GT911 touch, CH422G expander | none | none | none | SSD1306 128×64 OLED: service screen for the first 5 min after start (0.5.28) and 5 min after an S2 press (0.5.35) |
-| SmartPanel | SMART_PANEL_FM_4 on the screen (1 panel) | none (I-28) | none (I-28) | none | none (I-28) |
-| Network | Wi-Fi (station, configuration AP) | Wi-Fi (station, configuration AP) | Wi-Fi (station, configuration AP) | Ethernet LAN8720 (RMII), DHCP only; no Wi-Fi | Ethernet W5500 (SPI), DHCP; no Wi-Fi |
-| Deep sleep | yes (wake by touch or timer) | no | no | no | no |
-| Backlight channel | yes (ESP32 plugin channel `backlight`) | no | no | no | no |
-| Board I2C bus | GPIO8/9 (CH422G, GT911, I2C connector) | none (own I2C buses only) | GPIO38/39 internal (RTC PCF85063 0x51) | GPIO4/5 (PCF8574 0x22 inputs DI1–DI8, 0x24 relays K1–K8, I2C connector) | GPIO48/47 (DS3231 0x68, EEPROM 0x50, OLED 0x3C, header P8) |
-| RS485 | on-board SP3485 on GPIO15/16 (bus `"uart":"board"`) | external 3.3 V transceiver (default bus UART1 TX 17 / RX 18 / DE 16, off) | on-board isolated SP3485, TX 17 / RX 18 / DE 21 (bus `"uart":"board"`, default `rs485` off) | none (no transceiver) | on-board, TX 7 / RX 15, no DE (bus `"uart":"board"`, default off) |
-| 1-Wire | bus `ow1` on GPIO6 (Sensor connector, off by default) | bus `ow1` on GPIO4 (off by default) | bus `ow1` on GPIO4 (off by default) | bus `ow1` on GPIO14 (TEM/HUMI 1#, on) | `ow1` GPIO18, `ow2` GPIO8 (off) |
-| Pins offered to plugins | GPIO6 (+ GPIO11–13 with the microSD function in mode `gpio`) | 26 header pins (table in [docs/targets.md](docs/targets.md)) | GPIO1–14 (J4, P1) | GPIO13, 14, 32, 33 (TEM/HUMI), 34, 35 (A1/A2) | GPIO4–6, 38 (P7), 8, 18 (P6), 9/10 (P4), 16/17 (DI), 39/40 (relays) |
+| Katalog / identyfikator | `waveshare_s3_lcd43` / `waveshare-s3-lcd43` | `esp32s3_devkit` / `esp32s3-devkit` | `waveshare_s3_rs485can` / `waveshare-s3-rs485can` | `kc868_a8` / `kc868-a8` | `kc868_a2v3` / `kc868-a2v3` |
+| Środowiska (`env`) | `waveshare-s3-lcd43-n16r8` (domyślne; `-ota`, `-test`) | `esp32s3-devkit-n16r8` | `waveshare-s3-rs485can-n16r8` (`-ota`), `waveshare-s3-rs485can-n16r8-tfbus` | `kc868a8-n4` | `kc868-a2v3-n16r8` (`-ota`) |
+| Układ, flash, PSRAM | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3R8 + W25Q128JVSI: 16 MB, 8 MB PSRAM octal | ESP32-WROOM-32: 4 MB, bez PSRAM | ESP32-S3-WROOM-1 N16R8: 16 MB, 8 MB PSRAM octal |
+| Tablica partycji | `16mb_ota_assets.csv` (sloty 5 MB, 2 MB na zasoby) | `16mb_ota.csv` (sloty 5 MB) | `16mb_ota.csv` (sloty 5 MB) | `4mb_ota.csv` (sloty 1 920 KB, 128 KB na pliki) | `16mb_ota.csv` (sloty 5 MB) |
+| Ekran, dotyk | 4,3" 800×480 RGB (ST7262), dotyk GT911, ekspander CH422G | brak | brak | brak | OLED SSD1306 128×64: ekran serwisowy przez 5 min po starcie i 5 min po naciśnięciu S2 |
+| SmartPanel | `SMART_PANEL_FM_4` na ekranie (1 panel) | brak (I-28) | brak (I-28) | brak | brak (I-28) |
+| Sieć | Wi-Fi (klient, punkt dostępowy konfiguracji) | Wi-Fi (klient, punkt dostępowy konfiguracji) | Wi-Fi (klient, punkt dostępowy konfiguracji) | Ethernet LAN8720 (RMII), tylko DHCP; bez Wi-Fi | Ethernet W5500 (SPI), DHCP; bez Wi-Fi |
+| Głęboki sen | tak (budzenie dotykiem albo zegarem) | nie | nie | nie | nie |
+| Kanał podświetlenia | tak (kanał `backlight` wtyczki ESP32) | nie | nie | nie | nie |
+| Magistrala I2C płytki | GPIO8/9 (CH422G, GT911, złącze I2C) | brak (tylko własne magistrale) | GPIO38/39, wewnętrzna (RTC PCF85063 0x51) | GPIO4/5 (PCF8574 0x22: wejścia DI1–DI8, 0x24: przekaźniki K1–K8, złącze I2C) | GPIO48/47 (DS3231 0x68, EEPROM 0x50, OLED 0x3C, złącze P8) |
+| RS485 | SP3485 na płytce, GPIO15/16 (magistrala `"uart":"board"`) | zewnętrzny nadajnik 3,3 V (domyślnie UART1 TX 17 / RX 18 / DE 16, wyłączona) | izolowany SP3485 na płytce, TX 17 / RX 18 / DE 21 (magistrala `"uart":"board"`, domyślnie wyłączona) | brak nadajnika | na płytce, TX 7 / RX 15, bez DE (magistrala `"uart":"board"`, domyślnie wyłączona) |
+| 1-Wire | `ow1` na GPIO6 (złącze Sensor, domyślnie wyłączona) | `ow1` na GPIO4 (domyślnie wyłączona) | `ow1` na GPIO4 (domyślnie wyłączona) | `ow1` na GPIO14 (TEM/HUMI 1#, włączona) | `ow1` GPIO18, `ow2` GPIO8 (wyłączone) |
+| Piny dla wtyczek | GPIO6 (oraz GPIO11–13, gdy funkcja microSD jest w trybie `gpio`) | 26 pinów złącz (tabela w [docs/targets.md](docs/targets.md)) | GPIO1–14 (J4, P1) | GPIO13, 14, 32, 33 (TEM/HUMI), 34, 35 (A1/A2) | GPIO4–6, 38 (P7), 8, 18 (P6), 9/10 (P4), 16/17 (DI), 39/40 (przekaźniki) |
 
-Features (`board::kFeatures`): display, touch, smartpanel, assets, deep_sleep and backlight_channel are on only on the
-Touch-LCD-4.3; wifi, mqtt_tls, onewire, rs485, modbus, i2c_expander, adc_value, lua and psram are on on the three S3
-boards and the KC868-A2v3; ethernet is off on the three, on on the KC868-A2v3 with eth_spi (W5500, 0.5.17; wifi off
-there); rtc (board RTC, 0.5.14) on the ESP32-S3-RS485-CAN and the KC868-A2v3 (DS3231); usb_console (log console on
-the native USB, 0.5.27, Z-792) only on the KC868-A2v3, every other board logs on UART0. The KC868-A8 has only ethernet,
-onewire and i2c_expander (ch. 4). The CLU service
-console (telnet port 24) runs on every Lua board. ws_push (the web page gets the state pushed over a WebSocket,
-`GET /api/ws`, 0.9.7) is on in every full and tfbus image of every board, off on the KC868-A8 (lite).
+### Funkcje płytek (`board::kFeatures`)
 
-Plugins usable on both boards (docs/clu-plugins.md): `esp32` (pins as DIN/DOUT, analog threshold, ADC value channel;
-at most 8 pin channels, 12 on the KC868-A2v3), `pcf857x` (PCF8574/8574A/8575 expanders, at most 10 instances; on the Waveshare board only on
-an own I2C bus, the CH422G answers 0x20–0x27 and 0x30–0x3F), `onewire` (1 bus on the Waveshare board, up to 4 on the
-DevKitC), `rs485` (up to 2 UART buses; on the Waveshare board one is the board transceiver), `modbus` (32 Modbus RTU
-channels on the RS485 buses), `mqtt` (16 channels, TLS, port mirror). Own I2C buses: 1 on the Waveshare board, 2 on
-the DevKitC.
+| Funkcja | Gdzie włączona |
+|---|---|
+| `display`, `touch`, `smartpanel`, `assets`, `deep_sleep`, `backlight_channel` | tylko Touch-LCD-4.3 |
+| `wifi` | Touch-LCD-4.3, DevKitC, RS485-CAN |
+| `ethernet` | KC868-A2v3 (z `eth_spi`, W5500), KC868-A8 |
+| `mqtt_tls`, `rs485`, `modbus`, `adc_value`, `lua`, `psram` | wszystkie płytki ESP32-S3 |
+| `onewire`, `i2c_expander` | wszystkie płytki |
+| `rtc` (zegar na płytce) | RS485-CAN (PCF85063), KC868-A2v3 (DS3231) |
+| `usb_console` (dziennik na natywnym USB) | tylko KC868-A2v3; pozostałe płytki piszą dziennik na UART0 |
+| `oled_service` (ekran serwisowy OLED) | tylko KC868-A2v3 |
+| `ws_push` (strona WWW dostaje stan przez WebSocket, `GET /api/ws`) | każdy obraz pełny i moduł TF-Bus; wyłączona na KC868-A8 |
 
-Limits that matter to users (both boards, `kLimits`): 48 TF-Bus modules, 160 1-Wire sensors (20 per hub module), 400
-object slots, 2 MB Lua heap, 256 coroutines, 16 MQTT and 32 Modbus channels, file store 512 KB per file / 2 MB total;
-SmartPanels 1 (Waveshare) / 0 (DevKitC); 30 connections on the TCP frame channel 2001 like the CLU and 6 web clients on the ESP32-S3 boards (0.5.49; KC868-A8: 2 and 3, `docs/odstepstwa.md` I-21). PSRAM is required on every target with the feature `psram`
-(`validate()` rule 8); the KC868-A8 is the LITE exception (ch. 4).  Every board keeps the last log lines across a software
-restart in RTC memory: 4 KB on the ESP32-S3 boards, 2 KB on the KC868-A8 (`BufferLimits::log_tail_bytes`, 0.5.52,
-Z-881).
+KC868-A8 ma z funkcji sprzętowych tylko `ethernet`, `onewire` i `i2c_expander` (rozdz. 4). Obrazy modułu TF-Bus
+(`-tfbus`) mają wyłączone `clu`, `lua`, `mqtt`, `modbus`, `onewire` i `rs485`, a włączoną `tfbus_slave`. Konsola
+serwisowa CLU (telnet, port 24) działa na każdej płytce z Lua.
 
-Known limits and open items: the board acceptance checklist 0.5 (`docs/testy.md`) is pending, with the board checks
-of `docs/zaleglosci.md` (e.g. Z-224, Z-222, Z-211, Z-183, Z-175); no SmartPanel on a board without a display (Z-509);
-DevKitC GPIO0 role without code (Z-524).
+### Wtyczki i limity
+
+Opis wtyczek: [docs/clu-plugins.md](docs/clu-plugins.md).
+
+| | Touch-LCD-4.3 | DevKitC | RS485-CAN | KC868-A2v3 | KC868-A8 |
+|---|---|---|---|---|---|
+| Kanały pinów wtyczki `esp32` | 8 | 8 | 8 | 12 | 6 |
+| Instancje `pcf857x` | 10 | 10 | 10 | 10 | 2 |
+| Magistrale UART (RS485) | 2 | 2 | 2 | 2 | 0 |
+| Magistrale 1-Wire | 1 | 4 | 4 | 4 | 1 |
+| Własne magistrale I2C | 1 | 2 | 1 | 1 | 0 |
+| Kanały MQTT / Modbus | 16 / 32 | 16 / 32 | 16 / 32 | 16 / 32 | 4 / 0 |
+| Moduły TF-Bus | 48 | 48 | 48 | 48 | 2 |
+| Czujniki 1-Wire (20 na hub) | 160 | 160 | 160 | 160 | 20 |
+| Obiekty | 400 | 400 | 400 | 400 | 80 |
+| Sterta Lua, korutyny | 2 MB, 256 | 2 MB, 256 | 2 MB, 256 | 2 MB, 256 | brak Lua |
+| Pliki: na plik / razem | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | 24 KB / 36 KB |
+| SmartPanele | 1 | 0 | 0 | 0 | 0 |
+| Połączenia TCP na porcie 2001 / klienci WWW | 30 / 6 | 30 / 6 | 30 / 6 | 30 / 6 | 2 / 3 (I-21) |
+
+Uwagi:
+
+- Wtyczka `esp32` obsługuje piny jako DIN/DOUT, próg analogowy i kanał wartości ADC.
+- Na Touch-LCD-4.3 ekspandery PCF857x działają tylko na własnej magistrali I2C, bo CH422G odpowiada na adresach
+  0x20–0x27 i 0x30–0x3F. Jedna z dwóch magistral UART tej płytki to nadajnik RS485 na płytce.
+- PSRAM jest wymagany na każdej płytce z funkcją `psram`. Wyjątkiem jest KC868-A8 jako płytka LITE (rozdz. 4).
+- Każda płytka przechowuje ostatnie linie dziennika w pamięci RTC przez restart programowy: 4 KB na płytkach
+  ESP32-S3, 2 KB na KC868-A8 (`BufferLimits::log_tail_bytes`).
+
+Znane ograniczenia: na płytce bez ekranu nie ma SmartPanelu. Na DevKitC pin GPIO0 ma w opisie płytki rolę
+przycisku trybu serwisowego, ale żaden kod tego przycisku nie czyta.
 
 ## 2. Waveshare ESP32-S3-Touch-LCD-4.3
 
-Board spec `src/bsp/boards/waveshare_s3_lcd43/board_spec.h` (pins `kPins`, display block `kDisplay`), env
-`waveshare-s3-lcd43-n16r8`. Sources:
+Opis płytki: `src/bsp/boards/waveshare_s3_lcd43/board_spec.h` (piny `kPins`, blok ekranu `kDisplay`). Środowiska:
+`waveshare-s3-lcd43-n16r8` z pochodnymi `-ota` i `-test`. Źródła:
 [dokumentacja Waveshare](https://docs.waveshare.net/ESP32-S3-Touch-LCD-4.3/),
 [schemat (PDF)](https://files.waveshare.net/wiki/ESP32-S3-Touch-LCD-4.3/manual/ESP32-S3-Touch-LCD-4.3-Sch.pdf),
 [repozytorium przykładów](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4.3)
 (konfiguracja `BOARD_WAVESHARE_ESP32_S3_TOUCH_LCD_4_3.h`).
 
-Dotyczy wersji **bez litery „B”**. Wersja 4.3B ma inne peryferia (m.in. regulację jasności PWM
+Opis dotyczy wersji **bez litery „B”**. Wersja 4.3B ma inne peryferia (m.in. regulację jasności PWM
 i izolowane wejścia/wyjścia) i ten opis jej nie obejmuje.
 
 W kodzie numery pinów występują wyłącznie w
 [src/bsp/boards/waveshare_s3_lcd43/board_spec.h](src/bsp/boards/waveshare_s3_lcd43/board_spec.h)
 (tabela `kPins`, blok `kDisplay`) i w [src/bsp/board.h](src/bsp/board.h) (stałe `bsp` wyliczane z tej tabeli).
-Ten dokument jest opisem tej tabeli — przy zmianie trzeba zaktualizować oba miejsca.
 
 ### 2.1. Dane ogólne
 
@@ -84,7 +101,7 @@ Ten dokument jest opisem tej tabeli — przy zmianie trzeba zaktualizować oba m
 | Pamięć wewnętrzna | 512 KB SRAM, 384 KB ROM |
 | Flash | 16 MB, JEDEC `0x464018` (QIO, 80 MHz) |
 | PSRAM | 8 MB, **Octal** (OPI), 80 MHz |
-| Radio | Wi-Fi 2.4 GHz 802.11 b/g/n, Bluetooth 5 LE, antena PCB |
+| Radio | Wi-Fi 2,4 GHz 802.11 b/g/n, Bluetooth 5 LE, antena PCB |
 | Wyświetlacz | 4,3" IPS, 800 × 480, 65 tys. kolorów, 270 cd/m², kąt widzenia 160° |
 | Sterownik LCD | ST7262, interfejs RGB (16 bitów, RGB565) |
 | Dotyk | pojemnościowy, 5 punktów, sterownik GT911 (I2C, z przerwaniem), szkło hartowane |
@@ -92,8 +109,6 @@ Ten dokument jest opisem tej tabeli — przy zmianie trzeba zaktualizować oba m
 | Pobór (firmware fabryczny) | ok. 5 V / 450 mA; wg FAQ ok. 1,28 W |
 | Temperatura pracy | 0 … 65 °C |
 | Wymiary | 105,4 × 67,1 mm (bez dotyku), 106,1 × 67,8 mm (z dotykiem) |
-
----
 
 ### 2.2. Schemat blokowy
 
@@ -114,24 +129,20 @@ Ten dokument jest opisem tej tabeli — przy zmianie trzeba zaktualizować oba m
  SP3485 (RS485) ◄─ GPIO15/16          microSD (SPI) ◄─ GPIO11/12/13 + CS = EXIO4
 ```
 
----
-
 ### 2.3. Mapa GPIO ESP32-S3
 
-Ta sama tabela co `kPins` w pliku płytki `src/bsp/boards/waveshare_s3_lcd43/board_spec.h`
-(docs/clu-plugins.md 3.1). Przy zmianie poprawiamy oba miejsca. Stałe `bsp` (`src/bsp/board.h`)
-są z niej wyliczane – w kodzie nie ma innych numerów GPIO.
+To ta sama tabela co `kPins` w pliku `src/bsp/boards/waveshare_s3_lcd43/board_spec.h`. Stałe `bsp`
+(`src/bsp/board.h`) są z niej wyliczane, w kodzie nie ma innych numerów GPIO.
 
-- **Rola** – do czego pin służy na płytce. Pin z rolą nigdy nie jest pinem wtyczki.
-  `None` = pin wolny dla wtyczek.
-- **`caps`** – co wolno wtyczce, gdy pin nie ma roli: DIN (wejście cyfrowe), DOUT (wyjście
-  cyfrowe), AIN (wejście analogowe, ADC), 1-Wire.
-- **Rozruchowy** – pin rozruchowy (strapping): wtyczka może go użyć tylko jako wejścia.
-- **Kolejność linii danych LCD** (kolumna `line` w pliku płytki): D0–D4 = B3–B7, D5–D10 = G2–G7,
-  D11–D15 = R3–R7; numer `DATAn` w opisie to `line`. Piny microSD: MOSI, SCK, MISO =
-  `kSdLineMosi`, `kSdLineSck`, `kSdLineMiso`.
+- **Rola** – do czego pin służy na płytce. Pin z rolą nigdy nie jest pinem wtyczki. `None` oznacza pin wolny
+  dla wtyczek.
+- **`caps`** – co wolno wtyczce, gdy pin nie ma roli: DIN (wejście cyfrowe), DOUT (wyjście cyfrowe), AIN (wejście
+  analogowe, ADC), 1-Wire.
+- **Rozruchowy** – pin rozruchowy (strapping). Wtyczka może go użyć tylko jako wejścia.
+- **Kolejność linii danych LCD** (kolumna `line` w pliku płytki): D0–D4 = B3–B7, D5–D10 = G2–G7, D11–D15 = R3–R7.
+  Numer `DATAn` w opisie to `line`. Piny microSD: MOSI, SCK, MISO = `kSdLineMosi`, `kSdLineSck`, `kSdLineMiso`.
 
-| GPIO | Rola (`Role`) | `caps` | Rozruchowy | Złącze | Przyczyna (tekst w WWW) |
+| GPIO | Rola (`Role`) | `caps` | Rozruchowy | Złącze | Przyczyna (tekst na stronie WWW) |
 |---|---|---|---|---|---|
 | 0 | LcdData | – | tak | – | ekran RGB – G3 (DATA6); pin rozruchowy (BOOT) |
 | 1 | LcdData | – | – | – | ekran RGB – R3 (DATA11) |
@@ -152,8 +163,8 @@ są z niej wyliczane – w kodzie nie ma innych numerów GPIO.
 | 16 | Rs485Rx | – | – | – | RS485 RXD przez SP3485 – nie jako GPIO |
 | 17 | LcdData | – | – | – | ekran RGB – B6 (DATA3) |
 | 18 | LcdData | – | – | – | ekran RGB – B5 (DATA2) |
-| 19 | UsbCan | – | – | – | USB D− albo CAN RX – nieużywane (decyzja 2026-10-09) |
-| 20 | UsbCan | – | – | – | USB D+ albo CAN TX – nieużywane (decyzja 2026-10-09) |
+| 19 | UsbCan | – | – | – | USB D− albo CAN RX – nieużywane |
+| 20 | UsbCan | – | – | – | USB D+ albo CAN TX – nieużywane |
 | 21 | LcdData | – | – | – | ekran RGB – G7 (DATA10) |
 | 38 | LcdData | – | – | – | ekran RGB – B4 (DATA1) |
 | 39 | LcdData | – | – | – | ekran RGB – G2 (DATA5) |
@@ -167,57 +178,55 @@ są z niej wyliczane – w kodzie nie ma innych numerów GPIO.
 | 47 | LcdData | – | – | – | ekran RGB – G6 (DATA9) |
 | 48 | LcdData | – | – | – | ekran RGB – G5 (DATA8) |
 
-**Funkcja płytki `sd` (microSD)** – GPIO11, 12, 13 (rola `SdSpi`). Tryby: `gpio` (domyślny,
-decyzja 2026-10-09) i `sd`. W trybie `gpio` piny są wolne dla wtyczek z `caps` funkcji: DIN, DOUT
-(podciąganie 10 kΩ na płytce, bez ADC). W trybie `sd` zajmuje je karta. Tryb jest zapisany w `/plugins/board.json`
-(zakładka Wtyczki, `PUT /api/board/pins`); zmiana działa po restarcie (docs/clu-plugins.md 3.3).
+**Funkcja płytki `sd` (microSD)** obejmuje GPIO11, 12 i 13 (rola `SdSpi`). Ma dwa tryby: `gpio` (domyślny) i `sd`.
+W trybie `gpio` piny są wolne dla wtyczek jako DIN, DOUT albo linie własnej magistrali I2C (na płytce jest
+podciąganie 10 kΩ, ADC nie ma). W trybie `sd` zajmuje je karta. Tryb jest zapisany w `/plugins/board.json`
+(`PUT /api/board/pins`), a zmiana działa po restarcie.
 
-Uwagi do pinów: GPIO6 (złącze Sensor AD) to ADC1_CH5 – jedyny wolny pin z wejściem analogowym. GPIO4 (GT911 INT) to RTC GPIO – źródło wybudzenia z głębokiego snu; GPIO0 nie
-nadaje się na źródło wybudzenia. GPIO8/9 mają podciąganie 4,7 kΩ na płytce. RS485 (GPIO15/16) ma
-automatyczne przełączanie kierunku w SP3485. GPIO19/20 przełącza FSUSB42 (EXIO5) między USB a CAN.
+Uwagi do pinów:
 
-1-Wire bus (0.1.251, docs/clu-plugins.md 13): GPIO6 is the only pin with the 1-Wire capability. Wiring on
-the Sensor connector: DQ of the sensors to AD (GPIO6), VDD to 3V3, GND to GND (sensors powered, not parasite).
-The bus needs an **external 4.7 kΩ pull-up between AD (GPIO6) and 3V3**, added by the operator (the board
-has none on GPIO6; the internal pull-up of the ESP32-S3, about 45 kΩ, is far too weak). While the 1-Wire
-plugin is on, GPIO6 is not an ESP32 channel.
+- GPIO6 (złącze Sensor AD) to ADC1_CH5, jedyny wolny pin z wejściem analogowym.
+- GPIO4 (GT911 INT) to RTC GPIO, źródło wybudzenia z głębokiego snu. GPIO0 nie nadaje się na źródło wybudzenia.
+- GPIO8/9 mają podciąganie 4,7 kΩ na płytce.
+- RS485 (GPIO15/16) ma automatyczne przełączanie kierunku w SP3485.
+- GPIO19/20 przełącza FSUSB42 (EXIO5) między USB a CAN.
 
-Praktycznie wszystkie GPIO są zajęte. Wolne do rozbudowy: **GPIO6** (Sensor AD), magistrala
-**I2C** (złącze 4P), **RS485**, **CAN** (kosztem natywnego USB) i linie **EXIO** ekspandera.
-Since 0.2.53 the RS485 transceiver is the `rs485` plugin bus `"uart":"board"` (automatic direction, no DE pin;
-docs/clu-plugins.md 15). PCF857x expanders cannot share the board I2C bus (the CH422G answers 0x20–0x27 and
-0x30–0x3F); they go on an own bus, e.g. GPIO11/12 with the microSD function in mode `gpio` (docs/clu-plugins.md 14).
+**Magistrala 1-Wire.** GPIO6 to jedyny pin, na którym może działać 1-Wire. Podłączenie na złączu Sensor: DQ
+czujników do AD (GPIO6), VDD do 3V3, GND do GND (czujniki zasilane, nie pasożytniczo). Magistrala wymaga
+**zewnętrznego rezystora 4,7 kΩ między AD (GPIO6) a 3V3**. Płytka nie ma podciągania na GPIO6, a wewnętrzne
+podciąganie ESP32-S3 (ok. 45 kΩ) jest o wiele za słabe. Gdy wtyczka 1-Wire jest włączona, GPIO6 nie jest kanałem
+wtyczki ESP32.
 
----
+Praktycznie wszystkie GPIO są zajęte. Do rozbudowy zostają: **GPIO6** (Sensor AD), magistrala **I2C** (złącze 4P),
+**RS485**, **CAN** (kosztem natywnego USB) i linie **EXIO** ekspandera. Nadajnik RS485 jest magistralą
+`"uart":"board"` wtyczki `rs485` (automatyczny kierunek, bez pinu DE). Ekspandery PCF857x nie mogą pracować na
+magistrali I2C płytki, bo CH422G odpowiada na adresach 0x20–0x27 i 0x30–0x3F. Podłącza się je do własnej
+magistrali, np. na GPIO11/12 przy funkcji microSD w trybie `gpio`.
 
 ### 2.4. Ekspander CH422G (I2C)
 
-Układ zajmuje adresy **0x20–0x27 i 0x30–0x3F** – innych urządzeń I2C o takich adresach nie
-wolno podłączać. Pomiar na płytce (2026-10-09, firmware 0.1.86, skan 0x08–0x77 przy pustym
-złączu I2C): CH422G potwierdza (ACK) każdy z tych 24 adresów, choć firmware używa tylko trzech.
-Na tej magistrali nie zadziałają więc PCF8574, PCF8575, MCP23017 i TCA9534 (0x20–0x27) ani
-PCF8574A (0x38–0x3F). Protokół jest nietypowy: każdy „rejestr” to osobny adres I2C, zapis
-1 bajtu bez numeru rejestru (`0x24` – konfiguracja, `0x38` – wyjścia EXIO0..7, `0x26` – odczyt
-wejść).
-Stanu wyjść nie da się odczytać – firmware trzyma jego kopię
-([src/bsp/ch422g/ch422g.cpp](src/bsp/ch422g/ch422g.cpp)).
+Układ zajmuje adresy **0x20–0x27 i 0x30–0x3F**. Innych urządzeń I2C o takich adresach nie wolno podłączać.
+Pomiar na płytce (skan 0x08–0x77 przy pustym złączu I2C) pokazał, że CH422G potwierdza każdy z tych 24 adresów,
+choć firmware używa tylko trzech. Na tej magistrali nie zadziałają więc PCF8574, PCF8575, MCP23017 i TCA9534
+(0x20–0x27) ani PCF8574A (0x38–0x3F).
+
+Protokół jest nietypowy: każdy „rejestr” to osobny adres I2C, a zapis to 1 bajt bez numeru rejestru (`0x24` –
+konfiguracja, `0x38` – wyjścia EXIO0..7, `0x26` – odczyt wejść). Stanu wyjść nie da się odczytać, więc firmware
+trzyma jego kopię ([src/bsp/ch422g/ch422g.cpp](src/bsp/ch422g/ch422g.cpp)).
 
 | Linia | Sygnał | Działanie | Stan ustawiany przy starcie |
 |---|---|---|---|
 | EXIO0 | – | niepodłączona | 1 |
 | EXIO1 | CTP_RST | reset GT911, aktywny niski | 1 (zwolniony) |
 | EXIO2 | DISP | włączenie przetwornicy podświetlenia MP3302 | **0** (włączana po narysowaniu pierwszej klatki) |
-| EXIO3 | LCD_RST | reset ST7262, aktywny niski | 1 (impuls resetu przy inicjalizacji, jak w przykładach Arduino Waveshare; 0 w głębokim śnie) |
+| EXIO3 | LCD_RST | reset ST7262, aktywny niski | 1 (impuls resetu przy inicjalizacji; 0 w głębokim śnie) |
 | EXIO4 | SD_CS | CS karty microSD, aktywny niski | 1 (nieaktywny) |
 | EXIO5 | USB_SEL | **0 = USB na złączu #2, 1 = CAN** | **1** |
 | EXIO6, EXIO7 | – | niepodłączone | 1 |
 
-> **Uwaga (FAQ Waveshare):** gdy EXIO5 = 1, natywny port USB znika z komputera (linie idą do
-> CAN). Firmware openClu ustawia EXIO5 = 1 przy starcie: kabel w gnieździe USB-C #2 enumeruje
-> USB-Serial-JTAG i zatrzymuje nadawanie Wi-Fi. Do wgrywania i konsoli służy złącze USB-C #1
-> (CH343P).
-
----
+> **Uwaga (FAQ Waveshare):** gdy EXIO5 = 1, natywny port USB znika z komputera, bo linie idą do CAN. Firmware
+> openClu ustawia EXIO5 = 1 przy starcie, ponieważ kabel w gnieździe USB-C #2 uruchamia USB-Serial-JTAG
+> i zatrzymuje nadawanie Wi-Fi. Do wgrywania i konsoli służy złącze USB-C #1 (CH343P).
 
 ### 2.5. Wyświetlacz (ST7262, RGB)
 
@@ -228,23 +237,22 @@ Stanu wyjść nie da się odczytać – firmware trzyma jego kopię
 | Zegar pikseli (PCLK) | 15 MHz (stabilnie 14–18 MHz na SDK „high_perf”, poniżej 14 MHz brak obrazu), dane na zboczu opadającym (`pclk_active_neg = 1`) |
 | HSYNC | impuls 4, back porch 8, front porch 8 |
 | VSYNC | impuls 4, back porch 8, front porch 8 |
-| Częstotliwość odświeżania | ok. 39 Hz ((800+20)×(480+20) taktów na klatkę) |
+| Częstotliwość odświeżania | ok. 37 Hz ((800+20)×(480+20) taktów na klatkę przy 15 MHz) |
 | Reset | EXIO3 (CH422G) |
 | Podświetlenie | MP3302, włączanie EXIO2; **bez regulacji jasności** (EN tylko wł./wył., prąd ustalony rezystorem R8) |
 
-Kolejność bitów danych (D0…D15): B3, B4, B5, B6, B7, G2, G3, G4, G5, G6, G7, R3, R4, R5, R6, R7 –
-czyli GPIO 14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40.
+Kolejność bitów danych (D0…D15): B3, B4, B5, B6, B7, G2, G3, G4, G5, G6, G7, R3, R4, R5, R6, R7, czyli
+GPIO 14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40.
 
-Ramka obrazu (800×480×2 B = 750 KB) musi leżeć w **PSRAM**. Panel RGB nie ma własnej pamięci –
-ESP32-S3 wysyła obraz cały czas przez DMA. Jak w przykładach Waveshare są dwie ramki: LVGL rysuje
-całą klatkę w ramce niewyświetlanej, a sterownik przełącza ramki na granicy klatki – bez kopiowania
-i bez rysowania w ramce, którą DMA właśnie wysyła. Firmware używa buforów odbijających (bounce buffers) w
-SRAM ([src/bsp/display/display.cpp](src/bsp/display/display.cpp)), bo przy obciążeniu PSRAM (Wi-Fi, rysowanie)
-obraz potrafi się przesuwać lub migać. The effective SDK configuration does not set
-`CONFIG_LCD_RGB_RESTART_IN_VSYNC`, so after flash operations (NVS write, OTA) the driver does not
-restart the transfer at VSYNC (Z-150; behaviour accepted by the operator 2026-10-12 without a board check).
+Ramka obrazu (800×480×2 B = 750 KB) musi leżeć w **PSRAM**. Panel RGB nie ma własnej pamięci, więc ESP32-S3
+wysyła obraz cały czas przez DMA. Tak jak w przykładach Waveshare są dwie ramki: LVGL rysuje całą klatkę
+w ramce niewyświetlanej, a sterownik przełącza ramki na granicy klatki. Nie ma kopiowania ani rysowania
+w ramce, którą DMA właśnie wysyła. Firmware używa buforów odbijających (bounce buffers) w SRAM
+([src/bsp/display/display.cpp](src/bsp/display/display.cpp)), bo przy obciążeniu PSRAM (Wi-Fi, rysowanie) obraz
+potrafi się przesuwać lub migać.
 
----
+Konfiguracja SDK nie ustawia `CONFIG_LCD_RGB_RESTART_IN_VSYNC`, więc po operacjach na pamięci flash (zapis NVS,
+OTA) sterownik nie wznawia transmisji na VSYNC. Skutków nie sprawdzono na płytce.
 
 ### 2.6. Dotyk (GT911)
 
@@ -256,11 +264,8 @@ restart the transfer at VSYNC (Z-150; behaviour accepted by the operator 2026-10
 | INT | GPIO4 |
 | Punkty | do 5 |
 
-Sekwencja wyboru adresu: INT jako wyjście = 0 → RESET = 0 (≥10 ms) → RESET = 1 → INT trzymane
-nisko jeszcze ≥5 ms → INT jako wejście → ≥50 ms na start układu
-([src/bsp/gt911/gt911.cpp](src/bsp/gt911/gt911.cpp)).
-
----
+Sekwencja wyboru adresu: INT jako wyjście = 0 → RESET = 0 (≥10 ms) → RESET = 1 → INT trzymane nisko jeszcze
+≥5 ms → INT jako wejście → ≥50 ms na start układu ([src/bsp/gt911/gt911.cpp](src/bsp/gt911/gt911.cpp)).
 
 ### 2.7. Złącza
 
@@ -277,8 +282,6 @@ nisko jeszcze ≥5 ms → INT jako wejście → ≥50 ms na start układu
 
 Do złączy HY2.0 Waveshare zaleca przewody przejściowe HY2.0 → Dupont (10 cm).
 
----
-
 ### 2.8. Przyciski i diody
 
 | Element | Funkcja |
@@ -289,61 +292,57 @@ Do złączy HY2.0 Waveshare zaleca przewody przejściowe HY2.0 → Dupont (10 cm
 | CHG | ładowanie akumulatora w toku |
 | DONE | akumulator naładowany |
 
-Ręczne wejście w tryb wgrywania: przytrzymaj BOOT → podłącz USB (albo naciśnij RESET) → puść BOOT.
-Przez złącze #1 (CH343P) esptool robi to sam (linie DTR/RTS).
-
----
+Ręczne wejście w tryb wgrywania: przytrzymaj BOOT → podłącz USB (albo naciśnij RESET) → puść BOOT. Przez złącze
+#1 (CH343P) esptool robi to sam (linie DTR/RTS).
 
 ### 2.9. Zasilanie i akumulator
 
-- **USB-C 5 V** zasila szynę 5 V; z niej **SGM2212-3.3** (LDO 800 mA) daje 3V3 dla całej
-  elektroniki (ESP32-S3, LCD, GT911, CH422G, SD).
-- **CS8501** to ładowarka ogniwa Li-ion połączona z przetwornicą podnoszącą: przy zasilaniu z USB
-  ładuje ogniwo, bez USB podnosi napięcie ogniwa do 5 V na tę samą szynę.
-- Prąd ładowania ustala **R45**: 1,2 kΩ → 580 mA (fabrycznie), 0,75 kΩ → 900 mA,
-  0,68 kΩ → 1000 mA, 5 kΩ → 160 mA.
+- **USB-C 5 V** zasila szynę 5 V. Z niej **SGM2212-3.3** (LDO 800 mA) daje 3V3 dla całej elektroniki (ESP32-S3,
+  LCD, GT911, CH422G, SD).
+- **CS8501** to ładowarka ogniwa Li-ion połączona z przetwornicą podnoszącą. Przy zasilaniu z USB ładuje ogniwo,
+  a bez USB podnosi napięcie ogniwa do 5 V na tę samą szynę.
+- Prąd ładowania ustala **R45**: 1,2 kΩ → 580 mA (fabrycznie), 0,75 kΩ → 900 mA, 0,68 kΩ → 1000 mA,
+  5 kΩ → 160 mA.
 - Ogniwo: **wyłącznie jedno ogniwo 3,7 V** (Li-ion/Li-Po). Waveshare zaleca do ok. 2000 mAh.
-- **Brak pomiaru napięcia akumulatora**: miejsca na dzielnik do ADC (R88–R92) są niewlutowane.
-  Firmware nie zna stanu naładowania. Pomiar wymaga dołożenia dzielnika – np. do złącza
-  Sensor AD (GPIO6, ADC1).
+- **Nie ma pomiaru napięcia akumulatora**: miejsca na dzielnik do ADC (R88–R92) są niewlutowane. Firmware nie zna
+  stanu naładowania. Pomiar wymaga dołożenia dzielnika, np. do złącza Sensor AD (GPIO6, ADC1).
 
-#### Uśpienie a pobór prądu – ograniczenia płytki
+#### Uśpienie a pobór prądu
 
-Wszystko na płytce jest zasilane z jednej szyny 3V3, bez wyłączników. W głębokim śnie ESP32-S3
-pobiera kilka µA, ale nadal pracują:
+Wszystko na płytce jest zasilane z jednej szyny 3V3, bez wyłączników. W głębokim śnie ESP32-S3 pobiera kilka µA,
+ale nadal pracują:
 
 - przetwornica CS8501 (przy zasilaniu z ogniwa) i LDO SGM2212 – prąd spoczynkowy,
 - sterownik LCD ST7262 (firmware trzyma go w resecie przez EXIO3),
 - GT911 – musi skanować, bo to on budzi panel dotykiem,
 - CH422G – utrzymuje stan linii (podświetlenie wyłączone, LCD w resecie).
 
-**Pobór w głębokim śnie będzie więc rzędu miliamperów, a nie mikroamperów.** Wartość trzeba
-zmierzyć na konkretnym egzemplarzu (procedura w `docs/testy.md` (repozytorium prywatne)) i z niej
-policzyć czas pracy na akumulatorze. Największą oszczędność daje i tak wygaszenie ekranu:
-podświetlenie to większość z ok. 1,3 W.
+**Pobór w głębokim śnie jest więc rzędu miliamperów, a nie mikroamperów.** Wartość trzeba zmierzyć na konkretnym
+egzemplarzu i z niej policzyć czas pracy na akumulatorze. Największą oszczędność daje i tak wygaszenie ekranu,
+bo podświetlenie to większość z ok. 1,3 W.
 
 Tryby openClu ([src/power/power_manager.cpp](src/power/power_manager.cpp)):
 
 | Tryb | Podświetlenie | LCD | Wi-Fi / WWW | Budzenie |
 |---|---|---|---|---|
 | Aktywny | wł. | odświeżany | działa | – |
-| Ekran wygaszony | wył. (EXIO2 = 0) | reset (EXIO3 = 0), pixel clock 4.3 MHz, CPU 80 MHz | działa | dotyk (odpytywany co 50 ms) |
-| Głęboki sen | wył. | reset (EXIO3 = 0) | wyłączone | dotyk (GT911 INT → GPIO4, ext1) i/lub timer |
+| Ekran wygaszony | wył. (EXIO2 = 0) | reset (EXIO3 = 0), zegar pikseli 4,3 MHz, CPU w trybie `auto` 80–240 MHz | działa | dotyk (odpytywany co 50 ms) |
+| Głęboki sen | wył. | reset (EXIO3 = 0) | wyłączone | dotyk (GT911 INT → GPIO4, ext1) i/lub zegar |
 
-Screen off (0.1.242, operator decision 2026-10-12): after the backlight is off and the UI paused, the
-firmware holds the ST7262 in reset (EXIO3 = 0), asks the RGB driver for a 4.3 MHz pixel clock and
-lowers the CPU to 80 MHz (the lowest clock at which Wi-Fi works; APB stays 80 MHz). The RGB stream
-itself keeps running from PSRAM (IDF 5.5.4 cannot stop it without a DISP line). On wake the order is
-reversed: CPU 240 MHz, pixel clock 15 MHz, reset released, UI resumed, backlight after 100 ms
-(ST7262 start-up) + 60 ms (one frame drawn). The driver changes the pixel clock only at the next VSYNC,
-so one slow frame (820 x 500 clocks at 4.3 MHz = 95.3 ms) may delay the wake: the budget is 100 ms,
-hence the floor of 4.1 MHz. The current saving is not measured.
+Przy wygaszaniu ekranu firmware wyłącza podświetlenie, wstrzymuje interfejs, trzyma ST7262 w resecie
+(EXIO3 = 0), obniża zegar pikseli do 4,3 MHz i przełącza taktowanie CPU w tryb `auto` (80–240 MHz zależnie od obciążenia). Gdy
+ustawienie „Taktowanie procesora” (`cpu_clock`) to 80, zostaje stałe 80 MHz. 80 MHz to najniższe taktowanie, przy
+którym działa Wi-Fi (APB zostaje na 80 MHz). Strumień RGB nadal płynie z PSRAM, bo ESP-IDF 5.5.4 nie potrafi go
+zatrzymać bez linii DISP.
 
-Wybudzenie z głębokiego snu to pełny restart (ok. 1–2 s do obrazu, kilka sekund do Wi-Fi).
-Biegunowość INT w spoczynku zależy od konfiguracji fabrycznej GT911 – firmware mierzy ją przed
-uśpieniem i ustawia przeciwne zbocze wybudzenia.
+Przy wybudzeniu kolejność jest odwrotna: CPU według ustawienia `cpu_clock` (domyślnie 240 MHz), zegar pikseli 15 MHz, zwolnienie resetu, wznowienie
+interfejsu, podświetlenie po 100 ms (start ST7262) + 60 ms (narysowanie jednej klatki). Sterownik zmienia zegar
+pikseli dopiero na następnym VSYNC, więc jedna wolna klatka (820 × 500 taktów przy 4,3 MHz = 95,3 ms) może
+opóźnić wybudzenie. Budżet to 100 ms, stąd dolna granica 4,1 MHz. Oszczędności prądu nie zmierzono.
 
----
+Wybudzenie z głębokiego snu to pełny restart (ok. 1–2 s do obrazu, kilka sekund do Wi-Fi). Biegunowość INT
+w spoczynku zależy od konfiguracji fabrycznej GT911. Firmware mierzy ją przed uśpieniem i ustawia przeciwne
+zbocze wybudzenia.
 
 ### 2.10. Pamięć flash – partycje
 
@@ -353,32 +352,28 @@ uśpieniem i ustawia przeciwne zbocze wybudzenia.
 |---|---|---|---|
 | nvs | 0x9000 | 20 KB | ustawienia openClu, kalibracje Wi-Fi |
 | otadata | 0xE000 | 8 KB | wybór slotu OTA, stan potwierdzenia |
-| app0 | 0x10000 | 5 MB | firmware (slot A); 6 MB before 0.1.265 |
-| app1 | 0x510000 | 5 MB | firmware (slot B); at 0x610000 before 0.1.265 |
-| assets | 0xA10000 | 2 MB | asset image `bin/<env>/assets.bin`: hi-res OLED fonts, skin JPEGs (0.1.265, D-47) |
-| storage | 0xC10000 | 3,9 MB | LittleFS – Grenton project files, plugin files (D-25) |
+| app0 | 0x10000 | 5 MB | firmware (slot A) |
+| app1 | 0x510000 | 5 MB | firmware (slot B) |
+| assets | 0xA10000 | 2 MB | obraz zasobów `assets.bin`: czcionki OLED w wysokiej rozdzielczości, tła skórek JPEG |
+| storage | 0xC10000 | 3,9 MB | LittleFS – pliki projektu Grenton, pliki wtyczek |
 | coredump | 0xFF0000 | 64 KB | zrzut pamięci po awarii |
 
-A partition table change needs a USB flash (`bin/<env>/FLASH_USB.txt`); OTA does not change it.
-The 0.1.265 table keeps `nvs`, `otadata`, `storage` and `coredump` where they were, so its USB flash (with
-`assets.bin`, without erase-flash) keeps the settings and the user files.
-
----
+Zmiana tablicy partycji wymaga wgrania przez USB (plik
+`bin/<lite|full|tfbus>/<env>/<wersja>/FLASH_USB.txt`). OTA tablicy nie zmienia. Plik `assets.bin` leży w tym
+samym katalogu wersji.
 
 ### 2.11. Znane pułapki
 
 | Objaw | Przyczyna | Rozwiązanie |
 |---|---|---|
 | Komputer nie widzi portu natywnego USB | EXIO5 = 1 (tryb CAN) | tak ma być; konsola i wgrywanie przez złącze #1 |
-| Czarny ekran po wgraniu | brak PSRAM OPI lub zła wielkość flash w konfiguracji | `qio_opi`, 16 MB – jest w `platformio.ini` |
-| Obraz „pływa” lub miga | ramka w PSRAM bez buforów odbijających | bounce buffers (`cfg::kLcdBounceLines`) |
-| Krótkie poziome kreski i fragmenty obrazu przy lewej krawędzi, pojawiają się i znikają | przerwanie ekranu nie nadąża uzupełnić bufora odbijającego – za mała przepustowość PSRAM przy pracy Wi-Fi (demo producenta działa bez Wi-Fi, z PSRAM 120 MHz i kodem w PSRAM) | SDK Arduino „high_perf” zalecane przez Waveshare (XIP z PSRAM, cache 64 B, -O2; `platformio.ini`) – sprawdzone na płytce; większy bufor odbijający nie pomaga (20 linii: skoki całego obrazu), PSRAM 120 MHz przez custom_sdkconfig nie startowało (0.1.8) |
-| Nowe urządzenie I2C nie działa | konflikt adresu z CH422G (0x20–0x27, 0x30–0x3F – zmierzone) lub GT911 (0x5D) | inny adres urządzenia |
-| Natychmiastowe wybudzenie z głębokiego snu | palec na ekranie / zła biegunowość INT | firmware czeka na zdjęcie palca i mierzy stan INT |
-| No RS485 reception in the Waveshare examples | a bug of some ESP-IDF/Arduino versions (Waveshare FAQ) | the firmware drives the SP3485 through its own `rs485` plugin bus (`"uart":"board"`, docs/clu-plugins.md 15); reception is a step of the board acceptance checklist 0.5 |
+| Czarny ekran po wgraniu | brak PSRAM OPI lub zła wielkość flash w konfiguracji | `qio_opi` jest w `platformio.ini` (`[esp32s3_base]`), rozmiar 16 MB w `board.ini` płytki |
+| Obraz „pływa” lub miga | ramka w PSRAM bez buforów odbijających | bufory odbijające (`kDisplay.lcd_bounce_lines`) |
+| Krótkie poziome kreski i fragmenty obrazu przy lewej krawędzi, pojawiają się i znikają | przerwanie ekranu nie nadąża uzupełnić bufora odbijającego, bo przy pracy Wi-Fi PSRAM ma za małą przepustowość (demo producenta działa bez Wi-Fi, z PSRAM 120 MHz i kodem w PSRAM) | SDK Arduino „high_perf” zalecane przez Waveshare (XIP z PSRAM, cache 64 B, -O2; `platformio.ini`), sprawdzone na płytce. Bufor ma 20 linii, tak jak zaleca Waveshare; przy 10 liniach cały obraz skakał. PSRAM 120 MHz ustawiony przez `custom_sdkconfig` nie startował |
+| Nowe urządzenie I2C nie działa | konflikt adresu z CH422G (0x20–0x27, 0x30–0x3F) lub GT911 (0x5D) | inny adres urządzenia |
+| Natychmiastowe wybudzenie z głębokiego snu | palec na ekranie albo zła biegunowość INT | firmware czeka na zdjęcie palca i mierzy stan INT |
+| Brak odbioru RS485 w przykładach Waveshare | błąd niektórych wersji ESP-IDF/Arduino (FAQ Waveshare) | firmware steruje SP3485 przez własną magistralę wtyczki `rs485` (`"uart":"board"`); odbioru nie sprawdzono na płytce |
 | Pomyłka wtyczki akumulatora | PH2.0 i HY2.0 wyglądają podobnie | akumulator tylko do PH2.0 |
-
----
 
 ### 2.12. Dokumentacja układów
 
@@ -388,8 +383,8 @@ The 0.1.265 table keeps `nvs`, `otadata`, `storage` and `coredump` where they we
 | GT911 | dotyk | [PDF (CN)](https://www.waveshare.net/w/upload/e/eb/GT911.pdf) |
 | CH422G | ekspander I/O | [PDF (EN)](https://www.waveshare.net/w/upload/8/8c/CH422DS1_EN.PDF) |
 | CH343P | USB-UART | [PDF (EN)](https://www.waveshare.com/w/upload/a/a3/CH343DS1-en.PDF) |
-| TJA1051T/3 | transceiver CAN | [PDF](https://www.nxp.com/docs/en/data-sheet/TJA1051.pdf) |
-| SP3485 | transceiver RS485 | – |
+| TJA1051T/3 | nadajnik CAN | [PDF](https://www.nxp.com/docs/en/data-sheet/TJA1051.pdf) |
+| SP3485 | nadajnik RS485 | – |
 | CS8501 | ładowarka Li-ion + boost 5 V | – |
 | MP3302 | przetwornica podświetlenia | – |
 | SGM2212-3.3 | LDO 3,3 V / 800 mA | – |
@@ -399,104 +394,113 @@ Model 3D: [ESP32-S3-Touch-LCD-4in3_3D_Drawing.zip](https://www.waveshare.net/w/u
 
 ## 3. ESP32-S3-DevKitC-1 N16R8
 
-Board spec `src/bsp/boards/esp32s3_devkit/board_spec.h`, env `esp32s3-devkit-n16r8`; board notes
-[docs/boards/esp32s3_devkit.md](docs/boards/esp32s3_devkit.md); pins offered to plugins and the default buses:
-[docs/targets.md](docs/targets.md) ch. 2.
+Opis płytki: `src/bsp/boards/esp32s3_devkit/board_spec.h`, środowisko `esp32s3-devkit-n16r8`. Uwagi do płytki:
+[docs/boards/esp32s3_devkit.md](docs/boards/esp32s3_devkit.md). Piny dostępne dla wtyczek i domyślne magistrale:
+[docs/targets.md](docs/targets.md).
 
-- Module ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB octal PSRAM (GPIO26–32 flash, GPIO35–37 PSRAM – not for plugins).
-- No display, touch, SD card or RS485 transceiver; every free GPIO is on the pin headers. No `ui` task: `grenton` runs
-  on core 1; no SMART_PANEL_FM_4 module (I-28).
-- USB: USB-Serial-JTAG on GPIO19/20, UART0 (GPIO43/44) through the USB-UART bridge.
-- Strapping pins: GPIO0 (BOOT button), GPIO3 (JTAG, input only), GPIO45, GPIO46.
-- GPIO1–10 have ADC1 (analog with Wi-Fi); GPIO11–20 only ADC2, which Wi-Fi takes, so the firmware offers no analog
-  input there.
-- RGB LED on GPIO38 (v1.1) or GPIO48 (v1.0) loads that line.
-- Default buses, all off: 1-Wire `ow1` GPIO4, RS485 `rs485` UART1 TX 17 / RX 18 / DE 16 (external 3.3 V
-  transceiver, wiring in [docs/targets.md](docs/targets.md) ch. 3), own I2C `i2c1` SDA 8 / SCL 9.
-- Open: the board revision (v1.0 / v1.1) decides which GPIO carries the RGB LED; GPIO0 carries the role „przycisk
-  BOOT – tryb serwisowy” in the spec, but no code reads the button (Z-524).
+- Moduł ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB PSRAM octal. GPIO26–32 (flash) i GPIO35–37 (PSRAM) nie są
+  dostępne dla wtyczek.
+- Płytka nie ma ekranu, dotyku, karty SD ani nadajnika RS485. Każde wolne GPIO jest wyprowadzone na złącza.
+  Nie ma zadania `ui`, zadanie `clu` działa na rdzeniu 1. Nie ma modułu `SMART_PANEL_FM_4` (I-28).
+- USB: USB-Serial-JTAG na GPIO19/20, UART0 (GPIO43/44) przez mostek USB-UART.
+- Piny rozruchowe: GPIO0 (przycisk BOOT), GPIO3 (JTAG, tylko wejście), GPIO45, GPIO46.
+- GPIO1–10 mają ADC1, który działa razem z Wi-Fi. GPIO11–20 mają tylko ADC2, który zajmuje Wi-Fi, więc firmware
+  nie oferuje tam wejścia analogowego.
+- Dioda RGB na GPIO38 (wersja 1.1) albo GPIO48 (wersja 1.0) obciąża tę linię. Od wersji płytki zależy więc,
+  który pin jest zajęty przez diodę.
+- Domyślne magistrale, wszystkie wyłączone: 1-Wire `ow1` na GPIO4, RS485 `rs485` na UART1 (TX 17 / RX 18 / DE 16,
+  zewnętrzny nadajnik 3,3 V, podłączenie w [docs/targets.md](docs/targets.md)), własna I2C `i2c1` (SDA 8 / SCL 9).
+- GPIO0 ma w opisie płytki rolę „przycisk BOOT – tryb serwisowy”, ale żaden kod tego przycisku nie czyta.
 
 ## 4. Kincony KC868-A8 (LITE)
 
-Board spec `src/bsp/boards/kc868_a8/board_spec.h`, env `kc868a8-n4` (builds in 0.16.0, not tested on hardware in this
-version); board notes [docs/boards/kc868_a8.md](docs/boards/kc868_a8.md); pins offered to plugins, the default bus, the
-limits and the fixed module set: [docs/targets.md](docs/targets.md) ch. 2.
+Opis płytki: `src/bsp/boards/kc868_a8/board_spec.h`, środowisko `kc868a8-n4`. Obraz się buduje, ale nie był
+sprawdzany na sprzęcie. Uwagi do płytki: [docs/boards/kc868_a8.md](docs/boards/kc868_a8.md). Piny dostępne dla
+wtyczek, domyślna magistrala, limity i stały zestaw modułów: [docs/targets.md](docs/targets.md).
 
-- Module ESP32-WROOM-32: 4 MB flash, no PSRAM (GPIO6–11 flash – not for plugins). LITE board (operator 2026-10-18): no
-  Lua, the static engine runs the OM project; no display, touch, SmartPanel or assets; no port 24 console (A-71).
-- Inputs DI1–DI8 (PCF8574 0x22, interrupt GPIO16) and relays K1–K8 (PCF8574 0x24) on the board I2C GPIO4/5: the
-  built-in PCF857x instances `din` and `rel`.
-- Ethernet LAN8720 on RMII (PHY 0, clock out GPIO17, MDC 23, MDIO 18): the only link, DHCP only; no Wi-Fi.
-- Fixed module set (locked): IO_MODULE_DIN_8 (DOUT on K1–K8, DIN on DI1–DI8) and DIGITAL_INPUT_MINI_FM, the ONE_WIRE
-  hub of up to 20 ONEW_SENSOR on `ow1` (GPIO14), its two inputs on GPIO13 and GPIO32 (Z-703). Since 0.14.0 (op.
-  2026-11-09, Z-936) the modules are named `INTERNAL_IO_MODULE_DIN_8` and `INTERNAL_DIGITAL_INPUT_MINI_FM`, every
-  binding is locked (the mini inputs GPIO13/GPIO32 keep the din mode) and nothing else can be bound to their ports.
-- Free pins: TEM/HUMI 2#–4# (GPIO13, 32, 33; digital, 1-Wire, UART) and A1/A2 (GPIO34/35, 0–5 V, input only, no
-  pull-up; no analog value channel, `adc_value` off). No RS485 transceiver.
-- Open: board revision (V1.4 assumed), TEM/HUMI order, A1/A2 full scale and the Ethernet netif values (Z-710).
+- Moduł ESP32-WROOM-32: 4 MB flash, bez PSRAM. GPIO6–11 (flash) nie są dostępne dla wtyczek.
+- Płytka LITE: nie ma Lua, projekt z Object Managera wykonuje silnik statyczny. Nie ma ekranu, dotyku,
+  SmartPanelu, zasobów ani konsoli na porcie 24 (A-71).
+- Wejścia DI1–DI8 (PCF8574 0x22, przerwanie na GPIO16) i przekaźniki K1–K8 (PCF8574 0x24) są na magistrali I2C
+  płytki (GPIO4/5). To wbudowane instancje PCF857x o nazwach `din` i `rel`.
+- Ethernet LAN8720 na RMII (PHY 0, wyjście zegara GPIO17, MDC 23, MDIO 18) to jedyne łącze, tylko z DHCP.
+  Wi-Fi nie ma.
+- Zestaw modułów jest stały i zablokowany:
+  - `INTERNAL_IO_MODULE_DIN_8` – wyjścia DOUT na K1–K8, wejścia DIN na DI1–DI8,
+  - `INTERNAL_DIGITAL_INPUT_MINI_FM` – hub 1-Wire dla najwyżej 20 czujników `ONEW_SENSOR` na `ow1` (GPIO14),
+    z dwoma wejściami na GPIO13 i GPIO32.
+
+  Każde powiązanie jest zablokowane (wejścia GPIO13/GPIO32 zostają w trybie `din`) i do portów tych modułów
+  nie da się powiązać nic innego.
+- Wolne piny: TEM/HUMI 2#–4# (GPIO13, 32, 33; cyfrowe, 1-Wire, UART) oraz A1/A2 (GPIO34/35, 0–5 V, tylko wejście,
+  bez podciągania). Nie ma kanału wartości analogowej (`adc_value` wyłączona) ani nadajnika RS485.
+- Nie sprawdzono na płytce: wersji płytki (przyjęto V1.4), kolejności złączy TEM/HUMI, pełnego zakresu A1/A2
+  i parametrów interfejsu Ethernet.
 
 ## 5. Waveshare ESP32-S3-RS485-CAN
 
-Board spec `src/bsp/boards/waveshare_s3_rs485can/board_spec.h`, env `waveshare-s3-rs485can-n16r8` (0.5.14, only
-compiled; first board run `docs/testy.md` 162); target facts in [docs/targets.md](docs/targets.md) ch. 2 "Waveshare
-ESP32-S3-RS485-CAN". Hardware facts collected 2026-10-22.
-Sources: Waveshare product page (SKU 32154; `-U` variant SKU 34781 with an SMA antenna), wiki
-`ESP32-S3-RS485-CAN`, schematic `ESP32-S3-RS485-CAN-Schematic.pdf` (one page, with a GPIO allocation table) and the
-Arduino demo `ESP32-S3-RS485-CAN-Demo.zip` (`WS_GPIO.h`, `I2C_Driver.h`, `WS_RS485.cpp`, `WS_CAN.cpp`,
-`WS_PCF85063.h`), all from `files.waveshare.com/wiki/ESP32-S3-RS485-CAN/`.
+Opis płytki: `src/bsp/boards/waveshare_s3_rs485can/board_spec.h`. Środowiska: `waveshare-s3-rs485can-n16r8`
+(z pochodnym `-ota`) i `waveshare-s3-rs485can-n16r8-tfbus`. Płytka jest tylko kompilowana, nie była sprawdzana na
+sprzęcie. Dane celu: [docs/targets.md](docs/targets.md).
 
-### 5.1. Parts
+Źródła: strona produktu Waveshare (SKU 32154; wariant `-U`, SKU 34781, ma antenę SMA), wiki
+`ESP32-S3-RS485-CAN`, schemat `ESP32-S3-RS485-CAN-Schematic.pdf` (jedna strona, z tabelą przydziału GPIO)
+i przykład Arduino `ESP32-S3-RS485-CAN-Demo.zip` (`WS_GPIO.h`, `I2C_Driver.h`, `WS_RS485.cpp`, `WS_CAN.cpp`,
+`WS_PCF85063.h`). Wszystko pochodzi z `files.waveshare.com/wiki/ESP32-S3-RS485-CAN/`.
 
-| Part | Ref | Role |
+### 5.1. Układy
+
+| Układ | Oznaczenie | Funkcja |
 |---|---|---|
-| ESP32-S3R8 (bare chip, 8 MB octal PSRAM in the package) | U2 | MCU, 40 MHz crystal Y1 |
-| W25Q128JVSI | U6 | 16 MB QSPI flash (3.3 V, VDD_SPI) |
-| XL1509-ADJE1 | – | buck 7–36 V → 5 V (the screw terminal input) |
-| MP1605GTF-Z | U1 | buck 5 V → 3.3 V, 2 A (MCU side) |
-| B0505LS-1W | U3 | isolated DC-DC 5 V → 5 V (bus side, "Relay-5V") |
-| ME6217C33M5G | U4 | LDO 3.3 V, 800 mA, bus side only ("Relay-3V3") |
-| π163E31 | U9 | 6-channel digital isolator: TXD1, RS485_EN, TXD2 to the bus side, RXD1, RXD2 back |
-| SP3485EN | U7 | RS485 transceiver (bus side, isolated) |
-| TJA1051T/3/1J | U8 | CAN transceiver (bus side, isolated; S pin to GND through R18 0 Ω = normal mode) |
-| PCF85063AT | U10 | RTC, I2C address 0x51, 32.768 kHz crystal Y2 (2.0×1.2 mm, load 12.5 pF: CAP_SEL 1, see 5.5), backup cell on J7 |
-| Ceramic antenna / IPEX (U.FL) | J3 / J1 | selected by the 0 Ω resistor R12 (ceramic by default) |
+| ESP32-S3R8 (sam układ, 8 MB PSRAM octal w obudowie) | U2 | mikrokontroler, kwarc 40 MHz Y1 |
+| W25Q128JVSI | U6 | flash QSPI 16 MB (3,3 V, VDD_SPI) |
+| XL1509-ADJE1 | – | przetwornica 7–36 V → 5 V (wejście na zacisku śrubowym) |
+| MP1605GTF-Z | U1 | przetwornica 5 V → 3,3 V, 2 A (strona mikrokontrolera) |
+| B0505LS-1W | U3 | izolowana przetwornica 5 V → 5 V (strona magistrali, „Relay-5V”) |
+| ME6217C33M5G | U4 | LDO 3,3 V, 800 mA, tylko strona magistrali („Relay-3V3”) |
+| π163E31 | U9 | 6-kanałowy izolator cyfrowy: TXD1, RS485_EN, TXD2 w stronę magistrali, RXD1, RXD2 z powrotem |
+| SP3485EN | U7 | nadajnik RS485 (strona magistrali, izolowany) |
+| TJA1051T/3/1J | U8 | nadajnik CAN (strona magistrali, izolowany; pin S do GND przez R18 0 Ω = tryb normalny) |
+| PCF85063AT | U10 | RTC, adres I2C 0x51, kwarc 32,768 kHz Y2 (2,0×1,2 mm, obciążenie 12,5 pF: CAP_SEL 1, patrz 5.5), ogniwo podtrzymujące na J7 |
+| Antena ceramiczna / IPEX (U.FL) | J3 / J1 | wybór rezystorem 0 Ω R12 (domyślnie ceramiczna) |
 
-The product page says "optocoupler isolation"; the schematic has the digital isolator π163E31, no optocoupler.
+Strona produktu podaje „izolację optyczną”. Na schemacie jest izolator cyfrowy π163E31, transoptora nie ma.
 
-### 5.2. GPIO map
+### 5.2. Mapa GPIO
 
-Every GPIO of the chip (schematic table "GPIO" and the U2 nets). "Header" = pin of P1 (2×10, 2.0 mm) or J4 (4 pins).
+Wszystkie GPIO układu (tabela „GPIO” na schemacie i połączenia U2). „Złącze” to pin P1 (2×10, raster 2,0 mm)
+albo J4 (4 piny).
 
-| GPIO | Use | Header | Notes |
+| GPIO | Zastosowanie | Złącze | Uwagi |
 |---|---|---|---|
-| 0 | BOOT key (Key1, 10 kΩ pull-up R16) | – | strapping pin (download mode when low at reset) |
-| 1 | free | J4-1 | ADC1_CH0 |
-| 2 | free | J4-2 | ADC1_CH1 |
-| 3 | free | P1-9 | ADC1_CH2; strapping pin (JTAG source), floating at reset |
-| 4–10 | free | P1-11, 13, 15, 17, 19, 20, 18 (GPIO4, 5, 6, 7, 8, 9, 10) | ADC1_CH3–CH9 |
-| 11–14 | free | P1-16, 14, 12, 10 (GPIO11, 12, 13, 14) | ADC2 only (taken by Wi-Fi): no analog input |
-| 15 | CAN TXD (TXD2 → isolator → TJA1051 TXD) | – | not used by the firmware |
-| 16 | CAN RXD (TJA1051 RXD → isolator → RXD2) | – | not used by the firmware |
-| 17 | RS485 TXD (TXD1 → isolator → SP3485 DI) | – | UART1 TX in the demo |
-| 18 | RS485 RXD (SP3485 RO → isolator → RXD1) | – | UART1 RX in the demo |
-| 19, 20 | native USB D−/D+ (USB-Serial-JTAG, USB-C through 22 Ω R14/R15) | P1-8 (D−), P1-6 (D+) | |
-| 21 | RS485_EN (→ isolator → SP3485 DE and /RE tied) | – | UART1 RTS in RS485 half-duplex mode (demo `setPins(-1,-1,-1,21)` + `UART_MODE_RS485_HALF_DUPLEX`) |
-| 26 | SPICS1: chip select of the in-package octal PSRAM (U2 pin 28 not connected on the board) | – | |
+| 0 | przycisk BOOT (Key1, podciąganie 10 kΩ R16) | – | pin rozruchowy (stan niski przy resecie = tryb wgrywania) |
+| 1 | wolny | J4-1 | ADC1_CH0 |
+| 2 | wolny | J4-2 | ADC1_CH1 |
+| 3 | wolny | P1-9 | ADC1_CH2; pin rozruchowy (źródło JTAG), nieustalony przy resecie |
+| 4–10 | wolne | P1-11, 13, 15, 17, 19, 20, 18 (GPIO4, 5, 6, 7, 8, 9, 10) | ADC1_CH3–CH9 |
+| 11–14 | wolne | P1-16, 14, 12, 10 (GPIO11, 12, 13, 14) | tylko ADC2 (zajęty przez Wi-Fi): bez wejścia analogowego |
+| 15 | CAN TXD (TXD2 → izolator → TJA1051 TXD) | – | nieużywany przez firmware |
+| 16 | CAN RXD (TJA1051 RXD → izolator → RXD2) | – | nieużywany przez firmware |
+| 17 | RS485 TXD (TXD1 → izolator → SP3485 DI) | – | UART1 TX w przykładzie |
+| 18 | RS485 RXD (SP3485 RO → izolator → RXD1) | – | UART1 RX w przykładzie |
+| 19, 20 | natywny USB D−/D+ (USB-Serial-JTAG, USB-C przez 22 Ω R14/R15) | P1-8 (D−), P1-6 (D+) | |
+| 21 | RS485_EN (→ izolator → połączone DE i /RE SP3485) | – | UART1 RTS w trybie RS485 half-duplex (w przykładzie `setPins(-1,-1,-1,21)` + `UART_MODE_RS485_HALF_DUPLEX`) |
+| 26 | SPICS1: wybór PSRAM octal w obudowie (pin 28 U2 niepodłączony na płytce) | – | |
 | 27–32 | flash W25Q128 (SPIHD, SPIWP, SPICS0, SPICLK, SPIQ, SPID) | – | |
-| 33–37 | octal PSRAM in the package ("internal occupancy") | – | |
-| 38 | RTC SCL (10 kΩ pull-up R32) | – | |
-| 39 | RTC SDA (10 kΩ pull-up R33) | – | |
-| 40 | RTC INT (open drain, 10 kΩ pull-up R34) | – | |
-| 41, 42, 47, 48 | not connected | – | the demo `WS_GPIO.h` names GPIO47 `GPIO_PIN_CH1` – a copy from another Waveshare board, nothing on this schematic |
-| 43 | UART0 TXD (console) | P1-5 | no USB-UART bridge on the board |
-| 44 | UART0 RXD (console) | P1-7 | |
-| 45, 46 | not connected | – | strapping pins: the internal pull-downs give VDD_SPI 3.3 V (right for the W25Q128) and normal boot |
+| 33–37 | PSRAM octal w obudowie | – | |
+| 38 | RTC SCL (podciąganie 10 kΩ R32) | – | |
+| 39 | RTC SDA (podciąganie 10 kΩ R33) | – | |
+| 40 | RTC INT (otwarty dren, podciąganie 10 kΩ R34) | – | |
+| 41, 42, 47, 48 | niepodłączone | – | przykład `WS_GPIO.h` nazywa GPIO47 `GPIO_PIN_CH1`; to kopia z innej płytki Waveshare, na tym schemacie nic tam nie ma |
+| 43 | UART0 TXD (konsola) | P1-5 | na płytce nie ma mostka USB-UART |
+| 44 | UART0 RXD (konsola) | P1-7 | |
+| 45, 46 | niepodłączone | – | piny rozruchowe: wewnętrzne ściąganie do masy daje VDD_SPI 3,3 V (właściwe dla W25Q128) i normalny start |
 
-### 5.3. Connectors
+### 5.3. Złącza
 
-P1, 2×10, 2.0 mm pitch:
+P1, 2×10, raster 2,0 mm:
 
-| Pin | Signal | Pin | Signal |
+| Pin | Sygnał | Pin | Sygnał |
 |---|---|---|---|
 | 1 | 3V3 | 2 | 5V |
 | 3 | GND | 4 | GND |
@@ -509,281 +513,313 @@ P1, 2×10, 2.0 mm pitch:
 | 17 | GPIO7 | 18 | GPIO10 |
 | 19 | GPIO8 | 20 | GPIO9 |
 
-J4 (4 pins): 1 GPIO1, 2 GPIO2, 3 3V3, 4 GND. The product page lists only "GPIO1, GPIO2, 3V3, GND" and a "20-pin
-2.00 mm" header; operator 2026-10-22: P1 and J4 are both fitted and reachable (Z-777, closed).
+J4 (4 piny): 1 GPIO1, 2 GPIO2, 3 3V3, 4 GND. Strona produktu wymienia tylko „GPIO1, GPIO2, 3V3, GND” i złącze
+„20-pin 2.00 mm”. Na płytce oba złącza, P1 i J4, są wlutowane i dostępne.
 
-Other: J2 power screw terminal (7–36 V), J6 RS485 A/B (product page: A+, B−, GND = isolated SGND), J5 CAN H/L, USB-C
-(5 V, native USB only), J7 RTC backup cell (SH1.0, 2 pins), H2 RS485 120 Ω jumper, H1 CAN 120 Ω jumper.
+Pozostałe: J2 zacisk śrubowy zasilania (7–36 V), J6 RS485 A/B (strona produktu: A+, B−, GND = izolowana masa
+SGND), J5 CAN H/L, USB-C (5 V, tylko natywny USB), J7 ogniwo podtrzymujące RTC (SH1.0, 2 piny), H2 zworka
+120 Ω RS485, H1 zworka 120 Ω CAN.
 
-### 5.4. Power
+### 5.4. Zasilanie
 
-- Screw terminal J2 7–36 V: reverse diode 1N5822 (D4), TVS SMAJ36CA (D6), XL1509 buck to 5 V, then a 1N5822 (D3) into
-  the 5 V rail; USB-C 5 V joins it through MBR230LSFT1G (D1). MP1605 makes the MCU 3.3 V (2 A).
-- Bus side: B0505LS-1W isolated 5 V ("Relay-5V", CAN VCC) and ME6217 3.3 V ("Relay-3V3", SP3485, TJA1051 VIO). The
-  wiki's "LDO 800 mA" is this bus-side LDO, not the MCU supply.
-- Red PWR LED (LED1) on the MCU 3.3 V: no GPIO. No buzzer, no user LED.
+- Zacisk śrubowy J2, 7–36 V: dioda zabezpieczająca 1N5822 (D4), TVS SMAJ36CA (D6), przetwornica XL1509 do 5 V,
+  potem 1N5822 (D3) na szynę 5 V. USB-C 5 V dochodzi do niej przez MBR230LSFT1G (D1). MP1605 daje 3,3 V dla
+  mikrokontrolera (2 A).
+- Strona magistrali: izolowane 5 V z B0505LS-1W („Relay-5V”, VCC nadajnika CAN) i 3,3 V z ME6217 („Relay-3V3”,
+  SP3485, VIO TJA1051). „LDO 800 mA” z wiki to właśnie ten stabilizator po stronie magistrali, a nie zasilanie
+  mikrokontrolera.
+- Czerwona dioda PWR (LED1) jest na 3,3 V mikrokontrolera, bez GPIO. Nie ma brzęczyka ani diody użytkownika.
 
 ### 5.5. RTC (PCF85063AT)
 
-- I2C at 0x51 on SCL GPIO38 / SDA GPIO39 (demo `I2C_Driver.h`, `PCF85063_ADDRESS 0x51`), INT on GPIO40; the three
-  lines go nowhere else (no header), so this I2C bus is internal to the board.
-- Backup: J7 takes a rechargeable cell; 3.3 V feeds VDD through the Schottky D7 (B5819WS) and the cell sits on VDD
-  with no charge limit, so a primary (non-rechargeable) cell would be charged from 3.3 V – only a rechargeable cell.
-- Use by the firmware (operator 2026-10-22, Z-776, `docs/odstepstwa.md` A-110): board feature `rtc`; at start the
-  system time is set from the PCF85063 (UTC) before SNTP when its time is valid (OS flag clear, year in range); the RTC
-  is written after every successful SNTP sync and after `SetDateTime`. INT (GPIO40) is not used. Driver
-  `src/bsp/pcf85063/`, register conversion `lib/core/core_rtc_time` (0.5.14).
-- Crystal Y2 (Z-779): 32.768 kHz, 2.0×1.2 mm, C38/C41 22 pF from OSCI/OSCO to GND on the schematic; the schematic
-  gives no load capacitance (CL) of Y2. Load 12.5 pF taken from the Waveshare demo `WS_PCF85063.cpp`, which writes
-  Control_1 = CAP_SEL (01h) at init. Board spec `rtc_load` = `Pf12_5`; at start the driver reads Control_1 (00h) and
-  writes 01h when EXT_TEST, STOP or 12 h mode is set or CAP_SEL is 0; a time found with EXT_TEST (0.5.16), STOP or
-  12 h mode is not
-  restored (0.5.14) and the time block is overwritten with 2000-01-01 00:00:00, which openClu never takes as a valid
-  time, so a later boot cannot restore it either (0.5.15, Z-780).
-- Control_2 / Offset (0.5.16, Z-787): written to 07h (CLKOUT held LOW, no alarm/timer interrupts) and 00h (no offset)
-  at start when they differ; the CLKOUT net is not recorded here and openClu uses no clock output. Time writes stop
-  the counter (STOP), write the block and release it, so the prescaler restarts with the write (datasheet 8.2.2).
+- I2C pod adresem 0x51, SCL GPIO38 / SDA GPIO39 (w przykładzie `I2C_Driver.h`, `PCF85063_ADDRESS 0x51`), INT na
+  GPIO40. Te trzy linie nie idą nigdzie indziej (nie ma ich na złączu), więc ta magistrala I2C jest wewnętrzna.
+- Podtrzymanie: do J7 pasuje ogniwo ładowalne. 3,3 V zasila VDD przez diodę Schottky'ego D7 (B5819WS), a ogniwo
+  jest podłączone do VDD bez ograniczenia prądu ładowania. Ogniwo jednorazowe byłoby więc ładowane z 3,3 V.
+  Wolno użyć tylko ogniwa ładowalnego.
+- Firmware (funkcja płytki `rtc`, odstępstwo A-110 w [docs/odstepstwa.md](docs/odstepstwa.md)): przy starcie
+  czas systemowy jest ustawiany z PCF85063 (UTC) jeszcze przed SNTP, o ile czas w układzie jest poprawny (flaga
+  OS skasowana, rok w zakresie). RTC jest zapisywany po każdej udanej synchronizacji SNTP i po `SetDateTime`.
+  INT (GPIO40) nie jest używany. Sterownik: `src/bsp/pcf85063/`, przeliczanie rejestrów:
+  `platform/lib/core/core_rtc_time`.
+- Kwarc Y2: 32,768 kHz, 2,0×1,2 mm, na schemacie C38/C41 22 pF z OSCI/OSCO do GND. Schemat nie podaje pojemności
+  obciążenia (CL). Wartość 12,5 pF pochodzi z przykładu Waveshare `WS_PCF85063.cpp`, który przy inicjalizacji
+  zapisuje Control_1 = CAP_SEL (01h). W opisie płytki `rtc_load` = `Pf12_5`.
+- Przy starcie sterownik czyta Control_1 (00h) i zapisuje 01h, gdy ustawiony jest EXT_TEST, STOP albo tryb
+  12-godzinny, albo gdy CAP_SEL = 0. Czasu zastanego z EXT_TEST, STOP albo trybem 12-godzinnym firmware nie
+  przywraca. Blok czasu nadpisuje wtedy wartością 2000-01-01 00:00:00, której openClu nigdy nie uznaje za
+  poprawny czas, więc kolejny start też go nie przywróci.
+- Control_2 i Offset: przy starcie firmware zapisuje 07h (CLKOUT trzymany w stanie niskim, bez przerwań alarmu
+  i timera) i 00h (bez korekty), jeśli wartości są inne. openClu nie używa wyjścia zegara. Zapis czasu
+  zatrzymuje licznik (STOP), zapisuje blok i zwalnia licznik, więc preskaler startuje razem z zapisem (nota
+  katalogowa, 8.2.2).
 
 ### 5.6. RS485
 
-- SP3485EN, isolated: TXD GPIO17, RXD GPIO18, DE and /RE tied together on GPIO21 through the isolator (RS485_EN, R22
-  4.7 kΩ pull-up to the bus-side 3.3 V on DE//RE). Waveshare's "automatic direction by the main control hardware
-  flow" is the UART RTS line in RS485 half-duplex mode on GPIO21, not an automatic-direction circuit (unlike the
-  Touch-LCD-4.3, ch. 2): the board UART needs the DE pin.
-- Bias: 4.7 kΩ A to bus 3.3 V (R27), 4.7 kΩ B to SGND (R24). 120 Ω (R25) by jumper H2, off by default.
-- Protection: PTC fuses BSMD1206-050 (F1/F2), TVS SMF6.5CA (D10), SMF12CA to earth (D12/D13), SM712 (D11), gas
-  discharge tube B32-150-LF (D9).
-- Bicolor LED2 on the MCU side (common anode to 3.3 V through R20 0 Ω; 470 Ω R21/R26): green on TXD1 (GPIO17),
-  blue on RXD1 (GPIO18) – hardware, no GPIO of its own.
-- DE hardware fix (Z-805, Z-778, op. 2026-11-05): a ~10 kΩ pull-down from GPIO21 / RS485_EN to GND on the MCU side
-  of the isolator keeps the transmitter off while GPIO21 is undriven (power-on, EN/RESET); no firmware checks it.
-- Firmware: the `rs485` plugin bus `"uart":"board"` on UART1 with DE GPIO21 (pin role `Rs485De`, `board::kRs485De`,
-  `src/plugins/rs485/rs485_plugin.cpp` `pins_of()`, 0.5.14).
+- SP3485EN, izolowany: TXD GPIO17, RXD GPIO18, DE i /RE połączone i sterowane z GPIO21 przez izolator (RS485_EN,
+  R22 4,7 kΩ podciąga DE//RE do 3,3 V po stronie magistrali). To, co Waveshare nazywa „automatycznym kierunkiem
+  ze sprzętowym sterowaniem przepływem”, jest linią RTS UART-u w trybie RS485 half-duplex na GPIO21. Nie jest to
+  układ automatycznego kierunku jak na Touch-LCD-4.3 (rozdz. 2), więc UART płytki potrzebuje pinu DE.
+- Polaryzacja: 4,7 kΩ z A do 3,3 V magistrali (R27), 4,7 kΩ z B do SGND (R24). Terminator 120 Ω (R25) zworką
+  H2, domyślnie wyłączony.
+- Ochrona: bezpieczniki PTC BSMD1206-050 (F1/F2), TVS SMF6.5CA (D10), SMF12CA do uziemienia (D12/D13), SM712
+  (D11), odgromnik gazowy B32-150-LF (D9).
+- Dwukolorowa dioda LED2 po stronie mikrokontrolera (wspólna anoda do 3,3 V przez R20 0 Ω; 470 Ω R21/R26):
+  zielona na TXD1 (GPIO17), niebieska na RXD1 (GPIO18). Sterowana sprzętowo, bez własnego GPIO.
+- Poprawka sprzętowa DE: rezystor ok. 10 kΩ z GPIO21 / RS485_EN do GND po stronie mikrokontrolera utrzymuje
+  nadajnik wyłączony, dopóki GPIO21 nie jest sterowany (włączenie zasilania, EN/RESET). Firmware nie sprawdza,
+  czy rezystor jest założony.
+- Firmware: magistrala `"uart":"board"` wtyczki `rs485` na UART1 z DE na GPIO21 (rola pinu `Rs485De`,
+  `board::kRs485De`, `src/plugins/rs485/rs485_plugin.cpp`, funkcja `pins_of()`).
 
-### 5.7. CAN (not used)
+### 5.7. CAN (nieużywany)
 
-TJA1051T/3/1J, isolated, TXD GPIO15 / RXD GPIO16 (TWAI, demo `WS_CAN.cpp`), 120 Ω (R19) by jumper H1, ESD SM24CANB
-(D8), bicolor LED3 on TXD2/RXD2. The firmware has no CAN function (the CLU has none): GPIO15/16 are reserved with the
-role `UsbCan` and never offered to plugins.
+TJA1051T/3/1J, izolowany, TXD GPIO15 / RXD GPIO16 (TWAI, w przykładzie `WS_CAN.cpp`), terminator 120 Ω (R19)
+zworką H1, ochrona ESD SM24CANB (D8), dwukolorowa dioda LED3 na TXD2/RXD2. Firmware nie ma funkcji CAN, bo CLU
+też jej nie ma. GPIO15/16 są zarezerwowane z rolą `UsbCan` i nigdy nie są oferowane wtyczkom.
 
-### 5.8. USB, flashing and console
+### 5.8. USB, wgrywanie i konsola
 
-- USB-C goes only to the native USB (USB-Serial-JTAG, GPIO19/20): flashing with esptool works over it (download mode
-  by the USB-JTAG reset or BOOT + RESET); on the Mac the port is `/dev/cu.usbmodem*`, not `/dev/cu.wch*`.
-- The firmware log is on UART0 (`ARDUINO_USB_CDC_ON_BOOT=0`, `platformio.ini`): on this board only on P1-5 (TXD) /
-  P1-7 (RXD) – reading it needs a 3.3 V USB-UART adapter. The web log, telnet 23 and `/api/logs` work as on every
-  board.
-- Keys: BOOT (GPIO0) and RESET (CHIP_PU, 10 kΩ + 1 µF).
+- USB-C prowadzi tylko do natywnego USB (USB-Serial-JTAG, GPIO19/20). Wgrywanie esptoolem działa tą drogą
+  (tryb wgrywania przez reset USB-JTAG albo BOOT + RESET). Na Macu port to `/dev/cu.usbmodem*`, a nie
+  `/dev/cu.wch*`.
+- Dziennik firmware jest na UART0 (`ARDUINO_USB_CDC_ON_BOOT=0`, `platformio.ini`). Na tej płytce UART0 jest
+  tylko na P1-5 (TXD) / P1-7 (RXD), więc do odczytu potrzebny jest adapter USB-UART 3,3 V. Dziennik na stronie
+  WWW, telnet 23 i `/api/logs` działają tak jak na każdej płytce.
+- Przyciski: BOOT (GPIO0) i RESET (CHIP_PU, 10 kΩ + 1 µF).
 
-### 5.9. Known pitfalls
+### 5.9. Znane pułapki
 
-- GPIO21 (DE) is floating from reset until the RS485 driver installs; with the DE pull-up R22 on the bus side the
-  transceiver may drive the line while the board UART is off (Z-778, hypothesis, to measure).
-- GPIO3 on P1-9 is a strapping pin: input only for plugins (like the DevKitC).
-- GPIO11–14 have no usable ADC with Wi-Fi.
-- No USB-UART bridge: serial boot log only through P1-5/7.
-- Board I2C (GPIO38/39) is internal: an I2C expander must use an own I2C bus on header pins.
-- The demo firmware writes GPIO47 (`GPIO_PIN_CH1`), which this board does not connect.
+- GPIO21 (DE) jest nieustalony od resetu do chwili zainstalowania sterownika RS485. Przez podciąganie R22 po
+  stronie magistrali nadajnik może w tym czasie sterować linią. Nie sprawdzono na płytce; zapobiega temu
+  rezystor ściągający opisany w 5.6.
+- GPIO3 na P1-9 to pin rozruchowy: dla wtyczek tylko wejście (jak na DevKitC).
+- GPIO11–14 nie mają użytecznego ADC przy włączonym Wi-Fi.
+- Nie ma mostka USB-UART: dziennik szeregowy ze startu jest tylko na P1-5/7.
+- Magistrala I2C płytki (GPIO38/39) jest wewnętrzna. Ekspander I2C trzeba podłączyć do własnej magistrali na
+  pinach złącza.
+- Fabryczny firmware przykładowy zapisuje GPIO47 (`GPIO_PIN_CH1`), którego ta płytka nie podłącza.
 
 ## 6. Kincony KC868-A2v3
 
-Hardware facts collected 2026-10-23 (stage 1). Board spec `src/bsp/boards/kc868_a2v3/board_spec.h` (spec id
-`kc868-a2v3`), envs `kc868-a2v3-n16r8` and `-ota` since 0.5.17, hardware-tested (operator statement 2026-11-15;
-`docs/testy.md` 165; target section in [docs/targets.md](docs/targets.md) ch. 2 "Kincony KC868-A2v3"). Full target
-(Lua, PSRAM), not LITE. The OLED service screen since 0.5.28 (Z-793, ch. 6.9).
+Opis płytki: `src/bsp/boards/kc868_a2v3/board_spec.h` (identyfikator `kc868-a2v3`), środowiska
+`kc868-a2v3-n16r8` i `-ota`. Płytka jest sprawdzona na sprzęcie. To cel pełny (Lua, PSRAM), nie LITE. Dane celu:
+[docs/targets.md](docs/targets.md).
 
-Sources (checked 2026-10-23):
+Źródła:
 
-- [P] product page `https://www.kincony.com/esp32-s3-2-channel-relay-module.html` (specification list).
-- [F] Kincony forum "KC868-A2v3 ESP32-S3 IO pins define", `https://www.kincony.com/forum/showthread.php?tid=7958`
-  (admin, 2025-04-20), and the Kincony Arduino examples of the same forum section (`forumdisplay.php?fid=77`: tid 7960
-  relays, 7961 inputs, 7962 RS485, 7963 free GPIO, 7964 SD card, 7965 DS3231, 7966 W5500, 7968 SSD1306).
-- [E] ESPHome configuration by Kincony, forum tid 7959, and the ESPHome devices page
-  `https://devices.esphome.io/devices/KinCony-KC868-A2v3` (source `esphome/esphome-devices`,
-  `src/docs/devices/KinCony-KC868-A2v3/index.md`).
-- [L] Kincony PCB layout `KC868-A2v3.1.zip` (Altium `KC868-A2v3.1.PcbDoc` + `.DWG`), forum tid 9193
-  (`attachment.php?aid=9494`, 2026-03-31): component list and the pad-to-net table read from the file (net names,
-  every module pin). No schematic PDF is published; [L] stands in for it (revision v3.1).
-- [W] WIZnet maker article on the A2v3 (reseller summary; used only where noted).
+- [P] strona produktu `https://www.kincony.com/esp32-s3-2-channel-relay-module.html` (lista parametrów).
+- [F] forum Kincony „KC868-A2v3 ESP32-S3 IO pins define”,
+  `https://www.kincony.com/forum/showthread.php?tid=7958`, oraz przykłady Arduino Kincony z tego samego działu
+  forum (`forumdisplay.php?fid=77`: tid 7960 przekaźniki, 7961 wejścia, 7962 RS485, 7963 wolne GPIO, 7964 karta
+  SD, 7965 DS3231, 7966 W5500, 7968 SSD1306).
+- [E] konfiguracja ESPHome od Kincony (forum, tid 7959) i strona urządzeń ESPHome
+  `https://devices.esphome.io/devices/KinCony-KC868-A2v3`.
+- [L] projekt płytki Kincony `KC868-A2v3.1.zip` (Altium `KC868-A2v3.1.PcbDoc` + `.DWG`), forum tid 9193: lista
+  elementów i tabela połączeń padów odczytane z pliku (nazwy sieci, każdy pin modułu). Schemat w PDF nie został
+  opublikowany, [L] go zastępuje (wersja v3.1).
+- [W] artykuł WIZnet o A2v3 (streszczenie sprzedawcy; użyty tylko tam, gdzie to zaznaczono).
 
-A fact is "confirmed" when [L] and one of [P]/[F]/[E] agree; otherwise it is marked UNCERTAIN.
+Fakt jest „potwierdzony”, gdy zgadzają się [L] i jedno z [P]/[F]/[E].
 
-### 6.1. Parts
+### 6.1. Układy
 
-| Part | Ref [L] | Role | Status |
+| Układ | Oznaczenie [L] | Funkcja | Stan |
 |---|---|---|---|
-| ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB octal PSRAM) | U5 (footprint `ESP32-S3-WROOM-1/U`) | MCU | module type from [P] and [W]; PCB has GPIO35–37 unconnected, as the octal PSRAM of an R8 module needs. PSRAM on the operator's board: UNCERTAIN until the first boot (Z-788) |
-| W5500 | U1 | Ethernet MAC+PHY on SPI, 25 MHz crystal Y1, RJ45 with magnetics HR911105A (U3) | confirmed |
-| DS3231MZ+ | U6 | RTC, I2C 0x68, backup cell BT1 (CR1220 [P]; forum tid 9776: "CR1220"); INT/SQW and 32 kHz pins unconnected | confirmed |
-| AT24C64 ([L] library name) / "24C02" ([F]) | U7 | EEPROM, I2C 0x50 (A0–A2 to GND) – not used by the firmware | address confirmed, size UNCERTAIN (irrelevant) |
-| RS485 transceiver ("ADM483" in [L]) | U8 | RS485, 5 V supply, RO through the 3.3 V buffer 74LVC1G125 (U9) | part and direction control UNCERTAIN (Z-789) |
-| SN74AHCT1G04 ×2 | U2, U4 | inverting level shifters GPIO40 → relay K1 driver, GPIO39 → K2 driver | confirmed |
-| SS8550 PNP ×2 | Q3, Q5 | relay coil drivers (5 V), LEDs D5/D6 on the coils | confirmed |
-| Relays (SPDT, 10 A 250 V AC [P]) ×2 | K1, K2 | outputs on P11 / P12 (NC, COM, NO) | confirmed |
-| Optocouplers ×2 | U14, U15 | dry-contact inputs DI1/DI2 | confirmed |
-| XL1509-5 | U10 | buck 12/24 V → 5 V (VCC) | confirmed |
-| XL1509 (adjustable, R31/R32) | U11 | buck 12/24 V → about 4 V (VCC4V) for the GSM module socket | confirmed |
-| TLV62565 | U33 | buck 5 V → 3.3 V (MCU, I2C, W5500 via L1 "3VNET", microSD) | confirmed |
-| microSD socket (SPI) | TF1 | card detect on GPIO21 | confirmed |
-| SSD1306 128×64 OLED (I2C 0x3C) | header P9 | display on the board's I2C bus [P][F][E]; the service screen (0.5.28) | confirmed |
-| GSM sockets: SIM800L (2×6) / SIM7600 (7 pins), header P4 | P2, P5, P4 | optional modem, UART GPIO9/10, power VCC4V, reset line RST_GSM not connected to the MCU | confirmed |
-| Keys | S1, S2 | S1 = EN (reset), S2 = GPIO0 (download at power-on; after start it wakes the service OLED for 5 min, 0.5.35) [P] | confirmed |
-| USB-C | P1 | native USB D−/D+ (GPIO19/20) through R16/R15; CC pull-downs R43/R42 | confirmed |
+| ESP32-S3-WROOM-1 N16R8 (16 MB flash, 8 MB PSRAM octal) | U5 | mikrokontroler | typ modułu z [P] i [W]; na płytce GPIO35–37 są niepodłączone, jak wymaga PSRAM octal modułu R8 |
+| W5500 | U1 | Ethernet MAC+PHY na SPI, kwarc 25 MHz Y1, RJ45 z transformatorem HR911105A (U3) | potwierdzony |
+| DS3231MZ+ | U6 | RTC, I2C 0x68, ogniwo podtrzymujące BT1 (CR1220); piny INT/SQW i 32 kHz niepodłączone | potwierdzony |
+| AT24C64 (nazwa w [L]) / „24C02” ([F]) | U7 | EEPROM, I2C 0x50 (A0–A2 do GND), nieużywany przez firmware | adres potwierdzony, pojemność niepewna (bez znaczenia) |
+| Nadajnik RS485 („ADM483” w [L]) | U8 | RS485, zasilanie 5 V, RO przez bufor 3,3 V 74LVC1G125 (U9) | typ układu i sposób przełączania kierunku: nie sprawdzono na płytce |
+| SN74AHCT1G04 ×2 | U2, U4 | odwracające konwertery poziomów: GPIO40 → sterowanie K1, GPIO39 → sterowanie K2 | potwierdzony |
+| SS8550 PNP ×2 | Q3, Q5 | sterowanie cewkami przekaźników (5 V), diody D5/D6 na cewkach | potwierdzony |
+| Przekaźniki (SPDT, 10 A 250 V AC [P]) ×2 | K1, K2 | wyjścia na P11 / P12 (NC, COM, NO) | potwierdzony |
+| Transoptory ×2 | U14, U15 | wejścia bezpotencjałowe DI1/DI2 | potwierdzony |
+| XL1509-5 | U10 | przetwornica 12/24 V → 5 V (VCC) | potwierdzony |
+| XL1509 (regulowany, R31/R32) | U11 | przetwornica 12/24 V → ok. 4 V (VCC4V) dla gniazda modułu GSM | potwierdzony |
+| TLV62565 | U33 | przetwornica 5 V → 3,3 V (mikrokontroler, I2C, W5500 przez L1 „3VNET”, microSD) | potwierdzony |
+| Gniazdo microSD (SPI) | TF1 | wykrywanie karty na GPIO21 | potwierdzony |
+| OLED SSD1306 128×64 (I2C 0x3C) | złącze P9 | wyświetlacz na magistrali I2C płytki [P][F][E]; ekran serwisowy | potwierdzony |
+| Gniazda GSM: SIM800L (2×6) / SIM7600 (7 pinów), złącze P4 | P2, P5, P4 | opcjonalny modem, UART GPIO9/10, zasilanie VCC4V, linia resetu RST_GSM niepodłączona do mikrokontrolera | potwierdzony |
+| Przyciski | S1, S2 | S1 = EN (reset), S2 = GPIO0 (tryb wgrywania przy włączeniu; po starcie budzi ekran OLED na 5 min) [P] | potwierdzony |
+| USB-C | P1 | natywny USB D−/D+ (GPIO19/20) przez R16/R15; rezystory CC R43/R42 | potwierdzony |
 
-No USB-UART bridge, no RF433 receiver, no buzzer, no user LED on a GPIO (D2 = power LED on 3.3 V, D5/D6 = relay coil
-LEDs, W5500 link/activity LEDs on the RJ45). No PCF8574 expander on the board (unlike the KC868-A8): relays and inputs
-are direct GPIOs.
+Na płytce nie ma mostka USB-UART, odbiornika RF433, brzęczyka ani diody użytkownika na GPIO (D2 to dioda
+zasilania 3,3 V, D5/D6 to diody cewek przekaźników, diody łącza W5500 są w gnieździe RJ45). Nie ma też
+ekspandera PCF8574 (inaczej niż na KC868-A8): przekaźniki i wejścia są podłączone wprost do GPIO.
 
-### 6.2. GPIO map
+### 6.2. Mapa GPIO
 
-Every GPIO of the module ([L] pad nets; WROOM-1 pin → GPIO from the Espressif module datasheet). "[F]" = the same
-assignment in the Kincony pin page, "[E]" = in the ESPHome configuration.
+Wszystkie GPIO modułu (sieci padów z [L]; pin modułu WROOM-1 → GPIO według noty katalogowej Espressif). „[F]”
+oznacza to samo przypisanie na stronie pinów Kincony, „[E]” w konfiguracji ESPHome.
 
-| GPIO | Module pin | Net [L] | Use | Also in |
+| GPIO | Pin modułu | Sieć [L] | Zastosowanie | Także w |
 |---|---|---|---|---|
-| 0 | 27 | IO0 | key S2 (download at power-on; OLED wake after start, 0.5.35), pull-up R37 | [P] |
-| 1 | 39 | RST_NET | W5500 RESET (pull-up R5) | [F][E] |
-| 2 | 38 | INT_NET | W5500 INT (pull-up R4) | [F][E] |
-| 3 | 15 | NetR38_1 | strapping pin, pull-up R38, no connector | – |
-| 4 | 4 | FIO1 | free, header P7-1 | [F][E] |
-| 5 | 5 | FIO2 | free, header P7-2 | [F][E] |
-| 6 | 6 | FIO3 | free, header P7-3 | [F][E] |
-| 7 | 7 | 485TX | RS485 TXD (transceiver DI) | [F][E] |
-| 8 | 12 | DAT_TEP2 | 1-Wire "TMP2", series R14 to terminal P6-6, pull-up R12 to 3.3 V | [F] |
-| 9 | 17 | GSM_TX | GSM module TXD → ESP RXD (P2-5, P4-4, P5-3) | [F][E] (ESP RX 9) |
-| 10 | 18 | GSM_RX | ESP TXD → GSM module RXD (P2-4, P4-3, P5-2) | [F][E] (ESP TX 10) |
+| 0 | 27 | IO0 | przycisk S2 (tryb wgrywania przy włączeniu; po starcie budzenie OLED), podciąganie R37 | [P] |
+| 1 | 39 | RST_NET | W5500 RESET (podciąganie R5) | [F][E] |
+| 2 | 38 | INT_NET | W5500 INT (podciąganie R4) | [F][E] |
+| 3 | 15 | NetR38_1 | pin rozruchowy, podciąganie R38, bez złącza | – |
+| 4 | 4 | FIO1 | wolny, złącze P7-1 | [F][E] |
+| 5 | 5 | FIO2 | wolny, złącze P7-2 | [F][E] |
+| 6 | 6 | FIO3 | wolny, złącze P7-3 | [F][E] |
+| 7 | 7 | 485TX | RS485 TXD (DI nadajnika) | [F][E] |
+| 8 | 12 | DAT_TEP2 | 1-Wire „TMP2”, szeregowy R14 do zacisku P6-6, podciąganie R12 do 3,3 V | [F] |
+| 9 | 17 | GSM_TX | TXD modułu GSM → RXD ESP (P2-5, P4-4, P5-3) | [F][E] (ESP RX 9) |
+| 10 | 18 | GSM_RX | TXD ESP → RXD modułu GSM (P2-4, P4-3, P5-2) | [F][E] (ESP TX 10) |
 | 11 | 19 | SD_CS | microSD CS | [F] |
 | 12 | 20 | SD_MOSI | microSD MOSI | [F] |
 | 13 | 21 | SD_SCK | microSD SCK | [F] |
 | 14 | 22 | SD_MISO | microSD MISO | [F] |
-| 15 | 8 | 485RX | RS485 RXD (from the 74LVC1G125 buffer) | [F][E] |
-| 16 | 9 | IN_D1 | input DI1 (optocoupler U14 collector, pull-up R36 to 3.3 V: closed contact = low) | [F][E] (inverted) |
-| 17 | 10 | IN_D2 | input DI2 (U15, pull-up R39) | [F][E] (inverted) |
-| 18 | 11 | DAT_TEP1 | 1-Wire "TMP1", series R13 to terminal P6-7, pull-up R11 | [F] |
-| 19, 20 | 13, 14 | DPP_N, DPP_P | native USB D−/D+ (USB-C) | – |
-| 21 | 23 | SD_CD | microSD card detect | [F] |
-| 26–32 | – | – | module flash | – |
-| 33, 34 | – | – | not on the WROOM-1 pins | – |
-| 35–37 | 28–30 | (none) | not connected (octal PSRAM of the R8 module) | – |
-| 38 | 31 | FIO4 | free, header P7-4 | [F][E] |
-| 39 | 32 | OTT2 | relay K2 (via inverter U4 and PNP Q5; pull-down R1) | [F][E] |
-| 40 | 33 | OTT1 | relay K1 (via inverter U2 and PNP Q3; pull-down R10) | [F][E] |
-| 41 | 34 | SPI1_CS | W5500 CS (pull-up R2) | [F][E] |
+| 15 | 8 | 485RX | RS485 RXD (z bufora 74LVC1G125) | [F][E] |
+| 16 | 9 | IN_D1 | wejście DI1 (kolektor transoptora U14, podciąganie R36 do 3,3 V: zwarty styk = stan niski) | [F][E] (odwrócone) |
+| 17 | 10 | IN_D2 | wejście DI2 (U15, podciąganie R39) | [F][E] (odwrócone) |
+| 18 | 11 | DAT_TEP1 | 1-Wire „TMP1”, szeregowy R13 do zacisku P6-7, podciąganie R11 | [F] |
+| 19, 20 | 13, 14 | DPP_N, DPP_P | natywny USB D−/D+ (USB-C) | – |
+| 21 | 23 | SD_CD | wykrywanie karty microSD | [F] |
+| 26–32 | – | – | flash modułu | – |
+| 33, 34 | – | – | niewyprowadzone na piny WROOM-1 | – |
+| 35–37 | 28–30 | (brak) | niepodłączone (PSRAM octal modułu R8) | – |
+| 38 | 31 | FIO4 | wolny, złącze P7-4 | [F][E] |
+| 39 | 32 | OTT2 | przekaźnik K2 (przez inwerter U4 i tranzystor PNP Q5; ściąganie R1) | [F][E] |
+| 40 | 33 | OTT1 | przekaźnik K1 (przez inwerter U2 i tranzystor PNP Q3; ściąganie R10) | [F][E] |
+| 41 | 34 | SPI1_CS | W5500 CS (podciąganie R2) | [F][E] |
 | 42 | 35 | SPI1_SCK | W5500 SCLK | [F][E] |
-| 43 | 37 | SPI1_MOSI | W5500 MOSI (this is the UART0 TXD pin of the chip) | [F][E] |
-| 44 | 36 | SPI1_MISO | W5500 MISO (UART0 RXD pin) | [F][E] |
-| 45 | 26 | NetR41_2 | strapping pin, pull-down R41 (VDD_SPI 3.3 V), no connector | – |
-| 46 | 16 | NetR40_2 | strapping pin, pull-down R40, no connector | – |
-| 47 | 24 | IIC_SCL | board I2C SCL (pull-up R34) | [F][E] |
-| 48 | 25 | IIC_SDA | board I2C SDA (pull-up R33) | [F][E] |
+| 43 | 37 | SPI1_MOSI | W5500 MOSI (to pin UART0 TXD układu) | [F][E] |
+| 44 | 36 | SPI1_MISO | W5500 MISO (pin UART0 RXD) | [F][E] |
+| 45 | 26 | NetR41_2 | pin rozruchowy, ściąganie R41 (VDD_SPI 3,3 V), bez złącza | – |
+| 46 | 16 | NetR40_2 | pin rozruchowy, ściąganie R40, bez złącza | – |
+| 47 | 24 | IIC_SCL | SCL magistrali I2C płytki (podciąganie R34) | [F][E] |
+| 48 | 25 | IIC_SDA | SDA magistrali I2C płytki (podciąganie R33) | [F][E] |
 
-Relay drive: GPIO high → inverter output low → PNP on → coil energised; the pull-downs R10/R1 keep both relays off
-from reset until the firmware drives the pins. So the relays are active high on the GPIO; the Kincony Arduino example
-(tid 7960) writes LOW for "on" with the comment "assuming active LOW relays", which [L] and [E] (`switch` without
-`inverted`) contradict. Confirmed by [L]+[E]; checked on the board in the first-flash section (Z-788).
+**Sterowanie przekaźnikami.** Stan wysoki na GPIO → stan niski na wyjściu inwertera → tranzystor PNP przewodzi →
+cewka zasilona. Rezystory ściągające R10/R1 trzymają oba przekaźniki wyłączone od resetu do chwili, gdy firmware
+zacznie sterować pinami. Przekaźniki są więc aktywne stanem wysokim na GPIO. Przykład Arduino Kincony (tid 7960)
+zapisuje LOW dla „włączony” z komentarzem „assuming active LOW relays”, czemu przeczą [L] i [E] (`switch` bez
+`inverted`).
 
-Factory module (op. 2026-10-23, Z-794): one IO_MODULE_DIN_8 whose `dout0`/`dout1` drive K1 (GPIO40)/K2 (GPIO39) and
-whose `din0`/`din1` read DI1 (GPIO16)/DI2 (GPIO17); these four bindings are the board wiring and locked (no change or
-removal on any path; the ESP32 channels keep `dout` / `din` inverted, closed contact = 1). Since 0.14.0 (op.
-2026-11-09, Z-936) the module is a locked built-in module named `INTERNAL_IO_MODULE_DIN_8`: its other twelve ports stay
-unbound and read 0; a new source needs a module the user adds after it (no fixed 1-Wire hub, op. 2026-11-09). Every
-other module and pin is configured on the web page. The board passes 12 ESP32 pin channels, one per free pin.
+**Moduł fabryczny.** Płytka ma jeden wbudowany, zablokowany moduł `INTERNAL_IO_MODULE_DIN_8`. Jego wyjścia
+`dout0`/`dout1` sterują K1 (GPIO40) i K2 (GPIO39), a wejścia `din0`/`din1` czytają DI1 (GPIO16) i DI2 (GPIO17).
+Te cztery powiązania odpowiadają połączeniom na płytce i nie da się ich zmienić ani usunąć. Kanały ESP32 mają
+`dout` oraz odwrócone `din` (zwarty styk = 1). Pozostałych dwanaście portów modułu zostaje niepowiązanych
+i czyta 0. Nowe źródło wymaga modułu, który użytkownik doda za nim. Stałego huba 1-Wire nie ma. Wszystkie
+pozostałe moduły i piny konfiguruje się na stronie WWW. Płytka ma 12 kanałów pinów ESP32, po jednym na wolny pin.
 
-### 6.3. Connectors
+### 6.3. Złącza
 
-- P6, 9-pin pluggable terminal (3.81 mm): 1 DI1, 2 DI2, 3 RS485 A, 4 RS485 B, 5 3.3 V, 6 1-Wire TMP2 (GPIO8),
-  7 1-Wire TMP1 (GPIO18), 8 GND, 9 12–24 V DC input.
-- P7, 2×3 pin header: 1 GPIO4 (FIO1), 2 GPIO5 (FIO2), 3 GPIO6 (FIO3), 4 GPIO38 (FIO4), 5 3.3 V, 6 GND. [P]: "4 free
-  GPIO on PCB beside ESP32-S3 module", [F]: "without pull-up resistance on PCB".
-- P8, 4-pin XH: board I2C SDA, SCL, GND, 3.3 V – the "i2c extender" port of [P] (external expanders on the board bus).
-- P9, 4-pin: GND, 3.3 V, SCL, SDA for the SSD1306 OLED.
-- P11 (K1) and P12 (K2): NC, COM, NO.
-- P4, 5-pin header: VCC4V, RST_GSM, GPIO10 (ESP TXD), GPIO9 (ESP RXD), GND; P2 (SIM800L socket), P5 (SIM7600 socket).
-- RJ45 (U3, 100 Mbit/s), USB-C (P1), microSD (TF1), CR1220 holder (BT1).
+- P6, 9-pinowy zacisk rozłączny (3,81 mm): 1 DI1, 2 DI2, 3 RS485 A, 4 RS485 B, 5 3,3 V, 6 1-Wire TMP2 (GPIO8),
+  7 1-Wire TMP1 (GPIO18), 8 GND, 9 wejście 12–24 V DC.
+- P7, złącze 2×3: 1 GPIO4 (FIO1), 2 GPIO5 (FIO2), 3 GPIO6 (FIO3), 4 GPIO38 (FIO4), 5 3,3 V, 6 GND. Według [P] to
+  „4 wolne GPIO obok modułu ESP32-S3”, według [F] nie mają na płytce rezystorów podciągających.
+- P8, 4-pinowe XH: SDA, SCL, GND, 3,3 V magistrali I2C płytki. To port „i2c extender” z [P] (zewnętrzne ekspandery
+  na magistrali płytki).
+- P9, 4 piny: GND, 3,3 V, SCL, SDA dla OLED SSD1306.
+- P11 (K1) i P12 (K2): NC, COM, NO.
+- P4, złącze 5-pinowe: VCC4V, RST_GSM, GPIO10 (TXD ESP), GPIO9 (RXD ESP), GND; P2 (gniazdo SIM800L), P5
+  (gniazdo SIM7600).
+- RJ45 (U3, 100 Mbit/s), USB-C (P1), microSD (TF1), koszyk CR1220 (BT1).
 
-### 6.4. Power
+### 6.4. Zasilanie
 
-- 12/24 V DC on P6-9 [P][W] (D4, RT1 in series, then V12): XL1509-5 → 5 V (VCC: relays, RS485 transceiver,
-  inverters), TLV62565 → 3.3 V. The optocoupler inputs are fed from V12 (dry contact to GND).
-- USB-C: in [L] the VBUS pads of P1 have no net, so the USB port would not power the board; [W] says "USB-C handles
-  power and flashing". UNCERTAIN (Z-788); the forum (tid 8316) shows users flashing with 12 V connected.
+- 12/24 V DC na P6-9 [P][W] (D4, szeregowo RT1, dalej V12): XL1509-5 → 5 V (VCC: przekaźniki, nadajnik RS485,
+  inwertery), TLV62565 → 3,3 V. Wejścia transoptorowe są zasilane z V12 (styk bezpotencjałowy do GND).
+- USB-C: w [L] pady VBUS złącza P1 nie mają sieci, więc port USB nie zasilałby płytki. [W] podaje natomiast, że
+  USB-C służy do zasilania i wgrywania. Nie sprawdzono na płytce. Na forum (tid 8316) użytkownicy wgrywają
+  firmware z podłączonym 12 V.
 
 ### 6.5. RTC (DS3231)
 
-- I2C 0x68 on the board bus GPIO48 (SDA) / GPIO47 (SCL) [F][L]; INT/SQW unconnected (no `RtcInt` role).
-- Backup: CR1220 primary cell on VBAT (BT1); the DS3231 does not charge it (unlike the PCF85063 of ch. 5).
-- Firmware (0.5.17): feature `rtc` with `RtcChip::Ds3231`, driver `src/bsp/ds3231/` and codec
-  `lib/core/core_rtc_time` `ds3231_time.h` (Z-791). A-110 extended to it (op. 2026-10-23), same behaviour as the
-  PCF85063 including the 0.5.16 split (a working chip without a valid time is a warning only). The write lands at the
-  start of a second of the chip, so the chip runs up to 1 s behind the system time (restore takes the middle of the
-  second read).
+- I2C 0x68 na magistrali płytki, GPIO48 (SDA) / GPIO47 (SCL) [F][L]. INT/SQW niepodłączony (nie ma roli
+  `RtcInt`).
+- Podtrzymanie: ogniwo jednorazowe CR1220 na VBAT (BT1). DS3231 go nie ładuje, inaczej niż PCF85063 z rozdz. 5.
+- Firmware: funkcja `rtc` z `RtcChip::Ds3231`, sterownik `src/bsp/ds3231/`, przeliczanie rejestrów
+  `ds3231_time.h` w bibliotece `platform/lib/core/core_rtc_ds3231`. Obowiązuje odstępstwo A-110 i zachowanie
+  takie jak dla PCF85063: działający układ bez poprawnego czasu daje tylko ostrzeżenie. Zapis trafia na początek
+  sekundy układu, więc układ chodzi do 1 s za czasem systemowym (przy odczycie firmware przyjmuje środek
+  odczytanej sekundy).
 
 ### 6.6. RS485
 
-- TXD GPIO7 → transceiver DI; RO → 74LVC1G125 (3.3 V) → GPIO15. DE and /RE of U8 are tied together and pulled to 5 V
-  by R26; no GPIO reaches them [L]. [F] and the Kincony example (tid 7962) use only RX/TX, no DE.
-- Bias: R19 A to 5 V, R23 B to GND; R21 between A and B (termination, value not readable from [L]); TVS1–3 on A/B.
-- With DE and /RE both high a plain ADM483 would drive the line all the time and never receive, but Modbus RTU reads
-  work on this board (forum tid 9355): the fitted chip is most likely an auto-direction transceiver in an
-  ADM483-compatible pinout (hipoteza, Z-789). For the firmware it is the board UART without DE either way, like the
-  Touch-LCD-4.3: bus `"uart":"board"` with `board::kRs485De` 0xFF.
+- TXD GPIO7 → DI nadajnika; RO → 74LVC1G125 (3,3 V) → GPIO15. DE i /RE układu U8 są połączone i podciągnięte
+  do 5 V przez R26. Żaden GPIO do nich nie dochodzi [L]. [F] i przykład Kincony (tid 7962) używają tylko RX/TX,
+  bez DE.
+- Polaryzacja: R19 z A do 5 V, R23 z B do GND; R21 między A i B (terminator, wartości nie da się odczytać
+  z [L]); TVS1–3 na A/B.
+- Zwykły ADM483 z DE i /RE w stanie wysokim nadawałby cały czas i nigdy nie odbierał, a odczyty Modbus RTU na tej
+  płytce działają (forum, tid 9355). Najpewniej wlutowany jest więc nadajnik z automatycznym kierunkiem
+  w obudowie zgodnej z ADM483. Dla firmware to w obu przypadkach UART płytki bez DE, jak na Touch-LCD-4.3:
+  magistrala `"uart":"board"` z `board::kRs485De` = 0xFF.
 
-### 6.7. Ethernet (W5500 on SPI)
+### 6.7. Ethernet (W5500 na SPI)
 
-- SCLK GPIO42, MOSI GPIO43, MISO GPIO44, CS GPIO41, INT GPIO2, RST GPIO1 [F][E][L]. SPI clock: Kincony's examples do
-  not set it (Arduino Ethernet library / ESPHome defaults); the design uses 20 MHz (the Arduino `ETH` default) until a
-  board run (Z-790).
-- Firmware (0.5.17): feature `eth_spi`, driver `src/net/link/eth_w5500.cpp` on SPI2 with Arduino
-  `ETH.begin(ETH_PHY_W5500, 1, CS, INT, RST, SPI2_HOST, SCLK, MISO, MOSI, 20)` (every pin from the `Eth` lines of the
-  spec); events, retries and poll shared with the RMII driver (`src/net/link/eth_common.cpp`).  The W5500 has no
-  clause-22 PHY registers: only its PHYCFGR is read (at link changes and for `ipconfig phyinfo`, one line, 0.5.29, Z-858).
-  The SDK has the W5500 driver (`CONFIG_ETH_USE_SPI_ETHERNET=y`, `CONFIG_ETH_SPI_ETHERNET_W5500=y`).
-- Uplink: Ethernet only, like the KC868-A8 (op. 2026-10-23, Z-790 closed): feature `wifi` off, the module's radio
-  unused, no configuration AP (`ap_mode` `service`).
+- SCLK GPIO42, MOSI GPIO43, MISO GPIO44, CS GPIO41, INT GPIO2, RST GPIO1 [F][E][L]. Przykłady Kincony nie
+  ustawiają zegara SPI (wartości domyślne biblioteki Arduino Ethernet / ESPHome). Firmware używa 20 MHz
+  (wartość domyślna Arduino `ETH`).
+- Firmware: funkcja `eth_spi`, sterownik `platform/src/net/link/eth_w5500.cpp` na SPI2 z wywołaniem Arduino
+  `ETH.begin(ETH_PHY_W5500, 1, CS, INT, RST, SPI2_HOST, SCLK, MISO, MOSI, 20)` (każdy pin z linii `Eth` opisu
+  płytki). Zdarzenia, ponowienia i odpytywanie są wspólne ze sterownikiem RMII
+  (`platform/src/net/link/eth_common.cpp`). W5500 nie ma rejestrów PHY według klauzuli 22: czytany jest tylko
+  jego PHYCFGR (przy zmianach łącza i dla `ipconfig phyinfo`, jedna linia). SDK ma sterownik W5500
+  (`CONFIG_ETH_USE_SPI_ETHERNET=y`, `CONFIG_ETH_SPI_ETHERNET_W5500=y`).
+- Łącze: tylko Ethernet, jak na KC868-A8. Funkcja `wifi` jest wyłączona, radio modułu nieużywane, punktu
+  dostępowego konfiguracji nie ma (`ap_mode` = `service`).
 
-### 6.8. USB, flashing and console
+### 6.8. USB, wgrywanie i konsola
 
-- USB-C goes only to the native USB (USB-Serial-JTAG, GPIO19/20): flashing with esptool works over it (download
-  mode by the USB-JTAG reset or S2 + S1); on the Mac the port is `/dev/cu.usbmodem*`, not `/dev/cu.wch*`.
-- GPIO43/44 (UART0) carry the W5500 SPI: the board has no UART0 console. 0.5.17–0.5.26: the console task only
-  drained the ring. Since 0.5.27 (op. 2026-10-27, Z-792) the firmware log goes to the native USB-C port: board
-  feature `usb_console` (on only here; validate() rule 28 allows it only on an ESP32-S3 without Wi-Fi, because an
-  open USB-Serial-JTAG terminal stalls Wi-Fi transmission), `board::kConsole` `UsbJtag`, the ESP-IDF USB-Serial-JTAG
-  driver installed by the console task (`src/core/log_usb.cpp`; 1024 B TX ring, 128 B RX ring in internal RAM;
-  Arduino HWCDC stays off, `ARDUINO_USB_CDC_ON_BOOT=0`). Writes never block: without a connected host (no USB SOF
-  frames) a line is skipped and counted in `diag.log_uart_dropped`, a full TX ring (host connected, terminal closed)
-  makes the console task retry after 10 ms. The port stays the download/JTAG interface. The web log, telnet 23 and
-  `/api/logs` work as on every board. Only built and natively tested; board run `docs/testy.md` 176.
-  The ROM bootloader still prints on GPIO43 (W5500 MOSI) at reset while CS is high – expected harmless (hipoteza,
-  Z-792).
+- USB-C prowadzi tylko do natywnego USB (USB-Serial-JTAG, GPIO19/20). Wgrywanie esptoolem działa tą drogą
+  (tryb wgrywania przez reset USB-JTAG albo S2 + S1). Na Macu port to `/dev/cu.usbmodem*`, a nie
+  `/dev/cu.wch*`.
+- GPIO43/44 (UART0) są zajęte przez SPI układu W5500, więc płytka nie ma konsoli na UART0. Dziennik firmware
+  idzie na natywny port USB-C. Odpowiada za to funkcja płytki `usb_console`, włączona tylko tutaj. Wolno ją
+  włączyć jedynie na ESP32-S3 bez Wi-Fi, bo otwarty terminal USB-Serial-JTAG wstrzymuje nadawanie Wi-Fi.
+- Sterownik USB-Serial-JTAG z ESP-IDF instaluje zadanie konsoli (`platform/src/core/log_usb.cpp`; bufor nadawczy
+  1024 B i odbiorczy 128 B w pamięci wewnętrznej; Arduino HWCDC zostaje wyłączone, `ARDUINO_USB_CDC_ON_BOOT=0`).
+- Zapis nigdy nie blokuje. Bez podłączonego komputera linia jest pomijana i liczona w `diag.log_uart_dropped`.
+  Przy pełnym buforze nadawczym (komputer podłączony, terminal zamknięty) zadanie konsoli ponawia zapis po 10 ms.
+- Port pozostaje interfejsem wgrywania i JTAG. Dziennik na stronie WWW, telnet 23 i `/api/logs` działają tak jak
+  na każdej płytce.
+- Bootloader z ROM nadal pisze przy resecie na GPIO43 (MOSI W5500), gdy CS jest w stanie wysokim. Powinno to
+  być nieszkodliwe; nie sprawdzono na płytce.
 
-### 6.9. Service OLED and the peripherals the firmware does not use
+### 6.9. Ekran serwisowy OLED i peryferia nieużywane przez firmware
 
-- SSD1306 OLED (0x3C, header P9), driven since 0.5.28 (board feature `oled_service`, op. 2026-10-23 and 2026-10-27,
-  Z-793): a read-only service screen, five lines of the 10 px font – the address (`LAN <ip>` or „brak sieci”),
-  „openClu <version>” with the minutes left on the right, the Grenton state („Grenton: projektu”, „fabryczna”,
-  „wyłączona” or „Grenton nie działa”), „Brak usterek” or „Usterki: <n>” and the first fault (no network, Grenton
-  issues as on the dashboard, RTC, I2C bus, image check, safe mode, low memory). The app loop refreshes it once a
-  second and writes a frame only when a line changed; at 5:00 after start it sends display off and charge pump off
-  and never talks to openClu again until restart (burn-in) or a press of the key S2 (GPIO0, pressed = low, sampled
-  every 50 ms in the app loop, a press counts after two pressed samples; since 0.5.35, op. 2026-10-28): the press
-  starts openClu again with current data for another 5 minutes; a press while lit restarts the 5 minutes.  S2
-  held at power-on still enters the ROM download mode. Start at boot: the datasheet sequence and a blank
-  frame; an openClu device that does not answer is skipped for the whole boot and reported (`/api/status` `hw.devices[]`
-  `ssd1306`, `/health/ready` check `oled`). Mounting orientation (column 0 left, page 0 on top) is the usual module
-  orientation – to be confirmed on the board (`docs/testy.md` 177). It is not the RGB `display` feature: no LVGL, no
-  `ui` task.
-- microSD (GPIO11–14, CD GPIO21): no SD driver in the firmware (the Touch-LCD only frees its SD pins); the pins are
-  reserved (`SdSpi`), not offered to plugins.
-- GSM/4G socket (GPIO9/10): the CLU has no cellular modem; out of scope. The pins reach header P4, so they are offered
-  to plugins; a fitted modem uses them (Z-793).
-- AT24C64/24C02 EEPROM (0x50): not used; address reserved.
+**OLED SSD1306** (0x3C, złącze P9) obsługuje funkcja płytki `oled_service`. To ekran serwisowy tylko do odczytu,
+pięć linii czcionką 10 px:
 
-### 6.10. Known pitfalls
+1. adres (`LAN <ip>` albo „brak sieci”),
+2. „openClu <wersja>” i po prawej liczba minut do wygaszenia,
+3. stan Grentona („Grenton: projektu”, „fabryczna”, „wyłączona” albo „Grenton nie działa”),
+4. „Brak usterek” albo „Usterki: <n>”,
+5. pierwsza usterka (brak sieci, problemy Grentona takie jak na stronie Przegląd, RTC, magistrala I2C, kontrola
+   obrazu, tryb bezpieczny, mało pamięci).
 
-- No serial console (GPIO43/44 = W5500); boot problems before the network comes up are visible only over USB-JTAG
-  (`esptool`/core dump) or not at all.
-- GPIO3, 45, 46 are strapping pins with board resistors and no connector: not offered.
-- GPIO38 has no ADC; GPIO4–6 (ADC1) are the only analog-capable free header pins (GPIO9/10 only without a modem).
-- 0x3C of the OLED is also the PCF8574A address with A2 A1 A0 = 1 1 0: such an expander on the board bus collides.
-- The relay pins are JTAG pins (MTCK GPIO39, MTDO GPIO40): unused as JTAG (the USB-JTAG is on GPIO19/20).
+Pętla aplikacji odświeża ekran raz na sekundę i wysyła ramkę tylko wtedy, gdy zmieniła się któraś linia. Po 5
+minutach od startu firmware wyłącza wyświetlacz i jego pompę ładunkową i do restartu więcej się do niego nie
+odzywa (ochrona przed wypaleniem). Wyjątkiem jest naciśnięcie przycisku S2 (GPIO0, naciśnięty = stan niski,
+próbkowany co 50 ms, naciśnięcie liczy się po dwóch próbkach): włącza ekran z bieżącymi danymi na kolejne 5
+minut. Naciśnięcie przy włączonym ekranie liczy 5 minut od nowa. S2 przytrzymany przy włączeniu zasilania nadal
+uruchamia tryb wgrywania z ROM.
+
+Przy starcie firmware wykonuje sekwencję z noty katalogowej i wysyła pustą ramkę. Wyświetlacz, który nie
+odpowiada, jest pomijany na cały czas pracy i zgłaszany (`/api/status`, `hw.devices[]`, pozycja `ssd1306`;
+`/health/ready`, kontrola `oled`). Firmware zakłada zwykłe ułożenie modułu (kolumna 0 z lewej, strona 0 na górze);
+ułożenia nie sprawdzono na płytce. To nie jest funkcja `display` ekranu RGB: nie ma tu LVGL ani zadania `ui`.
+
+Peryferia nieużywane:
+
+- microSD (GPIO11–14, wykrywanie karty GPIO21): firmware nie ma sterownika SD. Piny są zarezerwowane (`SdSpi`)
+  i nie są oferowane wtyczkom.
+- Gniazdo GSM/4G (GPIO9/10): CLU nie ma modemu komórkowego, więc jest poza zakresem projektu. Piny są
+  wyprowadzone na złącze P4, dlatego są oferowane wtyczkom. Wlutowany modem ich używa.
+- EEPROM AT24C64/24C02 (0x50): nieużywany, adres zarezerwowany.
+
+### 6.10. Znane pułapki
+
+- Nie ma konsoli szeregowej (GPIO43/44 = W5500). Problemy ze startem przed uruchomieniem sieci widać tylko przez
+  USB-JTAG (`esptool`, zrzut pamięci) albo wcale.
+- GPIO3, 45 i 46 to piny rozruchowe z rezystorami na płytce i bez złącza: nie są oferowane.
+- GPIO38 nie ma ADC. Jedyne wolne piny złącza z wejściem analogowym to GPIO4–6 (ADC1). GPIO9/10 są wolne tylko
+  bez modemu.
+- Adres 0x3C wyświetlacza OLED to także adres PCF8574A przy A2 A1 A0 = 1 0 0. Taki ekspander na magistrali
+  płytki będzie z nim kolidował.
+- Piny przekaźników to piny JTAG (MTCK GPIO39, MTDO GPIO40). Nie są używane jako JTAG, bo USB-JTAG jest na
+  GPIO19/20.

@@ -44,12 +44,36 @@ function fixedSourceCell(target, ch) {
   return cell;
 }
 
-// One read-only port row: the head of the editable row (port name, OM tree name, range) and the source as text
-// where the editable row has its select.
+// One read-only port row of the port table (operator 2026-11-16): CLU element (port name and range), its live
+// state, the name in the OM project, the „Źródło” link and the board pin as text.
 function fixedPortRow(mod, port) {
   const target = (mod.ports && mod.ports[port.id]) || '';
   const ch = channelOfTarget(target);
-  return h('div', { class: 'prow' }, portRowHead(mod, port, target, ch), fixedSourceCell(target, ch));
+  const omName = mod.names && mod.names[port.id];
+  const range = valueRange(port);
+  const writable = port.kind === 'out' || port.kind === 'value_out';
+  const anchor = target ? pluginAnchor(target, ch) : '';
+  const link = anchor
+    ? h('button', { type: 'button', class: 'link', text: 'Źródło', onclick: () => openPluginPane(anchor) }) : null;
+  return h('tr', {},
+    h('th', { scope: 'row' },
+      h('b', { text: portShortName(port.id), translate: 'no',
+        title: `${port.id} · ${writable ? 'odczyt i zapis' : 'tylko odczyt'}` }),
+      range ? h('span', { class: 'prow-range', text: range }) : null),
+    h('td', {}, portValueCell(mod.sn, typePorts(mod.type).indexOf(port), port)),
+    h('td', {}, omName ? h('span', { class: 'sym', text: omName, translate: 'no' }) : null),
+    h('td', {}, link),
+    h('td', {}, fixedSourceCell(target, ch)));
+}
+
+// Table of the bound ports of a built-in module with its column heads; it scrolls inside its box on a phone.
+function fixedPortTable(mod, ports) {
+  const head = ['Element CLU', 'Stan', 'Nazwa w projekcie', '', 'Pin płytki'];
+  return h('div', { class: 'ptbl-box', role: 'region', tabindex: '0', 'aria-label': 'Porty i ich źródła' },
+    h('table', { class: 'ptbl' },
+      h('thead', {}, h('tr', {}, head.map(t => t ? h('th', { scope: 'col', text: t })
+        : h('th', { scope: 'col' }, h('span', { class: 'sr-only', text: 'Źródło' }))))),
+      h('tbody', {}, ports.map(p => fixedPortRow(mod, p)))));
 }
 
 // Count of the bound board ports in the summary („4 porty płytki”).
@@ -96,8 +120,7 @@ function fixedModuleCard(mod, index) {
     h('div', { class: 'mrow-body' },
       fixedNote(),
       moduleFacts(mod),
-      bound.length ? h('div', { class: 'prows', role: 'group', 'aria-label': 'Porty i ich źródła' },
-        bound.map(p => fixedPortRow(mod, p))) : null,
+      bound.length ? fixedPortTable(mod, bound) : null,
       empty ? h('p', { class: 'mfixed-rest', text: `Pozostałe porty (${empty}) nie są podłączone i wskazują 0.` })
         : null,
       info && info.hub ? hubTable(mod, id) : null));

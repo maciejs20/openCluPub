@@ -9,6 +9,9 @@
 //                only wakes the screen; network and web keep working, the Wi-Fi radio in modem
 //                sleep (operator decision 2026-10-12).  On wake the clocks return
 //                first and the backlight follows the ST7262 start-up,
+//  - CPU clock : the active clock is the cpu_clock setting (80/160/240/auto, 1.11.0, every board); the screen-off
+//                clock is the lower-power of the setting and app_config.h; a setting change applies at once from
+//                the app loop (tick), no restart,
 //  - DeepSleep : Wi-Fi wyłączone, LCD w resecie, układ śpi; budzi dotyk
 //                (GT911 INT, GPIO4) albo timer; wybudzenie = pełny restart.
 //

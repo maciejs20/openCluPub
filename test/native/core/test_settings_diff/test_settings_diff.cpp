@@ -96,6 +96,12 @@ void test_time_power_fields()
   expect_bits(settings::kChangedPower, [](Settings &s) { s.wake_interval_s += 1; });
 }
 
+// The CPU clock setting raises the power bit (applied live by the power module, 1.11.0).
+void test_cpu_clock_raises_power()
+{
+  expect_bits(settings::kChangedPower, [](Settings &s) { set(s.cpu_clock, "auto"); });
+}
+
 // Every part of the admin hash and the legacy clear password raise the auth bit (Z-915).
 void test_admin_hash_raises_auth()
 {
@@ -171,6 +177,7 @@ int main()
   RUN_TEST(test_address_fields_alone_are_ip_only);
   RUN_TEST(test_network_with_address_is_network_only);
   RUN_TEST(test_time_power_fields);
+  RUN_TEST(test_cpu_clock_raises_power);
   RUN_TEST(test_admin_hash_raises_auth);
   RUN_TEST(test_clu_screen_onewire_fields);
   RUN_TEST(test_mqtt_fields);

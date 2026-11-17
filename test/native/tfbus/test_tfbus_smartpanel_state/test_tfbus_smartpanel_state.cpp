@@ -354,6 +354,7 @@ void test_no_clu_blink()
 }  // namespace
 
 // Runs every test of the suite.
+// Unity entry: runs every test of this file.
 int main()
 {
   UNITY_BEGIN();

@@ -30,6 +30,19 @@ struct PinReadClock
 // `last_late_ms`; up to the tolerance nothing is counted.  `period_ms` 0 samples on every call and misses nothing.
 bool pin_read_due(PinReadClock &clock, uint32_t now_ms, uint8_t period_ms, uint8_t tolerance);
 
+// Failed sample gaps of the start (operator 2026-11-17): until the CLU emulation is started (it starts after the
+// network, so the Wi-Fi association falls here) a failed gap is not counted for the dashboard nor logged as a warning;
+// it only adds to this summary, logged once as an info line when the start ends.
+struct StartLate
+{
+  uint32_t gaps = 0;
+  uint32_t worst_ms = 0;
+};
+
+// Whether the failed gap read `late_ms` past the due sample counts as an irregularity: true once `clu_started`.
+// Before that it adds 1 to `start.gaps`, raises `start.worst_ms` and returns false.
+bool pin_gap_counts(StartLate &start, bool clu_started, uint32_t late_ms);
+
 // Longest high-priority cluplug pass so far: `max_us` raised to `pass_us` unless the pass ran long work at the low
 // priority (`long_work`; its time includes the higher-priority tasks that ran meanwhile, Z-770).
 uint32_t pass_max_us(uint32_t max_us, uint32_t pass_us, bool long_work);

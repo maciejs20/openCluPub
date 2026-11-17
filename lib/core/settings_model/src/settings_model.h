@@ -44,6 +44,8 @@ constexpr size_t kIpModeMax = 7;      // 7 chars: "static" and "clu" fit, and th
 constexpr size_t kIpv4Max = 15;
 // screen_mode: "smartpanel" | "service"; "smartpanel" is the longest (10 chars)
 constexpr size_t kScreenModeMax = 10;
+// cpu_clock: "80" | "160" | "240" | "auto" ("auto", 4 chars); default "240" = the clock before 1.11.0
+constexpr size_t kCpuClockMax = 4;
 // net_uplink: "auto" | "eth" | "wifi" (4 chars); ap_mode: "fallback" | "service" | "off" ("fallback", 8 chars)
 constexpr size_t kNetUplinkMax = 4;
 constexpr size_t kApModeMax = 8;
@@ -181,6 +183,10 @@ struct Settings
   uint32_t deep_sleep_s = 0;
   bool deep_sleep_auto = false;
   uint32_t wake_interval_s = 0; // budzenie z głębokiego snu timerem
+  // CPU clock while the screen is on (1.11.0, op. 2026-11-15): "80", "160", "240" or "auto" (ESP-IDF dynamic
+  // frequency scaling 80-240 MHz).  Default "240" keeps the clock of earlier firmware.  Applied live by the power
+  // module (change group kChangedPower); the mapping to a clock mode is lib/power/power_policy.
+  char cpu_clock[kCpuClockMax + 1] = "240";
 
   // Grenton (docs/grenton.md 5.3): the integration is always on, like a real CLU.  sn 0 = derived from the MAC when
   // the grenton task starts.  An empty grenton_pass is replaced by a generated Secret Key at start (config_store).
@@ -330,6 +336,7 @@ enum class Error : uint8_t
   TfbusLightOutOfRange,
   PortalUrlInvalid,
   PortalTokenInvalid,
+  CpuClockInvalid,
   OutOfMemory, // last value (the message table test walks up to it)
 };
 

@@ -205,23 +205,6 @@ function countText(errs, warns) {
   return parts.join(' i ');
 }
 
-// First sentence of a fault description (up to the first „. ”), for the state block: the full text stays only in
-// the list below, so one fault is not printed twice (F13).  Returns the whole text when it has one sentence.
-// A period after a Polish abbreviation („np.”, „tj.”, „m.in.”, „tzw.”) does not end the sentence.
-// A plain loop, no regex lookbehind: older Safari versions refuse the whole script with one (R04-12).
-const SENTENCE_ABBREVIATIONS = ['np', 'tj', 'tzw', 'm.in'];
-function firstSentence(text) {
-  const t = text || '';
-  for (let i = 0; i < t.length; i++) {
-    if (!'.!?'.includes(t[i]) || (i + 1 < t.length && !/\s/.test(t[i + 1]))) continue;
-    const before = t.slice(0, i);
-    const abbr = SENTENCE_ABBREVIATIONS.some(a => before.endsWith(a) &&
-      (before.length === a.length || !/[\p{L}\d_]/u.test(before[before.length - a.length - 1])));
-    if (!abbr) return t.slice(0, i + 1);
-  }
-  return t;
-}
-
 // Headline of a panel that is not running normally (connecting, asleep, offline): { level, title, sub }, or null
 // for the states with an attention list.
 function heroLinkState(st, s) {
@@ -238,23 +221,15 @@ function heroLinkState(st, s) {
   return null;
 }
 
-// Headline from the attention items: the first fault with the count of the rest, the only warning, the count of the
-// warnings, or "Wszystko działa.".
+// Headline from the attention items (operator 2026-11-16: the list beside it holds every item, so the headline
+// names no item and has no line below): faults, warnings, or "Wszystko działa.".
 function heroItemsState(items) {
-  const errs = items.filter(i => i.level === 'err');
-  const warns = items.filter(i => i.level === 'warn');
-  if (errs.length) {
-    const rest = countText(errs.length - 1, warns.length);
-    return { level: 'err', title: errs[0].title,
-      sub: firstSentence(errs[0].text) + (rest ? ` Poza tym ${rest} – lista niżej.` : ' Szczegóły niżej.') };
+  const errs = items.filter(i => i.level === 'err').length;
+  const warns = items.filter(i => i.level === 'warn').length;
+  if (errs) {
+    return { level: 'err', title: errs === 1 ? 'openClu ma usterkę.' : `openClu ma usterki (${errs}).`, sub: '' };
   }
-  if (warns.length === 1) {
-    return { level: 'warn', title: warns[0].title, sub: firstSentence(warns[0].text) + ' Szczegóły niżej.' };
-  }
-  if (warns.length) {
-    return { level: 'warn', title: 'openClu działa, ale wymaga uwagi.',
-      sub: `${countText(0, warns.length)} – lista niżej.` };
-  }
+  if (warns) return { level: 'warn', title: 'openClu działa, ale wymaga uwagi.', sub: '' };
   return { level: 'ok', title: 'Wszystko działa.', sub: '' };
 }
 
@@ -293,8 +268,8 @@ function heroPowerButtons(st, s) {
   $('[data-power=deep_sleep]').hidden = !hasFeature('deep_sleep') || (st !== 'active' && st !== 'screen_off');
 }
 
-// Draws the state block, the focal point of the tab: with a fault its headline is the first fault and
-// the line below says what is wrong; with warnings only it names them; otherwise "Wszystko działa.".
+// Draws the state block, the focal point of the tab: the overall state in one headline (the items are in the list
+// beside it), the power line and the power buttons.
 function renderHero() {
   const st = screenState();
   const s = lastStatus || {};
@@ -591,8 +566,8 @@ const OPENCLU_NET_RULES = [
     on: (s, net) => !(net.mode === 'ap' && net.uplink !== 'eth') && (net.mode === 'sta' || net.mode === 'eth') &&
       s.time && !s.time.synced,
     item: () => ({ level: 'warn', title: 'Zegar nie jest zsynchronizowany',
-      text: 'Sprawdź serwer czasu i dostęp openClu do internetu.',
-      action: { label: 'Ustawienia czasu', run: () => gotoSettings('g-time', 'ntp_server') } }),
+      text: 'Sprawdź serwer czasu w projekcie Object Managera (cecha NTPServer CLU) i dostęp openClu do ' +
+        'internetu.' }),
   },
   {
     on: (s) => (s.diag || {}).log_idf_raw > 0,
@@ -2270,6 +2245,7 @@ function renderStatus(s) {
   if (hasPortal(s)) setText('s-portal', portalText(s));
   if (typeof refreshNetGroup === 'function' && configLoaded) refreshNetGroup();
   if (typeof refreshIdentityRow === 'function' && configLoaded) refreshIdentityRow();
+  if (typeof refreshCpuClockHint === 'function') refreshCpuClockHint(s.power);
   // GATE identity: hides the Modbus channels ([data-hide-gate]) and switches the module page to its empty state.
   document.body.classList.toggle('gate', isGate(s));
   // Address apply error: shown only when non-zero.
@@ -2289,6 +2265,7 @@ function renderStatus(s) {
 // actions (they need a running module: the firmware answers 503 otherwise) and the screen settings group.
 function renderSections(s, net) {
   renderCpu(s.cpu || {});
+  renderFlashWrites(s.flash_writes);
   if (typeof renderAssetsOta === 'function') renderAssetsOta(s.assets);
   renderBoard(s);
   renderTfbus(s.tfbus);
@@ -2314,8 +2291,49 @@ function deviceChip(d) {
 // Permille as a Polish percentage text.
 var pct = permille => `${nf(permille / 10, 1)}%`;
 
+// Rows of the "Taktowanie od startu" section from cpu.clock (espPlatform v0.17.0): one row per clock in MHz,
+// ascending; power-management modes with the same clock (APB_MIN and APB_MAX, both 80 MHz) are merged by summing
+// their time and share.  Returns [{mhz, ms, permille}].
+function cpuClockRows(clock) {
+  const byMhz = new Map();
+  for (const m of clock.modes || []) {
+    const row = byMhz.get(m.mhz) || { mhz: m.mhz, ms: 0, permille: 0 };
+    row.ms += m.ms;
+    row.permille += m.permille;
+    byMhz.set(m.mhz, row);
+  }
+  return [...byMhz.values()].sort((a, b) => a.mhz - b.mhz);
+}
+
+// Draws the time per CPU clock since start; hidden when the image does not report it (esp32, failed parse).
+function renderCpuClock(clock) {
+  $('#cpu-clock').hidden = !clock;
+  if (!clock) return;
+  $('#cpu-clock-rows').replaceChildren(...cpuClockRows(clock).map(r => h('div', { class: 'task' },
+    h('b', { text: `${r.mhz} MHz` }),
+    h('span', { text: `${pct(r.permille)} · ${fmtDuration(Math.floor(r.ms / 1000))}` }))));
+}
+
+// Bytes as a Polish kB text with one decimal (1 kB = 1024 B).
+var kbText = bytes => `${nf(bytes / 1024, 1)} kB`;
+
+// Draws the flash write counter (flash_writes, espPlatform v0.19.0): the total line "Zapisy na flash: N op., X kB od
+// startu" and one row per writer; hidden when the reply has no counter, the last values kept on a busy result.
+function renderFlashWrites(fw) {
+  if (fw && fw.busy) return;
+  $('#flash-writes').hidden = !fw;
+  if (!fw) return;
+  setText('flash-writes-total', `Zapisy na flash: ${fw.total_ops} op., ${kbText(fw.total_bytes)} od startu`);
+  $('#flash-writes-rows').replaceChildren(...(fw.writers || []).map(w => h('div', { class: 'task' },
+    h('b', { text: w.name }),
+    h('span', { text: `${w.ops} op., ${kbText(w.bytes)}` }))));
+}
+
 // Draws the CPU load per core and per task; a busy result (cpu.busy, Z-165) keeps the last values on the page.
+// The clock times come with a busy result too (they do not depend on the load sampling); a busy result without them
+// keeps the last ones.
 function renderCpu(cpu) {
+  if (!cpu.busy || cpu.clock) renderCpuClock(cpu.clock);
   if (cpu.busy) return;
   const cores = cpu.cores_permille || [];
   // Captions from the task layout of the board (cpu.cores[].label, 0.2.35); the HTML text stays without it.

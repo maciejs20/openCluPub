@@ -1,27 +1,20 @@
-# Zgodność openClu z CLU Grentona – co openClu ma, a czego mu brakuje
+# Zgodność openClu z CLU Grentona
 
-Stan na **2026-10-18**, openClu **0.5.0** (rows kept current with every change since 0.1.253; multi-board rows and 3.8 checked at **0.2.57**, 2026-10-15), operator decisions 2026-10-12 (ostatnia pełna inwentaryzacja: 0.1.183, `f034e5f`). Oryginał: `CLU_ZWAVE_2`
-(`fwType 3`, `fwApiVer 0x203`, `hwType 0x13`, `hwVer 1` – F-01), firmware z dumpu
-**5.13.02-2419** (`docs/non-free/clu-firmware/dump/dump_CLU_ZWAVE_2-19-1-3-5.13.02-2419`),
-pliki interfejsu z **Object Managera 1.13.1** (XML `clu_ZWAVE_2_ft00000003_fv203_ht00000013_hv00000001.xml`).
-Główne CLU instalacji ma nowsze firmware 5.15 (F-01, P-19b) – różnice wersji opisuje AGENT rozdz. 13.
+Stan dla openClu **1.13.2**. Punktem odniesienia jest `CLU_ZWAVE_2` (`fwType 3`, `fwApiVer 0x203`, `hwType 0x13`,
+`hwVer 1`) z firmware 5.13.02 i 5.15.24 oraz pliki interfejsu z Object Managera 1.13.1.
 
-## Cel
-
-Cel długofalowy projektu (operator, 2026-10-11): podnosić współczynnik zgodności, usuwając braki
-w kolejności ich ważności (rozdz. 4). Każda zmiana, która zmienia status elementu, aktualizuje
-ten dokument (wiersz i tabelę współczynnika) w tej samej zmianie.
+Dokument wymienia elementy prawdziwego CLU i mówi, które z nich openClu odtwarza. Świadome różnice opisuje
+[odstepstwa.md](odstepstwa.md), a zachowanie CLU, z którego wynikają wiersze, [grenton.md](grenton.md)
+i [grenton-pomiary.md](grenton-pomiary.md).
 
 ## Współczynnik zgodności
 
-Udział elementów CLU, które openClu odtwarza, w każdym obszarze (szczegóły – rozdz. 2 i 3):
+Współczynnik to udział elementów CLU, które openClu odtwarza:
 
 `zgodność = (pełne + 0,5 × częściowe) / elementy w zakresie × 100 %`
 
-Elementy w zakresie = wszystkie − poza zakresem (kolumna „Elementy w zakresie” tabeli).
-
-Elementy `poza zakresem` nie wchodzą do mianownika (wyłączone decyzją). `zaślepka`, `brak`
-i `w toku` liczą się jako 0. Obszar, w którym wszystko jest poza zakresem, ma „n/d”.
+Elementy w zakresie to wszystkie elementy bez tych o statusie `poza zakresem`. Statusy `zaślepka` i `brak` liczą
+się jako 0.
 
 | Obszar | Zgodność | Elementy w zakresie | Pełne / częściowe | Poza zakresem |
 |---|---|---|---|---|
@@ -35,54 +28,51 @@ i `w toku` liczą się jako 0. Obszar, w którym wszystko jest poza zakresem, ma
 | 3.8 Zachowania i limity | 98 % | 22 | 21 / 1 | 1 |
 | **razem** | **81 %** | **267** | **196 / 39** | **35** |
 
-LITE variant (0.5.2, `docs/architektura.md` "LITE variant", KC868-A8 without PSRAM and without Lua): the table and
-the ratio cover the S3 boards with Lua and do not change. LITE runs the OM project in the static engine; what it does
-not do (the Lua interpreter, user.lua, virtual objects, `req:` outside the static grammar, TCP frames above 2 KB) are
-the deviations A-100…A-107 (`docs/odstepstwa.md`) agreed with the operator on 2026-10-18, counted apart, not in this
-table. User variables run on LITE since 2026-10-19 (operator decision, A-102 rewritten). Open LITE items: Z-741,
-Z-740, Z-723, Z-720, Z-702 (`docs/zaleglosci.md`), proposals P-44…P-47.
+Tabela dotyczy obrazu pełnego, czyli płytek ESP32-S3 ze skryptami Lua. Obraz LITE (KC868-A8, bez PSRAM i bez
+Lua) wykonuje projekt z Object Managera w silniku statycznym. To, czego LITE nie robi (interpreter Lua,
+`user.lua`, obiekty wirtualne, ramki `req:` spoza gramatyki statycznej, ramki TCP powyżej 2 KB), opisują
+odstępstwa A-100…A-107 i nie wchodzi do tej tabeli. Obraz modułu TF-Bus ma osobną tabelę w rozdziale 3.9.
 
 ## 1. Jak czytać
 
-Każdy wiersz to jeden element prawdziwego CLU. Kolumny: **element** | **oryginał** (źródło) |
-**openClu: status** | **gdzie** (plik:linia w openClu albo wersja) | **uwagi** (`Z-nn`, `F-xx`, `D-xx`).
-Każdy status sprawdzono w kodzie 0.1.183, nie tylko w dokumentach; zachowanie oryginału –
-w odzyskanych źródłach i surowym dumpie CLU (`dump:N`, adresy ASM). Przypuszczenie oznacza słowo
-„hipoteza”. Dopisek „do zaległości” oznacza rozbieżność znalezioną przy tym zestawieniu, której
-jeszcze nie ma w `docs/zaleglosci.md`.
+Każdy wiersz to jeden element prawdziwego CLU. Kolumny:
 
-Skala statusów:
+- **Element** – co to jest.
+- **Oryginał** – skąd znane jest zachowanie CLU: `F-xx` to ustalenia z [grenton.md](grenton.md), `P-xx` to pomiary
+  z [grenton-pomiary.md](grenton-pomiary.md), „XML” to pliki interfejsu Object Managera, nazwy funkcji pochodzą
+  z analizy firmware CLU.
+- **openClu: status** – według skali poniżej.
+- **Gdzie** – plik w kodzie openClu (w nawiasie funkcja).
+- **Uwagi** – różnice i odwołania: `D-xx` to decyzje projektowe z [grenton.md](grenton.md), `A-xx` i `I-xx` to
+  wpisy z [odstepstwa.md](odstepstwa.md). Słowo „hipoteza” oznacza zachowanie CLU, którego nie potwierdzono.
 
 | Status | Znaczenie |
 |---|---|
-| `pełne` | działa jak w oryginale (odstępstwa niewidoczne dla OM i skryptu są w uwagach) |
+| `pełne` | działa jak w oryginale; różnice niewidoczne dla Object Managera i skryptu są w uwagach |
 | `częściowe` | działa, ale część zachowania albo limit różni się od oryginału |
-| `zaślepka` | element istnieje i przyjmuje wywołania, ale nic nie robi albo podaje wartość bez źródła (D-18) |
+| `zaślepka` | element istnieje i przyjmuje wywołania, ale nic nie robi albo podaje stałą wartość |
 | `brak` | openClu tego nie ma |
-| `w toku` | zaplanowane; w nawiasie krok planu (planu etapu 4) |
-| `poza zakresem` | wyłączone decyzją; w nawiasie decyzja albo rozdział `docs/grenton.md` |
+| `poza zakresem` | świadomie pominięte; w nawiasie decyzja |
 
-Applies to the whole document: `OBJECT:new` with a class number openClu has no plugin for returns `nil`
-(`script_load.cpp` `Vm::object_new`, `class_catalog.cpp` `find_class`), also for classes the CLU knows. Since 0.2.27
-every virtual class of the CLU has a plugin, so this hits only element classes of TF-Bus modules outside openClu
-catalogue (A-34; row in 3.4). A module object (class 2) outside the device list was a stub (D-18); since 0.1.258 it
-is a full object like on the CLU (F-91, D-28). An `om.lua` with an object of a class without a plugin therefore does
-not load on the panel.
+Dotyczy całego dokumentu: `OBJECT:new` z numerem klasy, dla której openClu nie ma obsługi, zwraca `nil`, także
+gdy CLU taką klasę zna. Wszystkie klasy wirtualne CLU są obsługiwane, więc dotyczy to tylko klas elementów modułów
+TF-Bus spoza katalogu openClu (A-34). Plik `om.lua` z obiektem takiej klasy nie wczyta się w całości.
+
 ## 2. Podsumowanie
 
-Liczba wierszy z danym statusem w każdym obszarze (rozdz. 3).
+Liczba wierszy z danym statusem w każdym obszarze.
 
-| Obszar | pełne | częściowe | zaślepka | brak | w toku | poza zakresem | razem |
-|---|---|---|---|---|---|---|---|
-| 3.1 Usługi sieciowe i protokół | 41 | 4 | 0 | 0 | 0 | 12 | 57 |
-| 3.2 Konsola telnet CLU (port 24) | 19 | 17 | 3 | 0 | 0 | 9 | 48 |
-| 3.3 Obiekt CLU (klasa 0) | 46 | 1 | 0 | 0 | 0 | 6 | 53 |
-| 3.4 Środowisko Lua | 38 | 2 | 0 | 0 | 0 | 0 | 40 |
-| 3.5 Obiekty wirtualne CLU | 14 | 7 | 0 | 0 | 0 | 1 | 22 |
-| 3.6 Moduły TF-Bus | 2 | 5 | 0 | 29 | 0 | 3 | 39 |
-| 3.7 Pliki CLU na `a:` i `m:` | 15 | 2 | 0 | 0 | 0 | 3 | 20 |
-| 3.8 Zachowania i limity | 21 | 1 | 0 | 0 | 0 | 1 | 23 |
-| **razem** | **196** | **39** | **3** | **29** | **0** | **35** | **302** |
+| Obszar | pełne | częściowe | zaślepka | brak | poza zakresem | razem |
+|---|---|---|---|---|---|---|
+| 3.1 Usługi sieciowe i protokół | 41 | 4 | 0 | 0 | 12 | 57 |
+| 3.2 Konsola telnet CLU (port 24) | 19 | 17 | 3 | 0 | 9 | 48 |
+| 3.3 Obiekt CLU (klasa 0) | 46 | 1 | 0 | 0 | 6 | 53 |
+| 3.4 Środowisko Lua | 38 | 2 | 0 | 0 | 0 | 40 |
+| 3.5 Obiekty wirtualne CLU | 14 | 7 | 0 | 0 | 1 | 22 |
+| 3.6 Moduły TF-Bus | 2 | 5 | 0 | 29 | 3 | 39 |
+| 3.7 Pliki CLU na `a:` i `m:` | 15 | 2 | 0 | 0 | 3 | 20 |
+| 3.8 Zachowania i limity | 21 | 1 | 0 | 0 | 1 | 23 |
+| **razem** | **196** | **39** | **3** | **29** | **35** | **302** |
 
 ## 3. Obszary
 
@@ -90,422 +80,408 @@ Liczba wierszy z danym statusem w każdym obszarze (rozdz. 3).
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| UDP 1234, jedno gniazdo z rozgłaszaniem | DISC 3.3; F-09b | pełne | `task.cpp` (`open_sockets`) | D-03; 0.2.25: the loop wakes on an arriving packet (select on UDP, TFTP and TCP, Z-217) |
-| Kanał ramek TCP 2001 (nasłuch, 1 recv = 1 ramka, ta sama koperta AES, odpowiedź na tym samym gnieździe, nadawca 0.0.0.0) | TCP task, `tcp_send_resp` N:145598 | częściowe | `src/grenton/proto/tcp/listener.cpp`, `tcp_io.cpp`, `lib/proto/grenton_proto/src/tcp_channel.cpp` | 0.2.25: listener without options, backlog 0, dead after a failed open until restart like the CLU; frame length `len & 0xffff`; answers to 0.0.0.0 (discovery, refresh_modules, set_clu_ip, `resp_reset`, clientRegister reports) lost like the CLU; `req_reset` closes every TCP connection (A-1); frames held during the `req_set_clu_ip` bind (I-24); differs: the 30 connections of the CLU are shared with the QoS link on the ESP32-S3 boards (0.5.49), 2 on the KC868-A8 (I-21), answers sent without blocking and dropped on a full buffer (I-22); hypotheses Z-218 |
-| QoS: łącze wychodzące 2017 → 2001 i wywołania `execute(0, …)` po TCP | `tcp_conn_handler` N:145658, `tcp_send_req` N:145625, `FUN_000c44f6` | częściowe | `src/grenton/proto/tcp/qos_link.cpp`, `remote.cpp`, `task.cpp` (`send_remote_req`) | 0.2.25: a RemoteClu created with QoS 1 adds its CLU to the peer list, keepalive (idle 60 s, hypothesis N6), connect limit 1000 ms, a call goes over TCP when QoS is 1 at call time and the link is up, else UDP; answers to frames of the link lost like the CLU; differs: retry once per loop pass instead of every 5 ms (I-23), a frame the socket does not take at once goes by UDP at once (I-22), the link shares the 30 client connections (2 on the KC868-A8, I-21); hypotheses Z-218 |
-| `req_discovery_clu` → `resp_discovery_clu` po 1…9901 ms, `config.txt` odświeżony | F-13, DISC 3.4; `Crypt_HandleDiscoveryReq` N:101203 | pełne | `key_frames.cpp`, `deferred_replies.cpp`, `grenton_keys.cpp` | D-13; 0.2.23: proof prepared at the request (IV of the frame, project buffer, length 16..31 else 31), answer sealed at send time with the Grenton key and the IV of that moment, sent to the shared control target, key switch whether or not it was sent; any suffix and layout accepted |
-| Zmiana adresu przy discovery z innej podsieci | F-14 | poza zakresem (D-06) | – | adres nadaje tylko `req_set_clu_ip` |
-| Po discovery CLU słucha tylko klucza prywatnego („głuche” na klucz projektu) | F-13a; `Crypt_*` N:100964-101420 | pełne | `grenton_keys.cpp` | 0.2.23: one current key and IV like the CLU (D-14 withdrawn): the frames open with the current key only (Grenton key retry for discovery), every answer is sealed with the current key at send time; blank-key test of `Crypt_SetCurrentKey` copied from the asm |
-| Faza fabryczna wykonuje każdą ramkę (także `req:`) | F-13a | poza zakresem (D-13) | `dispatch.cpp` | w fazie fabrycznej openClu przyjmuje tylko discovery, `set_clu_ip`, `set_key` |
-| `req_set_clu_ip` → `resp_set_clu_ip:<SN>:<IP>` | F-68; N:144560-144610 | pełne | `set_clu_ip.cpp`, `grenton_ip.cpp`, `src/net/volatile_bind.cpp` | D-06: openClu nie ma adresu domyślnego – przy odrzuceniu odpowiada bieżącym adresem; 0.2.24 (R17-R19): bound first like `ipcfg_bind_staticip` (ARP probe, current mask, gateway of the frame or x.y.z.1), UDP frames wait meanwhile, settings saved only after the bind, answer with the bound address; a failed bind binds the old address again, saves nothing and answers with the current address; A-25 gate, I-18 |
-| `req_set_key` → `resp:OK`, nowa para | DISC 3.6; `Crypt_HandleSetKeyReq` N:101184 | pełne | `key_frames.cpp`, `grenton_keys.cpp` | 0.2.23: always `resp:OK`, bytes 33..48 / 62..77 taken without checks (zeros past a short frame, I-17), a blank key leaves the current key |
-| Zapis klucza projektu przy `req_start_ftp` | F-15; `FUN_0008de74` | pełne | `tftp_frames.cpp`, `keys_nvs.cpp` | D-12 (NVS); 0.2.23: only while the project key is current (project buffer + current IV); a failed write is logged and shown on the dashboard (`key_store_failed`), TFTP starts and `resp:OK` goes anyway like the CLU |
-| AES-128-CBC/PKCS5, pary fabryczna, prywatna, projektu | F-10 | pełne | `grenton_crypto.cpp`, `src/grenton/proto/crypto/aes_mbedtls.cpp` | – |
-| Drugie podejście kluczem fabrycznym tylko dla discovery | F-11; N:144365 | pełne | `grenton_keys.cpp` | 0.2.23: only when the current key found no type and is not the Grenton key |
+| UDP 1234, jedno gniazdo z rozgłaszaniem | F-09b | pełne | `task.cpp` (`open_sockets`) | D-03; pętla budzi się na przychodzący pakiet UDP, TFTP i TCP |
+| Kanał ramek TCP 2001: nasłuch, jedno `recv` to jedna ramka, ta sama koperta AES, odpowiedź na tym samym gnieździe | zadanie TCP, `tcp_send_resp` | częściowe | `src/grenton/proto/tcp/listener.cpp`, `tcp_io.cpp`, `lib/proto/grenton_proto/src/tcp_channel.cpp` | jak CLU: odpowiedzi kierowane na 0.0.0.0 przepadają, `req_reset` zamyka wszystkie połączenia (A-1). Różnice: 30 połączeń jest wspólnych z łączem QoS, na KC868-A8 są 2 (I-21); wysyłanie nie blokuje, a odpowiedź przy pełnym buforze przepada (I-22); ramki czekają na czas wiązania adresu (I-24) |
+| QoS: łącze wychodzące 2017 → 2001 i wywołania `execute(0, …)` po TCP | `tcp_conn_handler`, `tcp_send_req` | częściowe | `src/grenton/proto/tcp/qos_link.cpp`, `src/grenton/script/remote.cpp`, `src/grenton/script/vm_host.cpp` (`send_remote_req`) | obiekt innego CLU utworzony z QoS 1 dostaje łącze TCP; wywołanie idzie po TCP, gdy łącze działa, inaczej po UDP. Różnice: ponowienie połączenia raz na przebieg pętli zamiast co 5 ms (I-23); ramka nieprzyjęta od razu przez gniazdo idzie po UDP (I-22); wspólna pula połączeń (I-21) |
+| `req_discovery_clu` → `resp_discovery_clu` po 1…9901 ms, odświeżony `config.txt` | F-13, `Crypt_HandleDiscoveryReq` | pełne | `key_frames.cpp`, `deferred_replies.cpp`, `grenton_keys.cpp` | D-13; odpowiedź szyfrowana kluczem Grentona i wektorem z chwili wysyłki |
+| Zmiana adresu przy discovery z innej podsieci | F-14 | poza zakresem (D-06) | – | adres nadaje tylko `req_set_clu_ip` (A-24) |
+| Po discovery CLU przyjmuje tylko klucz prywatny | F-13a | pełne | `grenton_keys.cpp` | jeden bieżący klucz i wektor jak w CLU |
+| Faza fabryczna wykonuje każdą ramkę, także `req:` | F-13a | poza zakresem (D-13) | `dispatch.cpp` | w fazie fabrycznej openClu przyjmuje tylko discovery, `set_clu_ip` i `set_key` |
+| `req_set_clu_ip` → `resp_set_clu_ip:<SN>:<IP>` | F-68 | pełne | `set_clu_ip.cpp`, `grenton_ip.cpp`, `src/net/volatile_bind.cpp` | D-06: openClu nie ma adresu domyślnego, przy odrzuceniu odpowiada bieżącym adresem. Adres jest najpierw wiązany (sonda ARP), ustawienia zapisywane dopiero po związaniu; A-25, I-18 |
+| `req_set_key` → `resp:OK`, nowa para kluczy | `Crypt_HandleSetKeyReq` | pełne | `key_frames.cpp`, `grenton_keys.cpp` | zawsze `resp:OK`; pusty klucz zostawia bieżący (I-17) |
+| Zapis klucza projektu przy `req_start_ftp` | F-15 | pełne | `tftp_frames.cpp`, `keys_nvs.cpp` | D-12: klucz w NVS; nieudany zapis jest w dzienniku i na stronie Przegląd, TFTP startuje mimo to jak w CLU |
+| AES-128-CBC/PKCS5, klucze: fabryczny, prywatny, projektu | F-10 | pełne | `grenton_crypto.cpp`, `src/grenton/proto/crypto/aes_mbedtls.cpp` | – |
+| Druga próba kluczem fabrycznym tylko dla discovery | F-11 | pełne | `grenton_keys.cpp` | – |
 | Brak trybu jawnego | F-11 | pełne | – | D-09 |
-| Typ ramki po nazwie, odrzucenie znaków spoza 32..126 | F-12; `FUN_0008e47c` N:101703 | pełne | `grenton_frames.cpp` (`identify_frame`) | 0.2.23: C string of the zero-extended buffer (len + 55), bad padding processed, nothing trimmed (D-08) |
-| Sesja `%08x`, ramki wychodzące bez `\r\n` | F-16, F-17; `Prot_ReadSessionID` N:101760 | pełne | `grenton_frames.cpp` (`parse_req`, `scan_hex8`) | 0.2.23: session read with `%8x` from field 3, address field may be empty, `req:` body not trimmed (D-08) |
-| `req:` → `return <lua>` w korutynie, wynik `ReadableResult` | F-31, F-32 | pełne | `dispatch.cpp` (`handle_frame`), `script_jobs.cpp` (`Vm::run_req_chunk`), `readable_result.cpp` (`format_readable`) | błąd kompilacji i wykonania – brak odpowiedzi; 2026-10-18 (real CLU 5.15.24 next to the panel 0.5.0): a number with an integral value is `%lld` on the CLU (`floor(x) == x`, saturating, so `2.0` → `2`, `1/0` → `9223372036854775807`), the panel printed `%.2f` for every float (Z-588); the address of `<type>: <pointer>` without `0x` on the CLU (Z-589); both like the CLU since 0.5.1 |
-| `req:` pomijane do gotowości (`OnInit`) | F-43 | pełne | `udp_dispatch.cpp` (`route_req`), `script_load.cpp` (`Vm::ready`) | 0.3.41: `req:` dropped until the ONINIT_CFM event (was answered from the load on); 0.5.22: in emergency mode ready 3000 ms after the emergency start, both engines (Z-833) |
+| Typ ramki po nazwie, odrzucenie znaków spoza 32..126 | F-12 | pełne | `grenton_frames.cpp` (`identify_frame`) | D-08 |
+| Sesja `%08x`, ramki wychodzące bez `\r\n` | F-16, F-17 | pełne | `grenton_frames.cpp` (`parse_req`, `scan_hex8`) | D-08 |
+| `req:` → `return <lua>` w korutynie, wynik w formacie `ReadableResult` | F-31, F-32 | pełne | `dispatch.cpp` (`handle_frame`), `script_jobs.cpp` (`Vm::run_req_chunk`), `readable_result.cpp` (`format_readable`) | błąd kompilacji albo wykonania: brak odpowiedzi; liczba całkowita drukowana jak w CLU (`2.0` → `2`) |
+| `req:` pomijane do gotowości (`OnInit`) | F-43 | pełne | `udp_dispatch.cpp` (`route_req`), `script_load.cpp` (`Vm::ready`) | w trybie awaryjnym gotowość po 3000 ms |
 | Odpowiedź do 2047 B, dłuższa jako pusta wartość | F-32 | pełne | `req_eval.h` (`Vm::kMaxBody`), `script_jobs.cpp` (`drop_reply`) | – |
-| Odbiór datagramu do 2047 B | F-32, P-15 | częściowe | `runtime.h` (`kDatagram`) | Z-48: SDK bez składania fragmentów IP, datagram ponad ok. 1472 B przepada |
-| Podstawienie `clientRegister(0,0,` / `clientDestroy(0,0,` | F-34 | pełne | `client_source.cpp`, `req.cpp` | rozdz. 7.5; 0.2.23: CLU order with the mqtt rules, CLU caps (cut, never rejected), also on `resp:` |
-| Podstawienie `mqttRegister(` / `mqttDestroy(` | U:11280-11303, N:144700-144760 | pełne | `client_source.cpp` | 0.2.23: session in decimal, buffer of the ciphertext length + 65 |
-| `SYSTEM:mqttRegister` / `SYSTEM:mqttDestroy` | `mqttRegister` N:155613, `mqttDestroy` N:155595 | pełne | `script_load.cpp` | 0.2.23: 36-character UUID, report id 1, `error:8` without a table, life 60 ticks, counts toward the 100; the reports go to the cloud on the CLU – not sent by openClu (A-21, dashboard `client_reports_cloud`, Z-213) |
-| `resp:` – odpowiedź innego CLU na wywołanie openClu | F-33 | pełne | `session_frames.cpp` (`handle_resp`) | Z-07: tylko testy natywne |
-| Serwer klientów: `SYSTEM:clientRegister`, raport przy zmianie, życie 60 taktów, 100 klientów | F-34, P-15; `clientGarbageCollector` N:155472 | pełne | `script_load.cpp` (`report_of`, `poll_clients`), `text_builder.cpp` | 0.2.23: registration never limits, the oldest clients go at the end of a poll tick while more than 100 (table grown on demand); 0.1.246 (Z-13, Z-49): report grown like the CLU strBuilder, `error:8` only for a non-table list; openClu bound 16 KB (`cfg::kGrentonClientReportMaxBytes`, operator 2026-10-12; behaviour above it accepted, D-44); a non-string address keeps the Lua error (operator 2026-10-12) |
+| Odbiór datagramu do 2047 B | F-32, P-15 | częściowe | `runtime.h` (`kDatagram`) | SDK nie składa fragmentów IP, datagram powyżej ok. 1472 B przepada (I-2) |
+| Podstawienie `clientRegister(0,0,` / `clientDestroy(0,0,` | F-34 | pełne | `client_source.cpp`, `req.cpp` | także w `resp:` |
+| Podstawienie `mqttRegister(` / `mqttDestroy(` | analiza firmware | pełne | `client_source.cpp` | – |
+| `SYSTEM:mqttRegister` / `SYSTEM:mqttDestroy` | `mqttRegister`, `mqttDestroy` | pełne | `script_load.cpp` | raporty w CLU idą do chmury; openClu ich nie wysyła (A-21) |
+| `resp:` – odpowiedź innego CLU na wywołanie openClu | F-33 | pełne | `src/grenton/script/remote.cpp`, `src/grenton/proto/udp/dispatch.cpp` | sprawdzone tylko testami na komputerze |
+| Serwer klientów: `SYSTEM:clientRegister`, raport przy zmianie, życie 60 taktów, 100 klientów | F-34, P-15 | pełne | `script_load.cpp` (`report_of`, `poll_clients`), `text_builder.cpp` | raport ograniczony do 16 KB (`cfg::kGrentonClientReportMaxBytes`, D-44, A-29) |
 | `SYSTEM:clientDestroy` | F-34 | pełne | `script_load.cpp` (`Vm::system_client_destroy`) | – |
-| Wywołanie albo odpowiedź na własny adres openClu | `UDPs_SendReq` N:145179, `UDPs_SendResp` N:145252, U:11539 | pełne | `socket.cpp` (`to_own_address`), `task.cpp` | 0.2.23: not sent and not executed; the remote call ends by session life (OnNoResponse, "error") |
-| Wspólny cel odpowiedzi (DiscoveryIP/Port) | N:144500-144560 | pełne | `runtime.h` (`control_peer`) | 0.2.23: set by discovery, `req_refresh_modules` and every parsed `req_set_clu_ip` (before the SN check); the discovery answer, `resp_refresh_modules` (port) and `resp_set_clu_ip` go there |
-| `CLUx:execute(0, "<lua>")` do innego CLU | F-33 | pełne | `remote.cpp`, `clu_env.cpp` (`remote_session_ms`) | 0.2.1: CLU session life, 410 ms for a body with `:get(`/`getVar(`, 10 ms for other calls, then OnNoResponse and "error" (P-14 corrected; was 5000 ms for every call), Z-07; 0.5.22: an empty resp: body → OnNoResponse and "error" at the next step, both engines (Z-832) |
+| Wywołanie albo odpowiedź na własny adres openClu | `UDPs_SendReq`, `UDPs_SendResp` | pełne | `socket.cpp` (`to_own_address`), `task.cpp` | nie jest wysyłane ani wykonywane; kończy się `OnNoResponse` |
+| Wspólny cel odpowiedzi (adres i port discovery) | analiza firmware | pełne | `runtime.h` (`control_peer`) | ustawiany przez discovery, `req_refresh_modules` i `req_set_clu_ip` |
+| `CLUx:execute(0, "<lua>")` do innego CLU | F-33 | pełne | `remote.cpp`, `clu_env.cpp` (`remote_session_ms`) | czas sesji jak w CLU: 410 ms dla `:get(` i `getVar(`, 10 ms dla pozostałych, potem `OnNoResponse` |
 | `OnNoResponse` innego CLU | F-33 | pełne | `remote.cpp` (`remote_cont`) | – |
-| `req_reset` → przeładowanie skryptów, `resp_reset` | DISC 3.9 | pełne | `tftp_frames.cpp` | A-1; 0.2.23: any suffix, keys back to the boot state (stored project key, else the Grenton key), answer to the packet source; CLU restartuje procesor; openClu przeładowuje tylko Lua, `Uptime` się nie zeruje (`task.cpp` `panel_uptime_s`); pełne by operator decision 2026-10-12 (board-specific behaviour accepted) |
-| `req_check_alive` → `resp_check_alive:<sesja>` | F-44; N:101830 | pełne | `session_frames.cpp` | 0.2.23: session `%8x` from field 3; bare and 2-field frames dropped (Z-214) |
-| `req_get_measurementkey` → `resp_get_measurementkey:<sesja>:<klucz albo nil>` | F-73; 5.15.24 `FUN_000c2606` N:144308, session from field 3 (N:101830 branch 0x24) | pełne | `session_frames.cpp` (`handle_measurement_key`), `udp_dispatch.cpp` (`format_measurement_key_reply`) | 0.1.276: the MeasurementKey of feature 34, `nil` when empty |
+| `req_reset` → przeładowanie skryptów, `resp_reset` | analiza protokołu | pełne | `tftp_frames.cpp` | CLU restartuje procesor; openClu przeładowuje tylko skrypty, `Uptime` się nie zeruje (A-1) |
+| `req_check_alive` → `resp_check_alive:<sesja>` | F-44 | pełne | `session_frames.cpp` | – |
+| `req_get_measurementkey` → `resp_get_measurementkey:<sesja>:<klucz albo nil>` | F-73 | pełne | `session_frames.cpp` (`handle_measurement_key`), `udp_dispatch.cpp` (`format_measurement_key_reply`) | klucz z cechy 34 |
 | `checkAlive()` przez `req:` | F-39, F-44 | pełne | `udp_dispatch.cpp` (`req_fallback_result`) | – |
-| `req_refresh_modules` (z pętli, rozgłoszenie) | F-09b; `FUN_000c34d4` N:144996 | pełne | `key_frames.cpp`, `deferred_replies.cpp` | 0.2.23: broadcast 255.255.255.255 to the port of the control target only (the copy to the sender is gone) |
-| `req_refresh_config` | F-09a, F-103 | pełne | `session_frames.cpp`, `task.cpp` | 0.1.274: answered 1500 ms after the request like `handle_config_generate(true)`, UDP frames wait meanwhile (timers and TF-Bus version request: P-34) |
-| `req_diagnostic_refresh` | F-09; N:101830 | pełne | `session_frames.cpp` | `SUCCESS` (`ERROR:2` when the file cannot be written, F-102); 0.2.23: session `%8x` from field 3 |
-| `req_start_ftp` / `req_tftp_stop` | F-15, F-18, F-71; N:144470-144490 | pełne | `tftp_frames.cpp` | 0.2.23: any suffix; `req_start_ftp` starts TFTP and answers `resp:OK` also without a project key; `req_tftp_stop` answers `resp:ERROR` when TFTP was not running |
-| `req_reload_scripts` | F-73; DISC 3.9, 3.13 | pełne | `grenton_frames.cpp` (frame table, `identify_frame`) | absent from CLU frame table; dead OM constant; ignored like CLU (Z-96 closed) |
-| `req_cert_gen` | DISC 3.13, pomiary przebieg 1 | poza zakresem (rozdz. 1) | `grenton_frames.cpp` (frame table, `identify_frame`) | chmura |
-| `monitor_req_control`, `monitor_resp_*` | DISC 3.13 | poza zakresem (rozdz. 1) | `grenton_frames.cpp` (frame table, `identify_frame`) | monitor pakietów |
-| `req_start_fw_upgrade`, `req_fw_upgrade`, `req_fw_upgrade_status`, `resp_fw_upgrade_status` | DISC 3.13 | poza zakresem (rozdz. 1) | `grenton_frames.cpp` (frame table, `identify_frame`) | D-11; openClu ma własne OTA |
-| `req_diagnostic_pack` / `resp_diagnostic_pack` | DISC 3.13; `diagnosticPackReq` N:157262-157300, U:13753-13780 | pełne | `session_frames.cpp` (`handle_diagnostic_pack`), `udp_dispatch.cpp` | 0.2.25: answered only on an accepted TCP 2001 connection, `resp_diagnostic_pack:<session>:` with an empty body like the CLU (operator 2026-10-14 N4); over UDP ignored like the CLU |
-| `req_gen_measurements`, `meas_file_download` | DISC 3.13 | poza zakresem (rozdz. 1) | `grenton_frames.cpp` (frame table, `identify_frame`) | pomiary |
-| `broadcast`, `clu_raport` | DISC 3.13 | pełne | `grenton_frames.cpp` (frame table, `identify_frame`) | openClu ich nie rozpoznaje; hipoteza: CLU też ich nie obsługuje – w odzyskanym `useful-source.c` nie ma dla nich `PROT_*` |
-| Aplikacja mobilna (`req:hello`, discovery aplikacji) | DISC 3.13, AGENT 13.13 | poza zakresem (rozdz. 1) | – | – |
-| Serwer TFTP 69 po `req_start_ftp`, koniec 120 s od startu | F-71; TFTPSRV N:155935-156740, `TFTP_timeout_*` N:163215-163300 | pełne | `lib/proto/tftp_server`, `task.cpp` | 0.2.24 (R28, R29, N2, N9): one transaction at a time like RTCS TFTPSRV (another peer gets „Invalid TID” and the transfer continues, a new RRQ/WRQ of the peer ends it with „Illegal Operation”), CLU retransmission timer (100 ms, Karn/Jacobson, doubled up to 1000 ms, 20 resends then „Excessive Retransmissions”), write kept one timeout after the last ACK, the CLU's 29-byte error packets (codes of two texts: Z-215); openClu's 60 s idle abort removed; openClu store limits answer „TFTP Server Failure”; 0.3.38: names walk the real directories (F-105), and a name without a separator after the device (`a:X`, `m:SUB\X`) goes after the MFS current directory of its volume, set by the port 24 `dir`/`rmdir` and reset by `format` (P-43, F-104); 0.3.41: file names by the MFS long-name rule like the port 24 shell; 0.5.59: in the wait after the final ACK of a write an RRQ/WRQ of another peer is served as a new request, deviation A-81 (Z-888) |
-| Wolumin `a:` | AGENT 11.2 | pełne | `file_store.cpp` (`FileStore::mount`) | LittleFS `/grenton/a`; 512 KB na plik, 2 MB razem (`cfg::kGrentonFileMaxBytes` (`app_config.h`)) |
-| Wolumin `m:` | SHELL (`mount`: RAM-dysk 6 MB), F-09 | pełne | `file_store.cpp` (`FileStore::mount`) | na openClu w flash, przetrwa restart; `DIAGNOSTIC_PACK.JSON` generowany przy odczycie; pełne by operator decision 2026-10-12; 0.2.25: TFTP WRQ to `m:` and to generated files accepted like the CLU (Z-217) |
-| `netascii` jak `octet`, opcje RRQ/WRQ pomijane, bloki 512 B | F-19, P-08; `TFTPSRV_build_DATA` N:156525 | pełne | `tftp_server.h` | 0.2.24 (R27): options ignored like the CLU (no OACK, `blksize` no longer honoured), mode compared case-sensitively (`netascii` / `octet`, else „Access Violation”) |
-| Telnet 23 – strumień dziennika (1 klient, poziomy, kolejka 10 000 B, 1500 ms) | F-57–F-62, F-85–F-88 | pełne | `telnet_server.cpp`, `lib/proto/telnet_log` (`telnet_log.cpp`, `telnet_nvt.cpp`) | 0.1.253: option offers, NVT encoding, accept rule, line rule of the log shell, date always, overflow window ≤ 1000 ms from start, `TelnetLogLevelDev`, emergency forces logging; a refused client is closed with FIN instead of RST (Z-177); 0.3.2: listener only while logging is on, like the CLU, and closed during a session – a second client is refused (A-62); 0.3.41: keepalive like TELNETSRV_task (F-101), Z-573 |
-| Telnet 24 – powłoka serwisowa | SHELL, AGENT 11.1, F-95–F-97 | częściowe | `telnet_shell_server.cpp`, `lib/proto/telnet_shell` | 0.1.260 part 1: listener, NVT of port 23, login flow and prompts like the CLU, credentials only from `grenton_secrets.h` (A-7); 0.1.273: password echoed, no login limit, no idle timeout, a second client waits in the listen backlog until the first session ends, 5 s send timeout (F-101); 0.3.2: the listener is closed during a session, so a second client is refused instead of waiting in the backlog (A-62); commands – section 3.2 and Z-186; 0.3.41: keepalive like TELNETSRV_task (F-101), Z-573 |
-| Klient NTP (`ntm_set_ntp_flag` z `on_timer`) | DUMP `useful-source.c:4651–4655` | pełne | `src/net/net.cpp` (SNTP ESP-IDF), `clu.cpp` (`clu_tick`) | serwer z cechy 22 (D-23); the NTP traffic rhythm on the network is openClu's own (system SNTP from the Wi-Fi connection, an A-33 service); since 0.1.276 Lua sees the CLU timing: the CLU clock takes the system time 600 ticks after the CLU object is created and every 24 h after |
-| MQTT do AWS IoT (8883, mTLS, `clientId` = SN) | AGENT 13.9 | poza zakresem (rozdz. 1) | – | chmura |
-| Tunel `clu/<SN>/inbound` / `outbound` | AGENT 13.10 | poza zakresem (rozdz. 1) | – | chmura |
-| Wysyłka powiadomień `push/<SN>/<objectId>` | AGENT 13.11 | poza zakresem (rozdz. 1) | – | obiekt Push – rozdz. 3.5 |
-| Certyfikaty chmury i ich regeneracja (`validate_certs`) | pomiary przebieg 1 (`dump:243396`) | poza zakresem (rozdz. 1) | – | `CLOUD-PUBLIC.CRT` – rozdz. 3.6 |
-| HTTP | `CLU_ZWAVE_2`: 0 symboli `http` w `*-index.tsv` dumpu; `HttpRequest`/`HttpListener` (klasy 120, 121) są obiektami `GATE_HTTP` (XML) | poza zakresem (plan etapu 4, rozdz. 13) | – | WWW openClu (`docs/api.md`) to funkcja openClu, nie CLU |
+| `req_refresh_modules` (rozgłoszenie) | F-09b | pełne | `key_frames.cpp`, `deferred_replies.cpp` | – |
+| `req_refresh_config` | F-09a, F-103 | pełne | `session_frames.cpp`, `task.cpp` | odpowiedź po 1500 ms, ramki UDP czekają (P-34) |
+| `req_diagnostic_refresh` | F-09 | pełne | `session_frames.cpp` | `SUCCESS`, a `ERROR:2`, gdy pliku nie da się zapisać |
+| `req_start_ftp` / `req_tftp_stop` | F-15, F-18, F-71 | pełne | `tftp_frames.cpp` | – |
+| `req_reload_scripts` | F-73 | pełne | `grenton_frames.cpp` (`identify_frame`) | CLU tej ramki nie zna; pomijana jak w CLU |
+| `req_cert_gen` | analiza protokołu | poza zakresem (chmura) | `grenton_frames.cpp` (`identify_frame`) | – |
+| `monitor_req_control`, `monitor_resp_*` | analiza protokołu | poza zakresem (monitor pakietów) | `grenton_frames.cpp` (`identify_frame`) | – |
+| `req_start_fw_upgrade`, `req_fw_upgrade`, `req_fw_upgrade_status`, `resp_fw_upgrade_status` | analiza protokołu | poza zakresem (D-11) | `grenton_frames.cpp` (`identify_frame`) | openClu ma własną aktualizację OTA |
+| `req_diagnostic_pack` / `resp_diagnostic_pack` | `diagnosticPackReq` | pełne | `session_frames.cpp` (`handle_diagnostic_pack`), `udp_dispatch.cpp` | odpowiedź tylko na połączeniu TCP 2001, z pustą treścią jak w CLU; po UDP pomijane |
+| `req_gen_measurements`, `meas_file_download` | analiza protokołu | poza zakresem (pomiary) | `grenton_frames.cpp` (`identify_frame`) | – |
+| `broadcast`, `clu_raport` | analiza protokołu | pełne | `grenton_frames.cpp` (`identify_frame`) | openClu ich nie rozpoznaje; hipoteza: CLU też nie |
+| Aplikacja mobilna (`req:hello`, discovery aplikacji) | analiza protokołu | poza zakresem | – | – |
+| Serwer TFTP 69 po `req_start_ftp`, koniec po 120 s | F-71 | pełne | `lib/proto/tftp_server`, `task.cpp` | jedna transakcja naraz i retransmisje jak w CLU; nazwy plików według reguł systemu plików CLU (F-104, F-105); A-81 |
+| Wolumin `a:` | analiza firmware | pełne | `file_store.cpp` (`FileStore::mount`) | katalog `a` na partycji LittleFS (punkt montowania `/fs`); 512 KB na plik, 2 MB razem (`cfg::kGrentonFileMaxBytes`) |
+| Wolumin `m:` | F-09 | pełne | `file_store.cpp` (`FileStore::mount`) | w CLU RAM-dysk 6 MB; w openClu we flash, przetrwa restart (A-2); `DIAGNOSTIC_PACK.JSON` tworzony przy odczycie |
+| `netascii` jak `octet`, opcje RRQ/WRQ pomijane, bloki 512 B | F-19, P-08 | pełne | `tftp_server.h` | – |
+| Telnet 23 – strumień dziennika (1 klient, poziomy, kolejka 10 000 B) | F-57–F-62, F-85–F-88 | pełne | `telnet_server.cpp`, `lib/proto/telnet_log` | nasłuch tylko przy włączonym logowaniu; drugi klient jest odrzucany (A-18, A-62) |
+| Telnet 24 – powłoka serwisowa | F-95–F-97 | częściowe | `telnet_shell_server.cpp`, `lib/proto/telnet_shell` | login z `grenton_secrets.h` (A-7); drugi klient jest odrzucany zamiast czekać w kolejce (A-62); polecenia w rozdz. 3.2 |
+| Klient NTP | analiza firmware | pełne | `platform/src/net/net.cpp` (SNTP), `clu.cpp` (`clu_tick`) | serwer z cechy 22 (D-23); skrypt widzi rytm CLU: zegar CLU przyjmuje czas systemowy 600 taktów po utworzeniu obiektu CLU i co 24 h |
+| MQTT do AWS IoT (8883, mTLS) | analiza firmware | poza zakresem (chmura) | – | – |
+| Tunel `clu/<SN>/inbound` / `outbound` | analiza firmware | poza zakresem (chmura) | – | – |
+| Wysyłka powiadomień `push/<SN>/<objectId>` | analiza firmware | poza zakresem (chmura) | – | obiekt Push: rozdz. 3.5 |
+| Certyfikaty chmury i ich odnawianie | P-13 | poza zakresem (chmura) | – | `CLOUD-PUBLIC.CRT`: rozdz. 3.7 |
+| HTTP | `CLU_ZWAVE_2` nie ma serwera HTTP; klasy 120 i 121 należą do `GATE_HTTP` | poza zakresem | – | strona WWW openClu ([api.md](api.md)) to funkcja openClu, nie CLU |
 
 ### 3.2 Konsola telnet CLU (port 24)
 
-All commands of the CLU shell in the order of `?` on the production CLU (F-100; the 5.13.02 table `Shell_commands`,
-`dump:50024`, plus `stat_debug`). 0.1.260: login and framework (F-95–F-97); 0.1.261: read-only commands (F-98);
-0.1.272: the full table, output in the CLU format, stubs that answer like the CLU when the operation fails, file
-commands on openClu store, `reset`/`killme` restart openClu (operator 2026-10-13); 0.1.273: the session, the
-`ipconfig` subcommands, `tftpd`, `stat_debug`, `set_key`, generated files and the volume label like the CLU
-(F-101, F-102); 0.1.274: `ipconfig` bindings until a restart, the `dhcp` wait and `unbind` (F-103; statuses and
-table counts unchanged); 0.1.275: ARP probe before a bind, unbind until restart (F-103; statuses and counts
-unchanged); 0.3.32: real directories on `a:` and `m:`, the Z-186 questions the dump answers (F-104), the eight Z-Wave
-commands out of scope (D-22); 0.3.38: the stage B answers of the dump (F-105), the TF-Bus commands on the emulated
-modules, `msg_debug`, `sendto`, `mount`, `update`, `restore_nvm` out of scope (operator 2026-10-16). Differences: Z-186,
-docs/odstepstwa.md. The port 24 console runs on every board (the KC868-A8 without it, A-71, was removed in 0.3.37).
+Wszystkie polecenia powłoki CLU w kolejności, w jakiej wypisuje je `?` (F-100). Polecenia plikowe działają na
+woluminach openClu, a polecenia TF-Bus na modułach symulowanych. Konsolę mają obrazy pełne; KC868-A8 (LITE) jej
+nie ma (A-71).
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| login, password, prompt `a:\>`, `Invalid command`, `#`, `!` | F-95, F-96, F-100, F-101 | częściowe | `lib/proto/telnet_shell` (`shell_session.cpp`), `telnet_shell_server.cpp` | 0.1.272: the password line runs as a command and `!` repeats it, `exit` is an unknown command; 0.1.273: password echoed, no login limit, no idle timeout, one session at a time with the next client waiting in the listen backlog, send timeout 5000 ms; the backlog depth of the CLU and the backspace in the password are not known (Z-186) |
-| `?`, `help [<command>]` | F-96, F-100 | pełne | `shell_commands.cpp` | 0.1.272: 46 commands, byte-exact with the capture (test) |
-| `cd <directory>` | F-98, F-104 | pełne | `shell_file_commands.cpp`, `shell_path.cpp`, `file_store_shell.cpp` | 0.3.32: real directories; the device only with a separator after `:` (`cd m:\`), `..` fails at the root, the typed case is kept, `_io_rel2abs` rules (F-104) |
-| `dir [<filespec>] [<attr>]` | F-98, F-102, F-104, F-105 | częściowe | `shell_file_commands.cpp`, `shell_volume.cpp`, `file_store.cpp` | 0.3.32: subdirectories (`.`, `..`, `D`/`d`), the current device whatever the spec names, `Error, directory does not exist.`; 0.3.38: an empty name finds nothing (`dir m:`), one trailing separator searches the name before it by its 8.3 key (F-105, P-41 closed); still no dates or file attributes in the store, alias `~1` (Z-186); 0.5.1 (real CLU 2026-10-18): attribute letters in the CLU order R H S V D A with A for every file, the FAT date of the last write, CR NUL CR LF line ends; the entry order stays LittleFS order (I-31) |
+| login, hasło, znak zachęty `a:\>`, `Invalid command`, `#`, `!` | F-95, F-96, F-100, F-101 | częściowe | `lib/proto/telnet_shell` (`shell_session.cpp`), `telnet_shell_server.cpp` | bez limitu prób i limitu bezczynności jak w CLU; nieznane: głębokość kolejki oczekujących klientów w CLU (P-29) i działanie Backspace w haśle |
+| `?`, `help [<command>]` | F-96, F-100 | pełne | `shell_commands.cpp` | 46 poleceń, tekst zgodny co do bajta |
+| `cd <directory>` | F-98, F-104 | pełne | `shell_file_commands.cpp`, `shell_path.cpp`, `file_store_shell.cpp` | prawdziwe katalogi |
+| `dir [<filespec>] [<attr>]` | F-98, F-102, F-104, F-105 | częściowe | `shell_file_commands.cpp`, `shell_volume.cpp`, `file_store.cpp` | brak atrybutów plików i aliasów `~1`; kolejność wpisów według LittleFS (I-31) |
 | `cls` | F-98 | pełne | `shell_info_commands.cpp` | – |
-| `ipconfig [<device>] [<command>]` | F-98, F-100, F-102, F-103 | częściowe | `shell_info_commands.cpp`, `shell_net.cpp`, `shell_provider.cpp`, `volatile_bind.cpp` | 0.1.273: all subcommands with the CLU texts and parsers; 0.1.274: `staticip`, `dhcp`, `unbind`, `dns` bind the running interface until a restart (settings untouched), `dhcp` waits for the lease with the fallback address, CLU error codes 0x1d01/0x1d03/0x1d04, states `dhcpnoauto`/`dhcp`; 0.1.275: ARP probe before a static or fallback bind (0x1d04 on an address in use, up to 256 fallback addresses), the unbind stays until a restart without the configuration AP, the binding on the dashboard; still different: the DHCP client failure path, no gateway without the argument, settings save, probe details (P-30, P-32..P-35); `init`, `task`, `phyinfo` in the rows below; 0.3.43: a `dhcp` wait or probe superseded by an OM bind or a settings save ends as successful; real CLU 2026-10-18 prints `Link: off` while it answers on the network, openClu `on` (cause unknown, Z-592) |
-| `ipconfig [<device>] phyinfo` | B-7 (`Shell_ipcfg_phy_registers`) | częściowe | `shell_info_commands.cpp`, `net.cpp` | 0.2.51: Ethernet boards (KC868-A8 until 0.3.36) – „Phy registers.” and registers 0–31 read through `esp_eth_ioctl`, the CLU format with the value in the second field; the third field is 0x0000 instead of the CLU's uninitialised stack word (I-3); Wi-Fi boards (Waveshare, devkit) – „Error reading phy registers!” (no PHY, I-3); 0.5.29: W5500 boards (KC868-A2v3) – „Phy registers.” and one line with the W5500 PHYCFGR (offset 46) instead of registers 0–31 (I-3, op. 2026-10-27, Z-858) |
-| `ipconfig [<device>] init [<MAC>]` | F-102 | częściowe | `shell_info_commands.cpp` | Ethernet boards: ENETERR_INITIALIZED_DEVICE `0000a419` of the running interface like the CLU (0.2.51); Wi-Fi boards: the same fixed answer without an Ethernet device (I-3) |
-| `ipconfig [<device>] task [start <priority> <period> \| stop]` | F-102 | częściowe | `shell_info_commands.cpp`, `shell_provider.cpp` | all boards: the CLU texts and errors, the state only changes the „Link status task” line; the link is watched by the net task in either state (I-3 on Wi-Fi boards) |
-| `netstat` | F-98 | pełne | `shell_info_commands.cpp` | prints nothing |
-| `sendto <host> <port> [<length>] [<count>]` | `Shell_sendto` dump:459717, F-105 | częściowe | `shell_system_commands.cpp`, `shell_sendto.cpp` | 0.3.38 (operator 2026-10-16): the CLU texts and the real datagrams (pattern i & 0xff, `(uint16)` port, one socket bound to port 0, closed after); dotted IPv4 only, at most 50 × 1472 B, a free Modbus reserve socket (P-42) |
-| `tftpd [start\|stop]` | `Shell_TFTPd` dump:266061, F-102 | pełne | `shell_system_commands.cpp`, `tftp_frames.cpp` | 0.1.273: `start` opens openClu TFTP server (120 s window like `req_start_ftp`) or `0x1140`; `stop` closes it (`\nTFTP stop!TFTP Server Stopped.`) or `0x1141` |
-| `copy <source> <dest>` | `Shell_copy` dump:456077 | pełne | `shell_file_write_commands.cpp`, `file_store_shell.cpp` | 0.1.272: real copy on a: and m: through a temporary file; 0.1.273: the CLU-written files are ordinary files (F-102); 0.3.32: paths with directories, a directory as source or target fails like fopen; 0.3.41: refused beyond 512 KB per file / 2 MB in total (I-19) |
-| `del <file>` | `Shell_del` dump:456351 | pełne | as above | real delete, also of CONFIG.JSON and the other CLU-written files (0.1.273); 0.3.32: a directory is refused like `MFS_Delete_file` (F-104) |
-| `mkdir <directory>` | `Shell_mkdir` dump:458819 | pełne | `shell_file_write_commands.cpp`, `file_store_shell.cpp` | 0.3.32: LittleFS directories below `/a` and `/m`; parent must exist, the name must be new and valid, else `Error creating directory %s` |
-| `read <filename> <bytes> [<seek_mode>] [<offset>]` | F-98, F-104 | pełne | `shell_file_commands.cpp` | 0.3.32: a seek past the end prints nothing (MFS moves it to the end with EOF), only before the start fails; the EOF of the last `fgetc` is printed as 0xFF when the file ends before the count (F-104); 0.5.1: every CR of the output as CR NUL like the CLU shell (one MQX write per byte), so file lines end CR NUL CR LF |
-| `ren <oldname> <newname>` | `Shell_rename` dump:459347, F-105 | pełne | `shell_file_write_commands.cpp`, `shell_path.cpp`, `file_store_shell.cpp` | real rename, also of the CLU-written files (0.1.273); 0.3.32: files and directories; 0.3.38: a move into another directory keeps the typed name, else the error like `MFS_Rename_file` 0x3098 (F-105, P-40 closed) |
-| `rmdir <directory>` | `Shell_rmdir` dump:459552 | pełne | `shell_file_write_commands.cpp`, `file_store_shell.cpp` | 0.3.32: removes an empty directory; the root, a file, a non-empty directory and the MFS current directory fail with `Error removing directory <device><path>` (F-104) |
-| `format <drive:> [<volume label>]` | `Shell_format` dump:457034, F-102 | częściowe | `shell_file_write_commands.cpp`, `file_store_shell.cpp`, `shell_volume.cpp` | removes all files of the volume, CLU texts and units; 0.1.273: the label is stored in the 8.3 form and printed as stored; the error code is a hypothesis (Z-186) |
-| `mount` | `Shell_mount` dump:460714, F-105 | częściowe | `shell_system_commands.cpp` | 0.3.38: the default names find m: as the CLU RAM disk (`created`); other names `not created` (no new RAM disk, I-30) |
-| `hexdump <file>` | F-98, F-104 | pełne | `shell_file_commands.cpp` | 0.3.32: the device prefix is needed like `_io_fopen` (case-sensitive), the rest is taken after the MFS current directory that `dir` and `rmdir` set (F-104) |
-| `reset` | `Shell_reset` dump:460804 | pełne | `shell_system_commands.cpp`, `shell_provider.cpp` | 0.1.272: restart at once (`RestartReason::Telnet`) |
-| `boot` | `Shell_boot` dump:461017 | zaślepka | `shell_system_commands.cpp` | `Error!` (no bootloader parameters) |
-| `mem` | F-98, F-100, F-104 | częściowe | `shell_info_commands.cpp`, `shell_provider.cpp` | CLU format and arithmetic; the numbers are openClu heap (internal + PSRAM); 0.3.32: writes the empty file `a:\test` like the CLU; no SPI flash test (A-15) |
-| `version` / `ver` (short help `reg`) | F-98, F-100 | pełne | `shell_info_commands.cpp` | 0.1.272: only `%s \n` of the CLU firmware openClu reports; 0.5.1: the full CLU text `5.15.24-2635-0-g84d87dde` (real CLU 2026-10-18); the Object Manager FirmwareVersion stays `05.15.24-2635` |
-| `lsmod` | F-98, F-100, F-104 | pełne | `shell_info_commands.cpp`, `shell_items.cpp`, `shell_provider.cpp` | 0.1.272: addresses of panel objects, TF-Bus items, 1-Wire fields; 0.3.32: only modules with a Lua object, numbered by the pool index (creation order of `om.lua`, F-104) |
-| `testcr` | `Shell_crypttest` dump:460899 | pełne | `shell_system_commands.cpp` | lengths exact; the CLU prints an uninitialised buffer (no cipher call, F-104), openClu an empty one (I-29) |
-| `set_key <tekst>` | `Shell_setSecretKey` dump:461102, F-102 | pełne | `shell_system_commands.cpp`, `shell_provider.cpp` | writes `grenton_pass` like the web page; exactly 8 characters like `Crypt_genSecretKey`; 0.1.273: its `stary klucz` / `NOWY klucz` lines |
-| `setsn <numer>` | `Shell_setSN` dump:461236 | częściowe | as above | writes `grenton_sn` and the key `%08x` of the number like the web page; the CLU stores 8 bytes of its vector table in `CLU_Pwd` (F-104, A-13) |
+| `ipconfig [<device>] [<command>]` | F-98, F-100, F-102, F-103 | częściowe | `shell_info_commands.cpp`, `shell_net.cpp`, `shell_provider.cpp`, `volatile_bind.cpp` | wszystkie podpolecenia z tekstami CLU; `staticip`, `dhcp`, `unbind`, `dns` działają do restartu. Różnice: klient DHCP (I-6), brama bez argumentu (I-5), sonda ARP (I-7, P-35), zapis ustawień (P-33) |
+| `ipconfig [<device>] phyinfo` | `Shell_ipcfg_phy_registers` | częściowe | `shell_info_commands.cpp`, `net.cpp` | płytki z Ethernetem RMII: rejestry 0–31 w formacie CLU; W5500: jedna linia z rejestrem PHYCFGR; Wi-Fi: „Error reading phy registers!” (I-3) |
+| `ipconfig [<device>] init [<MAC>]` | F-102 | częściowe | `shell_info_commands.cpp` | stała odpowiedź `0000a419`; na płytkach Wi-Fi bez urządzenia Ethernet (I-3) |
+| `ipconfig [<device>] task [start <priority> <period> \| stop]` | F-102 | częściowe | `shell_info_commands.cpp`, `shell_provider.cpp` | teksty i błędy CLU; stan zmienia tylko linię „Link status task” (I-3) |
+| `netstat` | F-98 | pełne | `shell_info_commands.cpp` | nic nie wypisuje |
+| `sendto <host> <port> [<length>] [<count>]` | `Shell_sendto`, F-105 | częściowe | `shell_system_commands.cpp`, `shell_sendto.cpp` | prawdziwe datagramy; tylko adres IPv4 w zapisie kropkowym, najwyżej 50 × 1472 B (P-42) |
+| `tftpd [start\|stop]` | `Shell_TFTPd`, F-102 | pełne | `shell_system_commands.cpp`, `tftp_frames.cpp` | `start` otwiera serwer TFTP na 120 s |
+| `copy <source> <dest>` | `Shell_copy` | pełne | `shell_file_write_commands.cpp`, `file_store_shell.cpp` | limity 512 KB na plik i 2 MB razem (I-19) |
+| `del <file>` | `Shell_del` | pełne | jw. | – |
+| `mkdir <directory>` | `Shell_mkdir` | pełne | `shell_file_write_commands.cpp`, `file_store_shell.cpp` | – |
+| `read <filename> <bytes> [<seek_mode>] [<offset>]` | F-98, F-104 | pełne | `shell_file_commands.cpp` | – |
+| `ren <oldname> <newname>` | `Shell_rename`, F-105 | pełne | `shell_file_write_commands.cpp`, `shell_path.cpp`, `file_store_shell.cpp` | pliki i katalogi |
+| `rmdir <directory>` | `Shell_rmdir` | pełne | `shell_file_write_commands.cpp`, `file_store_shell.cpp` | – |
+| `format <drive:> [<volume label>]` | `Shell_format`, F-102 | częściowe | `shell_file_write_commands.cpp`, `file_store_shell.cpp`, `shell_volume.cpp` | usuwa wszystkie pliki woluminu; kod błędu to hipoteza |
+| `mount` | `Shell_mount`, F-105 | częściowe | `shell_system_commands.cpp` | nazwy domyślne wskazują `m:`; nowego RAM-dysku nie da się utworzyć (I-30) |
+| `hexdump <file>` | F-98, F-104 | pełne | `shell_file_commands.cpp` | – |
+| `reset` | `Shell_reset` | pełne | `shell_system_commands.cpp`, `shell_provider.cpp` | natychmiastowy restart |
+| `boot` | `Shell_boot` | zaślepka | `shell_system_commands.cpp` | `Error!` |
+| `mem` | F-98, F-100, F-104 | częściowe | `shell_info_commands.cpp`, `shell_provider.cpp` | format CLU, liczby dotyczą sterty openClu; bez testu pamięci flash (A-15) |
+| `version` / `ver` | F-98, F-100 | pełne | `shell_info_commands.cpp` | tekst `5.15.24-2635-0-g84d87dde` |
+| `lsmod` | F-98, F-100, F-104 | pełne | `shell_info_commands.cpp`, `shell_items.cpp`, `shell_provider.cpp` | tylko moduły z obiektem Lua, w kolejności tworzenia |
+| `testcr` | `Shell_crypttest` | pełne | `shell_system_commands.cpp` | CLU drukuje niezainicjowany bufor, openClu pusty (I-29) |
+| `set_key <tekst>` | `Shell_setSecretKey`, F-102 | pełne | `shell_system_commands.cpp`, `shell_provider.cpp` | zapisuje ustawienie `clu_pass`, dokładnie 8 znaków |
+| `setsn <numer>` | `Shell_setSN` | częściowe | jw. | zapisuje ustawienie `clu_sn`; błąd CLU z zapisem śmieci do hasła nie jest odtwarzany (A-13) |
 | `getsn` | F-98 | pełne | `shell_info_commands.cpp` | – |
-| `test` (Home ID Z-Wave) | `Shell_test` dump:461456 | poza zakresem | `shell_system_commands.cpp` | `Z-Wave Fail` – CLU text kept; no Z-Wave in the project (D-22) |
-| `msg_debug [on/off]` | `Shell_msg_debug` dump:461522, F-105 | częściowe | `shell_system_commands.cpp`, `shell_msg_debug.cpp`, `telnet_shell_server.cpp` | 0.3.38 (operator 2026-10-16, 2026-10-17): `on` prints in the CLU format the first decryption of every received frame (also one that opens nothing) and every frame before it is sealed, nothing masked; blocks without room not printed, no MQTT debug (P-42) |
-| `stat_debug` | F-100 (operator capture), F-105 (5.15.24) | zaślepka | `shell_system_commands.cpp` | texts of the capture; the CLU prints only from its measurement task while the measurement context is enabled, which openClu never is; printing openClu counters waits for the operator (Z-562) |
-| `diagnostic_pack` | F-98, F-104 | częściowe | `shell_info_commands.cpp`, `catalog.cpp` | 0.1.273: a JSON built for the command like `diagnosticPackPrint`, not the file; 0.3.32: the `cJSON_Print` layout; content differences of P-5 (status, cloudConn/banned) stay; 0.5.1 (P-4, P-5): fwVer `5.15.24-2635`, status `LOGGING` while telnet logging is on, `cloudConn` / `banned` booleans; module voltage, fail counters and the Z-Wave list are fixed (I-32) |
-| `killme <command>` | `Shell_killme` dump:461741 | częściowe | `shell_system_commands.cpp` | texts exact; openClu restarts instead of freezing (A-14) |
-| `update [Typ modulu]` | `Shell_update` dump:461882, F-105 | częściowe | `shell_bus_commands.cpp`, `shell_update.cpp` | 0.3.38 (operator 2026-10-16): `a:\TFBUS_UPDATE.FW` checked like `tfbus_check_file` (header, MD5), then one line per 16-byte write and the restart; no module changes, the lines come in the session before the prompt (the CLU prints them from its TF-Bus task), the CLU delays are not reproduced |
-| `tfbus_ver` | `Shell_tfbus_ver` dump:461925, F-105 | pełne | `shell_bus_commands.cpp`, `shell_provider.cpp` | 0.3.38 (operator 2026-10-16): `Module: %d, Version v%d.%d.%d` for every emulated module of the pool that gets GET_VER, with the version of its catalogue type, printed in the session; answer lines before the prompt (the CLU prints them later from its TF-Bus task): A-80 |
-| `force_ask [LN modulu]` | `Shell_forceAsk` dump:461975, F-105 | częściowe | `shell_bus_commands.cpp`, `bus_requests.cpp` | 0.3.38 (operator 2026-10-16): the module of local address LN (pool index + 1, `(uint8)`, 255 = all) answers like its firmware (IO_MODULE_DIN_8 its voltage record); SmartPanel not analysed (Z-561) |
-| `reset_tfbus [LN modulu]` | `Shell_forceReset` dump:462066, F-105 | częściowe | `shell_bus_commands.cpp`, `bus_requests.cpp`, `io_din8.cpp`, `value_io` | 0.3.38 (operator 2026-10-16): CLU texts (argc quirk); the module takes the reset like its firmware (IO8 outputs off and DIN 0 then their level, ANALOG_DIN outputs 0 V until a new value, voltage reported); SmartPanel and the reconnect delay not modelled (Z-561) |
-| `zwls` | `Shell_zwave_list` dump:462351 | poza zakresem | `shell_bus_commands.cpp` | header without nodes – CLU text kept; no Z-Wave in the project (D-22) |
-| `zw_suc` | dump:462399 | poza zakresem | `shell_bus_commands.cpp` | text only – CLU text kept; no Z-Wave in the project (D-22) |
-| `zw_replicate` | dump:462437 | poza zakresem | `shell_bus_commands.cpp` | text only – CLU text kept; no Z-Wave in the project (D-22) |
-| `zw_replicate_stop` | dump:462476 | poza zakresem | `shell_bus_commands.cpp` | text only – CLU text kept; no Z-Wave in the project (D-22) |
-| `zwrm NODE_ID` | dump:462696 | poza zakresem | `shell_bus_commands.cpp` | `Failed to remove node %d` – CLU text kept; no Z-Wave in the project (D-22) |
-| `zw_route …` | dump:462562 | poza zakresem | `shell_bus_commands.cpp` | `Failed to set route for node %d` – CLU text kept; no Z-Wave in the project (D-22) |
-| `zws NODE_ID TIMEOUT DATA` | dump:462940 | poza zakresem | `shell_bus_commands.cpp` | data checks exact, then `Failed to enqueue data` – CLU text kept; no Z-Wave in the project (D-22) |
-| `gen_cert` | `Shell_gen_certs` dump:461824 | zaślepka | `shell_system_commands.cpp` | `Generate new certs` + `Fault during generation` |
-| `restore_nvm` | `Shell_restore_nvm` dump:463279 | poza zakresem | `shell_bus_commands.cpp` | prints nothing (also for help) – CLU text kept; Z-Wave NVM restore out of scope (operator 2026-10-16) |
+| `test` (Home ID Z-Wave) | `Shell_test` | poza zakresem | `shell_system_commands.cpp` | tekst CLU `Z-Wave Fail`; Z-Wave poza projektem (D-22) |
+| `msg_debug [on/off]` | `Shell_msg_debug`, F-105 | częściowe | `shell_system_commands.cpp`, `shell_msg_debug.cpp`, `telnet_shell_server.cpp` | drukuje ramki w formacie CLU; blok, który się nie mieści, jest pomijany; bez debugowania MQTT (P-42) |
+| `stat_debug` | F-100, F-105 | zaślepka | `shell_system_commands.cpp` | teksty CLU; bez wydruku statystyk (P-27) |
+| `diagnostic_pack` | F-98, F-104 | częściowe | `shell_info_commands.cpp`, `catalog.cpp` | JSON w układzie CLU; napięcie modułów, liczniki błędów i lista Z-Wave są stałe (I-32) |
+| `killme <command>` | `Shell_killme` | częściowe | `shell_system_commands.cpp` | teksty CLU; openClu restartuje się zamiast zawieszać zadanie (A-14) |
+| `update [Typ modulu]` | `Shell_update`, F-105 | częściowe | `shell_bus_commands.cpp`, `shell_update.cpp` | sprawdza `a:\TFBUS_UPDATE.FW` i drukuje linie jak CLU; moduły się nie zmieniają |
+| `tfbus_ver` | `Shell_tfbus_ver`, F-105 | pełne | `shell_bus_commands.cpp`, `shell_provider.cpp` | odpowiedzi modułów symulowanych drukowane przed znakiem zachęty (A-80) |
+| `force_ask [LN modulu]` | `Shell_forceAsk`, F-105 | częściowe | `shell_bus_commands.cpp`, `bus_requests.cpp` | moduł odpowiada jak jego firmware; SmartPanel nie jest obsłużony |
+| `reset_tfbus [LN modulu]` | `Shell_forceReset`, F-105 | częściowe | `shell_bus_commands.cpp`, `bus_requests.cpp`, `io_din8.cpp`, `value_io` | moduł przyjmuje reset jak jego firmware; SmartPanel i opóźnienie ponownego połączenia nie są odtwarzane |
+| `zwls` | `Shell_zwave_list` | poza zakresem | `shell_bus_commands.cpp` | tekst CLU; Z-Wave poza projektem (D-22) |
+| `zw_suc` | analiza firmware | poza zakresem | `shell_bus_commands.cpp` | jw. |
+| `zw_replicate` | analiza firmware | poza zakresem | `shell_bus_commands.cpp` | jw. |
+| `zw_replicate_stop` | analiza firmware | poza zakresem | `shell_bus_commands.cpp` | jw. |
+| `zwrm NODE_ID` | analiza firmware | poza zakresem | `shell_bus_commands.cpp` | jw. |
+| `zw_route …` | analiza firmware | poza zakresem | `shell_bus_commands.cpp` | jw. |
+| `zws NODE_ID TIMEOUT DATA` | analiza firmware | poza zakresem | `shell_bus_commands.cpp` | jw. |
+| `gen_cert` | `Shell_gen_certs` | zaślepka | `shell_system_commands.cpp` | `Generate new certs` i `Fault during generation` |
+| `restore_nvm` | `Shell_restore_nvm` | poza zakresem | `shell_bus_commands.cpp` | nic nie wypisuje; pamięć Z-Wave poza projektem |
 
 ### 3.3 Obiekt CLU (klasa 0)
 
-XML `fv203`: 31 cech, 10 metod, 7 zdarzeń (F-02). Wtyczka: `clu.cpp`. Cecha bez własnej obsługi
-we wtyczce to komórka gospodarza (`script_load.cpp` `write_feature_cell`, `Vm::stub_get`): trzyma wartość z `set` (zwykle
-z `OnInit` w `om.lua`), przed `OnInit` ma 0 / `false` / pusty tekst, nie wartość domyślną z XML.
+Według XML: 31 cech, 10 metod, 7 zdarzeń (F-02). Obsługa: `clu.cpp` i `clu_status.cpp`. Cecha bez własnej obsługi
+jest „komórką”: przechowuje wartość z `set` (zwykle z `OnInit` w `om.lua`), a przed `OnInit` ma 0, `false` albo
+pusty tekst, nie wartość domyślną z XML.
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
 | cecha 0 `Uptime` | XML | pełne | `clu.cpp` (`read_status`) | czas od startu openClu, nie od `req_reset` |
-| cecha 1 `Log` | XML, F-64 | pełne | `clu.cpp` | 0.2.26 (P-17): like the CLU – `true` when `a:\LOGS.ON` existed at the CLU object creation (`CLU_LOG_ENABLED`), else `nil`; no openClu size limit |
-| cecha 2 `State` (0 start, 1 OK, 2 telnet, 3 emergency, 4 błąd krytyczny – opis z XML) | XML, F-65, F-74; `dump:274243`, 5.15.24 img:0x96d9a (highest bit) | pełne | `clu.cpp` (`read_status`), `clu_model.cpp` (`state_value`) | 0.1.276: highest bit wins – 2 telnet (user or developer level ≠ 0), 3 emergency, 4 the emergency script itself failed (seen only by openClu's own code: no CLU object runs then), 6 a module of om.lua not on the panel list (A-10); 5 (monitor frames not emulated, A-21), 7–10 (Z-Wave not emulated, A-26) and 0 are never generated |
-| cecha 3 `IsLocalPower` | XML; `dump:274283` (zawsze `true`) | pełne | `clu.cpp` (`read_status`) | Z-94 zamknięte |
-| cecha 5 `Date` | XML; 5.15.24 N:111936–112170 (always the RTC, never `nil`) | pełne | `clu.cpp` (`read_clock`) | 0.1.276: the emulated CLU clock – 1970 + time since start until the CLU NTP point (600 ticks after the CLU object is created, then every 24 h) finds a valid system time, the system time after it (and after SetDateTime); never `nil`; also 6–13. 0.5.14: on boards with the `rtc` feature the system time is restored from the board RTC at start, so the NTP point finds it already after a power loss without network (`docs/odstepstwa.md` A-110) |
-| cecha 6 `Time` | XML | pełne | `clu.cpp` (`read_clock`) | – |
-| cecha 7 `Day` | XML | pełne | `clu.cpp` (`read_clock`, `calendar_field`) | – |
-| cecha 8 `Month` | XML | pełne | `clu.cpp` (`read_clock`, `calendar_field`) | – |
-| cecha 9 `Year` | XML | pełne | `clu.cpp` (`read_clock`, `calendar_field`) | – |
-| cecha 10 `DayOfWeek` | XML | pełne | `clu.cpp` (`read_clock`, `calendar_field`) | – |
-| cecha 11 `Hour` | XML | pełne | `clu.cpp` (`read_clock`, `calendar_field`) | – |
-| cecha 12 `Minute` | XML | pełne | `clu.cpp` (`read_clock`, `calendar_field`) | – |
-| cecha 13 `LocalTime` | XML, AGENT 7.6 | pełne | `clu.cpp` (`read_clock`) | czas zegarowy strefy zapisany jak unix |
-| cecha 14 `DiscoveryMode` (not in the OM XML) | 5.15.24 N:112144 | pełne | `clu.cpp` (`read_model`) | 0.1.276: `false` (no Z-Wave inclusion), `set` gives `nil` |
-| cecha 15 `ClientsPollInterval` (not in the OM XML) | `useful-source.c:4620`, img:0x970e0, on_timer img:0x97854–0x978b0 | pełne | `clu.cpp`, `clu_model.cpp` (`set_poll_interval`, `poll_step`) | 0.1.276: default 1000 ms (a Lua number), `set` ≥ 200 sets interval and countdown → `nil`, < 200 → `1`; drives the client, Storage and (0.2.26) thermostat poll in the CLU order |
-| cecha 16 `ClientsAliveTime` (not in the OM XML) | img:0x97144 | pełne | `clu.cpp`, `clu_model.cpp` (`set_alive_time`) | 0.1.276: default 60, `set` > 10 → `nil`, ≤ 10 → `1`; stored only – the CLU code does not read it, client life stays 60 poll ticks (Z-193) |
-| cecha 17 `FirmwareVersion` | XML, P-19b | pełne | `clu.cpp` (`read_text_status`) | stała `05.15.24-2635` (D-01), nie wersja openClu |
-| cecha 18 `UseCloud` | XML, P-19b; `dump:273439` (`mqtt_use_cloud`) | poza zakresem (rozdz. 1) | komórka | wartość z `OnInit`, bez skutku; przed `OnInit` `false` (XML: 1) |
-| cecha 19 `CloudConnection` | XML, P-19b | poza zakresem (rozdz. 1) | `clu.cpp` (`read_text_status`) | zawsze `false`, jak CLU220000001 |
-| cecha 20 `VoltageFrequency` | XML, P-19b; `dump:273509`, `send_voltage_frequency` (`dump:281060`) | pełne | komórka | CLU wysyła ją do modułów; openClu tylko przechowuje; pełne by operator decision 2026-10-12: remaining differences not relevant |
-| cecha 21 `DefaultVoltageValue` | XML, P-19b; `dump:273545` (`uint8`), użycie `dump:278082` | pełne | komórka | CLU podaje ją w danych modułów; openClu tylko przechowuje; pełne by operator decision 2026-10-12: remaining differences not relevant |
-| cecha 22 `NTPServer` | XML, `dump:273593` | pełne | `clu.cpp` (`read_text_status`, `write`) | wspólna z ustawieniem `ntp_server` (D-23); 0.1.276: limit 99 znaków (bufor 100, 5.15.24 N:111648), dłuższy tekst – `set` bez wyniku (0 wartości) |
-| cecha 23 `TimeZone` | XML, `dump:275219` | pełne | `clu.cpp` (`read_text_status`, `write`) | D-23; reguły POSIX stref – hipoteza (brak `timezone_lut` w dumpie) |
-| cecha 24 `QoS` | XML; `dump:273672`, `dump:275258`; setter `FUN_00097488` N:112217 | pełne | `clu.cpp` (`write_model`), `clu_model.cpp` (`qos_accepts`) | 0.2.25: like the CLU only a low word of 0 or 1 is stored (else no change, nil), RAM only (0 after a load); effect like the CLU: RemoteClu objects created with QoS 1 get the TCP link and remote calls go over it while QoS is 1 (3.1 QoS row) |
-| cecha 25 `PrimaryDNS` | XML; `dump:273949` (`set_dns_priority`) | pełne | komórka | CLU przyjmuje tylko poprawny adres i stosuje go; openClu przechowuje dowolny tekst, DNS bierze z ustawień sieci (`ip_dns1`); pełne by operator decision 2026-10-12: remaining differences not relevant |
-| cecha 26 `SecondaryDNS` | XML; `lLocalCluClass_secondary_dns` (`dump:273949` i dalej) | pełne | komórka | jw. (`ip_dns2`); pełne by operator decision 2026-10-12: remaining differences not relevant |
-| cecha 27 `BusVoltage` | XML, P-19b, A-5; `dump:273700` (`AnalogIn_GetCurrValue`) | pełne | `clu.cpp` (`read_model`, `measure`), `clu_model.cpp` | 0.1.276: 24.0 V (A-5) measured once a second into the AnalogIn model like `l_local_clu_bus_voltage`; 0.0 after a script start until the first measurement (1 s), as the CLU AnalogIn after Init; `set` gives `nil` |
-| cecha 28 `BusVoltageSensitivity` | XML; `dump:273739`, `useful-source.c:4641–4647` | pełne | `clu.cpp`, `clu_model.cpp` | 0.1.276: 0.5 from the start (before `OnInit`), `AnalogIn_SetSensitivity` |
-| cecha 29 `MaxBusVoltage` | XML; `dump:273780` | pełne | jw. | 0.1.276: 25.0; `set` ≤ min ignored |
-| cecha 30 `MinBusVoltage` | XML; `dump:273819` | pełne | jw. | 0.1.276: 23.0; `set` ≥ max ignored |
+| cecha 1 `Log` | XML, F-64 | pełne | `clu.cpp` | `true`, gdy przy tworzeniu obiektu CLU istniał `a:\LOGS.ON`, inaczej `nil` |
+| cecha 2 `State` | XML, F-65, F-74 | pełne | `clu.cpp` (`read_status`), `clu_model.cpp` (`state_value`) | 2 telnet, 3 tryb awaryjny, 4 błąd skryptu awaryjnego, 6 moduł z `om.lua` spoza listy (A-10); wartości 5 i 7–10 nigdy (A-21, A-26) |
+| cecha 3 `IsLocalPower` | XML | pełne | `clu.cpp` (`read_status`) | zawsze `true` jak w CLU |
+| cecha 5 `Date` | XML | pełne | `clu_status.cpp` (`read_clock`) | zegar CLU: 1970 + czas od startu, a od punktu NTP czas systemowy; nigdy `nil`. Na płytkach z RTC czas jest odtwarzany przy starcie (A-110) |
+| cecha 6 `Time` | XML | pełne | `clu_status.cpp` (`read_clock`) | – |
+| cecha 7 `Day` | XML | pełne | `clu_status.cpp` (`read_clock`, `calendar_field`) | – |
+| cecha 8 `Month` | XML | pełne | `clu_status.cpp` (`read_clock`, `calendar_field`) | – |
+| cecha 9 `Year` | XML | pełne | `clu_status.cpp` (`read_clock`, `calendar_field`) | – |
+| cecha 10 `DayOfWeek` | XML | pełne | `clu_status.cpp` (`read_clock`, `calendar_field`) | – |
+| cecha 11 `Hour` | XML | pełne | `clu_status.cpp` (`read_clock`, `calendar_field`) | – |
+| cecha 12 `Minute` | XML | pełne | `clu_status.cpp` (`read_clock`, `calendar_field`) | – |
+| cecha 13 `LocalTime` | XML | pełne | `clu_status.cpp` (`read_clock`) | czas lokalny strefy zapisany jak czas uniksowy |
+| cecha 14 `DiscoveryMode` (spoza XML) | analiza firmware | pełne | `clu_status.cpp` (`read_model`) | `false`; `set` zwraca `nil` |
+| cecha 15 `ClientsPollInterval` (spoza XML) | analiza firmware | pełne | `clu.cpp`, `clu_model.cpp` (`set_poll_interval`, `poll_step`) | domyślnie 1000 ms; steruje taktem klientów, Storage i termostatów |
+| cecha 16 `ClientsAliveTime` (spoza XML) | analiza firmware | pełne | `clu.cpp`, `clu_model.cpp` (`set_alive_time`) | domyślnie 60; tylko przechowywana, jak w CLU |
+| cecha 17 `FirmwareVersion` | XML, P-19b | pełne | `clu_status.cpp` (`read_text_status`) | stała `05.15.24-2635` (D-01), nie wersja openClu |
+| cecha 18 `UseCloud` | XML, P-19b | poza zakresem (chmura) | komórka | wartość z `OnInit`, bez skutku |
+| cecha 19 `CloudConnection` | XML, P-19b | poza zakresem (chmura) | `clu_status.cpp` (`read_text_status`) | zawsze `false` |
+| cecha 20 `VoltageFrequency` | XML, P-19b | pełne | komórka | CLU wysyła ją do modułów; openClu tylko przechowuje (A-3) |
+| cecha 21 `DefaultVoltageValue` | XML, P-19b | pełne | komórka | jw. (A-3) |
+| cecha 22 `NTPServer` | XML | pełne | `clu_status.cpp` (`read_text_status`), `clu.cpp` (`write`) | wspólna z ustawieniem `ntp_server` (D-23); limit 99 znaków |
+| cecha 23 `TimeZone` | XML | pełne | `clu_status.cpp` (`read_text_status`), `clu.cpp` (`write`) | D-23; reguły POSIX stref to hipoteza |
+| cecha 24 `QoS` | XML | pełne | `clu.cpp` (`write_model`), `clu_model.cpp` (`qos_accepts`) | przyjmuje tylko 0 i 1, w pamięci RAM; skutek w wierszu QoS rozdz. 3.1 |
+| cecha 25 `PrimaryDNS` | XML | pełne | komórka | CLU stosuje podany adres; openClu przechowuje tekst, a DNS bierze z ustawień sieci (`ip_dns1`) (A-3) |
+| cecha 26 `SecondaryDNS` | XML | pełne | komórka | jw. (`ip_dns2`) (A-3) |
+| cecha 27 `BusVoltage` | XML, P-19b | pełne | `clu_status.cpp` (`read_model`), `clu.cpp` (`measure`), `clu_model.cpp` | stałe 24,0 V mierzone raz na sekundę (A-5); 0,0 przez pierwszą sekundę po starcie skryptu |
+| cecha 28 `BusVoltageSensitivity` | XML | pełne | `clu.cpp`, `clu_model.cpp` | 0,5 od startu |
+| cecha 29 `MaxBusVoltage` | XML | pełne | jw. | 25,0 |
+| cecha 30 `MinBusVoltage` | XML | pełne | jw. | 23,0 |
 | cecha 31 `TelnetLogLevel` | XML, F-62 | pełne | `clu.cpp` (`read_status`, `write`) | – |
-| cecha 32 `TelnetLogLevelDev` (not in the OM XML) | F-88; `lLocalCluClass_Properties` (`dump:33048`), `lLocalCluClass_TelnetLogLevelDev` (`dump:273895`) | pełne | `clu.cpp` (`kTelnetLogLevelDevIndex`) | 0.1.253; a script reaches it only as `CLU:get(32)` / `CLU:set(32, n)` |
-| cecha 33 `ZWaveRouting` | XML; 5.15.24 `FUN_00096a82` N:111715 | pełne | `clu.cpp` (`write_model`), komórka | 0.1.276: `set` stores only 0 and 1; no Z-Wave behind it (D-22) |
-| cecha 34 `MeasurementKey` | XML; 5.15.24 `FUN_00096ada` N:111741, `FUN_000c0e10` (strncpy 32) | pełne | `clu.cpp` (`read_model`, `write_model`) | 0.1.276: up to 32 characters, `get` gives the key or `nil` when empty (the CLU "flag" is the first byte of the key, Z-193); also `getMeasurementKey()` and `req_get_measurementkey` (3.1); cleared on a script load |
-| cecha 35 `LastMeasurementSendTime` | XML; 5.15.24 `FUN_00096b22` N:111767 | pełne | `clu.cpp` (`read_model`) | 0.1.276: `nil` (nothing is ever sent; timestamp 0 on the CLU gives `nil`) |
-| metoda 0 `AddToLog` | XML, F-63 | pełne | `clu.cpp`, `src/grenton/script/clu/clu_log.cpp` | 0.2.26 (P-17): with LOGS.ON the text and CRLF appended to `a:\LOG.TXT`; without it the console line `Log PRINT ONLY: [text]` only; `nil` |
-| metoda 1 `ClearLog` | XML, F-63 | pełne | `clu.cpp` | 0.2.26 (P-17, operator NEW-1): like the CLU – the file is reopened in append mode, its content stays |
-| metoda 2 `SetDateTime` | XML, `dump:274969` | pełne | `clu.cpp` (`execute`) | – |
+| cecha 32 `TelnetLogLevelDev` (spoza XML) | F-88 | pełne | `clu.cpp` (`kTelnetLogLevelDevIndex`) | dostępna tylko jako `CLU:get(32)` / `CLU:set(32, n)` |
+| cecha 33 `ZWaveRouting` | XML | pełne | `clu.cpp` (`write_model`), komórka | przyjmuje 0 i 1; bez Z-Wave (D-22) |
+| cecha 34 `MeasurementKey` | XML | pełne | `clu_status.cpp` (`read_model`), `clu.cpp` (`write_model`) | do 32 znaków; pusty daje `nil`; kasowany przy wczytaniu skryptu |
+| cecha 35 `LastMeasurementSendTime` | XML | pełne | `clu_status.cpp` (`read_model`) | `nil`, bo nic nie jest wysyłane |
+| metoda 0 `AddToLog` | XML, F-63 | pełne | `clu.cpp`, `src/grenton/script/clu/clu_log.cpp` | z `LOGS.ON` dopisuje do `a:\LOG.TXT`, bez niego tylko linia na konsoli |
+| metoda 1 `ClearLog` | XML, F-63 | pełne | `clu.cpp` | jak w CLU zawartość pliku zostaje |
+| metoda 2 `SetDateTime` | XML | pełne | `clu.cpp` (`execute`) | – |
 | metoda 3 `StartZWaveInclusion` | XML | poza zakresem (D-22) | `clu.cpp` (`execute`) | zwraca `nil` |
 | metoda 4 `StopZWaveInclusion` | XML | poza zakresem (D-22) | `clu.cpp` (`execute`) | jw. |
 | metoda 7 `StartZWaveExclusion` | XML | poza zakresem (D-22) | `clu.cpp` (`execute`) | jw. |
 | metoda 8 `StopZWaveExclusion` | XML | poza zakresem (D-22) | `clu.cpp` (`execute`) | jw. |
-| metoda 25 `SetPrimaryDNS` (`set(25)`) | XML | pełne | komórka | jak cecha 25; pełne by operator decision 2026-10-12: remaining differences not relevant |
-| metoda 26 `SetSecondaryDNS` (`set(26)`) | XML | pełne | komórka | jak cecha 26; pełne by operator decision 2026-10-12: remaining differences not relevant |
+| metoda 25 `SetPrimaryDNS` (`set(25)`) | XML | pełne | komórka | jak cecha 25 |
+| metoda 26 `SetSecondaryDNS` (`set(26)`) | XML | pełne | komórka | jak cecha 26 |
 | metoda 31 `SetTelnetLogLevel` (`set(31)`) | XML, F-62 | pełne | `clu.cpp` (`write`) | – |
-| metoda 6 `DumpDebug` (`execute(6, "debug")`, spoza XML) | F-20; `dump:275197` (RAM-dysk, zapis `m:debug.bin`) | częściowe | `clu.cpp` (`execute`) | zwraca `nil` (jak CLU); `m:\DEBUG.BIN` 0 B (CLU debug log pusty w pomiarach); Z-95 zamknięte (0.1.227); returns nil like the CLU, but writes no `m:\DEBUG.BIN` (I-4) |
-| zdarzenie 0 `OnInit` | XML, F-47 | pełne | `script_load.cpp` (`Vm::run_on_init`) | 0.1.246 (Z-50): a waiting `OnInit` continues after the start like any coroutine |
-| zdarzenie 8 `OnBusVoltageChange` | XML; `l_local_clu_bus_voltage` `dump:275302–275410`, `AnalogIn_UpdateValue` `dump:147829` | pełne | `clu.cpp` (`measure`), `clu_model.cpp` (`measure_bus`) | 0.1.276 (P-20): once ~1 s after each script start (0 → 24 V); whether the CLU's first measurement after boot comes before Init is a hypothesis (Z-196) |
-| zdarzenie 9 `OnBusVoltageLower` | XML; `AnalogIn_CheckDirection` `dump:147903` | pełne | jw. | 0.1.276: never with the constant 24 V |
-| zdarzenie 10 `OnBusVoltageRise` | XML; jw. | pełne | jw. | 0.1.276: with OnBusVoltageChange after each start |
-| zdarzenie 11 `OnBusVoltageOutOfRange` | XML; `AnalogIn_CheckRange` `dump:147964` | pełne | jw. | 0.1.276: checked only after a change, so Min/Max set around 24 V in `OnInit` count at the first measurement; later changes of Min/Max raise nothing while the value stays 24 V (as the CLU) |
-| zdarzenie 12 `OnBusVoltageInRange` | XML; jw. | pełne | jw. | 0.1.276: like the CLU, only back from out of range after a change |
-| zdarzenie 13 `OnTimeChange` | XML; DUMP `useful-source.c:4657–4663`, `is_time_changed` (`dump:275966`): co 1 s, gdy czas lokalny skoczył o więcej niż 60 s (`ON_TIME_CHANGE_EVENT_OFFSET_SEC`, ASM 0x98f48 `CMP R0,#61`); 5.15.24 img:0x9774e–0x97782 (counter 10 → every 11 ticks) | pełne | `clu.cpp:check_time_change`, `clu_tick` | F-77; Z-99 zamknięte (0.1.226); 0.1.276: every 1.1 s (11 ticks), the baseline is taken from the emulated 1970 clock, so the CLU NTP point that switches it to the system time fires the event |
+| metoda 6 `DumpDebug` (`execute(6, "debug")`, spoza XML) | F-20 | częściowe | `clu.cpp` (`execute`) | zwraca `nil` jak CLU, ale nie zapisuje `m:\DEBUG.BIN` (I-4) |
+| zdarzenie 0 `OnInit` | XML, F-47 | pełne | `script_load.cpp` (`Vm::run_on_init`) | – |
+| zdarzenie 8 `OnBusVoltageChange` | XML | pełne | `clu.cpp` (`measure`), `clu_model.cpp` (`measure_bus`) | raz, ok. 1 s po każdym starcie skryptu (0 → 24 V) |
+| zdarzenie 9 `OnBusVoltageLower` | XML | pełne | jw. | nigdy przy stałych 24 V |
+| zdarzenie 10 `OnBusVoltageRise` | XML | pełne | jw. | razem z `OnBusVoltageChange` po każdym starcie |
+| zdarzenie 11 `OnBusVoltageOutOfRange` | XML | pełne | jw. | sprawdzane tylko po zmianie wartości, jak w CLU |
+| zdarzenie 12 `OnBusVoltageInRange` | XML | pełne | jw. | jw. |
+| zdarzenie 13 `OnTimeChange` | F-77: co 1,1 s, gdy czas lokalny skoczył o ponad 60 s | pełne | `clu.cpp` (`check_time_change`, `clu_tick`) | przejście z zegara 1970 na czas systemowy w punkcie NTP wywołuje zdarzenie |
 
 ### 3.4 Środowisko Lua
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
 | Lua 5.3, `lua_Integer` 64 bity | F-30, P-10 | pełne | `lib/vendor/lua` (5.3.6) | D-02 |
-| biblioteka `base` | `loadedlibs`, `dump:39426` | pełne | `req_eval.cpp` (`open_clu_libs`) | – |
-| biblioteka `package` (`require`) | `dump:39426`; `searcher_Lua` `dump:438074`, `LUA_PATH_DEFAULT` `dump:40115` (F-90) | pełne | `script_files.cpp` (`file_searcher`), `clu_env.h` | 0.1.258: files on `a:` then `m:` (D-29); the not-found text has the two `m:` lines more than on the CLU (A-27); 0.2.26: chunk `@a:\<name>.lua` and the file name as the loader's second value like `searcher_Lua` |
-| biblioteki `coroutine`, `table`, `string`, `math`, `utf8` | `dump:39426`, AGENT 7.4 | pełne | `req_eval.cpp` (`open_clu_libs`) | – |
-| brak `io`, `debug` i `os` | `dump:39426` (`loadedlibs` 5.15.24 IMG 0x2637c), D-02 | pełne | `req_eval.cpp` (`open_clu_libs`) | Z-92 zamknięte; 0.2.26: `os` removed like the CLU (was `time`/`date`/`clock`) |
-| `log` = `_G`; `SYSTEM`, `OBJECT`, `log` w `package.loaded` (`require "SYSTEM"`) | `luaopen_llogging` dump:433701; `loadedlibs` IMG 0x2637c | pełne | `script_log.cpp` (`open_log_lib`), `script_load.cpp` (`install_script_api`) | 0.2.26: `luaL_requiref` order like the CLU |
-| `loadfile` / `dofile` z woluminów CLU | 5.15.24 `luaL_loadfilex` N:30903-30930 | częściowe | `script_files.cpp` (`lua_loadfile`, `lua_dofile`) | 0.2.26: `a:` / `m:` files through the store, chunk `@<name>`; open error text without the MQX `strerror` (A-53, Z-221); no name → empty chunk `=stdin` (I-26) |
-| kolejka zdarzeń Lua (`lua_cmd_system_event`) | F-47; `coroutine_man_process` dump:250454 | pełne | `event_queue.cpp` | 0.2.26: one FIFO queue for all objects, user and internal handlers, drained after every Lua call, poll step and tick (A-45 withdrawn, Z-206 closed) |
-| brak `bit32` | `dump:39426`, AGENT 7.4 | pełne | `linit.c` (`loadedlibs`) | bez `LUA_COMPAT_BITLIB` |
-| zmienna globalna `ff` = 255 | `_lua_predefine_constants`, `dump:445403` | pełne | `req_eval.cpp` (`open_clu_libs`) | 0.1.258, F-90 |
-| `OBJECT:new` | `lbase_libs`, `dump:31324` | pełne | `script_load.cpp` (`Vm::object_new`) | – |
-| metody obiektu `get`, `set`, `execute`, `add_event` | `lbase_libs`, AGENT 7.5 | pełne | `script_load.cpp` (`Vm::open_object_lib`, `Vm::install_script_api`) | – |
-| `OBJECT.get/set/execute/add_event` wołane z tabeli `OBJECT` | `lbase_libs`, AGENT 7.5 | pełne | `script_load.cpp` (`install_script_api`) | 0.1.258: six functions as `lbase_libs` (F-90, D-28) |
-| `equal` (w CLU wadliwe – AGENT 7.5) | `lBaseClass_Equal`, `dump:271773` | pełne | `script_load.cpp` (`object_equal`) | 0.1.258: always `true`, the CLU bug kept (F-90, D-28) |
+| biblioteka `base` | `loadedlibs` | pełne | `req_eval.cpp` (`open_clu_libs`) | – |
+| biblioteka `package` (`require`) | F-90 | pełne | `script_files.cpp` (`file_searcher`), `clu_env.h` | pliki z `a:`, potem z `m:` (D-29, A-27) |
+| biblioteki `coroutine`, `table`, `string`, `math`, `utf8` | `loadedlibs` | pełne | `req_eval.cpp` (`open_clu_libs`) | – |
+| brak `io`, `debug` i `os` | `loadedlibs`, D-02 | pełne | `req_eval.cpp` (`open_clu_libs`) | – |
+| `log` = `_G`; `SYSTEM`, `OBJECT`, `log` w `package.loaded` | `luaopen_llogging` | pełne | `script_log.cpp` (`open_log_lib`), `script_load.cpp` (`install_script_api`) | – |
+| `loadfile` / `dofile` z woluminów CLU | `luaL_loadfilex` | częściowe | `script_files.cpp` (`lua_loadfile`, `lua_dofile`) | tekst błędu otwarcia bez końcówki systemowej CLU (A-53); bez nazwy pliku pusty fragment (I-26) |
+| kolejka zdarzeń Lua | F-47 | pełne | `event_queue.cpp` | jedna kolejka FIFO dla wszystkich obiektów |
+| brak `bit32` | `loadedlibs` | pełne | `linit.c` (`loadedlibs`) | – |
+| zmienna globalna `ff` = 255 | F-90 | pełne | `req_eval.cpp` (`open_clu_libs`) | – |
+| `OBJECT:new` | `lbase_libs` | pełne | `script_load.cpp` (`Vm::object_new`) | – |
+| metody obiektu `get`, `set`, `execute`, `add_event` | `lbase_libs` | pełne | `script_load.cpp` (`Vm::open_object_lib`, `Vm::install_script_api`) | – |
+| `OBJECT.get/set/execute/add_event` wołane z tabeli `OBJECT` | `lbase_libs`, F-90 | pełne | `script_load.cpp` (`install_script_api`) | D-28 |
+| `equal` (w CLU wadliwe) | `lBaseClass_Equal`, F-90 | pełne | `script_load.cpp` (`object_equal`) | zawsze `true`, błąd CLU zachowany (D-28) |
 | indeks spoza zakresu w `get/set/execute` → `nil` | F-42 | pełne | `script_load.cpp` (`Vm::stub_get`, `Vm::stub_set`) | – |
 | nieznany numer klasy → `nil` | F-41 | pełne | `script_load.cpp` (`Vm::object_new`) | – |
-| klasa znana CLU, bez wtyczki openClu → obiekt | F-41, D-18 | częściowe | `script_load.cpp` (`Vm::object_new`), `class_catalog.cpp` (`find_class`) | Z-90: zaślepka zliczana na pulpicie; openClu returns `nil` where the CLU builds an object; since 0.2.27 only element classes of modules outside the catalogue (A-34) are affected |
-| obiekt modułu (klasa 2) spoza listy urządzeń | `TFBus_CreateModule` `dump:355062`, `lModuleClass_Connected` `dump:276370` (F-91) | pełne | `module_obj.cpp`, `script_load.cpp` (`take_module_pool`) | 0.1.258: full object, `Connected` false, `nil` only for a full pool (66 / 160 / 128); dashboard „moduły spoza listy N” (D-28); Z-182 |
-| do 6 funkcji na zdarzenie | P-15 (`L_BASE_REFS_FOR_EVENT`) | pełne | `script_load.cpp` (`Vm::stub_add_event`) | – |
-| liczba różnych zdarzeń na obiekt | 16 wektorów, numer ≥ 16 → `nil` (`lBaseClass_AddEventHandler`, `dump:271466`, `CMP R4,#16`) | pełne | `script_load.cpp` (`stub_add_event`), `clu_env.cpp` | 0.1.258: low byte of the number, ≥ 16 and a non-function → `nil` (F-90) |
-| argumenty funkcji zdarzenia: `sender` i `event_args` | `dump:385598–385658` (`push_event_args`); AGENT 8.2, 8.3, 13.4; `useful-source.c:4837, 4962`; F-72 | pełne (DIN/DOUT OnChange z args; inne zdarzenia z sender bez tabeli) | `script_jobs.cpp`, `class_catalog.h` | Z-91 zamknięte 0.1.223 |
-| zdarzenia i `OnInit` w korutynach, brak wolnej → zdarzenie przepada | F-47 | pełne | `script_jobs.cpp` (`Vm::spawn_fn`) | licznik w statusie |
+| klasa znana CLU, bez obsługi w openClu → obiekt | F-41, D-18 | częściowe | `script_load.cpp` (`Vm::object_new`), `class_catalog.cpp` (`find_class`) | openClu zwraca `nil` tam, gdzie CLU tworzy obiekt; dotyczy tylko klas elementów modułów spoza katalogu (A-34) |
+| obiekt modułu (klasa 2) spoza listy urządzeń | F-91 | pełne | `module_obj.cpp`, `script_load.cpp` (`take_module_pool`) | pełny obiekt z `Connected` = false (D-28, A-10); strona Przegląd pokazuje liczbę takich modułów |
+| do 6 funkcji na zdarzenie | P-15 | pełne | `script_load.cpp` (`Vm::stub_add_event`) | – |
+| liczba różnych zdarzeń na obiekt | 16 wektorów, numer ≥ 16 → `nil` (F-90) | pełne | `script_load.cpp` (`stub_add_event`), `clu_env.cpp` | – |
+| argumenty funkcji zdarzenia: `sender` i `event_args` | F-72 | pełne | `script_jobs.cpp`, `class_catalog.h` | `OnChange` wejść i wyjść dostaje tabelę argumentów, pozostałe zdarzenia tylko `sender` |
+| zdarzenia i `OnInit` w korutynach; brak wolnej korutyny gubi zdarzenie | F-47 | pełne | `script_jobs.cpp` (`Vm::spawn_fn`) | licznik na stronie Przegląd |
 | limit korutyn 256 | P-15 | pełne | `app_config.h` (`cfg::kGrentonMaxCoroutines`) | – |
-| `SYSTEM.Init` | `system_funcs` (DUMP `l_system_init`; 5.15.24 N:142606-142615) | pełne | `script_load.cpp` (`system_init`) | 0.2.26: one `nil` result, the first call checks `a:\CONFIG.TXT` (missing with MAIN.LUA → BAD_M.LUA and restart, `lSystem_ReadConfigTxt`), OnInit with `{3456}` 100 ms after the start and the timers unblocked after it; no TF-Bus wait (I-25), no CONFIG.TXT read-back (I-27) |
-| `SYSTEM.Loop` | `l_system_loop`, F-40 | pełne | `script_load.cpp` (`Vm::system_loop`) | D-04; full GC above 2200 KB (`clu_env::gc_due`, dump 377478-377493, 0.5.22 Z-847); threshold above the 2 MB Lua limit of openClu (A-9), so never reached |
-| `SYSTEM.Wait` | `l_system_wait`, F-43 | pełne | `script_load.cpp` (`system_wait`) | outside a coroutine up to 30 000 ms with watchdog feeds (D-30, operator decision 2026-10-12); 0.5.22: caller's arguments kept, index 2 read as the start (a text is a Lua error at the resume), end strictly after the timeout (Z-847) |
-| `SYSTEM.clientRegister` | F-34 | pełne | `script_load.cpp` (`system_client_register`) | 0.1.246: no 1024 B limit (Z-13, Z-49); openClu bound 16 KB (behaviour above it accepted, D-44) |
+| `SYSTEM.Init` | `l_system_init` | pełne | `script_load.cpp` (`system_init`) | bez czekania na moduły TF-Bus (I-25) i bez odczytu zwrotnego `CONFIG.TXT` (I-27) |
+| `SYSTEM.Loop` | F-40 | pełne | `script_load.cpp` (`Vm::system_loop`) | D-04 |
+| `SYSTEM.Wait` | F-43 | pełne | `script_load.cpp` (`system_wait`) | poza korutyną najwyżej 30 000 ms (D-30, A-28) |
+| `SYSTEM.clientRegister` | F-34 | pełne | `script_load.cpp` (`system_client_register`) | raport do 16 KB (D-44, A-29) |
 | `SYSTEM.clientDestroy` | F-34 | pełne | `script_load.cpp` (`Vm::system_client_destroy`) | – |
-| `SYSTEM.fetchValues` | F-34, AGENT 7.7 | pełne | `script_load.cpp` (`Vm::system_fetch_values`) | – |
-| `SYSTEM.mqttRegister`, `SYSTEM.mqttDestroy` | `system_funcs`, AGENT 13.8 | pełne | `script_load.cpp` (`Vm::system_mqtt_register`, `Vm::system_mqtt_destroy`) | see 3.1 (0.2.23); Z-49 |
-| `logError`, `logWarning`, `logInfo`, `logDebug`, `print` | `llogging_libs`, `dump:33273`; F-66, F-67 | pełne | `script_log.cpp` (`lua_logError` … `lua_logDebug`) | – |
-| `checkAlive()` | F-39 (funkcja z `main.lua`) | pełne | `a:\MAIN.LUA` | 0.2.26 (P-20): defined by `main.lua` itself like on the CLU (PROD `"0d1cef01"`); the emergency script defines its own |
-| główny wątek `main.lua` (`coroutine.isyieldable`, `coroutine.running`) | `Lua_Execute` N:180729-180770 | pełne | `script_files.cpp` (`co_isyieldable`, `co_running`), `script_jobs.cpp` | 0.2.26: `main.lua` runs as openClu's main job (a coroutine, D-04); the two functions answer for it what the CLU main thread answers (operator NEW-9) |
-| `setVar`, `getVar`, `toboolean`, `_type` | F-38 (generuje OM w `om.lua`) | pełne | – | przychodzą z `om.lua` |
-| `_fresk` (źródła termostatu) | AGENT 13.6; `luaHlp_evalLuaStringValue` us:354, `luaHlp_getLuaValue` us:374 | pełne | `lua_value/lua_value.cpp` | 0.2.20: `"_fresk = " .. expr`, global visible to scripts, shared by every evaluation; used by the Thermostat Source / Control / fans |
-| pamięć Lua | bez limitu (`l_alloc = sys_realloc`, komentarz przy `cfg::kGrentonLuaHeapMaxBytes` w `app_config.h`) | pełne | `app_config.h` (`cfg::kGrentonLuaHeapMaxBytes`) | 2 MB PSRAM, decyzja operatora 2026-10-08; full by operator decision 2026-10-12 (D-31) |
-| czas pracy korutyny bez oddania sterowania | no limit: `coroutine_man_process` (`dump:250454`) calls plain `lua_resume` without a hook, no `lua_sethook` in the dump; the only Lua-related watchdog is `tick_timers` (`dump:358629`) `watchdog_feed_task(30000)` around timer callbacks | pełne | `app_config.h` (`kGrentonLuaSliceMs`, `kGrentonLuaPaceMs`), `script_jobs.cpp` (`arm_slice`), `req_eval.cpp` (`time_hook`) | 10 000 ms since 0.1.258 (D-31, operator decision 2026-10-12, full by that decision; was 5000 ms); the hook feeds the task watchdog and yields one tick every 100 ms; also for events, OnInit and coroutines resumed after `SYSTEM.Wait` (counter `lua_slice_timeouts` on the dashboard) |
-| czas wczytania skryptów i `OnInit` | bez limitu (F-43) | pełne | `app_config.h` (`kGrentonLuaLoadMaxMs`) | 5000 ms since 0.1.258 (D-31, operator decision 2026-10-12, full by that decision; was 1409 ms, D-10) for the synchronous part only; since 0.1.246 the project counts as started once `OnInit` is spawned and a waiting `OnInit` runs under the slice (Z-50, `lClientClass_OnInitConfirmation`, dump:275417) |
-| najwyżej 400 obiektów | `maxObjects=400` (F-02) | pełne | `req_eval.h` (`Vm::kMaxStubs`) | – |
+| `SYSTEM.fetchValues` | F-34 | pełne | `script_load.cpp` (`Vm::system_fetch_values`) | – |
+| `SYSTEM.mqttRegister`, `SYSTEM.mqttDestroy` | `system_funcs` | pełne | `script_load.cpp` (`Vm::system_mqtt_register`, `Vm::system_mqtt_destroy`) | rozdz. 3.1 |
+| `logError`, `logWarning`, `logInfo`, `logDebug`, `print` | F-66, F-67 | pełne | `script_log.cpp` (`lua_logError` … `lua_logDebug`) | – |
+| `checkAlive()` | F-39 | pełne | `a:\MAIN.LUA` | definiuje ją sam `main.lua`, jak w CLU; skrypt awaryjny ma własną |
+| główny wątek `main.lua` (`coroutine.isyieldable`, `coroutine.running`) | `Lua_Execute` | pełne | `script_files.cpp` (`co_isyieldable`, `co_running`), `script_jobs.cpp` | `main.lua` działa jako korutyna (D-04), ale obie funkcje odpowiadają jak dla wątku głównego CLU |
+| `setVar`, `getVar`, `toboolean`, `_type` | F-38 | pełne | – | generuje je Object Manager w `om.lua` |
+| `_fresk` (źródła termostatu) | analiza firmware | pełne | `lua_value/lua_value.cpp` | – |
+| pamięć Lua | bez limitu | pełne | `app_config.h` (`cfg::kGrentonLuaHeapMaxBytes`) | 2 MB w PSRAM (D-31, A-9) |
+| czas pracy korutyny bez oddania sterowania | bez limitu | pełne | `app_config.h` (`kGrentonLuaSliceMs`, `kGrentonLuaPaceMs`), `script_jobs.cpp` (`arm_slice`), `req_eval.cpp` (`time_hook`) | 10 000 ms (D-31, A-9); licznik przekroczeń na stronie Przegląd |
+| czas wczytania skryptów i `OnInit` | bez limitu (F-43) | pełne | `app_config.h` (`kGrentonLuaLoadMaxMs`) | 5000 ms dla części synchronicznej (D-31, A-9) |
+| najwyżej 400 obiektów | F-02 | pełne | `req_eval.h` (`Vm::kMaxStubs`) | – |
 | najwyżej 100 klientów | P-15 | pełne | `script_load.cpp` (`kMaxClients`, `Vm::poll_clients`) | usuwany najstarszy |
 
 ### 3.5 Obiekty wirtualne CLU
 
-Lista obiektów wirtualnych `fv203` (F-02) i klasa Storage (bez XML, F-46). „PROD” – liczba
-obiektów w `om.lua` instalacji produkcyjnej. Since 0.2.27 every class has its plugin; the get / set / execute index
-and the class number of OBJECT:new are taken as a byte like the CLU (Z-209, N-2). Classes 49, 50 and 72 of the
-5.15.24 constructor are module classes (LED_CHANNEL / LED_CCT of LED_RGBW modules, the Z-Wave module), not virtual
-objects: they stay nil with the TF-Bus area 3.6 (A-34) and D-22.
+Lista obiektów wirtualnych z XML (F-02) i klasa Storage (bez XML, F-46). Każda klasa ma obsługę w openClu. Pule
+obiektów mają po 64 miejsca jak w CLU; kolejny `OBJECT:new` zwraca `nil` (A-56). Klasy 49, 50 i 72 to klasy modułów,
+nie obiekty wirtualne, i należą do rozdz. 3.6.
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| `Timer` (klasa 6) | `object_timer_v1.xml`; PODR `timer.txt` (s. 141); `lTimerClass_Create` N:114156 | pełne | `timer/timer.cpp` | 4 cechy, metody `Start/Stop/Pause` i `SetTime/SetMode` (`set`), 4 zdarzenia; 0.2.27: pool of 64 like `lTimerClass_Create` – the 65th `OBJECT:new(6)` is nil and counted on the dashboard (`pool_full`), every Timer is ticked (F-75 corrected); PROD 8; 0.5.22: internal change vector 4 with the CLU argument (Start, Stop, Pause, expiry, Time/Mode set; Z-834) |
-| `Storage` (klasa 44) | F-46 (`lStorage_Methods`); 5.15.24 N:125096-125440, N:151048-151400 | pełne | `storage/storage.cpp` | 0.2.26 (P-10) like 5.15.24: any key bytes up to 100, value 1000, CLU type bytes, boxes on demand under the 64 KB budget (A-54), RegisterFeature type check, restore and 0 results, 25 features per poll tick with the overflow lines, Erase; A-51, A-52. 0.2.27: properties 0 `Keys` (Storage_GetKeyList of 5.15.24: `{}` empty, INTEGER without a value text) and 1 `UsedSpace` (GFS accounting of the dump over the 64 KB budget, N-5; Z-229); 0.5.22: RegisterObjectFeature index d2uiz printed `%d`, Keys set answers the key list (Z-846); PROD 1 |
-| `Thermostat` (klasa 18) | `object_thermostat_v2.xml`; PODR `thermostat.txt`; CLU 5.15.24 `lTermostatClass_*` (N:120700-122160, img 0x23434) | pełne | `thermostat/thermostat*.cpp` | 0.2.20 like CLU 5.15.24: 26 features with FanCoil / FanController, codes, events, AUTO/HOLIDAY flags and heat-up, hidden Scheduler, recalculation by events and the 1 s poll, control function, pool 64, record NORMAL / HOLIDAY / flags (A-36 crash paths). 0.2.26: recalculation from the Lua event queue and the CLU poll tick, record TERMOSTAT in `a:\SETTINGS.USR` with MD5 (normal, holiday, flags). 0.2.27: the pool of 64 shared with MultiFanACThermostat (46); hypotheses Z-205; PROD 10 |
-| `PresenceSensor` (klasa 40) | `object_presence_sensor_v2.xml`; PODR `presence.txt`; 5.15.24 N:124701-125095, N:150427-150855 | pełne | `presence/presence*.cpp` | 0.2.27 like CLU 5.15.24: core Start / Stop / Kick / Undetect / SetLocked / Update in uint32 RTC seconds, OnStart / OnStop on every call, State 0 ignored, Mode byte, the 1 s object timer, pool 64 (A-56, Z-225); PROD 17 |
-| `Calendar` (klasa 15) | `object_calendar_v1.xml`; PODR `calendar.txt`; `save_or_restore_calendar_data` US:7043-7083; 5.15.24 N:119470-119740 | pełne | `calendar.cpp` | CRON, trwałość (0.1.212); 0.2.26: rule set like `set_new_rule`, record CAL (rule 300 B, state) in `a:\SETTINGS.USR` with MD5, id = pool index (Z-223). 0.2.27: 1000 ms object timer on the local CLU RTC with the `tm_min` latch, method 2 SetRule (boolean), change vector 4, SinceLastRun unsigned, ToNextRun without the rule check, pool 64; CancelNext clamp A-35; PROD 4; 0.3.40: ToNextRun as lua_crone_next_run, parser as parse_field (CO-2, CO-4); 0.5.22: a failed rule leaves the fields parsed before the error live (Z-841) |
-| `Scheduler` (klasa 16) | `object_scheduler_v1.xml`; PODR `scheduler.txt`; CLU 5.15.24 `lHarmonogramClass_*` (N:119740-120115) | pełne | `scheduler/scheduler.cpp`, `schedule_rule.cpp` | 0.2.20 like CLU 5.15.24: pool 64 with the hidden Schedulers, 10 s timer, Data codes and partial update, exact value, events, record Data + state. 0.2.26: record HARM in `a:\SETTINGS.USR` with MD5 like the CLU; hypotheses Z-205; PROD 2 |
-| `SunriseSunsetCalendar` (klasa 39) | `object_sunrise_sunset_calendar_v3.xml`; PODR `sunrise-sunset.txt`; 5.15.24 N:124145-124700, N:149520-150426 | pełne | `sunrise/solar.cpp`, `sunrise/sunrise.cpp` | 0.2.27 like CLU 5.15.24: `calculateSolarTime` with its float / double mix, offsets (8 branches), 1 s event check with the 3-minute windows, UTC / local texts and timestamps with the day correction, pool 64 (A-56); hypotheses Z-227; PROD 1 |
-| `PIDcontroller` (klasa 14) | `object_PIDcontroller_v1.xml` (bez rozdziału w podręczniku); 5.15.24 N:120115-120569 | pełne | `pid/pid_core.cpp`, `pid/pid.cpp` | 0.2.27 like CLU 5.15.24: identification stages 1 / 2, Kaczmarz and PID in single precision, duty-cycle output on the 100 ms timer, codes 100 / 101 / 102 / 201 / 202, Pause (method 3) and DutyCycle (12) outside the XML, a nil Source is a Lua error (N-3), pool 64; hypothesis Z-226; PROD 1; 0.5.22: Kp/Ki/Kd and A/B refuse before reading the argument, Mode via d2uiz, ×10000 in float (Z-836) |
-| `EventScheduler` (klasa 43) | `object_event_scheduler_v1.xml`; PODR `event-scheduler.txt`; 5.15.24 N:138142-138400, N:60380-61460; dump:144555-146620 | pełne | `event_scheduler/alarm_list.cpp`, `event_scheduler/event_scheduler.cpp` | 0.2.27 like CLU 5.15.24: 16 rules of 23 characters with the duplicate check, smallest free id, list ordered by masks, next-rule scan, OnEvent once per minute, DeleteAllRules (method 9), rules in `a:\SETTINGS.USR` (type 0x2b, N-4), pool 64 |
-| `MultiFanACThermostat` (klasa 46) | `object_multi_fan_ac_thermostat_v1.xml`; PODR `multifan-ac-thermostat.txt`; `FUN_000a4a84` N:121194 | pełne | `thermostat/thermostat.cpp` | 0.2.27: the Thermostat class with class byte 46 (same tables, Init and pool of 64 as class 18, like the CLU) |
-| `Statistics` (klasa 47) | `object_statistics_v1.xml`; PODR `statistics.txt`; 5.15.24 N:122183-122432, lmeasure img 0xc0f8e-0xc1d10 | pełne | `statistics/measure.cpp`, `statistics/statistics.cpp` | 0.2.27 like CLU 5.15.24: Value accepted only by the local engine (state and type paths, binary clamp, meter), StatisticState with the unit of the state and the fixed types, Load, types and subtype, pool of 64 shared with 48 (A-56); cloud sending not emulated (A-6, A-21); hypotheses Z-228 |
-| `StatisticsPulse` (klasa 48) | `object_statistics_pulse_v1.xml`; PODR `statistics-pulse.txt` | pełne | `statistics/statistics.cpp` | 0.2.27: the tables of class 47; TriggerPulse with OnPulseTriggered on every call, Value = count × Load in state 2, count in state 10 |
-| `Push` (klasa 31) | `object_push_v1.xml`; PODR `push.txt`; 5.15.24 N:129933-130296 | pełne | `push/push.cpp` | 0.2.27 like a CLU without a cloud connection (A-21, N-6): texts 1..500, interval, queue of 10 with OnOverflow, no OnSend, LastSendTime nil, pool 64 |
-| `CLU_GATE_MODBUS` identity (`grenton_identity` `gate-modbus`): fwType 1, fwApiVer 0x578, hwType 0x12, hwVer 2, firmware `1.4.1-2334`, `config.txt` / CONFIG.JSON, no TF-Bus modules | `docs/gate-modbus/modbus.md` 1.1-1.2 (XML fv578, manual) | częściowe | `lib/proto/grenton_proto/src/grenton_descriptors.h`, `src/grenton/script/gate/gate_identity.cpp`, `src/grenton/modules/catalog.cpp` | 0.3.11: discovery and files with the GATE numbers; first line `00000001` and no module lines are hypotheses, exact FirmwareVersion text open (Z-539); object pool of the board (A-65) |
-| GATE CLU object (class 0, fv578): 19 features, 6 methods, OnInit at address 1 | `clu_GATE_MODBUS_…_fv00000578_…xml`; `docs/gate-modbus/modbus.md` 2 | częściowe | `lib/clu/gate_objects/src/gate_clu.cpp` | 0.3.11: indices from the generated table; UseCloud / CloudConnection read false, OverloadDetection stored only (A-64); setter ranges outside the XML range change nothing (Z-550); ResetReason mapping and TelnetBusLogLevel lines open (Z-539) |
-| GATE `Timer` v2 (class 6, `className` GATE) | `object_gate_timer_v2.xml`; `docs/gate-modbus/modbus.md` 3 | pełne | `lib/clu/gate_objects/src/gate_timer.cpp`, `lib/clu/clu_objects/src/timer/timer_core.cpp` | 0.3.11: CLU Timer logic without Pause, OnPause, Value and state 2 |
-| GATE `ModbusRTU` (class 203): 22 features, setters 0–21, ReadValue / WriteValue, 4 events | `object_modbus_rtu_v1.xml`; `docs/gate-modbus/modbus.md` 4-7 | częściowe | `lib/clu/gate_objects/src/modbus_rtu/`, `src/grenton/script/gate/gate_modbus.cpp` | 0.3.13: ranges, polling, waiting ReadValue / WriteValue, conversion, ErrorCode, events, initial read / write, FrameSpace, first enabled RS485 bus; per-object serial format (A-66); open: rounding and out-of-range sets (Z-531), poll order, retries, frame-space rule (Z-532), error and event details (Z-534, Z-535), conversion details (Z-536), start timing (Z-537), no-bus / abort code (Z-551); float 16/48 starts emergency mode after the load (M:6304); frame faults -3 / -4 / -5 per the XML |
-| GATE `ModbusSlaveConfigRTU` (class 202, maxInstances 1): 3 features, setters 1–3 | `object_modbus_config_v1.xml`; `docs/gate-modbus/modbus.md` 8.1-8.2 | częściowe | `lib/clu/gate_objects/src/modbus_slave/`, `src/plugins/rs485/rs485_slave.cpp` | 0.3.14: XML lists, the object turns the first enabled RS485 bus into a slave with its speed / parity / stop bits and silences the ModbusRTU objects (M:5830-5832); a second object is nil (Z-538); reply latency up to one cluio period (Z-554) |
-| GATE `ModbusSlaveRTU` (class 204): 9 features, setters 2–9, SetValue, OnValueChange | `object_modbus_slave_rtu_v1.xml`; `docs/gate-modbus/modbus.md` 8.3 | częściowe | `lib/clu/gate_objects/src/modbus_slave/`, `lib/proto/modbus_rtu/src/modbus_slave.cpp`, `src/plugins/rs485/` | 0.3.14: map of the objects (unit, table, address, width, endianness), FC 1-6, 15, 16 with exceptions 1/2/3, master write → Value + OnValueChange, SetValue → read by a master, InitialValue; unit, unmapped-register, partial-write, SetValue-event and InitialValue rules are openClu choices (Z-538) |
-| GATE `ModbusClient` (class 205): 20 features, setters 1–18, ReadValue / WriteValue, 4 events | `object_modbus_client_v1.xml`; `docs/gate-modbus/modbus.md` 4-7, 8.4 | częściowe | `lib/clu/gate_objects/src/modbus_tcp/`, `lib/clu/gate_objects/src/modbus_master/`, `lib/proto/modbus_rtu/src/modbus_tcp.cpp`, `src/grenton/script/gate/gate_modbus_tcp.cpp` | 0.3.15: the ModbusRTU object logic (shared code) over Modbus TCP: SocketAddress `IP[:port]` (502), unit id 0-255 (default 255), ResponseTimeout 1500 for connect and answer, -7 for a failed connection; the ModbusRTU open points apply (Z-531 … Z-537); connection handling (one connection per server address, opened on the first request, closed after a failure, one transaction at a time on it) and the 4-socket budget (I-21) are openClu choices (Z-538); `Modbus` / `ModbusValue` (200, 201) are maxInstances 0 on fv578 (not creatable, Z-539) |
-| GATE `ModbusServer` (class 206): 10 features, setters 1–9, SetValue, OnValueChange | `object_modbus_server_v1.xml`; `docs/gate-modbus/modbus.md` 8.3-8.4 | częściowe | `lib/clu/gate_objects/src/modbus_tcp/`, `lib/proto/modbus_rtu/src/modbus_slave.cpp`, `src/grenton/script/gate/gate_modbus_tcp.cpp` | 0.3.15: the ModbusSlaveRTU map and rules over Modbus TCP (Port default 502, unit id default 255), one listener per Port; master write → Value + OnValueChange at once, SetValue → read by a master; listener per port, number of clients (up to the 4-socket budget, I-21), idle close after 60 s and the unit / unmapped-register rules are openClu choices (Z-538) |
-| Obiekty bramek i integracji: `HttpListener`, `HttpRequest` (120, 121), `Satel`, `SatelZone`, `SatelInput`, `SatelOutput`, `Zone`, `Input`, `Output` (100–103), `Jablotron…` (150–153), `Sonos` (260), `MusicCast` (261), `HEOS` (262), `DenonMarantzAVR` (264), `CoolMasterNet` (250), `CoolMaster` (252) | XML `object_*.xml` | poza zakresem (plan etapu 4, rozdz. 13) | – | obiekty `GATE_ALARM`, `GATE_HTTP` i integracji, nie ma ich na liście obiektów `fv203` (F-02) |
+| `Timer` (klasa 6) | XML, `lTimerClass_Create` | pełne | `timer/timer.cpp` | 4 cechy, metody `Start/Stop/Pause`, `SetTime/SetMode`, 4 zdarzenia |
+| `Storage` (klasa 44) | F-46 | pełne | `storage/storage.cpp` | klucz do 100 B, wartość do 1000 B, budżet 64 KB (A-54); A-51, A-52 |
+| `Thermostat` (klasa 18) | XML, `lTermostatClass_*` | pełne | `thermostat/thermostat*.cpp` | 26 cech, ukryty Scheduler, zapis w `a:\SETTINGS.USR`; ścieżki awarii CLU nie są odtwarzane (A-36, A-47) |
+| `PresenceSensor` (klasa 40) | XML | pełne | `presence/presence*.cpp` | – |
+| `Calendar` (klasa 15) | XML | pełne | `calendar.cpp` | reguły CRON, zapis w `a:\SETTINGS.USR`; A-35, A-76, A-77 |
+| `Scheduler` (klasa 16) | XML, `lHarmonogramClass_*` | pełne | `scheduler/scheduler.cpp`, `schedule_rule.cpp` | zapis w `a:\SETTINGS.USR` |
+| `SunriseSunsetCalendar` (klasa 39) | XML | pełne | `sunrise/solar.cpp`, `sunrise/sunrise.cpp` | obliczenia z tą samą precyzją co w CLU |
+| `PIDcontroller` (klasa 14) | XML | pełne | `pid/pid_core.cpp`, `pid/pid.cpp` | – |
+| `EventScheduler` (klasa 43) | XML | pełne | `event_scheduler/alarm_list.cpp`, `event_scheduler/event_scheduler.cpp` | 16 reguł, zapis w `a:\SETTINGS.USR` |
+| `MultiFanACThermostat` (klasa 46) | XML | pełne | `thermostat/thermostat.cpp` | klasa Thermostat z numerem 46, wspólna pula |
+| `Statistics` (klasa 47) | XML | pełne | `statistics/measure.cpp`, `statistics/statistics.cpp` | bez wysyłki do chmury (A-6, A-21) |
+| `StatisticsPulse` (klasa 48) | XML | pełne | `statistics/statistics.cpp` | – |
+| `Push` (klasa 31) | XML | pełne | `push/push.cpp` | działa jak CLU bez połączenia z chmurą (A-21) |
+| Tożsamość `CLU_GATE_MODBUS` (ustawienie `clu_identity` = `gate-modbus`) | XML GATE; [gate-modbus/modbus.md](gate-modbus/modbus.md) | częściowe | `lib/proto/grenton_proto/src/grenton_descriptors.h`, `src/grenton/script/gate/gate_identity.cpp`, `src/grenton/modules/catalog.cpp` | discovery i pliki z numerami GATE; pierwsza linia `config.txt` i dokładny tekst wersji to hipotezy; A-65 |
+| Obiekt CLU bramki GATE (klasa 0): 19 cech, 6 metod | XML GATE | częściowe | `lib/clu/gate_objects/src/gate_clu.cpp` | cechy chmury zawsze wyłączone, `OverloadDetection` tylko przechowywana (A-64) |
+| `Timer` v2 bramki GATE (klasa 6) | XML GATE | pełne | `lib/clu/gate_objects/src/gate_timer.cpp`, `lib/clu/clu_objects/src/timer/timer_core.cpp` | – |
+| `ModbusRTU` (klasa 203): 22 cechy, `ReadValue` / `WriteValue`, 4 zdarzenia | XML GATE | częściowe | `lib/clu/gate_objects/src/modbus_rtu/`, `src/grenton/script/gate/gate_modbus.cpp` | pierwsza włączona magistrala RS485; niepotwierdzone na urządzeniu: kolejność odpytywania, ponowienia, szczegóły błędów i konwersji; A-66 |
+| `ModbusSlaveConfigRTU` (klasa 202) | XML GATE | częściowe | `lib/clu/gate_objects/src/modbus_slave/`, `src/plugins/rs485/rs485_slave.cpp` | zamienia magistralę RS485 w urządzenie podrzędne; opóźnienie odpowiedzi do jednego okresu zadania |
+| `ModbusSlaveRTU` (klasa 204) | XML GATE | częściowe | `lib/clu/gate_objects/src/modbus_slave/`, `lib/proto/modbus_rtu/src/modbus_slave.cpp`, `src/plugins/rs485/` | funkcje 1–6, 15, 16; reguły dla rejestrów spoza mapy to wybór openClu |
+| `ModbusClient` (klasa 205) | XML GATE | częściowe | `lib/clu/gate_objects/src/modbus_tcp/`, `lib/clu/gate_objects/src/modbus_master/`, `lib/proto/modbus_rtu/src/modbus_tcp.cpp`, `src/grenton/script/gate/gate_modbus_tcp.cpp` | logika `ModbusRTU` po Modbus TCP; obsługa połączeń to wybór openClu; najwyżej 4 gniazda (A-69) |
+| `ModbusServer` (klasa 206) | XML GATE | częściowe | `lib/clu/gate_objects/src/modbus_tcp/`, `lib/proto/modbus_rtu/src/modbus_slave.cpp`, `src/grenton/script/gate/gate_modbus_tcp.cpp` | jeden nasłuch na port; najwyżej 4 gniazda (A-69) |
+| Obiekty bramek i integracji: `HttpListener`, `HttpRequest`, `Satel…`, `Jablotron…`, `Sonos`, `MusicCast`, `HEOS`, `DenonMarantzAVR`, `CoolMasterNet`, `CoolMaster` | XML | poza zakresem | – | należą do innych bramek, nie do `CLU_ZWAVE_2` (F-02) |
 
 ### 3.6 Moduły TF-Bus
 
-Typy z `module_*.xml` (DISC rozdz. 5). Katalog openClu: `grenton_devices.cpp` `kTypes`. „PROD” – linie
-`config.txt` instalacji produkcyjnej (`<hwType>:<fwType>:<fwApiVer>`).
+Typy z plików `module_*.xml` Object Managera. Katalog openClu: `grenton_devices.cpp` (`kTypes`). W uwagach podano
+liczbę modułów danego typu w instalacji autora, bo to ona wyznacza kolejność uzupełniania braków.
 
 | Element | Oryginał (obiekty) | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| 0x1E `IO_MODULE_DIN_8` 02/02 | DIN×8, DOUT×8, PowerSupplyVoltage (DISC 5.1, F-37) | częściowe | `grenton_devices.cpp` (module type table), `io_din8.cpp`, `value_io/analog_in.cpp` | rozdz. 3.8 (Z-20, Z-21, Z-26, Z-51); 0.2.22: TF-Bus DIN gate, module Inertion filter on ESP pins, DOUT BLINK module time, hidden features (DIN 7, DOUT 3/4/5/7/8), PowerSupplyVoltage = AnalogIN; 0.2.37: ESP32 output channels like the module (off at start, kept over a CLU restart and loss, every DOUT write applied, I-14 resolved for DOUT); 0.2.43: physical inputs/outputs also through PCF857x expanders (same filter and output policy; relays without zero-cross sync, A-58); 0.2.26: `Value` after the module report (P-6); PROD 5 |
-| 0x1E `IO_MODULE_DIN_8` 02/01 | jw. | poza zakresem (A-34, operator 2026-10-14) | – | fwApi 01 = firmware 1.4.x, never offered |
-| najwyżej 48 modułów | `maxTfBusModules=48` (F-02) | pełne | `grenton_devices.h` (`kMaxBusModules`) | 0.2.26 (P-11): 1-Wire sensors are not counted here |
-| najwyżej 160 czujników 1-Wire | `OWR_MODULES_COUNT` (F-91) | pełne | `grenton_devices.h` (`kMaxSensors`) | 0.2.26 (P-11): list and port state grow on demand (PSRAM), 20 per hub (A-30) |
+| 0x1E `IO_MODULE_DIN_8` 02/02 | DIN×8, DOUT×8, PowerSupplyVoltage (F-37) | częściowe | `grenton_devices.cpp`, `io_din8.cpp`, `value_io/analog_in.cpp` | wejścia i wyjścia z pinów ESP32 albo ekspanderów PCF857x, filtr `Inertion` jak w module; przekaźniki bez synchronizacji z zerem sieci (A-58); szczegóły w rozdz. 3.8; u autora 5 |
+| 0x1E `IO_MODULE_DIN_8` 02/01 | jw. | poza zakresem (A-34) | – | firmware 1.4.x, nie jest oferowany |
+| najwyżej 48 modułów | F-02 | pełne | `grenton_devices.h` (`kMaxBusModules`) | czujniki 1-Wire nie są tu liczone |
+| najwyżej 160 czujników 1-Wire | F-91 | pełne | `grenton_devices.h` (`kMaxSensors`) | 20 na hub (A-30) |
 | 0x14 `DIGITAL_IN_DIN` 01 | DIN×9, PowerSupplyVoltage | brak | – | – |
 | 0x15 `RELAY_DIN_4` 01, 02 | DOUT×4, PowerSupplyVoltage | brak | – | – |
 | 0x16 `RELAY_DIN_2` 01, 02 | DOUT×2, PowerSupplyVoltage | brak | – | – |
 | 0x17 `ROLLER_SH_DIN` 01–03 | ROLLER_SHUTTER×1, PowerSupplyVoltage | brak | – | – |
-| 0x18 `LED_RGBW_DIN` 01, 03, 04 | LEDRGB, LED_CHANNEL×4, LED_CCT×2 (wg wersji), PowerSupplyVoltage | brak | – | PROD 3 (02/03) |
-| 0x19 `ANALOG_DIN` 01 | AnalogIN×7, AnalogOUT×4 | częściowe (0.1.249: catalogue, config.txt line, AnalogIN / AnalogOUT fields and events like lAnalogINClass / lAnalogOUTClass, AnalogOUT value channel; 0.1.250: the MQTT plugin is the data source of the inputs and publishes the outputs; 0.1.252: AnalogOUT HoldValue / Switch / SwitchOn / SwitchOff and the on_timer of the CLU (dump:299295-299783); 0.2.22: the output ramp of ANALOG_DIN 1.2.13 on ms time (Z-503 closed), no DAC calibration (A-49), hidden AnalogIN 7/8 and AnalogOUT 6/7 cells, AnalogIN7 = 24.0 V when unbound (N-8), 1-Wire hub rules of ANALOG_DIN 1.2.13; 0.2.42: an ESP32 ADC voltage channel as the source of AIN1–6 on the module grid and calibration (A-57); 0.3.41: a bound AnalogIN gets its last source value again after a script reload (A-12)) | `grenton_devices.cpp` (kAnalogDinPorts), `value_io/analog_in.cpp`, `value_io/analog_out.cpp`, `value_events/` | hub 1-Wire; PROD 1; 0.5.22: AnalogOUT HOLDVAL set by accept_new_value (Z-830) |
-| 0x1A `DIMMER_MOSFET_DIN` 01, 02 | DIMM×1 | brak | – | PROD 3 (02/02) |
-| 0x1B `TOUCH_PANEL_FM_8` 01 | BUTTON×8, PANEL, PANELSENSLIGHT, PANELSENSTEMP, PowerSupplyVoltage | brak | – | PROD 1 |
-| 0x1C `TOUCH_PANEL_FM_4` 01 | BUTTON×4, PANEL, PANELSENSLIGHT, PANELSENSTEMP, PowerSupplyVoltage | brak | – | PROD 1 |
-| 0x1D `LED_RGBW_FM` 01–03 | LEDRGB(W), LED_CHANNEL×4, DIN×2, LED_CCT×2 (wg wersji), PowerSupplyVoltage | brak | – | PROD 1 (02/03) |
-| 0x1F `RELAY_FM` 01, 02 | DIN×2, DOUT×2, PowerSupplyVoltage | brak | – | PROD 1 (02/02) |
+| 0x18 `LED_RGBW_DIN` 01, 03, 04 | LEDRGB, LED_CHANNEL×4, LED_CCT×2, PowerSupplyVoltage | brak | – | u autora 3 |
+| 0x19 `ANALOG_DIN` 01 | AnalogIN×7, AnalogOUT×4 | częściowe | `grenton_devices.cpp` (`kAnalogDinPorts`), `value_io/analog_in.cpp`, `value_io/analog_out.cpp`, `value_events/` | wejścia z kanału ADC ESP32 (A-57) albo z MQTT, wyjścia jako wartość publikowana przez wtyczkę; rampa wyjścia jak w module, bez kalibracji przetwornika (A-49); hub 1-Wire; u autora 1 |
+| 0x1A `DIMMER_MOSFET_DIN` 01, 02 | DIMM×1 | brak | – | u autora 3 |
+| 0x1B `TOUCH_PANEL_FM_8` 01 | BUTTON×8, PANEL, PANELSENSLIGHT, PANELSENSTEMP, PowerSupplyVoltage | brak | – | u autora 1 |
+| 0x1C `TOUCH_PANEL_FM_4` 01 | BUTTON×4, PANEL, PANELSENSLIGHT, PANELSENSTEMP, PowerSupplyVoltage | brak | – | u autora 1 |
+| 0x1D `LED_RGBW_FM` 01–03 | LEDRGB(W), LED_CHANNEL×4, DIN×2, LED_CCT×2, PowerSupplyVoltage | brak | – | u autora 1 |
+| 0x1F `RELAY_FM` 01, 02 | DIN×2, DOUT×2, PowerSupplyVoltage | brak | – | u autora 1 |
 | 0x20 `ROLLER_SH_FM` 01–03 | DIN×2, ROLLER_SHUTTER×1, PowerSupplyVoltage | brak | – | – |
 | 0x27 `DALI_MASTER` 01–04 | DALI_MASTER, PowerSupplyVoltage | brak | – | – |
-| 0x28 `DALI_GEAR` (fwType 09) 02–04, `DALI_GEAR_DT8` (fwType 08) 02–05 | DALI_GEAR×1 / DALI_GEAR_DT8×1 | brak | – | – |
-| 0x2A `ROLLER_SH_DIN_3` 01–03 | ROLLER_SHUTTER×3, PowerSupplyVoltage | brak | – | PROD 4 (02/03) |
+| 0x28 `DALI_GEAR` 02–04, `DALI_GEAR_DT8` 02–05 | DALI_GEAR×1 / DALI_GEAR_DT8×1 | brak | – | – |
+| 0x2A `ROLLER_SH_DIN_3` 01–03 | ROLLER_SHUTTER×3, PowerSupplyVoltage | brak | – | u autora 4 |
 | 0x2B `RS232_CONTROLLER_DIN` 01 | RS232_CONTROLLER, PowerSupplyVoltage | brak | – | – |
 | 0x2C `DIMMER_MOSFET_FM` 01 | DIMM×1, DIN×1 | brak | – | – |
-| 0x2D `MULTISENSOR` 01 | czujniki temperatury, wilgotności, ciśnienia, światła, CO2, VOC, dźwięku, IR | brak | – | w XML z `hwVer 2` w komentarzu (DISC 5.1) |
+| 0x2D `MULTISENSOR` 01 | czujniki temperatury, wilgotności, ciśnienia, światła, CO2, VOC, dźwięku, IR | brak | – | – |
 | 0x33 `DIGITAL_IN_FM` 01 | DIN×4, PowerSupplyVoltage | brak | – | – |
 | 0x34 `GRENTON_SWITCH_FM` 01 | SWITCH×4, PowerSupplyVoltage | brak | – | – |
 | 0x35 `ROLLER_SH_DIN_4` 03 | DIN×8, ROLLER_SHUTTER×4, PowerSupplyVoltage | brak | – | – |
-| 0x37 `DIGITAL_INPUT_MINI_FM` 01 | DIN×2, PowerSupplyVoltage | częściowe (0.1.249: catalogue, config.txt line, DIN = lDinClass of io_din8 with lib/button_timing; 0.1.251: the 1-Wire sensors of the hub are read on openClu's own bus, not through the module; 0.2.22: emulated as DIGITAL_IN_FM 1.1.4 – Inertion filter on ESP pins (A-42), PowerSupplyVoltage = AnalogIN with one report of 24.0 V (A-4), 1-Wire hub rules) | `grenton_devices.cpp` (kMiniPorts), `value_io/analog_in.cpp`, `din_module_filter` | hub 1-Wire; PROD 1; Z-175, Z-505 |
-| 0x03 `SMART_PANEL_FM_4` (fwType 03) 03–07 | PANEL_BUTTON×4/×16, PANEL, PANEL_PAGE×4, PANELSENSLIGHT, PANELSENSTEMP | częściowe (at most one per openClu, I-8; not on boards without a display, I-28; etap 1–14: rejestracja, timing przycisków (0.1.245: shared lib/button_timing with DIN, release order OnValueChange(0) → class event → OnSwitchOff, OnShortPress for counter > 500, same value always replayed; LED mode RECOVER not modelled – openClu has no such LED mode; Z-109), LED execute (F-79), cechy i metody PANEL_PAGE z walidacją zakresu, zdarzenia PANEL_PAGE, sensor Value 0.0 before the first report like lSensClass_Value (0.1.245, Z-110 closed) + zdarzenia analogowe, 0.1.250: sensor values from the MQTT plugin through the ports `temp`/`light`, snapshot z LED; PANEL: nawigacja stron, gesty, wyświetlacz proximity, tryb rysowania, lista poleceń rysowania w PSRAM (kDrawCmdCapacity=512, Z-146), ClearScreen, DisplayContent z licznikiem freedraw_gen, StartCleaningMode, snapshot PANEL; renderer OLED 128×64 1-bit / HiRes 384×192: tryb Buttons z poprawnym wiązaniem object_id→button_nr (Z-118), tryb FreeDraw (odtworzenie poleceń na Canvas, zdarzenie OnDraw na wejście/Draw/wybudzenie/load wyłącznie dla PageType 3, okno 2000 ms per podręcznik 5.8 – 0.2.3: on its end with the CLU the drawn content and a 100 ms beep, with no CLU the 7.0.6 timeout screen (Z-148 closed); 0.2.3: centring with the u8g2 string width, small crossed CLU at (53,25) on buttons pages, gesture words, no swipe press (A-39)), tryb Thermostats – 0.2.0: page of SmartPanel firmware 7.0.6 (A-38; module reports 6.1.8/fwApi 6): 7.0.6 layout (font 3 integer at Xt=max(icon,44), ".d °C" font 2, name y 36, Man/Auto/Dsyn at (20,52), heat/cool icon, set point at (68,52), line arrow, 2×2 dots = Object slot, line -/+ only with State on, Off at (56,53), ". . ." while data incomplete or stale), only the shown thermostat of the shown page is read (group get 254 with the CLU 5.15.24 expansion 8,6,14,12,3,13,7, single gets after 300 ms, cycle 3000 ms, immediate read on entry/switch, none while the screen is off – A-37), buttons click < 400 ms / hold 900 ms / idle tick 500 ms, mode hold Off→Auto on, Manual→Auto, other→Off, set point ±0.5 on a 0.5 grid 0–60 °C with Auto→Manual, pending sets coalesced, OnThermXModeButtonClick X = Object slot, big-icon view; CLU side: ring of 15 with overflow drop, one re-run on "error", value (uint32)(atof×10), ID limit 23, remote = "CLU"; own icons (mode, heat, cool; Z-197); 0.2.0 fix: checked against the decompiled module (docs/smartpanel-firmware), small blinking crossed CLU at (3,0) on the thermostat page, 5.15.24 Object_X_Id thermostat check, refused id → empty call (get answers 0; an empty id or "->" at position 0 of a CLU id gets no reply like the CLU, 0.5.22, Z-831 closed; "CLU…->" with nothing after sends the remote call with an empty object name, "CLU" without "->" answers 0, I-39, Z-852); FreeDraw texts and icon names cut to 15 characters on the CLU (Z-829); press delay A-39; hypotheses Z-197, czcionki DejaVu Sans 10/14/28 px (size 3 bold) narrowed to the 7.0.6 metrics (0.2.0) i 30/42/84 px antialiased (HiRes), ikony (138 szt., Scale3x, 32,8 KB Flash; 0.2.0: BMP bit 0 = lit pixel like the module, palette ignored), hint zmiany strony (Z-116); skórki SmartPanel (5 definicji, Z-120); przełączanie trybu ekranu screen_mode live; dekodowanie tła JPEG i wypełnianie kolorem na wątku App w PSRAM z ditheringiem uporządkowanym Bayer 4×4 i bezpiecznym przekazaniem muteksem (Z-123, Z-124, Z-125); 4 pola dotykowe 400×240 z klasyfikacją gestów swipe vs przycisk vs wybudzenie (Z-126, Z-127), 4 diody LED z ButtonsLEDMode i miganiem (Z-128, Z-130), separator krzyż między polami, skalowany 3× OLED 384×192 wycentrowany z ramką i optycznym sygnałem beep; znak „bez CLU" ewaluowany bezpośrednio ze statusu grenton/Lua; etap nadzorcy GrentonSmartPanelSnap i log czasu budowy snapshota; routing przycisków przez SN modułu przetestowany natywnie Z-132; WWW Ekran group refresh Z-133; geometria LED/separatorów z make_geometry() i static_assert (Z-137); separator tylko przy zmianie skórki; jedna reguła indeksu pola field_index_at (Z-137); retry tła przez kSmartPanelBgPublishRetries/Ms z karmieniem watchdoga (Z-137); dioda lokalizacyjna dim zielona we wszystkich skórkach, błysk zielony przy przyciśnięciu cfg::kSmartPanelPressFlashMs, wszystkie overlays non-clickable (Z-139); the field shade on a press was removed in 0.1.245 (operator decision 2026-10-12, Z-145); widok termostatu: see the 0.2.0 7.0.6 page above; czcionki OLED z przesunięciem glifów; etap 11: stan wyświetlacza PANEL = stan LCD (operator 2026-10-12, Z-138), tick_panel_display() bez proximity-timeout, OnDisplayOn/Off przy zmianie LCD, SwitchOnDisplay (bez parametru; moduł nie ma metody wyłączania, Z-138) przez hook power_manager, oled_lit() bez bramki display_on; szybki tick smartpanel_screen_tick() co pętlę UI 5–30 ms z cache koloru diody (Z-141); led_location=0x007000, domyślny ButtonsLEDMode=1 (Z-140); czcionki OLED DejaVu Sans z fontmode="1" (Z-142); text_width() w nagłówku publicznym; device-sim przyjmuje --module SMART_PANEL_FM_4; etap 12: DrawBox w/h (nie xe/ye), StartCleaningMode czas w sekundach (s→ms, blokada gestów/przycisków/presence), SetBeep licznik+czas trwania (nie flaga), SetGestureSens→próg swipe 120/80/50 px (Z-144), execute_panel() podzielone na tabelę handlerów constexpr (Z-113 PANEL zamknięte), pokrycie XML kFw0Obj1Methods/kFw0Obj0Methods/kFw0Obj4Methods; etap 13: Canvas abstrakcja (MonoCanvas 1-bit, HiResCanvas 8-bit 384×192 PSRAM), renderowanie antyaliasowane: czcionki 4-bit alpha 30/42/96 px (oled_fonts_hires_gen.h), linie 3 px z fringe, ikony Scale3x (EPX), konwersja intensywność→RGB565 przez LUT, log pierwszego renderowania (LOGI); etap 14: pamięć graficzna FreeDraw w PSRAM 512 poleceń, ClearScreen, DisplayContent, zdarzenie OnDraw dla PageType 3, okno TIMEOUT 2000 ms, wybór widoku dla typów 0–3, diagnostyka freedraw_overflow); 0.2.21: CLU 5.15.24 setters, getters and methods of all five classes (spec `build/spec-smartpanel-objects.md`): PANEL_BUTTON Mode 2 clears Value without events, LED code from the argument (uint8, methods 0–2 alike, other codes ignored like module 7.0.6), Label 19 / icons 9 characters, HoldDelay/HoldInterval int32; PANEL setters with the CLU casts (d2uiz / d2iz → uint8, Buzzer/Vibra 0/1), gesture icon > 9 → 0 results, execute aliases 12–15, 18, 19, 22–26, SetPageNr / set(17) with the module rule (0, > 4, PageType 0 ignored), SetBeep four checked numbers (volume 0 ignored, ≤ 20000 ms), StartCleaningMode uint8 with 0 = cancel, ButtonsLEDMode 0 after OBJECT:new (D3); PANEL_PAGE PageType/DLG casts, Object_N_Id byte area read by PageType, names > 15 → 0 results, Name/CustomIcon overlap (D2), execute 0–10; sensors: lSensClass defaults, all 10 properties and method 0 on both classes, float conversions, CLU report rule (OnOutOfRange on every changed report, event 4, OnValueChange float argument), module stage (period from Sensitivity, calibration, clamp, module threshold); A-48, I-13; hypotheses Z-207; 0.2.27: FreeDraw arguments like the CLU (luaL_checknumber + d2uiz byte, luaL_checklstring, optional font, PrintFloat text formatted by the CLU; Z-208 closed; the drawing follows module 7.0.6: byte coordinates clipped to the screen, the font kept across texts, colours 0 / 1 / 2 XOR with above 2 as 1) and the uint8 index of every class (Z-209 closed; 0.3.41: bound PANELSENSTEMP/PANELSENSLIGHT start from the last source value after a script reload, no 21.0 °C / 0 % filler report (A-12)) | 0.1.245 | PROD 3 (03/06): 48 PANEL_BUTTON, 12 PANEL_PAGE; 0.5.22: FreeDraw PrintText / PrintFloat / DrawIcon text cut to 15 characters like the CLU frame (Z-829); PANEL_BUTTON Mode uint32, HoldDelay / HoldInterval read back as uint32 (Z-845) |
-| 0x09 `TOUCH_PANEL_FM_4` / `_FM_8` (fwType 09/08, „PLUS”) 00 | BUTTON×4/×8, PANEL, PANELSENSLIGHT, PANELSENSTEMP, PowerSupplyVoltage | brak | – | – |
-| 0x00 `DINModule` (TF-Bus 1.0) | DIN×2…8 (wg pary firmware) | brak | – | DISC 5.2 |
-| 0x01 `DOUTModule` (TF-Bus 1.0) | DOUT×2/×4, DIN×2 | brak | – | DISC 5.2 |
-| 0x02 `DIMMModule` (TF-Bus 1.0) | DIMM×1/×2 | brak | – | DISC 5.2 |
-| 0x03 `BUTTModule` (TF-Bus 1.0, fwType 01/02) | BUTTON×4/×8, PANELSENSLIGHT, PANELSENSTEMP | brak | – | DISC 5.2 |
-| 0x04 `LEDRGBmodule` (TF-Bus 1.0) | LEDRGB×1 | brak | – | DISC 5.2 |
-| 0x05 `GSM` (TF-Bus 1.0) | GSM×1 | brak | – | DISC 5.2 |
-| 0x07 `ROLLER_SH` (TF-Bus 1.0) | DIN×2, ROLLER_SH×1 | brak | – | DISC 5.2 |
-| 0x08 `ANALOGModule` (TF-Bus 1.0) | AnalogIN×2/×4, AnalogOUT×2/×4 | brak | – | DISC 5.2 |
-| 0xFF `ONE_WIRE` (czujnik 1-Wire, linia `:ff:28:03`) | ONEW_SENSOR×1 (DISC 5.3) | częściowe (0.1.249: sensor on a hub module, up to 20 per hub, config.txt line `<SN>:ff:28:03` after the TF-Bus lines, not in CONFIG.JSON; ONEW_SENSOR fields and events like l1WireClass, Value -255 and Status 0 before data; 0.1.250: readings from the MQTT plugin; 0.1.251: 1-Wire bus of openClu (RMT driver on GPIO6, scan with CRC, DS18B20 / DS18S20, conversion of all sensors at once, a lost sensor gets OnDisconnect and "no data", identity on the first answer: HubSerialNumber = hub SN, SensorSerialNumber = low 32 bits of the ROM serial sign-extended as on the CLU); the sensor is bound to its ROM by the operator (the CLU matches the SN to the ROM by itself), not checked on hardware, parasite power not supported; 0.1.257: bound in the table of its hub module (bus or MQTT source), loss and return like l1WireClass – OnDisconnect once with Status 0 and Value kept, OnConnect also for a return with an equal value, a never-heard sensor gets nothing (F-89); MQTT source lost after its "no data" time or a pause; 0.2.22: the records of the hub module per hub type – DIGITAL_IN_FM 1.1.4 on a MINI hub (0.10 °C step, 85.00 °C = state 2 without a value, value before state), ANALOG_DIN 1.2.13 on an ANA hub (any 1/16 °C change, 850 with state 2); bus timing D-42 kept (A-43), DS18S20/DS1822 kept (A-44), 20 per hub (A-30)); 0.3.42: the values go to the new objects after every script reload, also one too fast to show Lua unloaded; switching a bus off disconnects its sensors | `grenton_devices.cpp` (kOneWirePorts, check_hub), `value_io/one_wire.cpp`, `plugins/onewire/`, `plugins/mqtt/`, `bsp/onewire_bus.cpp`, `lib/plugins/onewire_model` (`sensor_link`, `hub_sensors`) | PROD 3; Z-170, Z-172, Z-175, Z-180, Z-212 |
-| Z-Wave: 0x06 `GENERIC_ZWAVE` i 104 pliki produktów (12-znakowy `typeId`) | DISC 5.3 | poza zakresem (D-22) | – | PROD 10 |
-| moduły wewnętrzne CLU Wi-Fi: 0x22 `RELAY_PLUS_WIFI_FM_2`, 0x23 `RELAY_WIFI_FM_2`, 0x29 `ROLLER_SH_WIFI_FM` | DISC 5.4 | poza zakresem (rozdz. 12) | – | należą do CLU Wi-Fi (`maxTfBusModules=0`), nie do TF-Bus |
+| 0x37 `DIGITAL_INPUT_MINI_FM` 01 | DIN×2, PowerSupplyVoltage | częściowe | `grenton_devices.cpp` (`kMiniPorts`), `value_io/analog_in.cpp`, `lib/modules/din_module_filter`, `lib/modules/button_timing` | odtwarzany jak `DIGITAL_IN_FM` 1.1.4; filtr `Inertion` na pinach ESP32 (A-42); czujniki 1-Wire huba czytane na magistrali openClu; `PowerSupplyVoltage` 24,0 V (A-4); u autora 1 |
+| 0x03 `SMART_PANEL_FM_4` 03–07 | PANEL_BUTTON×4/×16, PANEL, PANEL_PAGE×4, PANELSENSLIGHT, PANELSENSTEMP | częściowe | `lib/smartpanel/`, `src/ui/smartpanel/`, `src/grenton/smartpanel/` | najwyżej jeden na openClu (I-8), tylko na płytce z ekranem (I-28). Odtwarzane: przyciski z czasami jak w CLU, strony typu przyciski, termostat i rysowanie swobodne, diody, gesty, czujniki z wartościami ze źródeł (A-12), ekran OLED 128×64 pokazany na LCD w powiększeniu ×3 z własnymi czcionkami (A-40). Strona termostatu zachowuje się jak firmware 7.0.6 (A-38). Bez czujnika zbliżeniowego, dźwięku i wibracji (I-9, I-10, I-11); naciśnięcie dociera do 250 ms później (A-39); u autora 3 |
+| 0x09 `TOUCH_PANEL_FM_4` / `_FM_8` („PLUS”) 00 | BUTTON×4/×8, PANEL, PANELSENSLIGHT, PANELSENSTEMP, PowerSupplyVoltage | brak | – | – |
+| 0x00 `DINModule` (TF-Bus 1.0) | DIN×2…8 | brak | – | TF-Bus 1.0 (A-34) |
+| 0x01 `DOUTModule` (TF-Bus 1.0) | DOUT×2/×4, DIN×2 | brak | – | jw. |
+| 0x02 `DIMMModule` (TF-Bus 1.0) | DIMM×1/×2 | brak | – | jw. |
+| 0x03 `BUTTModule` (TF-Bus 1.0) | BUTTON×4/×8, PANELSENSLIGHT, PANELSENSTEMP | brak | – | jw. |
+| 0x04 `LEDRGBmodule` (TF-Bus 1.0) | LEDRGB×1 | brak | – | jw. |
+| 0x05 `GSM` (TF-Bus 1.0) | GSM×1 | brak | – | jw. |
+| 0x07 `ROLLER_SH` (TF-Bus 1.0) | DIN×2, ROLLER_SH×1 | brak | – | jw. |
+| 0x08 `ANALOGModule` (TF-Bus 1.0) | AnalogIN×2/×4, AnalogOUT×2/×4 | brak | – | jw. |
+| 0xFF `ONE_WIRE` (czujnik 1-Wire, linia `:ff:28:03`) | ONEW_SENSOR×1 | częściowe | `grenton_devices.cpp` (`kOneWirePorts`, `check_hub`), `value_io/one_wire.cpp`, `src/plugins/onewire/`, `src/plugins/mqtt/`, `lib/plugins/onewire_model` | czujnik na module-hubie, do 20 na hub (A-30); dane z magistrali 1-Wire openClu albo z MQTT; czujnik przypisuje użytkownik (A-20); utrata i powrót jak w CLU (F-89); rytm odczytu własny (A-43); także DS18S20 i DS1822 (A-44); zasilanie pasożytnicze nieobsługiwane; u autora 3 |
+| Z-Wave: 0x06 `GENERIC_ZWAVE` i pliki produktów | XML | poza zakresem (D-22) | – | u autora 10 |
+| moduły wewnętrzne CLU Wi-Fi: 0x22, 0x23, 0x29 | XML | poza zakresem | – | należą do CLU Wi-Fi, nie do TF-Bus |
 
 ### 3.7 Pliki CLU na `a:` i `m:`
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| `a:\CONFIG.TXT` | F-03, F-102 | pełne | `grenton_descriptors.cpp` (`write_config_txt`), `catalog.cpp` (`generated_file`), `regen.cpp` | 0.1.273: written before a discovery or refresh_modules answer like `create_config_file`, then an ordinary file; tylko linie TF-Bus (D-22) |
-| `a:\CONFIG.JSON` | F-08, F-09a, F-102; `create_config_json` N:142169-142213 | pełne | `grenton_descriptors.cpp` (`write_config_json`), `cjson_print.cpp`, `regen.cpp` | 0.1.273: written 1 s after the start and after `req_refresh_config`, and with CONFIG.TXT; `zwaveDevices: []`; moduł w błędzie → `DETACHED`; 0.2.26: the cJSON_Print layout (tabs, `:\t`) and written only when its text changed (Z-223) |
-| `m:\DIAGNOSTIC_PACK.JSON` | F-09, F-102 | pełne | `grenton_descriptors.cpp` (`write_diagnostic_json`), `regen.cpp` | 0.1.273: written on `req_diagnostic_refresh` (`ERROR:2` when not written); `voltage` 24,719 (P-19b), `fails`/`banned` 0, `cloudConn` 0 |
-| `a:\MAIN.LUA` | F-39, AGENT 7.1; `Lua_Task` N:180806-180850 | pełne | `script_files.cpp` (`load_main`), `task.cpp` | 0.2.26 (P-20): executed like the CLU as the main job; no MAIN.LUA → emergency mode (operator NEW-16, D-39) |
-| `a:\USER.LUA` | F-38 | pełne | `task.cpp` (`load_configured_scripts`) | – |
-| `a:\OM.LUA` | F-36 | pełne | `task.cpp` (`load_configured_scripts`, `publish_names_from_om`) | – |
-| `a:\SETTINGS.USR` (ustawienia Calendar, Scheduler, Thermostat, EventScheduler) | AGENT 11.2; ścieżka `a:\settings.usr` (`L_SETT_FILE_PATH`, dane pod 0x216c0, użycie `dump:367285`), zapis co 15 000 ms (`l_module_settings_task`); 5.13.02 US:11806-12160, 5.15.24 N:157677-157738 | pełne | `object_settings/settings_usr.cpp`, `src/grenton/clu/files/settings_usr_file.cpp` | 0.2.26: binary records like the CLU (24-byte header, CRC-32, MD5 through the ROM hook, first-update rule), flush every 15 s with up to 4 tries 1 s apart, read at every start; unflushed changes lost at `req_reset` like a CLU reset (NEW-12); migration of the old text file once (A-55); hypotheses Z-223 |
-| wartości Storage | F-46; obszar flash `IO_USER_STORAGE_OFFSET` (`gfsPortWrite`, `dump:390980`) – hipoteza, że to magazyn Storage | pełne | `user_storage_file.cpp`, `file_store.cpp` | openClu: `/user-storage.txt` of the LittleFS partition (VFS `/grenton/user-storage.txt`) poza woluminem, niewidoczny przez TFTP; 0.2.26: binary records with CRC-32, 64 KB budget (A-54) |
-| `a:\LOG.TXT` | F-63, F-64; 5.15.24 IMG 0x971b0-0x97286 | pełne | `clu_log.cpp` | 0.2.26 (P-17): like the CLU – appended only with `a:\LOGS.ON`, no panel limit, `ClearLog` keeps the content (NEW-1); a write over the store limits is lost silently |
-| `a:\LOGS.ON` | F-63 | pełne | `clu_log.cpp`, `clu.cpp` | 0.2.26 (P-17): read when the CLU object is created (`CLU_LOG_ENABLED`) |
-| `a:\error_lua.txt` – błędy Lua (`LOG_LUA_ERROR_PATH`, dane pod 0x214f4) | DUMP `useful-source.c:16370–16383`, `dump:433826` | pełne | `emergency.cpp` (`save_lua_error`, `note_emergency_state`) | 0.1.246 (Z-106): `ERROR_LUA.TXT`, each load error appended once (first 2048 B checked), removed after a normal start (dump 0xdd698); 0.1.262 (F-99, D-43): a load failing 1000 ms or more after its start removes the old history first, like the 1 s check of `Init_Task` |
-| `a:\EMERGNCY.LUA` | AGENT 11.2; `LuaRunEmergency` (`dump:445532`) tworzy domyślny plik | pełne | `emergency.cpp` (`ensure_emergency_script`), `task.cpp` (`load_emergency_mode`) | 0.1.246 (Z-106): written with the default text when missing (temp + rename), then loaded |
-| `a:\BAD_M.LUA` | DUMP `useful-source.c:12857–12881`, `16529–16556`, F-93 | pełne | `bad_main.cpp`, `file_store.cpp` (`rename_file`) | 0.1.259 (D-39): `MAIN.LUA` renamed after a quick load failure (rozdz. 3.8) |
-| `a:\WATCHDOG.LOG` | AGENT 11.2, F-94 | pełne | `watchdog_log.cpp` | 0.1.259 (D-40): CLU line appended after a task watchdog restart, store limits 512 KB / 2 MB |
-| `m:\DEBUG.BIN` | F-20; `DumpDebug` zapisuje `m:debug.bin` (`dump:275197`) | częściowe | `catalog.cpp` (`generated_file`), `regen.cpp` | 0 B (CLU debug log pusty w pomiarach, `04-projekt.md`); Z-95 zamknięte (0.1.227); 0.1.273: written once after the start when missing, not by `DumpDebug` (no such method on openClu; odstepstwa I-4) |
-| `a:\CLOUD-PUBLIC.CRT` | pomiary przebieg 1–2 (P-13) | częściowe | `cloud_cert.cpp`, `catalog.cpp` (`generated_file`), `regen.cpp` | samopodpisany; 0.1.273: written once after the start when missing; OM pomija wtedy chmurę |
-| `a:\CLOUD-PUBLIC.CSR` | pomiary przebieg 1 | poza zakresem (rozdz. 6.3) | `file_store.cpp` (`FileStore::read`) | zawsze błąd TFTP 1 |
-| `a:\CLOUD-PRIVATE.PEM`, `a:\CLOUD-ROOT.PEM` | AGENT 11.2, 13.9 | poza zakresem (rozdz. 1) | – | chmura |
-| `a:\ZWAVE.MOD` | AGENT 11.2 | poza zakresem (D-22) | – | – |
-| inny plik zapisany przez OM | DISC 3.8 | pełne | `file_store.cpp` (`FileStore::write`) | limity 512 KB / 2 MB (I-19), przekroczenie → błąd TFTP 0 „TFTP Server Failure” (0.2.24, was 3; the CLU fails like this over its 5 MB buffer) |
+| `a:\CONFIG.TXT` | F-03, F-102 | pełne | `grenton_descriptors.cpp` (`write_config_txt`), `catalog.cpp` (`generated_file`), `regen.cpp` | zapisywany przed odpowiedzią na discovery i `refresh_modules`; tylko linie TF-Bus (D-22) |
+| `a:\CONFIG.JSON` | F-08, F-09a, F-102 | pełne | `grenton_descriptors.cpp` (`write_config_json`), `cjson_print.cpp`, `regen.cpp` | zapisywany 1 s po starcie, po `req_refresh_config` i razem z `CONFIG.TXT`; `zwaveDevices: []` |
+| `m:\DIAGNOSTIC_PACK.JSON` | F-09, F-102 | pełne | `grenton_descriptors.cpp` (`write_diagnostic_json`), `regen.cpp` | zapisywany na `req_diagnostic_refresh`; stałe wartości napięcia i liczników (I-32) |
+| `a:\MAIN.LUA` | F-39 | pełne | `script_files.cpp` (`load_main`), `task.cpp` | brak pliku uruchamia tryb awaryjny (D-39) |
+| `a:\USER.LUA` | F-38 | pełne | `src/grenton/script/load.cpp` (`load_configured_scripts`) | – |
+| `a:\OM.LUA` | F-36 | pełne | `src/grenton/script/load.cpp` (`load_configured_scripts`, `publish_names_from_om`) | – |
+| `a:\SETTINGS.USR` (ustawienia Calendar, Scheduler, Thermostat, EventScheduler) | zapis co 15 000 ms | pełne | `object_settings/settings_usr.cpp`, `src/grenton/script/clu/files/settings_usr_file.cpp` | rekordy binarne jak w CLU (nagłówek, CRC-32, MD5); zmiany niezapisane przed `req_reset` przepadają jak w CLU |
+| wartości Storage | F-46; hipoteza: osobny obszar flash | pełne | `user_storage_file.cpp`, `file_store.cpp` | plik `/user-storage.txt` na partycji LittleFS, poza woluminami, niewidoczny przez TFTP; budżet 64 KB (A-54) |
+| `a:\LOG.TXT` | F-63, F-64 | pełne | `clu_log.cpp` | dopisywany tylko przy `a:\LOGS.ON`; zapis ponad limit woluminu przepada |
+| `a:\LOGS.ON` | F-63 | pełne | `clu_log.cpp`, `clu.cpp` | czytany przy tworzeniu obiektu CLU |
+| `a:\error_lua.txt` – błędy Lua | F-99 | pełne | `emergency.cpp` (`save_lua_error`, `note_emergency_state`) | każdy błąd wczytania dopisywany raz; plik usuwany po poprawnym starcie (D-43) |
+| `a:\EMERGNCY.LUA` | `LuaRunEmergency` | pełne | `emergency.cpp` (`ensure_emergency_script`), `src/grenton/script/load.cpp` (`load_emergency_mode`) | tworzony z domyślną treścią, gdy go nie ma |
+| `a:\BAD_M.LUA` | F-93 | pełne | `bad_main.cpp`, `file_store.cpp` (`rename_file`) | `MAIN.LUA` po szybkiej awarii wczytania (D-39, rozdz. 3.8) |
+| `a:\WATCHDOG.LOG` | F-94 | pełne | `watchdog_log.cpp` | linia CLU po restarcie z powodu watchdoga (D-40, A-11) |
+| `m:\DEBUG.BIN` | F-20 | częściowe | `catalog.cpp` (`generated_file`), `regen.cpp` | 0 B; tworzony raz po starcie, nie przez `DumpDebug` (I-4) |
+| `a:\CLOUD-PUBLIC.CRT` | P-13 | częściowe | `cloud_cert.cpp`, `catalog.cpp` (`generated_file`), `regen.cpp` | samopodpisany, tworzony raz po starcie; Object Manager pomija wtedy chmurę (I-4) |
+| `a:\CLOUD-PUBLIC.CSR` | pomiary | poza zakresem | `file_store.cpp` (`FileStore::read`) | zawsze błąd TFTP 1 |
+| `a:\CLOUD-PRIVATE.PEM`, `a:\CLOUD-ROOT.PEM` | analiza firmware | poza zakresem (chmura) | – | – |
+| `a:\ZWAVE.MOD` | analiza firmware | poza zakresem (D-22) | – | – |
+| inny plik zapisany przez Object Managera | analiza protokołu | pełne | `file_store.cpp` (`FileStore::write`) | limity 512 KB i 2 MB (I-19); przekroczenie daje błąd TFTP „TFTP Server Failure” |
 
 ### 3.8 Zachowania i limity
 
-Per target: the Waveshare and DevKitC (S3, PSRAM) limits equal the CLU's, except the SmartPanel module (at most one,
-I-8; none on DevKitC, which has no display, I-28); every board has PSRAM (0.3.37; the KC868-A8 with its smaller
-limits A-59, A-60, A-71 and A-72 was removed); beyond the board's object-slot limit `OBJECT:new` returns nil and a
-larger project does not load fully (the CLU's own behaviour at 400:
-Z-516), at the other limits the CLU's own refusal applies. Ethernet boards with factory settings and no address
-enter service mode without Lua (A-61). The ratio below is counted for the S3 targets and is unchanged.
-Modbus on every target: RTU transport and register channels on module ports (M-D) done; GATE identity (0.3.11) and
-the `ModbusRTU` object (0.3.13), the slave RTU objects (0.3.14) and the Modbus TCP objects (0.3.15, at most 4 sockets
-of the 48 lwIP sockets, A-69) done.
-Target table and limits: [targets.md](targets.md).
+Limity płytek ESP32-S3 są równe limitom CLU, z wyjątkiem modułu SmartPanel: najwyżej jeden (I-8), a na płytce bez
+ekranu żadnego (I-28). KC868-A8 (LITE) ma mniejsze limity (A-59, A-60, A-71, A-72), a jej zgodność nie wchodzi do
+współczynnika. Po przekroczeniu limitu obiektów płytki `OBJECT:new` zwraca `nil` i większy projekt nie wczyta się
+w całości. Płytki z Ethernetem przy ustawieniach fabrycznych i bez adresu przechodzą w tryb serwisowy bez
+uruchamiania projektu (A-61). Tabela celów i limity: [targets.md](targets.md).
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| progi `OnClick` / `OnShortPress` / `OnLongPress` DIN | `lDinClass_SendOnChangeEvents` (`dump:276906–276968`), Z-20 | pełne | `button_timing.cpp` (`classify_release`), `io_din8.cpp` (`apply_din_input`) | 0.1.245: exactly one class event on release – OnLongPress for counter > 2000, OnShortPress for counter ≥ 751, else OnClick; order OnValueChange(0) → class event → OnSwitchOff; counter in 100 ms steps (the CLU tick fires after more than 100 ms, so its real thresholds stretch with load – not modelled) |
-| `OnHold` (`HoldDelay`, `HoldInterval`, krok 100 ms) | F-70, `on_timer` (`dump:277144`) | pełne | `button_timing.cpp` (`tick`) | 0.1.245: ROUND_INT_TO with signed rounding taken as uint32 (negative HoldDelay never fires); shared with PANEL_BUTTON (Z-109); 0.5.22: DIN HoldDelay / HoldInterval stored as int32 of `luaL_checknumber` (Z-844) |
-| odtwarzanie zgubionych zboczy (`lDinClass_Isr`) | `dump:277014–277124`, Z-21, Z-26 | pełne | `button_timing.cpp` (`plan_state_change`) | 0.1.245: per-channel INITIALIZED set by a state-change report; same value 1 → release then press; same value 0 → nothing before INITIALIZED, then a press of length 0; no edge count. 0.2.22: reached only after the TF-Bus gate (InputType 1); the ESP32 plugin offers every pin level once after a load (FORCEASK of the CLU start) |
-| bramka TF-Bus DIN (`TFBus_2_0_ActionDIN`) | 5.15.24 N:151679 (`item+0x18`) | pełne | `button_timing.cpp` (`tfbus_din_gate`), `io_din8.cpp` (`apply_din_input`) | 0.2.22: a level equal to the stored masked bit is dropped; the bit is 0 after every load |
-| `InputType` DIN (ukryta cecha 7) | `lDinClass_input_type` N:112623 | pełne | `io_din8.cpp` (`write_din`), `button_timing.cpp` (`din_value_now`) | 0.2.22: 1 inverts the stored bit (`~x & 1`), any value other than 0 inverts the level (hypothesis Z-212) |
-| `Inertion` DIN (filtr wejścia) | XML `module_2_0_IO_MODULE_DIN_8_fv02_02.xml`; F-92 (`_lDinClass_SetInertion`, `dump:276535`); module firmware IO8 2.0.2, DFM 1.1.4 | pełne | `din_module_filter.cpp`, `din_channel_filter.cpp`, `plugins/host/host.cpp` (pin clock), `io_din8.cpp` (`write_din`) | 0.2.22: stored as uint32, the byte `(uint8)(v/10)` goes to the ESP32 plugin, whose pins are filtered like the module; since 0.5.6 sampled on the pin grid (10 ms since 0.5.10, Z-770) with the module windows converted to that grid, edges within one grid period of the module's, a late sample within the 40 ms tolerance up to 30 ms more (A-108, Z-752); MQTT inputs unfiltered (A-41); IO8 10–49 ms and MINI windows ×8 work (A-42); IO8 ≥ 1100 ms = 21 samples (I-12) |
-| `SwitchOn(czas)` DOUT – powrót po czasie | `lBaseClass_restoreBaseValueAfter` (F-76) | pełne | `io_din8.cpp` (`execute_dout`, `tick_dout`) | bez limitu (CLU per-item OS timer, F-76); Z-98 zamknięte (0.1.226); per-slot PSRAM storage (0.1.227, Z-107). 0.1.246, operator decision 2026-10-12 (Z-51): switches OFF after the time like the CLU base value CLROUT (dump 277598-277720), also when the output was on before; a new call or a Value write cancels the return; negative time cast to uint32 like the CLU. 0.5.22: return on an ms deadline like the MQX one-shot timer (1 ms tick, dump 4576-4608, 277606-277616; Z-828 closed); a missing time is a Lua error like luaL_checkinteger (both engines, Z-843) |
-| `Switch(czas)` / `SwitchOff(czas)` DOUT | Z-51 (`TFB_REQ_BLINK`), module `dout_blink` 0x3032 | pełne | `io_din8.cpp` (`switch_dout`, `poll_outputs`) | 0.2.22: module time (t/10) & 0xFFFFFF (0 = permanent), mode now and one toggle at the deadline with ms resolution: Switch returns to the state before, SwitchOff ends ON (Z-501 closed) |
-| ukryte cechy DOUT (`VoltageType`, `VoltageValue`, `Power`, `Overload`, `Frequency`, metody 3–4, `OnOverload`) | `lDoutClass_Properties` dump 0x206d8, N:112980–113050 | pełne | `io_din8.cpp` (`write_dout`, `push_dout`) | 0.2.22: casts and defaults like the CLU; Power 0 (IO8 sends no power record); 0.5.22: VoltageType low byte before the 0/1 test (Z-844) |
-| `Value` DOUT dopiero po potwierdzeniu z modułu | Z-51 (`lDoutClass_Isr`, US:5136-5149; `_lDoutClass_accept_new_value` dump 277369-277437, asm 0x9985c-0x9986a: TF-Bus 2.0 returns before the events) | pełne | `io_din8.cpp` (`drive_dout`, `apply_dout_report`) | 0.2.26 (P-6): the module switches at once, `Value` and its events follow the module report on the next 100 ms tick |
-| `PowerSupplyVoltage` modułu | P-19, P-2; `TFBus_2_0_ActionAin` N:151765 | pełne | `module_voltage.h`, `value_io/analog_in.cpp`, `catalog.cpp` (`report_fixed_supply`) | 0.2.22: an AnalogIN object (lAnalogINClass) on IO_MODULE_DIN_8 and DIGITAL_INPUT_MINI_FM, Value 0 until one report of 24.0 V after the first Lua pass (A-4); ANALOG_DIN AnalogIN7 the same when unbound (N-8); `voltage` of the diagnostic JSON 24.0 for every type |
-| `StatisticState`, `Load` (DIN, DOUT, AnalogIN, AnalogOUT) | XML; hidden AnalogIN 7/8, AnalogOUT 6/7 (dump 0x1f950, 0x1f9a4) | pełne | komórka | 0.1.259 (D-37): the value is stored; the statistics go to the Grenton cloud, out of scope; 0.2.22: the hidden AnalogIN / AnalogOUT cells added (A-6); 0.5.22: StatisticState luaL_checkinteger, Load a float cell `(float)luaL_checknumber` like `lmeasure_load` (Z-844) |
-| Rozproszona Logika (`DistributedLogicGroup`) | XML DIN/DOUT; plan etapu 4, rozdz. 3.1 | poza zakresem (plan etapu 4, rozdz. 7) | komórka | openClu jest jednocześnie CLU; 0.5.22: the value stored as `(uint32)luaL_checkinteger` like `l*Class_SM_group` (Z-844) |
-| takt obiektów 100 ms (`LUATIMER_DELAY`) | `dump:281874`; 5.15.24 `FUN_000c2288` N:143923; `lua_timer_unblock` `dump:275420` | pełne | `script_load.cpp` (`Vm::advance`) | 0.1.276: every missed step is caught up (no cap, like the CLU), the watchdog fed before each; the timers start after the load with `OnInit` (stamped when om.lua starts, the load time caught up after `OnInit` like the CLU – Z-195 closed) |
-| takt klientów i Storage (`ClientsPollInterval`, 1000 ms) | `useful-source.c:4621`, `4692–4697`; img:0x97854–0x978b0 | pełne | `clu.cpp` (`clu_tick`), `script_load.cpp` (`poll_clients`), `storage.cpp` (`tick`) | 0.1.276: driven by the CLU object's countdown (feature 15), first poll on the first tick after the start |
-| takt termostatów 1000 ms (`ONTERMOSTATS_TICK`) | `useful-source.c:4629`; US:4686-4697, US:8156 | pełne | `thermostat_control.cpp` (`poll_tick`) | 0.2.26: recalculation on the CLU poll tick (ClientsPollInterval) after the client and Storage ticks; the heat-up step stays on the 100 ms timer (Z-223) |
-| reset i przeładowanie | DISC 3.9 | pełne | `tftp_frames.cpp` (`handle_reset`) | bez restartu procesora (rozdz. 3.1); pełne by operator decision 2026-10-12 |
-| `main.lua` krótszy niż 5 s → `bad_m.lua`, reset | DUMP `useful-source.c:16529–16560`, F-93 | pełne | `clu_emergency.cpp` (`on_load_failure`, `init_needs_bad_main`), `bad_main.cpp`, `task.cpp` (`load_configured_scripts`) | 0.1.259 (D-39): a load failing in under 5 s with `MAIN.LUA` renames it to `BAD_M.LUA` and restarts (reason `lua_script`); next start: emergency mode until a new `MAIN.LUA`; no restart loop; 0.2.26: a quick end of the running `main.lua` main job counts the same, and `SYSTEM.Init` without `a:\CONFIG.TXT` renames it too (Z-219) |
-| tryb awaryjny: `EMERGNCY.LUA` (`SYSTEM.Init()`, `checkAlive()` = `emergency`, pętla `SYSTEM.Loop`), `State` 3, przyczyna co pewien czas na telnet | `LuaRunEmergency` (`dump:445532`), `logging_emergency_task` (`dump:433758`), AGENT 11.2 | pełne | `task.cpp` (`load_emergency_mode`), `script_files.cpp` (`load_emergency`) | `checkAlive()` = `emergency`, `State` = 3, `req:` działa; 0.1.246 (Z-106): telnet forced on, every 2 s the CLU line with the reason by file presence and the error history (`emergency.cpp`); a telnet entry keeps at most 1000 characters of it like the CLU `telnet_log` (Z-164 closed, NEW-2); 0.2.26: `a:\EMERGNCY.LUA` read through the store with chunk `@a:\emergncy.lua` |
-| watchdog i `WATCHDOG.LOG` | AGENT 11.2, SHELL `killme`, F-94 | pełne | `src/core/supervisor`, `watchdog_log.cpp`, `clu_watchdog_log.cpp` | własny nadzór 10 s (F-56) i przyczyna restartu w API; 0.1.259 (D-40): the CLU line appended once after a task watchdog restart; 0.2.26 (P-16): every task the ESP-IDF watchdog reports gets its line – `Lua_Task` for the Lua task, the IDF name otherwise, the guard name for an HTTP request user (A-11, Z-185 closed, Z-220) |
-| paczka diagnostyczna OM (`execute(6, "debug")` i pliki) | F-20 | częściowe | `clu.cpp` (`execute`), `catalog.cpp` (`generated_file`) | `DumpDebug` zwraca `nil` (jak CLU); `m:\DEBUG.BIN` 0 B; pozostałe pliki pełne; Z-95 zamknięte (0.1.227); returns nil like the CLU, but writes no `m:\DEBUG.BIN` (I-4) |
-| widok diagnostyki OM (`req_diagnostic_refresh`) | F-09 | pełne | `session_frames.cpp` (`handle_diagnostic_refresh`) | – |
-| pełne odśmiecanie powyżej 2200 KB | dump 377478-377493, ann:156272 | pełne | `script_load.cpp` (`Vm::system_loop`) | threshold above the 2 MB Lua limit of openClu (A-9), so never reached |
+| progi `OnClick` / `OnShortPress` / `OnLongPress` wejścia | `lDinClass_SendOnChangeEvents` | pełne | `button_timing.cpp` (`classify_release`), `io_din8.cpp` (`apply_din_input`) | jedno zdarzenie przy puszczeniu: `OnLongPress` powyżej 2000 ms, `OnShortPress` od 751 ms, inaczej `OnClick`; licznik w krokach 100 ms |
+| `OnHold` (`HoldDelay`, `HoldInterval`, krok 100 ms) | F-70 | pełne | `button_timing.cpp` (`tick`) | wspólne z PANEL_BUTTON |
+| odtwarzanie zgubionych zboczy | `lDinClass_Isr` | pełne | `button_timing.cpp` (`plan_state_change`) | wtyczka ESP32 podaje poziom każdego pinu raz po wczytaniu projektu |
+| bramka TF-Bus wejścia (`TFBus_2_0_ActionDIN`) | analiza firmware | pełne | `button_timing.cpp` (`tfbus_din_gate`), `io_din8.cpp` (`apply_din_input`) | poziom równy zapamiętanemu jest pomijany |
+| `InputType` wejścia (ukryta cecha 7) | `lDinClass_input_type` | pełne | `io_din8.cpp` (`write_din`), `button_timing.cpp` (`din_value_now`) | wartość różna od 0 odwraca poziom (hipoteza) |
+| `Inertion` wejścia (filtr) | XML, F-92; firmware modułów | pełne | `din_module_filter.cpp`, `din_channel_filter.cpp`, `src/plugins/host/host.cpp`, `io_din8.cpp` (`write_din`) | piny próbkowane co 10 ms, okna modułu przeliczone na tę siatkę (A-108); wejścia z MQTT bez filtra (A-41); okna, które w module nie działają, tu działają (A-42, I-12) |
+| `SwitchOn(czas)` wyjścia – powrót po czasie | F-76 | pełne | `io_din8.cpp` (`execute_dout`), `lib/modules/module_logic/src/io8.cpp` (`tick_dout`) | wyłącza po czasie jak CLU; nowe wywołanie albo zapis `Value` anuluje powrót |
+| `Switch(czas)` / `SwitchOff(czas)` wyjścia | `TFB_REQ_BLINK`, firmware modułu | pełne | `io_din8.cpp` (obsługa `execute` wyjścia, `poll_outputs`) | czas modułu, jedno przełączenie po upływie czasu; niepotwierdzone na prawdziwym module |
+| ukryte cechy wyjścia (`VoltageType`, `VoltageValue`, `Power`, `Overload`, `Frequency`, metody 3–4, `OnOverload`) | `lDoutClass_Properties` | pełne | `io_din8.cpp` (`write_dout`, `push_dout`) | `Power` 0, bo moduł nie wysyła mocy |
+| `Value` wyjścia dopiero po potwierdzeniu z modułu | `lDoutClass_Isr` | pełne | `lib/modules/module_logic/src/io8.cpp` (`drive_dout`, `apply_dout_report`) | wyjście przełącza się od razu, `Value` i zdarzenia w następnym takcie 100 ms |
+| `PowerSupplyVoltage` modułu | P-19, `TFBus_2_0_ActionAin` | pełne | `module_voltage.h`, `value_io/analog_in.cpp`, `src/grenton/script/loop.cpp`, `src/grenton/script/modules/bus_requests.cpp` | jeden raport 24,0 V po pierwszym przebiegu skryptu (A-4) |
+| `StatisticState`, `Load` (DIN, DOUT, AnalogIN, AnalogOUT) | XML | pełne | komórka | tylko przechowywane; statystyki idą do chmury (D-37, A-6) |
+| Rozproszona Logika (`DistributedLogicGroup`) | XML | poza zakresem | komórka | openClu jest jednocześnie CLU i modułami; wartość tylko przechowywana (A-21) |
+| takt obiektów 100 ms | `LUATIMER_DELAY` | pełne | `script_load.cpp` (`Vm::advance`) | każdy pominięty krok jest nadrabiany jak w CLU |
+| takt klientów i Storage (`ClientsPollInterval`, 1000 ms) | analiza firmware | pełne | `clu.cpp` (`clu_tick`), `script_load.cpp` (`poll_clients`), `storage.cpp` (`tick`) | – |
+| takt termostatów 1000 ms | analiza firmware | pełne | `thermostat_control.cpp` (`poll_tick`) | – |
+| reset i przeładowanie | analiza protokołu | pełne | `tftp_frames.cpp` (`handle_reset`) | bez restartu procesora (A-1) |
+| `main.lua` kończy się przed upływem 5 s → `bad_m.lua`, reset | F-93 | pełne | `clu_emergency.cpp` (`on_load_failure`, `init_needs_bad_main`), `bad_main.cpp`, `src/grenton/script/load.cpp` (`load_configured_scripts`) | plik zmienia nazwę na `BAD_M.LUA`, openClu restartuje się i przechodzi w tryb awaryjny do nowego `MAIN.LUA` (D-39, A-8, A-128) |
+| tryb awaryjny: `EMERGNCY.LUA`, `State` 3, przyczyna co pewien czas na telnet | `LuaRunEmergency` | pełne | `src/grenton/script/load.cpp` (`load_emergency_mode`), `script_files.cpp` (`load_emergency`) | `checkAlive()` zwraca `emergency`, `req:` działa, logowanie telnet zawsze włączone, linia z przyczyną co 2 s (A-78) |
+| watchdog i `WATCHDOG.LOG` | F-94 | pełne | `platform/src/core/supervisor`, `watchdog_log.cpp`, `platform/lib/core/clu_watchdog_log` | własny nadzór zadań i przyczyna restartu w API; linia CLU po restarcie z powodu watchdoga (D-40, A-11) |
+| paczka diagnostyczna Object Managera (`execute(6, "debug")` i pliki) | F-20 | częściowe | `clu.cpp` (`execute`), `catalog.cpp` (`generated_file`) | `DumpDebug` zwraca `nil` jak CLU, ale nie zapisuje `m:\DEBUG.BIN` (I-4); pozostałe pliki pełne |
+| widok diagnostyki Object Managera (`req_diagnostic_refresh`) | F-09 | pełne | `session_frames.cpp` (`handle_diagnostic_refresh`) | – |
+| pełne odśmiecanie powyżej 2200 KB | analiza firmware | pełne | `script_load.cpp` (`Vm::system_loop`) | próg leży powyżej limitu 2 MB pamięci Lua (A-9), więc nie jest osiągany |
 
-### 3.9 Obraz tfbus – openClu jako moduł TF-Bus (0.5.19–0.5.21)
+### 3.9 Obraz modułu TF-Bus
 
-The tfbus image (`docs/tfbus-spec.md`) imitates one TF-Bus module on a real CLU bus instead of the CLU. Its elements
-are compared with the original modules (IO_MODULE_DIN_8 2.0.2, DIGITAL_IN_FM 1.1.4 for DIGITAL_INPUT_MINI_FM,
-SMART_PANEL_FM_4 7.0.6) and counted apart, not in the CLU table above. Stage 1c (operator 2026-10-24): no type model
-yet, so the image only listens and never transmits; the transmit path is natively tested and waits for stage 1d.
+Obraz `tfbus` ([tfbus-spec.md](tfbus-spec.md)) nie udaje CLU, tylko jeden moduł na magistrali prawdziwego CLU.
+Jego elementy są porównywane z oryginalnymi modułami i liczone osobno, poza tabelą współczynnika. Zbudowany jest
+model `SMART_PANEL_FM_4` (obraz dla Waveshare Touch-LCD-4.3), który nadaje na magistrali. Modeli
+`IO_MODULE_DIN_8` i `DIGITAL_INPUT_MINI_FM` nie ma: obraz dla tych typów tylko nasłuchuje. Na prawdziwej magistrali
+sprawdzono odbiór; nadawania nie sprawdzono.
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
-| framing (length table, records, XOR, resync per flavor) | TF2 §2.1, SPP §2.1 (spec L6, L10, L11) | pełne | `lib/tfbus/tfbus_link` (`tfbus_framer_*.cpp`) | 0.5.19 (stage 1b): 31 capture vectors; no inter-byte time-out (Z-808); split module reply test (Z-808 closed) |
-| link rules (SETLOCADDR, RESET, SEEK slots, FORCEASK, PING, serial, GET_VER, contact, IO8 address loss) | spec §3 | częściowe | `lib/tfbus/tfbus_link` (`tfbus_link*.cpp`), `src/tfbus/task.cpp` | 0.5.20: run on the real bus in receive only; 0.5.21: transmitted for a type whose model is in the image (SmartPanel on the Touch-LCD-4.3, compiled, not on hardware); other types stay listen-only |
-| UART 115200 8N1, RS-485 half duplex, DE by the UART hardware | spec L3, L4, R-L1 | częściowe | `src/tfbus/uart.cpp` | 0.5.20: RX on core 1; TX and DE not routed while listening (DE pad held low, R-L6); DE release A-112; rate setting A-121; 0.5.21: TX routed for a transmitting type, the same mode on a transceiver without DE (Touch-LCD-4.3; compiled, not on hardware) |
-| reply latency (0.30–0.43 ms after the XOR byte) | spec L12, R-L4 | brak | `src/tfbus/task.cpp` | 0.5.21: SmartPanel replies from the task path (A-122), compiled, not measured; measurement in `docs/testy.md` 172.A7 |
-| RESET 0x07 | CPU reset, no reply (spec §3.7) | częściowe | `src/tfbus/task.cpp`, `lib/tfbus/tfbus_link` (`tfbus_owner.h`) | 0.5.20: protocol reset of the link without a chip restart (A-113); 0.5.21: the SmartPanel model restarts with it (and on the CLU's return), the link at the model's tick 0; compiled, not on hardware |
-| firmware update over the bus (0xFD, FA–FE) | IO8, DFM bootloader (spec §3.8) | poza zakresem (I-33) | `lib/tfbus/tfbus_link` | silent on 0xFD like the original, no boot mode; update by OTA |
-| type models (STATUS, records, type requests) | spec §4 | częściowe | `lib/tfbus/tfbus_smartpanel` | 0.5.21: SmartPanel model (rows below); IO8 stage 2a, MINI stage 3a |
-| SmartPanel requests 0x11, 0x12, 0x16, 0x17, 0x18, 0x30, 0x31 subs 0x00–0x1E | SPP §2.1, §2.2 | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_requests.cpp`, `sp_panel_cmd.cpp`, `sp_fdraw.cpp`, `sp_pages.cpp`) | 0.5.21: lib + native tests; in the tfbus task of the Touch-LCD-4.3 image (compiled, not on hardware); outputs I-35, SetBeep A-116, op 6 text past 16 characters I-38 |
-| SmartPanel status blocks A/B/C (incl. block A at boot) | SPP §3 | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_blocks.cpp`) | 0.5.21: lib + native tests, trace replay V40–V43 byte-equal outside the listed exclusions; in the tfbus task (compiled, not on hardware; bench replay testy 172.A6) |
-| SmartPanel pages, keys, LEDs, display power, gestures, free draw | behaviour.md §2, §4, §5, screens.md | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_ui.cpp`, `sp_keys.cpp`, `sp_leds.cpp`, `sp_display.cpp`) | 0.5.21: lib + native tests, in the tfbus task (compiled, not on hardware); boot time from the captures (Z-817 closed); no display semaphore wait A-126; 1d-3: the stage-4 SmartPanel screen in the Touch-LCD-4.3 tfbus image fed by the model's snapshot, the four touch fields as the CapSense keys and the key LEDs on the screen (A-117), LEFT/RIGHT swipes as the IR gestures (A-127), the module screens outside the pages not drawn (P-48, Z-821); compiled, not on hardware (testy 172 part B); proximity with 1e |
-| SmartPanel thermostat page | SPP §5 | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_therm.cpp`), `therm_page` | 0.5.21: lib + native tests, in the tfbus task (compiled, not on hardware; 1d-3: drawn on the tfbus SmartPanel screen with the model's icon width, testy 172.B4); 7.0.6 group wait, failed group reply, refused key and big-icon keys (Z-818 closed); group read retried every cycle, single-get fallback tested |
-| SmartPanel sensors (operator values) | behaviour.md §4 | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_sensors.cpp`) | 0.5.21: the module's sampling and report rule on operator values (A-116); settings `tfbus_temp_c` / `tfbus_light` applied live (compiled, not on hardware) |
-| SmartPanel NO CLU, restart on the CLU's return, DistributedLogic | SPP §6 | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_link_state.cpp`), `lib/tfbus/tfbus_link` | 0.5.21: lib + native tests, in the tfbus task (compiled, not on hardware); restart as protocol reset (A-113); cleaning stops `tfb_poll` too (Z-820 closed: the task skips the link poll); NO CLU on the dashboard |
-| SmartPanel flash copy (452 B) | behaviour.md §6 | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_flash_copy.cpp`) | 0.5.21: codec and write rule, lib + native tests; NVS store `src/tfbus/store/` read at start, written from the app loop (A-118; compiled, not on hardware); empty rows Z-819 |
+| ramkowanie (tabela długości, rekordy, XOR, resynchronizacja) | specyfikacja TF-Bus | pełne | `lib/tfbus/tfbus_link` (`tfbus_framer_*.cpp`) | sprawdzone na 31 ramkach z przechwyconego ruchu; bez limitu czasu między bajtami |
+| reguły łącza (SETLOCADDR, RESET, SEEK, FORCEASK, PING, numer seryjny, GET_VER) | specyfikacja, rozdz. 3 | częściowe | `lib/tfbus/tfbus_link` (`tfbus_link*.cpp`), `src/tfbus/task.cpp` | nadawanie tylko dla typu, którego model jest w obrazie (SmartPanel); pozostałe typy tylko nasłuchują |
+| UART 115200 8N1, RS-485 półdupleks, sterowanie DE przez UART | specyfikacja | częściowe | `src/tfbus/uart.cpp` | zwolnienie DE (A-112), prędkość jako ustawienie (A-121); działa też z nadajnikiem bez linii DE |
+| opóźnienie odpowiedzi (0,30–0,43 ms po bajcie XOR) | specyfikacja | brak | `src/tfbus/task.cpp` | odpowiedź wysyła zadanie, nie przerwanie (A-122); nie zmierzono |
+| RESET 0x07 | reset procesora, bez odpowiedzi | częściowe | `src/tfbus/task.cpp`, `lib/tfbus/tfbus_link` (`tfbus_owner.h`) | reset protokołu bez restartu układu (A-113) |
+| aktualizacja firmware przez magistralę (0xFD, FA–FE) | bootloader modułów | poza zakresem (I-33) | `lib/tfbus/tfbus_link` | cisza na 0xFD jak w oryginale; aktualizacja przez OTA |
+| modele typów (STATUS, rekordy, żądania typu) | specyfikacja, rozdz. 4 | częściowe | `lib/tfbus/tfbus_smartpanel` | tylko model SmartPanel (wiersze niżej) |
+| żądania SmartPanel 0x11, 0x12, 0x16, 0x17, 0x18, 0x30, 0x31 | specyfikacja SmartPanel | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_requests.cpp`, `sp_panel_cmd.cpp`, `sp_fdraw.cpp`, `sp_pages.cpp`) | wyjścia nie sterują niczym (I-35), bez dźwięku (A-116), tekst dłuższy niż 16 znaków (I-38) |
+| bloki stanu SmartPanel A/B/C | specyfikacja SmartPanel | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_blocks.cpp`) | odtworzenie przechwyconego ruchu zgodne co do bajta poza wymienionymi wyjątkami |
+| strony, klawisze, diody, zasilanie ekranu, gesty, rysowanie swobodne | zachowanie modułu | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_ui.cpp`, `sp_keys.cpp`, `sp_leds.cpp`, `sp_display.cpp`) | pola dotykowe jako klawisze i diody na ekranie (A-117), przesunięcia palcem jako gesty (A-127), bez czekania na semafor ekranu (A-126); ekrany modułu poza stronami nie są rysowane (P-48) |
+| strona termostatu SmartPanel | specyfikacja SmartPanel | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_therm.cpp`), `therm_page` | – |
+| czujniki SmartPanel | zachowanie modułu | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_sensors.cpp`) | wartości z ustawień `tfbus_temp_c` i `tfbus_light` przechodzą przez regułę próbkowania i raportu modułu (A-116) |
+| stan „brak CLU”, restart po powrocie CLU, Rozproszona Logika | specyfikacja SmartPanel | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_link_state.cpp`), `lib/tfbus/tfbus_link` | restart jako reset protokołu (A-113); stan „brak CLU” widać na stronie Przegląd |
+| kopia konfiguracji we flash (452 B) | zachowanie modułu | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_flash_copy.cpp`), `src/tfbus/store/` | przechowywana w NVS z tą samą zawartością i regułą zapisu (A-118) |
 
-## 4. Braki, które najbardziej ważą
+## 4. Największe braki
 
-Order by weight in the production installation (PROD counts from `om.lua`/`config.txt`). Updated 2026-10-18 (0.3.43);
-the list of 2026-10-11 (18 items, items 1–4, 7–10, 12, 15–17 done in 0.1.223–0.2.27) is in
-`docs/archiwum/plany-etapow.md`.
+W kolejności ważności dla instalacji autora:
 
-1. **TF-Bus modules (3.6, 13 %, 29 rows `brak`)** – the only large gap. (a) simple modules from existing classes:
-   RELAY_FM (1 in PROD), RELAY_DIN_2/4, DIGITAL_IN_DIN, DIGITAL_IN_FM (DIN, DOUT, PowerSupplyVoltage only) – catalogue
-   entries and ports, cheapest; (b) ROLLER_SH_DIN_3 (4 modules, 12 ROLLER_SHUTTER objects): module plugin, class 24
-   from the XML, up/down outputs; (c) light: DIMMER_MOSFET_DIN (3), LED_RGBW_DIN (3), LED_RGBW_FM (1), classes DIMM,
-   LEDRGB, LED_CHANNEL (16), LED_CCT – over the value channels (MQTT, later PWM); (d) TOUCH_PANEL_FM_4/8 (12 BUTTON
-   objects) with the SmartPanel classes; (e) MULTISENSOR 0x2D (low). Out of scope: TF-Bus 1.0 and DALI (A-34), Z-Wave
-   (D-22: 10 devices, classes 51–71 stay on the main CLU).
-2. **Port 24 console (3.2, 71 %)**: Z-564 `gen_cert`, Z-561, Z-562, Z-563, open hypotheses of Z-186.
-3. **GATE classes (3.5, 83 %)**: the 7 `częściowe` rows of 3.5 are the GATE identity and its Modbus classes; no GATE
-   device to verify them (Z-531…Z-539, Z-550, Z-554, Z-555); the CLU virtual classes of 3.5 are `pełne`.
-4. **Known class without an openClu plugin → `nil` (3.4)**: only element classes of modules outside the catalogue;
-   shrinks with item 1.
-5. **Datagram above ≈ 1472 B** (Z-48, deferred, D-45).
-6. **Not confirmed on a real module or board**: DOUT `TFB_REQ_BLINK` (Z-212), virtual classes (Z-224), the board
-   acceptance checklist 0.5 (`docs/testy.md`).
+1. **Moduły TF-Bus (3.6, 13 %, 29 wierszy `brak`)** – jedyna duża luka.
+   - Proste moduły z istniejących klas: `RELAY_FM`, `RELAY_DIN_2/4`, `DIGITAL_IN_DIN`, `DIGITAL_IN_FM`. Wymagają
+     tylko wpisów w katalogu i portów.
+   - `ROLLER_SH_DIN_3`: klasa ROLLER_SHUTTER i wyjścia góra/dół.
+   - Oświetlenie: `DIMMER_MOSFET_DIN`, `LED_RGBW_DIN`, `LED_RGBW_FM` z klasami DIMM, LEDRGB, LED_CHANNEL i LED_CCT.
+   - `TOUCH_PANEL_FM_4/8` na klasach SmartPanelu.
+   - `MULTISENSOR` (mała waga).
+   - Poza zakresem: TF-Bus 1.0 i DALI (A-34), Z-Wave (D-22).
+2. **Konsola na porcie 24 (3.2, 71 %)**: `gen_cert`, `stat_debug`, polecenia TF-Bus dla SmartPanelu i niepotwierdzone
+   szczegóły sesji.
+3. **Klasy bramki GATE (3.5, 83 %)**: 7 wierszy `częściowe` to tożsamość GATE i jej klasy Modbus. Nie było
+   urządzenia GATE, na którym dałoby się je sprawdzić. Klasy wirtualne CLU są `pełne`.
+4. **Klasa znana CLU bez obsługi w openClu → `nil` (3.4)**: dotyczy tylko klas elementów modułów spoza katalogu
+   i zniknie wraz z punktem 1.
+5. **Datagram powyżej ok. 1472 B** (I-2).
+6. **Niepotwierdzone na prawdziwym module**: czasowe przełączanie wyjścia (`TFB_REQ_BLINK`) i część zachowań klas
+   wirtualnych.

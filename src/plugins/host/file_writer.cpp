@@ -28,6 +28,7 @@
 
 #include "app/app_config.h"
 #include "core/file_close.h"
+#include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "core/psram.h"
@@ -92,6 +93,7 @@ FileWriteResult write_atomic(const char *path, const char *data, size_t len)
     LittleFS.remove(tmp);
     return FileWriteResult::WriteFailed;
   }
+  flash_writes::note("plugin_files", len);
   LOGI(kTag, "file %s written (%u B, %u ms)", path, static_cast<unsigned>(len),
        static_cast<unsigned>(millis() - start_ms));
   return FileWriteResult::Ok;
@@ -105,10 +107,15 @@ FileWriteResult remove_now(const char *path)
     LOGW(kTag, "file %s not removed: no file system", path);
     return FileWriteResult::NoFiles;
   }
-  if (core_fs::present(path) && !LittleFS.remove(path))
+  const bool present = core_fs::present(path);
+  if (present && !LittleFS.remove(path))
   {
     LOGE(kTag, "file %s: remove failed", path);
     return FileWriteResult::WriteFailed;
+  }
+  if (present)
+  {
+    flash_writes::note("plugin_files", 0);
   }
   LOGI(kTag, "file %s removed", path);
   return FileWriteResult::Ok;

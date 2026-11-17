@@ -63,13 +63,22 @@ function texts(root, selector) {
 test('open set: the built-in card shows the bound ports only and counts the rest', () => {
   const ctx = page('kc868-a2v3');
   const card = ctx.fixedModuleCard(own(ctx, 0), 0);
-  assert.strictEqual(card.querySelectorAll('.prow').length, 4);
+  assert.strictEqual(card.querySelectorAll('.ptbl tbody tr').length, 4);
   assert.deepStrictEqual(texts(card, '.mfixed-rest'), ['Pozostałe porty (12) nie są podłączone i wskazują 0.']);
   assert.deepStrictEqual(texts(card, 'summary .badge'), ['4 porty płytki']);
   const tag = card.querySelector('.mfixed-tag');
   assert.strictEqual(tag.children[0].getAttribute('class'), 'lock');
   // The fake DOM joins the tag word and the lock's title text; the word alone is left without the title.
   assert.strictEqual(tag.textContent.replace(ctx.CONN_LOCKED_WHY, ''), 'wbudowany');
+});
+
+test('the bound ports are a table with the column heads of the operator', () => {
+  const ctx = page('kc868-a2v3');
+  const card = ctx.fixedModuleCard(own(ctx, 0), 0);
+  assert.deepStrictEqual(texts(card, '.ptbl thead th'),
+    ['Element CLU', 'Stan', 'Nazwa w projekcie', 'Źródło', 'Pin płytki']);
+  assert.strictEqual(card.querySelectorAll('.ptbl thead th .sr-only').length, 1);
+  assert.strictEqual(card.querySelectorAll('.ptbl tbody tr')[0].children.length, 5);
 });
 
 test('open set: the note has the exact texts and „Dodaj moduł”', () => {

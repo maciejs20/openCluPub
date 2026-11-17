@@ -168,7 +168,6 @@ test('Źródła and Płytka change areas are in needs-auth', () => {
     'bus-form']) {
     assert.match(openTag(html, id), /class="[^"]*\bneeds-auth\b/, id);
   }
-  assert.match(/<div class="plug-set[^"]*"/.exec(html)[0], /needs-auth/);
 });
 
 // Help buttons change nothing: data-no-lock (espPlatform 0.10.1), never .everyday (household operation only).

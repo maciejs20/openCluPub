@@ -250,6 +250,7 @@ private:
   void key_set_mode(uint8_t q, uint8_t m, uint32_t now_ms) noexcept;
   void key_set(uint8_t q, uint8_t m, uint8_t v) noexcept;
   uint8_t key_value(uint8_t q) const noexcept;
+  static uint8_t key_value_of(const detail::TouchKey &k) noexcept;
   void on_quarter_change(uint8_t q, uint32_t now_ms) noexcept;
   bool dispatch_event(uint8_t q, uint8_t ev, bool &store, uint32_t now_ms) noexcept;
   void click_feedback(uint32_t now_ms) noexcept;

@@ -21,6 +21,7 @@
  "deep_sleep_s": 0,
  "deep_sleep_auto": false,
  "wake_interval_s": 0,
+ "cpu_clock": "240",
  "clu_sn": 100000026,
  "clu_identity": "clu",
  "screen_mode": "smartpanel",

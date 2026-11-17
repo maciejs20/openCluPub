@@ -4,6 +4,8 @@
 
 #include "power_policy.h"
 
+#include <cstring>
+
 namespace power
 {
 
@@ -333,6 +335,70 @@ bool cpu_step(State state, bool boost, cpu_clock::Mode current, const ScreenProf
   }
   out = want;
   return true;
+}
+
+// Text of the setting to its mode; the four texts of the settings model only.
+bool cpu_mode_from_setting(const char *text, cpu_clock::Mode &out)
+{
+  struct Entry
+  {
+    const char *text;
+    cpu_clock::Mode mode;
+  };
+  static constexpr Entry kEntries[] = {{"80", cpu_clock::Mode::Mhz80},
+                                       {"160", cpu_clock::Mode::Mhz160},
+                                       {"240", cpu_clock::Mode::Mhz240},
+                                       {"auto", cpu_clock::Mode::Auto}};
+  if (text == nullptr)
+  {
+    return false;
+  }
+  for (const Entry &e : kEntries)
+  {
+    if (std::strcmp(text, e.text) == 0)
+    {
+      out = e.mode;
+      return true;
+    }
+  }
+  return false;
+}
+
+namespace
+{
+
+// Power rank of a clock mode: 80 < auto < 160 < 240; a value outside the enum ranks highest.
+uint8_t cpu_power_rank(cpu_clock::Mode m)
+{
+  switch (m)
+  {
+    case cpu_clock::Mode::Mhz80:
+      return 0;
+    case cpu_clock::Mode::Auto:
+      return 1;
+    case cpu_clock::Mode::Mhz160:
+      return 2;
+    case cpu_clock::Mode::Mhz240:
+      return 3;
+  }
+  return 4;
+}
+
+} // namespace
+
+// The mode with the lower power rank (`a` on a tie).
+cpu_clock::Mode lower_power_cpu(cpu_clock::Mode a, cpu_clock::Mode b)
+{
+  return cpu_power_rank(b) < cpu_power_rank(a) ? b : a;
+}
+
+// Base clock sets with the active CPU clock replaced by the setting and the screen-off one capped by it.
+ScreenProfileConfig with_cpu_setting(const ScreenProfileConfig &base, cpu_clock::Mode setting)
+{
+  ScreenProfileConfig c = base;
+  c.active_cpu = setting;
+  c.screen_off_cpu = lower_power_cpu(setting, base.screen_off_cpu);
+  return c;
 }
 
 // Backlight delay after a wake (start-up time only after a released reset).

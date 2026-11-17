@@ -17,6 +17,10 @@ for _dir in (SHARED_SCRIPTS_DIR, os.path.dirname(os.path.abspath(__file__))):
 
 import features  # noqa: E402
 
+# Name of the isolated PlatformIO environment ~/pio-build/<name> of the build and test scripts (espPlatform contract
+# §1 "Build environment", §11, since v0.17.1).
+PIO_PRODUCT = "openclu"
+
 # Feature table of the product (shared entries plus its own).
 FEATURES = features.FEATURES
 

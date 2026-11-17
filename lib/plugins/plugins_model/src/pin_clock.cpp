@@ -31,6 +31,18 @@ bool pin_read_due(PinReadClock &clock, uint32_t now_ms, uint8_t period_ms, uint8
   return true;
 }
 
+// A gap of the start goes to the summary, a later one counts.
+bool pin_gap_counts(StartLate &start, bool clu_started, uint32_t late_ms)
+{
+  if (clu_started)
+  {
+    return true;
+  }
+  ++start.gaps;
+  start.worst_ms = late_ms > start.worst_ms ? late_ms : start.worst_ms;
+  return false;
+}
+
 // The larger of the two, a long-work pass leaves the maximum.
 uint32_t pass_max_us(uint32_t max_us, uint32_t pass_us, bool long_work)
 {

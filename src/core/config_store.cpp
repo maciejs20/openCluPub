@@ -18,6 +18,7 @@
 #include <type_traits>
 
 #include "bsp/board.h"
+#include "core/flash_writes.h"
 #include "core/log.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
@@ -207,6 +208,7 @@ bool save_locked(const settings::Settings &s)
     LOGE(kTag, "save to NVS failed: %s", esp_err_to_name(err));
     return false;
   }
+  flash_writes::note("settings", n);
   return true;
 }
 

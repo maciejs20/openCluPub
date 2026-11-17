@@ -117,7 +117,8 @@ AddResult table_add(Rom *roms, uint8_t &count, const Rom &rom, uint8_t &index);
 
 // Checks a module port binding.  `target` not of this plugin -> None.  The channel must be the 16-digit
 // lower-case text of a valid ROM (BadTarget otherwise), the port the temperature port of a 1-Wire sensor
-// module (KindMismatch otherwise), and the plugin on (ChannelDisabled otherwise).
+// module or of a SmartPanel (`sensor_port`; KindMismatch otherwise), and the plugin on (ChannelDisabled
+// otherwise).
 plugins::BindingIssue binding_issue(const char *target, bool sensor_port, bool enabled);
 
 // True when a waiting disconnect report of a sensor entry is posted now: pending and either still bound or

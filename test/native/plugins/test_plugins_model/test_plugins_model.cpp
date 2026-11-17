@@ -821,6 +821,24 @@ void test_pin_clock_late_within_tolerance()
   TEST_ASSERT_EQUAL_UINT32(0u, c.last_late_ms);
 }
 
+// Before the CLU emulation starts a failed gap does not count: it adds to the start summary (count and worst
+// lateness); once started every gap counts and the summary stays as it was.
+void test_pin_gap_start_grace()
+{
+  plugins::StartLate s;
+  TEST_ASSERT_FALSE(plugins::pin_gap_counts(s, false, 99));
+  TEST_ASSERT_FALSE(plugins::pin_gap_counts(s, false, 204));
+  TEST_ASSERT_FALSE(plugins::pin_gap_counts(s, false, 31));
+  TEST_ASSERT_EQUAL_UINT32(3u, s.gaps);
+  TEST_ASSERT_EQUAL_UINT32(204u, s.worst_ms);
+  TEST_ASSERT_TRUE(plugins::pin_gap_counts(s, true, 500));
+  TEST_ASSERT_EQUAL_UINT32(3u, s.gaps);
+  TEST_ASSERT_EQUAL_UINT32(204u, s.worst_ms);
+  plugins::StartLate none;
+  TEST_ASSERT_TRUE(plugins::pin_gap_counts(none, true, 31));
+  TEST_ASSERT_EQUAL_UINT32(0u, none.gaps);
+}
+
 // Beyond the tolerance each gap counts once, whatever its length (31 ms late, then a 150 ms reply), and keeps its
 // lateness; a later pass within the tolerance counts nothing.
 void test_pin_clock_late_beyond_tolerance()
@@ -2123,6 +2141,7 @@ int main(int, char **)
   RUN_TEST(test_pin_clock_cadence_on_pass_grid);
   RUN_TEST(test_pin_clock_late_within_tolerance);
   RUN_TEST(test_pin_clock_late_beyond_tolerance);
+  RUN_TEST(test_pin_gap_start_grace);
   RUN_TEST(test_pin_clock_zero_tolerance);
   RUN_TEST(test_pin_pass_max);
   RUN_TEST(test_pin_pass_cpu);

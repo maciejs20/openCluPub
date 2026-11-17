@@ -1,29 +1,32 @@
 # ESP32-S3-DevKitC-1 N16R8
 
-Target `esp32s3-devkit-n16r8` ([targets.md](../targets.md)); spec `src/bsp/boards/esp32s3_devkit/board_spec.h`.
+Środowisko `esp32s3-devkit-n16r8`, obraz pełny. Specyfikacja: `src/bsp/boards/esp32s3_devkit/board_spec.h`. Tabela
+celów, limity i piny dla wtyczek: [targets.md](../targets.md). Płytka jest tylko kompilowana i objęta testami
+automatycznymi; nie sprawdzono jej na sprzęcie.
 
-## Hardware
+## Sprzęt
 
-- Module ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB octal PSRAM (GPIO26–32 flash, GPIO35–37 PSRAM – not for plugins).
-- No display, touch, SD card or RS485 transceiver; every free GPIO is on the pin headers.
-- USB: USB-Serial-JTAG on GPIO19/20, UART0 (GPIO43/44) through the USB-UART bridge.
-- Strapping pins: GPIO0 (BOOT button), GPIO3 (JTAG, input only), GPIO45, GPIO46.
-- GPIO1–10 have ADC1 (analog with Wi-Fi); GPIO11–20 only ADC2, which Wi-Fi takes.
-- RGB LED on GPIO38 (v1.1) or GPIO48 (v1.0) loads that line.
+- Moduł ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB PSRAM octal. GPIO26–32 zajmuje pamięć flash, GPIO35–37 PSRAM;
+  wtyczki ich nie dostają.
+- Nie ma wyświetlacza, dotyku, karty SD ani nadajnika RS485. Każdy wolny GPIO jest na listwach pinów.
+- USB: USB-Serial-JTAG na GPIO19/20 oraz UART0 (GPIO43/44) przez mostek USB-UART.
+- Piny rozruchowe: GPIO0 (przycisk BOOT), GPIO3 (JTAG, tylko wejście), GPIO45, GPIO46.
+- GPIO1–10 mają ADC1, więc pomiar analogowy działa razem z Wi-Fi. GPIO11–20 mają tylko ADC2, który zajmuje Wi-Fi.
+- Dioda RGB na GPIO38 (wersja płytki v1.1) albo GPIO48 (v1.0) obciąża tę linię.
 
-## Firmware on this board
+## Firmware na tej płytce
 
-- No display: no `ui` task, `grenton` runs on core 1; no SMART_PANEL_FM_4 module (I-28).
-- Network: Wi-Fi station uplink, configuration AP as fallback.
-- RS485 needs an external 3.3 V transceiver (wiring: [targets.md](../targets.md) §3). Default buses (all off) and
-  the pins offered to plugins: [targets.md](../targets.md).
-- GPIO0 carries the role „przycisk BOOT – tryb serwisowy” in the spec, but no code reads the button (Z-524).
+- Płytka nie ma wyświetlacza, więc nie ma zadania `ui`, a zadanie `clu` działa na rdzeniu 1. Moduł
+  `SMART_PANEL_FM_4` nie jest przyjmowany (I-28).
+- Sieć: Wi-Fi, z punktem dostępowym konfiguracji w razie braku sieci.
+- RS485 wymaga zewnętrznego nadajnika 3,3 V (podłączenie: [targets.md](../targets.md), „Uwagi o podłączeniu”).
+  Domyślne magistrale są wyłączone.
+- GPIO0 ma w specyfikacji rolę „przycisk BOOT – tryb serwisowy”, ale firmware nie odczytuje tego przycisku.
 
-## Sources
+## Źródła
 
-ESP32-S3 datasheet and ESP32-S3-DevKitC-1 user guide (Espressif); the header of `board_spec.h`.
+Karta katalogowa ESP32-S3 i instrukcja ESP32-S3-DevKitC-1 (Espressif); komentarz na początku `board_spec.h`.
 
-## Open hardware questions
+## Otwarte kwestie sprzętowe
 
-- Board revision (v1.0 / v1.1) decides which GPIO carries the RGB LED.
-- First-flash checks: `docs/archiwum/testy-archiwum.md` chapter 79 (archived; board acceptance checklist 0.5, AC-1, in `docs/testy.md`).
+- Od wersji płytki (v1.0 albo v1.1) zależy, na którym GPIO jest dioda RGB.

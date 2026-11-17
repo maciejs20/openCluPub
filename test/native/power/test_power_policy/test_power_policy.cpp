@@ -656,6 +656,94 @@ void test_cpu_boost_in_auto_gives_active()
   assert_step(Mode::Mhz240, power::State::ScreenOff, true, Mode::Auto);
 }
 
+// The four setting texts map to their modes; any other text (and nullptr) is refused and leaves `out` alone.
+void test_cpu_mode_from_setting()
+{
+  Mode out = Mode::Mhz160;
+  TEST_ASSERT_TRUE(power::cpu_mode_from_setting("80", out));
+  assert_mode(Mode::Mhz80, out);
+  TEST_ASSERT_TRUE(power::cpu_mode_from_setting("160", out));
+  assert_mode(Mode::Mhz160, out);
+  TEST_ASSERT_TRUE(power::cpu_mode_from_setting("240", out));
+  assert_mode(Mode::Mhz240, out);
+  TEST_ASSERT_TRUE(power::cpu_mode_from_setting("auto", out));
+  assert_mode(Mode::Auto, out);
+  out = Mode::Mhz160;
+  TEST_ASSERT_FALSE(power::cpu_mode_from_setting("", out));
+  TEST_ASSERT_FALSE(power::cpu_mode_from_setting("AUTO", out));
+  TEST_ASSERT_FALSE(power::cpu_mode_from_setting("2400", out));
+  TEST_ASSERT_FALSE(power::cpu_mode_from_setting(nullptr, out));
+  assert_mode(Mode::Mhz160, out);
+}
+
+// Lower-power order 80 < auto < 160 < 240, both argument orders; an unknown value never wins.
+void test_lower_power_cpu_order()
+{
+  assert_mode(Mode::Mhz80, power::lower_power_cpu(Mode::Mhz80, Mode::Auto));
+  assert_mode(Mode::Mhz80, power::lower_power_cpu(Mode::Auto, Mode::Mhz80));
+  assert_mode(Mode::Auto, power::lower_power_cpu(Mode::Auto, Mode::Mhz160));
+  assert_mode(Mode::Auto, power::lower_power_cpu(Mode::Mhz240, Mode::Auto));
+  assert_mode(Mode::Mhz160, power::lower_power_cpu(Mode::Mhz240, Mode::Mhz160));
+  assert_mode(Mode::Mhz240, power::lower_power_cpu(Mode::Mhz240, Mode::Mhz240));
+  assert_mode(Mode::Mhz240, power::lower_power_cpu(static_cast<Mode>(0xFF), Mode::Mhz240));
+  assert_mode(Mode::Mhz80, power::lower_power_cpu(Mode::Mhz80, static_cast<Mode>(0xFF)));
+}
+
+// The setting replaces the active clock and caps the screen-off one; the pixel clocks stay.
+void test_with_cpu_setting_clock_sets()
+{
+  const Mode settings_[] = {Mode::Mhz80, Mode::Mhz160, Mode::Mhz240, Mode::Auto};
+  const Mode off_want[] = {Mode::Mhz80, Mode::Auto, Mode::Auto, Mode::Auto};
+  for (int i = 0; i < 4; ++i)
+  {
+    const power::ScreenProfileConfig c = power::with_cpu_setting(clock_cfg(), settings_[i]);
+    assert_mode(settings_[i], c.active_cpu);
+    assert_mode(off_want[i], c.screen_off_cpu);
+    TEST_ASSERT_EQUAL_UINT32(15000000u, c.active_pclk_hz);
+    TEST_ASSERT_EQUAL_UINT32(4300000u, c.screen_off_pclk_hz);
+  }
+}
+
+// Transition table: every setting x screen state x boost gives the wanted clock (boost = the setting, as the
+// active clock); from that clock no further step is wanted.
+void test_cpu_step_table_for_every_setting()
+{
+  struct Row
+  {
+    Mode setting;
+    power::State state;
+    bool boost;
+    Mode want;
+  };
+  const Row rows[] = {
+      {Mode::Mhz80, power::State::Active, false, Mode::Mhz80},
+      {Mode::Mhz80, power::State::Active, true, Mode::Mhz80},
+      {Mode::Mhz80, power::State::ScreenOff, false, Mode::Mhz80},
+      {Mode::Mhz80, power::State::ScreenOff, true, Mode::Mhz80},
+      {Mode::Mhz160, power::State::Active, false, Mode::Mhz160},
+      {Mode::Mhz160, power::State::Active, true, Mode::Mhz160},
+      {Mode::Mhz160, power::State::ScreenOff, false, Mode::Auto},
+      {Mode::Mhz160, power::State::ScreenOff, true, Mode::Mhz160},
+      {Mode::Mhz240, power::State::Active, false, Mode::Mhz240},
+      {Mode::Mhz240, power::State::Active, true, Mode::Mhz240},
+      {Mode::Mhz240, power::State::ScreenOff, false, Mode::Auto},
+      {Mode::Mhz240, power::State::ScreenOff, true, Mode::Mhz240},
+      {Mode::Auto, power::State::Active, false, Mode::Auto},
+      {Mode::Auto, power::State::Active, true, Mode::Auto},
+      {Mode::Auto, power::State::ScreenOff, false, Mode::Auto},
+      {Mode::Auto, power::State::ScreenOff, true, Mode::Auto},
+  };
+  for (const Row &r : rows)
+  {
+    const power::ScreenProfileConfig c = power::with_cpu_setting(clock_cfg(), r.setting);
+    // From a clock that differs from every wanted one (an unknown value) a step to `want` is wanted.
+    Mode out = Mode::Mhz160;
+    TEST_ASSERT_TRUE(power::cpu_step(r.state, r.boost, static_cast<Mode>(0xFF), c, out));
+    assert_mode(r.want, out);
+    TEST_ASSERT_FALSE(power::cpu_step(r.state, r.boost, r.want, c, out));
+  }
+}
+
 // Backlight retry (Z-866): a failed write is retried after the period, not before it, not while a wake delay is
 // pending and not when the wanted level is in effect; the period is wrap-safe.
 void test_backlight_retry_due()
@@ -730,6 +818,10 @@ int main(int, char **)
   RUN_TEST(test_cpu_boost_blocks_lowering);
   RUN_TEST(test_cpu_boost_no_change_while_active);
   RUN_TEST(test_cpu_step_follows_state_without_boost);
+  RUN_TEST(test_cpu_mode_from_setting);
+  RUN_TEST(test_lower_power_cpu_order);
+  RUN_TEST(test_with_cpu_setting_clock_sets);
+  RUN_TEST(test_cpu_step_table_for_every_setting);
   RUN_TEST(test_cpu_screen_off_gives_auto);
   RUN_TEST(test_cpu_boost_in_auto_gives_active);
   RUN_TEST(test_wake_backlight_delay);

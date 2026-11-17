@@ -94,6 +94,7 @@ constexpr Row kWantRestarts[] = {
     {"LuaPanic", "lua_panic", 11, "LuaPanic"},
     // Appended by espPlatform after the product list (PLATFORM_OWN_RESTART_REASONS, espPlatform 0.10.5, R01-01).
     {"CrashRetry", "crash_retry", 12, "Other"},
+    {"WifiLost", "wifi_lost", 13, "Other"},
 };
 
 constexpr Row kWantServices[] = {
@@ -199,7 +200,7 @@ void test_stages_equal_table()
 void test_restart_reasons_equal_table()
 {
   check_rows(kWantRestarts, rows(kWantRestarts), kRestarts, rows(kRestarts));
-  TEST_ASSERT_EQUAL_INT(13, static_cast<int>(supervisor::RestartReason::Count));
+  TEST_ASSERT_EQUAL_INT(14, static_cast<int>(supervisor::RestartReason::Count));
 }
 
 // Socket service numbers (the order of /api/status), API ids and planned maxima.

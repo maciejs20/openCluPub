@@ -35,11 +35,12 @@ bool om_ip_differs(const Settings &a, const Settings &b)
          std::strcmp(a.om_ip_dns2, b.om_ip_dns2) != 0;
 }
 
-// True when the power timers differ.
+// True when the power timers or the CPU clock setting differ.
 bool power_differs(const Settings &a, const Settings &b)
 {
   return a.screen_off_s != b.screen_off_s || a.deep_sleep_s != b.deep_sleep_s ||
-         a.deep_sleep_auto != b.deep_sleep_auto || a.wake_interval_s != b.wake_interval_s;
+         a.deep_sleep_auto != b.deep_sleep_auto || a.wake_interval_s != b.wake_interval_s ||
+         std::strcmp(a.cpu_clock, b.cpu_clock) != 0;
 }
 
 // True when a mirror or temperature field of the MQTT group differs.

@@ -625,7 +625,7 @@ void test_feature_name_ws_push()
       (is_lite ? lite : full_or_tfbus) += 1;
     }
   }
-  TEST_ASSERT_EQUAL_size_t(6, full_or_tfbus);
+  TEST_ASSERT_EQUAL_size_t(5, full_or_tfbus);
   TEST_ASSERT_EQUAL_size_t(1, lite);
 }
 

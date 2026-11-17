@@ -18,7 +18,7 @@ enum Changed : uint32_t
   kChangedNetwork = 1u << 0, // hostname, Wi-Fi SSID/password, net_uplink, ap_mode (those two restart the panel)
   kChangedIpOnly = 1u << 1,  // ip_mode, ip_*, om_ip_* only (no network field changed with them)
   kChangedTime = 1u << 2,    // time_zone, ntp_server
-  kChangedPower = 1u << 3,   // screen_off_s, deep_sleep_s, deep_sleep_auto, wake_interval_s
+  kChangedPower = 1u << 3,   // screen_off_s, deep_sleep_s, deep_sleep_auto, wake_interval_s, cpu_clock
   kChangedAuth = 1u << 4,    // admin_hash, legacy_admin_pass
   kChangedGrenton = 1u << 5, // grenton_sn, grenton_pass, grenton_identity (restarts the panel)
   kChangedScreen = 1u << 6,  // screen_mode, smartpanel_skin

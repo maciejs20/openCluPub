@@ -1,102 +1,93 @@
-# Fixed board I/O modules
+# Moduły wbudowane płytki
 
-Status: implemented in 0.14.0 (2026-11-09; native and page tests, preview screenshots; not built, not on hardware,
-`docs/testy.md` 226). Target version: 0.14.0 (MINOR: new behaviour; highest version on every ref
-and in `bin/` is 0.13.2). Backlog: Z-936. Rule: `CLAUDE.md` §7 "Fixed board I/O (op. 2026-11-09)".
+Na sterownikach z własnymi zaciskami wejść i wyjść (Kincony KC868) część modułów jest na stałe połączona
+z płytką. Taki moduł nazywa się wbudowanym: jego porty odpowiadają zaciskom płytki, nie można do nich podłączyć
+innego źródła (MQTT, Modbus, inny pin), a cała jego konfiguracja jest zablokowana. Żeby użyć innego źródła, trzeba
+dodać nowy moduł. Płytki ogólnego przeznaczenia z ESP32-S3 modułów wbudowanych nie mają.
 
-## 1. Operator decision (op. 2026-11-09)
+## 1. Które płytki
 
-On controllers with physical inputs and outputs (KC868, not the generic ESP32-S3 boards) the first IO8 module and the
-digital-input IO mini of the 1-Wire hub have a fixed configuration: their ports are mapped to the board I/O, no other
-source (MQTT, Modbus, another pin) can be bound to them, the whole configuration is locked, empty ports are not shown,
-unused ports always read 0, the module name becomes e.g. `INTERNAL_IO_MODULE_DIN_8`. A new source needs a new module.
-The web page says this plainly.
+O module wbudowanym decyduje opis płytki, a nie jej nazwa. Opis płytki ma stały zestaw modułów
+`board_model::ModuleSet` (`lib/core/board_spec/src/board_types.h`) z polami:
 
-## 2. State before (0.13.2)
+| Pole | Znaczenie |
+|---|---|
+| `modules`, `count` | tabela modułów stałych `FixedModule {type, name, bindings, binding_count}`; połączenie to `FixedBinding {port, target, locked}` |
+| `locked` | moduły z tabeli są zablokowane: nazwa i każdy port są takie jak w tabeli, a port, którego tabela nie wymienia, jest pusty |
+| `factory_inputs` | na płytce bez zapisanej konfiguracji piny wejść z tabeli są od razu w trybie wejścia cyfrowego, więc nowa płytka czyta swoje wejścia bez ustawiania |
+| `open` | po modułach stałych użytkownik może dodać własne, w pełni konfigurowalne; moduły stałe są pierwsze i nie można ich usunąć ani zmienić ich typu i numeru seryjnego |
 
-- The board spec already carries a fixed module set: `board_model::ModuleSet` (`lib/core/board_spec/src/board_types.h`)
-  with `modules`, `count`, `locked` (names and every binding fixed to the table), `factory_inputs`, `open` (further
-  modules may follow the fixed ones, Z-794); `FixedModule {type, bindings, binding_count}`, `FixedBinding {port,
-  target, locked}`. Rules: `lib/modules/grenton_devices/src/module_set.cpp` (`check_module_set`, `build_module_set`,
-  `check_sensors_kept`); web: `web/js/modules.js` (`modulesLocked()`, `isLockedPort()`), read-only card
-  `web/js/modules_fixed.js`, plugin side `web/js/plugins.js` (`plugBindingsLocked()`, `plugChannelLocked()`).
-- `kc868_a8` (LITE): locked, closed set: `IO_MODULE_DIN_8` (16 ports on relays K1-K8 and inputs DI1-DI8) and
-  `DIGITAL_INPUT_MINI_FM` (hub of every 1-Wire sensor; din0 GPIO13, din1 GPIO32). Already read-only on the page.
-- `kc868_a2v3` (full): open set, not locked: one `IO_MODULE_DIN_8` with four locked bindings (dout0 GPIO40 = K1, dout1
-  GPIO39 = K2, din0 GPIO16 = DI1, din1 GPIO17 = DI2); its other 12 ports can be bound to any source today. No fixed
-  hub: its 1-Wire buses (ow1 GPIO18, ow2 GPIO8) are factory-disabled, a hub is a module the user adds.
-- `esp32s3_devkit`, `waveshare_s3_lcd43`, `waveshare_s3_rs485can`: `ModuleSet{nullptr, 0, …}`: no fixed module.
-- The module name (`Module::name`, at most 32 characters, any printable text) is a label of openClu only: the CLU
-  frames, CONFIG.JSON and the OM module list carry type and SN; OM port names come from `om.lua` (`NAME_IO`, F-45).
-  The LITE engine matches module tables by type, not by name.
+| Płytka | Zestaw | Moduły wbudowane |
+|---|---|---|
+| `kc868_a8` (LITE) | zablokowany, zamknięty | `IO_MODULE_DIN_8`: 16 portów na przekaźnikach K1–K8 i wejściach DI1–DI8. `DIGITAL_INPUT_MINI_FM`: hub wszystkich czujników 1-Wire, `din0` na GPIO13, `din1` na GPIO32. |
+| `kc868_a2v3` (pełny) | zablokowany, otwarty | `IO_MODULE_DIN_8` z czterema portami: `dout0` GPIO40 (K1), `dout1` GPIO39 (K2), `din0` GPIO16 (DI1), `din1` GPIO17 (DI2). Pozostałe 12 portów jest pustych. |
+| `esp32s3_devkit`, `waveshare_s3_lcd43`, `waveshare_s3_rs485can` | brak | brak |
 
-## 3. Decisions
+KC868-A2v3 nie ma wbudowanego huba 1-Wire. Jej magistrale 1-Wire (`ow1` na GPIO18, `ow2` na GPIO8) są fabrycznie
+wyłączone, a hub użytkownik dodaje jako zwykły moduł po wbudowanym `IO_MODULE_DIN_8`.
 
-- D1 Which boards: every board whose class has a fixed module set with `locked` true. No board-name branching
-  (`esp32-cpp.md` §Single sources): the board spec says it. `kc868_a8`: locked, closed (unchanged flags).
-  `kc868_a2v3`: `locked` becomes true, `open` stays true. Generic boards keep no fixed set.
-- D2 Meaning of `ModuleSet::locked` (widened): the fixed modules of the set are locked (name, every port = the table,
-  empty for a port the table does not list); with `open` the user's further modules stay fully configurable. Every
-  binding of a locked fixed module counts as locked (`FixedBinding::locked` implied), so its ESP32 channel keeps the
-  mode and factory invert (A8 mini inputs GPIO13 and GPIO32 become mode-locked like the A2v3 pins); pull-up and
-  debounce are locked too (op. 2026-11-10, CLAUDE.md §7), at their factory values.
-- D3 Which modules and ports: exactly the modules the board table lists. A8: IO8 (16 bound ports) and the mini (din0,
-  din1). A2v3: IO8 (4 bound ports); no fixed hub is added (see open question).
-- D4 Name: new field `FixedModule::name`, `INTERNAL_` + type: `INTERNAL_IO_MODULE_DIN_8` (24 chars),
-  `INTERNAL_DIGITAL_INPUT_MINI_FM` (30 chars), both within `grenton::devices::kNameMax` 32 and the printable charset
-  of `name_ok()`. The board validator checks length 1..32. The name is not visible to OM or Lua (section 2), so
-  there is no CLU deviation and no `docs/odstepstwa.md` entry.
-- D5 Server enforcement (existing path, `PUT /api/clu/devices`): a locked fixed module with another name gets 400
-  `FixedModules` (`field` `modules[i].name`); any port target other than the table (also a new target on an unlisted
-  port) gets 400 `FixedBinding` with the new text „moduł wbudowany ma stałe podłączenia do wejść i wyjść płytki – nie
-  można ich zmienić” (`field` `modules[i].ports.<id>`). Bindings live only in `devices.json`, so the MQTT, Modbus
-  and 1-Wire bind dialogs go through the same check. `check_sensors_kept` (sensors cannot be removed or moved) applies
-  only to sensors whose hub is a fixed module, so sensors on a hub the user added to an open set stay free.
-- D6 Migration at the first start of 0.14.0 (updates keep user data): `build_module_set` already rebuilds locked fixed
-  modules from the table. It now also reports what differed in the stored file: each port whose stored target is
-  replaced or removed, and a changed name. `catalog.cpp` logs one `LOGW` line per dropped binding (module, port, old
-  target) and one per rename; the count goes to the status (`bindings_dropped`, beside `sensors_dropped`) and the
-  overview shows a warning until the next restart: „Po aktualizacji odpięto {n} źródeł od modułu wbudowanego –
-  podłącz je do nowego modułu”. Channel definitions (MQTT topics, Modbus registers) stay in the plugin files,
-  unbound, ready to bind to a new module. No module is added automatically: a new module has a new SN the user's OM
-  project does not know. The corrected list is written by the next save (as the 1-Wire orphan fix).
-- D7 Unused ports: an input port of a locked fixed module without a table binding has no source and reads 0 (DIN 0);
-  this is now guaranteed because nothing can be bound. Output ports keep the CLU behaviour (the value Lua set, which
-  drives nothing), the supply voltage keeps 24.0 V (A-4; `CLAUDE.md` §7: never a filler the CLU reads as failure).
-- D8 Web: empty ports of a locked fixed module are not drawn; one quiet line counts them. The card states why it is
-  locked and how to add a source (section 4). Desktop and phone (the operator did not limit the view).
-- D9 LITE: the change is a few bytes of table and one string on A8; the page gains about 1 KB gzip. Budget: kc868a8-n4
-  has 212 448 B free in 0.13.2.
+## 2. Zasady
 
-## 4. Web design (Moduły, Źródła)
+- **Nazwa.** Moduł wbudowany ma nazwę `INTERNAL_` + typ: `INTERNAL_IO_MODULE_DIN_8` (24 znaki),
+  `INTERNAL_DIGITAL_INPUT_MINI_FM` (30 znaków). Mieści się w limicie `grenton::devices::kNameMax` (32 znaki).
+  Nazwa modułu jest etykietą tylko w openClu. Ramki CLU, CONFIG.JSON i lista modułów w OM niosą typ i numer
+  seryjny, a nazwy portów w OM pochodzą z `om.lua`. Nazwa nie jest więc widoczna dla OM ani Lua i nie jest
+  odstępstwem od CLU.
+- **Połączenia.** Każde połączenie zablokowanego modułu stałego jest zablokowane. Jego kanał ESP32 zachowuje tryb
+  i fabryczne odwrócenie, a także fabryczne podciąganie i filtr drgań.
+- **Kontrola po stronie urządzenia** (`PUT /api/clu/devices`). Zablokowany moduł stały z inną nazwą daje błąd 400
+  `FixedModules` (pole `modules[i].name`). Każde źródło portu inne niż w tabeli, także nowe źródło na porcie,
+  którego tabela nie wymienia, daje błąd 400 `FixedBinding` z tekstem „moduł wbudowany ma stałe podłączenia do
+  wejść i wyjść płytki – nie można ich zmienić” (pole `modules[i].ports.<id>`). Połączenia są zapisane tylko
+  w `devices.json`, więc okna podłączania MQTT, Modbus i 1-Wire przechodzą tę samą kontrolę.
+- **Czujniki 1-Wire.** Czujników na hubie, który jest modułem stałym, nie można usunąć ani przenieść
+  (`check_sensors_kept`). Czujniki na hubie dodanym przez użytkownika do zestawu otwartego nie mają tego
+  ograniczenia.
+- **Nieużywane porty.** Port wejściowy zablokowanego modułu stałego bez połączenia w tabeli nie ma źródła i zawsze
+  podaje 0. Porty wyjściowe zachowują się jak w CLU: trzymają wartość ustawioną przez Lua, która niczym nie
+  steruje. Napięcie zasilania modułu to stałe 24,0 V (odstępstwo A-4).
+- **Wczytanie listy modułów.** Przy starcie `build_module_set` odtwarza zablokowane moduły stałe z tabeli płytki.
+  Jeśli zapisany plik różnił się od tabeli (inne albo dodatkowe źródło portu, inna nazwa), różnice są usuwane.
+  Firmware zapisuje w dzienniku jedną linię ostrzeżenia na każde usunięte połączenie i na każdą zmianę nazwy,
+  a liczbę usuniętych połączeń podaje w stanie (`bindings_dropped`, obok `sensors_dropped`). Strona Przegląd
+  pokazuje do następnego restartu ostrzeżenie „Po aktualizacji odpięto {n} źródeł od modułu wbudowanego – podłącz
+  je do nowego modułu”. Definicje kanałów (tematy MQTT, rejestry Modbus) zostają w plikach wtyczek, niepodłączone
+  i gotowe do podłączenia do nowego modułu. Żaden moduł nie jest dodawany automatycznie, bo nowy moduł ma numer
+  seryjny, którego projekt w OM nie zna. Poprawiona lista jest zapisywana przy następnym zapisie.
 
-Intent: an installer at the wall with a phone wants to wire an MQTT sensor and must understand at once that the built-in
-module is the board's own wiring, not a slot to use. Focal point of the opened card: the explanation, before the ports.
+Reguły sprawdza `lib/modules/grenton_devices/src/module_set.cpp` (`check_module_set`, `build_module_set`,
+`check_sensors_kept`).
 
-- Locked fixed module card (`modules_fixed.js`, reused on A8 and A2v3): summary = name `INTERNAL_IO_MODULE_DIN_8`
-  (mono, `translate=no`), the tag „wbudowany” with the lock icon, „IO_MODULE_DIN_8 · SN …”, count „4 porty płytki”.
-- Body, first: a note block `.mfixed` (one housing, info edge from the shared tokens, no new colour):
-  - heading „Moduł wbudowany płytki”;
-  - text „Porty tego modułu są na stałe połączone z wejściami i wyjściami płytki. Tej konfiguracji nie można zmienić
-    ani podłączyć do niej innych źródeł. Nieużywane porty zawsze wskazują 0.”;
-  - open set (A2v3): „Aby podłączyć MQTT, Modbus lub inne źródło, dodaj nowy moduł.” and a secondary button „Dodaj
-    moduł” (runs the page's add-module action, `.needs-auth`, 44 px on touch, full width below 560 px);
-  - closed set (A8): „Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.” without a button.
-- Then the bound ports only (`fixedPortRow`: port as OM names it, live value, OM tree name, source „Przekaźnik K1” /
-  „Wejście DI1” / „ESP32 GPIO13”); then one muted line „Pozostałe porty ({n}) nie są podłączone i wskazują 0.” (none
-  when every port is bound). The fact line (supply 24 V) and the hub's 1-Wire table stay as today.
-- A2v3 page: the fixed card first, the user's modules after it, editable; „Dodaj moduł” in the header stays.
-- Źródła: ports of locked fixed modules are not offered in the „Podłącz” dialog; the dialog shows one line under the
-  list „Porty modułu wbudowanego są stałe – aby podłączyć źródło, dodaj nowy moduł w zakładce Moduły.” with a link
-  to `#modules` (only on a board with a locked set). ESP32 terminal rows of the board pins keep the lock icon and
-  „stałe podpięcie płytki”.
-- Phone: the note stacks above the ports, button under the text; desktop: the same order, button inline at the end
-  of the note. Checked at 360, 390, 820 and 1280 px with the mock fixtures `kc868-n4` and `kc868-a2v3`.
+## 3. Strona WWW
 
-## 5. Open question (decided)
+Monter z telefonem przy ścianie, który chce podłączyć czujnik MQTT, ma od razu zrozumieć, że moduł wbudowany to
+okablowanie samej płytki, a nie miejsce do wykorzystania. Dlatego wyjaśnienie jest w karcie przed listą portów.
 
-Whether `kc868_a2v3` gets a fixed `DIGITAL_INPUT_MINI_FM` as the 1-Wire hub (it has none today; adding it puts a new
-module into the CLU list that OM must refresh).
+**Zakładka Moduły** (`web/js/modules_fixed.js`, ta sama karta na KC868-A8 i KC868-A2v3):
 
-- op. 2026-11-09: no fixed 1-Wire hub on the KC868-A2v3 (option a): the user adds a hub as a normal editable module
-  after the built-in IO8. The operator confirmed the whole design the same day.
+- Nagłówek karty: nazwa `INTERNAL_IO_MODULE_DIN_8`, znacznik „wbudowany” z ikoną kłódki, „IO_MODULE_DIN_8 · SN …”
+  i liczba portów, np. „4 porty płytki”.
+- Na początku karty blok informacyjny z nagłówkiem „Moduł wbudowany płytki” i tekstem: „Porty tego modułu są na
+  stałe połączone z wejściami i wyjściami płytki. Tej konfiguracji nie można zmienić ani podłączyć do niej innych
+  źródeł. Nieużywane porty zawsze wskazują 0.”
+- Zestaw otwarty (KC868-A2v3): „Aby podłączyć MQTT, Modbus lub inne źródło, dodaj nowy moduł.” i przycisk „Dodaj
+  moduł”.
+- Zestaw zamknięty (KC868-A8): „Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.”, bez
+  przycisku.
+- Potem tylko podłączone porty: nazwa portu jak w OM, bieżąca wartość, nazwa z drzewa OM i źródło („Przekaźnik
+  K1”, „Wejście DI1”, „ESP32 GPIO13”). Na końcu jedna linia „Pozostałe porty ({n}) nie są podłączone i wskazują
+  0.”, jeśli takie porty są.
+- Na KC868-A2v3 karta modułu wbudowanego jest pierwsza, a po niej moduły użytkownika, które można edytować.
+
+**Zakładka Źródła:**
+
+- Porty zablokowanych modułów stałych nie są oferowane w oknie „Podłącz”. Okno pokazuje pod listą linię „Porty
+  modułu wbudowanego są stałe – aby podłączyć źródło, dodaj nowy moduł w zakładce Moduły.” z odnośnikiem do
+  `#modules`.
+- Wiersze zacisków ESP32 połączonych na stałe mają ikonę kłódki i opis „stałe podpięcie płytki”.
+
+Na telefonie blok informacyjny jest nad portami, a przycisk pod tekstem. Na komputerze kolejność jest ta sama,
+a przycisk jest w linii na końcu bloku.
+
+Widoki sprawdza się na danych przykładowych `test/web/fixtures/kc868-n4` i `test/web/fixtures/kc868-a2v3` oraz
+skryptem `scripts/web/web_fixed_check.py`.

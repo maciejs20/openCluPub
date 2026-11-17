@@ -9,11 +9,11 @@
 
 // Module port kind -> channel kinds that may be bound to it (input ports take analog inputs through their
 // threshold).  MQTT input channels feed inputs and numeric inputs, MQTT output channels read outputs and analog
-// outputs (docs/clu-plugins.md 12); a 1-Wire thermometer feeds the temperature port of a ONE_WIRE sensor module only
-// (13); an ESP32 voltage channel ("value") feeds ANALOG_DIN AIN1–6 only (the firmware lists them in the channel's
-// "ports"); the supply voltage takes no channel.  Modbus channels by register type (docs/api.md "Modbus plugin"): an
-// input takes a coil or discrete input, an output a coil, an analog input any register, an analog output a holding
-// register.
+// outputs (docs/clu-plugins.md 12); a 1-Wire thermometer feeds the temperature port of a ONE_WIRE sensor module or of
+// a SmartPanel only (13); an ESP32 voltage channel ("value") feeds ANALOG_DIN AIN1–6 only (the firmware lists them
+// in the channel's "ports"); the supply voltage takes no channel.  Modbus channels by register type (docs/api.md
+// "Modbus plugin"): an input takes a coil or discrete input, an output a coil, an analog input any register, an
+// analog output a holding register.
 var CHANNEL_KINDS_OF_PORT = { in: ['din', 'ain', 'mqtt_in', 'mb_coil', 'mb_discrete'],
   out: ['dout', 'mqtt_out', 'mb_coil'],
   value: ['mqtt_in', 'onewire', 'value', 'mb_holding', 'mb_input'], value_out: ['mqtt_out', 'mb_holding'] };
@@ -74,7 +74,7 @@ function channelOffer(ch, type, port, current, noScreen) {
   const kinds = CHANNEL_KINDS_OF_PORT[port.kind] || [];
   if (!kinds.includes(ch.kind)) return null;
   if (ch.off && current !== ch.target) return null;
-  if (ch.kind === 'onewire' && type !== 'ONE_WIRE') return null;
+  if (ch.kind === 'onewire' && type !== 'ONE_WIRE' && port.value !== 'temperature') return null;
   if (ch.kind.startsWith('mb_') && port.kind === 'value' && port.value !== 'analog_in') return null;
   const ain = ch.kind === 'value' ? valuePortOf(ch, type, port.id) : null;
   if (ch.kind === 'value' && !ain) return null;
@@ -551,10 +551,10 @@ function connOwNoRoom(hubSn, sensors, limits) {
   return (sensors || []).length >= limits.total ? `limit ${limits.total} czujników 1-Wire na sterowniku` : '';
 }
 
-// The line of a hub module on „Moduły”: „Termometry 1-Wire: 9 z 20 · wszystkie odpowiadają”, „… · 2 nie
+// The line of a hub module on „Moduły”: „Termometry: 9 z 20 · wszystkie odpowiadają”, „… · 2 nie
 // odpowiada”; no count of answers without a thermometer.
 function connOwHubLine(count, perHub, silent) {
-  const head = `Termometry 1-Wire: ${count} z ${perHub}`;
+  const head = `Termometry: ${count} z ${perHub}`;
   if (!count) return head;
   return `${head} · ${silent ? `nie odpowiada: ${silent}` : 'wszystkie odpowiadają'}`;
 }

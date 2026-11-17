@@ -1,708 +1,586 @@
-# Firmware variant `tfbus` – openClu as a TF-Bus module (technical specification)
+# TF-Bus: protokół i obraz „moduł TF-Bus”
 
-Status: draft for the operator, 2026-10-23 (main 0.5.18); stages 1a–1d-3 built since (§9). Verified against the CLU
-code on 2026-10-25 (change log at the end). Sources cited as `file:function` or `file §`. Marks used in this file:
+Dokument ma dwie części. Rozdziały 2–4 opisują protokół magistrali TF-Bus i zachowanie oryginalnych modułów.
+Rozdziały 1 i 5–9 opisują obraz firmware, w którym openClu nie udaje CLU, tylko jeden moduł podłączony do
+magistrali TF-Bus prawdziwego CLU.
 
-- **CONFIRMED**: two or more independent sources agree. This includes two module code bases, or module code plus
-  CLU code.
-- **FROM SOURCES ONLY**: read in one source (module or CLU code), never seen on a wire.
-- **NEEDS CAPTURE**: open until the TF-Bus sniffer (the sniffer description (removed with the sniffer in 0.16.0)) records a real bus.
-- **hypothesis**: our inference.
-- **C** / **H** (sections written in the 2026-10-25 verification): C = read in the CLU asm or in a capture
-  (certain), H = hypothesis (hipoteza). Every control-flow statement about the CLU was read in the asm of the dump,
-  not in the `code/*.c` source lines, which lose `else`, `return` and `case` labels
-  (`docs/clu-firmware/verification/10-decompiler-pitfalls.md` on op/decomp-audit).
+**ALFA.** Komunikacja z CLU po magistrali TF-Bus zamiast przez sieć jest zaimplementowana wstępnie i nie była testowana. Autor włączy ją i dokończy, jeśli będzie zainteresowanie. Obraz jest budowany tylko dla płytki Waveshare ESP32-S3-RS485-CAN i na razie wyłącznie nasłuchuje magistrali. Kod emulacji `SMART_PANEL_FM_4` po TF-Bus jest w repozytorium, ale żadne środowisko go nie buduje.
 
-Main sources (cited by their short name below):
+Opis protokołu pochodzi z analizy firmware CLU i modułów oraz z ruchu przechwyconego na magistrali działającej
+instalacji. Materiały źródłowe nie są częścią repozytorium. Dokument opisuje wyłącznie zachowanie, nie zawiera
+cudzego kodu.
 
-| Short name | File |
+Oznaczenia pewności:
+
+- **potwierdzone** – zgadzają się co najmniej dwa niezależne źródła (kod dwóch modułów albo kod modułu i kod CLU),
+- **potwierdzone pomiarem** – widziane w przechwyconym ruchu magistrali,
+- **tylko z kodu** – odczytane w jednym źródle, nie widziane na magistrali,
+- **hipoteza** – wniosek własny.
+
+Wersje CLU: przebieg sterowania odczytano w kodzie maszynowym CLU 5.13.02. Instalacja, na której przechwytywano
+ruch, pracuje na CLU 5.15.24 i ta wersja jest punktem odniesienia. Stałe czasowe obu wersji są takie same.
+Przebieg sterowania w 5.15.24 znany jest tylko z dekompilacji, więc tam, gdzie nie potwierdza go pomiar, jest
+hipotezą.
+
+Skróty używane dalej:
+
+| Skrót | Znaczenie |
 |---|---|
-| TF2 | `docs/module-firmware/reference/tfbus2-protocol.md` |
-| IO8 | `docs/module-firmware/reference/io-module-din-8.md` |
-| DFM | `docs/module-firmware/reference/digital-in-fm.md` |
-| SPP | `docs/smartpanel-firmware/reference/tfbus-protocol.md` |
-| DISC | `docs/clu-firmware/reference/discovery-tfbus-wifi.md` (CLU 5.13.02 master side) |
-| HWA | `docs/module-firmware/hardware-architecture.md` |
-| CONC | `docs/module-firmware/conclusions.md` |
-| CLU code | `docs/non-free/clu-firmware/code/topics/zwave-tfbus.c`, `docs/non-free/clu-firmware/code/objects/smartpanel.c` (source lines only; control flow from DUMP) |
-| DUMP | `docs/non-free/clu-firmware/dump/dump_CLU_ZWAVE_2-19-1-3-5.13.02-2419` (IAR listing with asm; "dump N" = line N) |
-| N12 | `docs/non-free/clu-firmware/CLU-versionHistory-for-SRC/CLU_ZWAVE_2-19-1-3-5.15.12-2607.named.c` (CLU 5.15.12 export, Ghidra C; "N12:N" = line N; not the production version) |
-| N24 | `docs/non-free/clu-firmware/CLU-versionHistory-for-SRC/CLU_ZWAVE_2-19-1-3-5.15.24-2635.annotated.c` + `.recovered.c` (production CLU 5.15.24, Ghidra C, flow not asm-checked; "ann:N" = line N of `annotated.c`, search rules `docs/clu-firmware/changes/annotations.md`) |
-| CAP | `docs/tf-bus/README.md` (house-bus captures of CLU 5.15.24, series 1, 2, 4, 5) |
+| SP | `SMART_PANEL_FM_4`, firmware 7.0.6 |
+| IO8 | `IO_MODULE_DIN_8`, firmware 2.0.2 |
+| MINI | `DIGITAL_INPUT_MINI_FM`, firmware 1.1.10 |
+| DFM | `DIGITAL_IN_FM`, firmware 1.1.4. Obraz MINI 1.1.10 nie był dostępny, więc zachowanie MINI opisano na podstawie tego pokrewnego modułu |
+| DL | logika rozproszona (Distributed Logic): praca modułów bez CLU |
 
-**5.13.02 vs 5.15.24:** the house CLU runs 5.15.24 (operator 2026-10-25: production runs 5.15.24; OM read
-`FirmwareVersion` `05.15.24-2635` on 2026-10-08, `docs/grenton-pomiary.md` P-19b), so N24 is the production
-reference and every capture (CAP) is 5.15.24; earlier text of this spec that named 5.15.12 as production was
-corrected on 2026-10-25. The TF-Bus core (`TFBus_DoTaskSendStage`, `TFBus_DoTaskReceiveStage`, `TFBus_ModulePoll`,
-`TFBus_KillModule`) exists only in the recovered part of N24 (ann:152724-153600): its constants match DUMP, its flow
-is Ghidra's and not asm-checked (Z-835), so the control flow of these rules is read in DUMP and checked against CAP.
-The record handlers (`TFBus_2_0_ActionDIN`, `_ActionDOUT`, `_ActionAin`, `_Action_one_wire_value`,
-`_Action_state_report`), openClu status dispatch (`TFBus_ActionPanel` ann:151948), the 1-Wire discovery store
-(ann:152380), the SmartPanel object requests (`page_object_command` ann:140134) and `TFBus_SendReqItem` (ann:151210)
-were re-read in N24 on 2026-10-25 (results in §2.2, §3.4, §3.5, §4.1.3, §4.3.2). N12 (5.15.12; its core is unmatched,
-N12:188206-188220) stays cited as a code source where it was read. Changed TF-Bus functions between the versions:
-`docs/clu-firmware/changes/CHANGE-AREAS.md` (5.12.01 → 5.15.12: `TFBus_SendReqItem`, openClu commands,
-`TFBus_ver_request`, update code; then the 5.15.12 → 5.15.24 steps).
+## 1. Zakres
 
-No non-free code is copied here; behaviour only.
+### 1.1 Czym jest obraz TF-Bus
 
-## 1. Scope and variant definition
+W obrazie klasy `tfbus` openClu jest **urządzeniem końcowym (slave) magistrali TF-Bus** na linii RS-485
+prawdziwego CLU. Dla CLU i Object Managera (OM) jest jednym oryginalnym modułem: ma tę samą tożsamość, ramki,
+klasę czasową i zachowanie.
 
-### 1.1 What `tfbus` is
+Protokół opisano dla trzech typów modułów:
 
-openClu is a **TF-Bus end device (slave)** on the RS-485 bus of a real Grenton CLU. To the CLU and to Object
-Manager (OM) it is one original module, with the same identity, frames, timing class and behaviour. The modules are
-taken in the operator's order:
-
-| # | Operator name | Grenton module | hwType / fwType / fwApiVer | OM interface |
-|---|---|---|---|---|
-| 1 | SmartPanel over TF-Bus | `SMART_PANEL_FM_4`, firmware 7.0.6-2345 | 0x03 / 0x03 / 0x07 | `module_SMART_PANEL_FM_4_fv07_03.xml` |
-| 2 | IO8 | **`IO_MODULE_DIN_8`** (8 DIN, 8 DOUT, PowerSupplyVoltage) | 0x1E / 0x02 / 0x02 | `module_2_0_IO_MODULE_DIN_8_fv02_02.xml` |
-| 3 | mini digital IN 2 | **`DIGITAL_INPUT_MINI_FM`** (2 DIN, PowerSupplyVoltage, 1-Wire hub) | 0x37 / 0x02 / 0x01 | `module_2_0_DIGITAL_INPUT_MINI_FM_fv01_02.xml` |
-
-**Module identification and evidence:**
-
-- **"IO8" = `IO_MODULE_DIN_8` (hwType 0x1E).**
-  - The project's module docs use "IO8" as the short name of IO_MODULE_DIN_8 throughout (IO8 title, TF2
-    "Sources", CONC §1 "IO8 / IO_MODULE_FM" kept apart).
-  - Its OM interface has exactly 8 DIN and 8 DOUT.
-  - `IO_MODULE_FM` is a different module. Its OM name is `RELAY_FM`, hwType 0x1F, with 2 DIN and 2 DOUT (DISC §5.1,
-    CONC §4).
-  - The operator's production installation has a 0x1E module (DISC §5.1, config.txt of CLU220000001). A real
-    IO_MODULE_DIN_8 reports hwVer 1 and fwVer 2.0.2 (`docs/grenton.md` F-08).
-  - The operator already named this same pair of modules as the target set on 2026-10-16: "one IO_MODULE_DIN_8, one
-    DIGITAL_INPUT_MINI" (`docs/odstepstwa.md` A-59, A-105).
-- **"mini digital IN 2" = `DIGITAL_INPUT_MINI_FM` (hwType 0x37, "DIN×2").**
-  - Its OM interface has 2 DIN and PowerSupplyVoltage. Its XML equals the DIGITAL_IN_FM XML except for typeId and
-    the DIN count (DFM §7).
-  - Production module SN 100000006 reports hwVer 2, fw 2/1, fwVer `1.1.10` (`docs/grenton.md` F-83).
-  - In production it is the hub of the 1-Wire sensors (`docs/api.md` ONE_WIRE `hub`, `docs/targets.md` KC868 fixed
-    set).
-  - **Caveat:** the 1.1.10 image is not available. The behaviour comes from **DIGITAL_IN_FM 1.1.4**, the stand-in
-    (DFM, Z-505). `DIGITAL_IN_FM` (0x33, 4 DIN) is not the operator's module.
-- No operator question is needed for the identification. The deviations that follow from the stand-in are in §7 and
-  Q15.
-
-### 1.2 What the variant drops
-
-The CLU itself runs the project logic. The original modules have no Lua, no OM project, no UDP, no telnet and no
-discovery on IP (TF2, IO8, DFM, SPP: the only interface is RS-485). So `tfbus` compiles all of the following out:
-
-| Area | full (S3 + PSRAM) | lite (ESP32, no PSRAM) | tfbus |
+| Moduł Grenton | hwType / fwType / fwApiVer | Interfejs OM | Stan w openClu |
 |---|---|---|---|
-| Lua VM, `om.lua` / user.lua, CLU objects (`src/grenton/script/`) | yes | – (static om.lua engine `src/grenton/lite/`) | **out** |
-| Static engine (`clu_static_*`) | – | yes | **out** |
-| CLU UDP 1234 (discovery, `req:`/`resp:`, AES), TFTP, port 24 telnet, config.txt/CONFIG.JSON, clientReport | yes | yes | **out** |
-| Module emulation for a CLU we are (`lib/modules/grenton_devices`, plugins binding modules to pins/MQTT) | yes | yes (fixed set) | **out** (replaced by the slave module model) |
-| MQTT, Modbus gate, plugin host, 1-Wire plugin as data source | yes | yes | **out** (1-Wire reused only as the MINI hub driver, §4.3) |
-| Ethernet | per board | yes (KC868-A8) | **out** (operator: this device class has no Ethernet) |
-| Wi-Fi STA/AP, web page, JSON API, settings, OTA, log, supervisor | yes | Ethernet instead | **yes** (configuration and monitoring only) |
-| Display / LVGL | per board | – | only for the SmartPanel module on a display board |
-| TF-Bus slave (`src/tfbus/`, `lib/tfbus/*`) | – | – | **yes** |
+| `SMART_PANEL_FM_4`, firmware 7.0.6-2345 | 0x03 / 0x03 / 0x07 | `module_SMART_PANEL_FM_4_fv07_03.xml` | model zbudowany (rozdz. 4.1) |
+| `IO_MODULE_DIN_8` (8 DIN, 8 DOUT, PowerSupplyVoltage) | 0x1E / 0x02 / 0x02 | `module_2_0_IO_MODULE_DIN_8_fv02_02.xml` | tylko opis protokołu (rozdz. 4.2) |
+| `DIGITAL_INPUT_MINI_FM` (2 DIN, PowerSupplyVoltage, hub 1-Wire) | 0x37 / 0x02 / 0x01 | `module_2_0_DIGITAL_INPUT_MINI_FM_fv01_02.xml` | tylko opis protokołu (rozdz. 4.3) |
 
-Rules that stay:
+Uwagi do identyfikacji:
 
-- **G6:** settings fields and JSON API are identical wherever a feature exists. Settings of absent features
-  (Grenton identity, MQTT, …) stay in the struct and JSON, but their routes and forms are not registered or shown.
-- **Operator rule 2026-10-23:** unused code is never in flash or RAM. Every excluded area above is removed by
-  `scripts/build/features.py` entries, never by run-time `if`s.
+- `IO_MODULE_DIN_8` (hwType 0x1E) ma w OM dokładnie 8 DIN i 8 DOUT. `IO_MODULE_FM` to inny moduł: w OM nazywa się
+  `RELAY_FM`, ma hwType 0x1F, 2 DIN i 2 DOUT. Prawdziwy `IO_MODULE_DIN_8` zgłasza hwVer 1 i fwVer 2.0.2
+  ([grenton.md](grenton.md), F-08).
+- `DIGITAL_INPUT_MINI_FM` (hwType 0x37) ma w OM 2 DIN i PowerSupplyVoltage. Jego XML różni się od XML
+  `DIGITAL_IN_FM` tylko identyfikatorem typu i liczbą wejść. Moduł z instalacji zgłasza hwVer 2, fwVer 1.1.10
+  ([grenton.md](grenton.md), F-83) i jest hubem czujników 1-Wire. `DIGITAL_IN_FM` (0x33, 4 DIN) to inny moduł.
 
-### 1.3 How the variant is expressed in the build (decided, operator 2026-10-23, Q1)
+### 1.2 Co obraz TF-Bus pomija
 
-Operator: "the same way as the lite/full flags: every board can have lite, full and tfbus. Boards without PSRAM can
-have only lite and tfbus. If a board has no native RS485, the tfbus version needs an external converter."
+Logikę projektu wykonuje CLU. Oryginalne moduły nie mają Lua, projektu OM, UDP, telnetu ani wykrywania po IP.
+Ich jedynym interfejsem jest RS-485. Obraz TF-Bus nie zawiera więc poniższych części firmware:
 
-**Today:**
+| Obszar | pełny | LITE | moduł TF-Bus |
+|---|---|---|---|
+| Maszyna Lua, `om.lua`, obiekty CLU (`src/grenton/script/`) | jest | zastąpiona silnikiem statycznym (`src/grenton/lite/`) | **brak** |
+| Silnik statyczny (`clu_static_*`) | – | jest | **brak** |
+| Protokół CLU: UDP 1234, TFTP, telnet na porcie 24, config.txt, CONFIG.JSON, clientReport | jest | jest | **brak** |
+| Emulacja modułów i wtyczki łączące porty z pinami i MQTT | jest | jest (stały zestaw) | **brak**, zastąpiona modelem modułu |
+| MQTT, Modbus, wtyczka 1-Wire | jest | jest | **brak** |
+| Ethernet | zależnie od płytki | jest (KC868-A8) | **brak** |
+| Wi-Fi, strona WWW, API JSON, ustawienia, OTA, dziennik, nadzór zadań | jest | Ethernet zamiast Wi-Fi | **jest** (tylko konfiguracja i podgląd) |
+| Ekran i LVGL | zależnie od płytki | – | tylko dla modułu SmartPanel na płytce z ekranem |
+| Moduł TF-Bus (`src/tfbus/`, `lib/tfbus/*`) | – | – | **jest** |
 
-- Each board has one feature set (`kFeatures`).
-- `bin_layout.py` derives the image class from it: `full` with `Features::lua`, otherwise `lite`.
-- So there is one class per board.
+Zasady:
 
-**Design (built in stage 1a):**
+- Pola ustawień i API JSON są takie same wszędzie, gdzie dana funkcja istnieje. Obraz bez funkcji pomija jej
+  klucze w `GET /api/config`, nie rejestruje jej tras i nie pokazuje jej formularzy.
+- Kod nieużywany nie trafia do pamięci flash ani RAM. Każdy pominięty obszar jest wycinany przez wpisy
+  `scripts/build/features.py`, nie przez warunki sprawdzane w czasie pracy.
 
-- **Firmware class enum** `board_model::Firmware { Full, Lite, Tfbus }`.
-- **One feature set per class.** A board spec holds one feature set for each class it offers, named
-  `kFeatures_full`, `kFeatures_lite` and `kFeatures_tfbus`. Each block is positional with the full field count, like
-  `kFeatures` today. A board without PSRAM offers no `full` (validated).
-- **Variant field.** The module variant `Variant` (`kVariant_<id>`, picked by the existing `-DOPENCLU_VARIANT=<id>`)
-  gains a `Firmware firmware` field.
-  - A board lists one variant per class it builds, e.g. `kVariant_n16r8` (Full) and `kVariant_n16r8_tfbus` (Tfbus).
-  - Partition sizes may differ per class. That is a legitimate variant fact.
-  - `board_select.h` picks the feature set of `kVariant.firmware`.
-  - `board::kFeatures` keeps its name and meaning: the features of the image being built.
-- **No new macro.** The env selects the class only through `OPENCLU_VARIANT`, whose value `check_targets.py` already
-  checks against the spec. The 2026-10-23 rule ("variant build flags only in `*-sniff` envs") stays: the variant
-  selector is the allowed mechanism. `docs/architektura.md` says so in stage 1a.
-- **Image class in `bin_layout.py`** = `kVariant.firmware` (`full` / `lite` / `tfbus`), no longer `Features::lua`.
-  The images land in `bin/tfbus/<env>/`.
-- **Env names:** `<board env prefix>-<variant id with "_" as "-">`, e.g. `waveshare-s3-rs485can-n16r8-tfbus`
-  (`-DOPENCLU_VARIANT=n16r8_tfbus`).
-- **New `Features` fields:**
-  - `clu`: the whole CLU emulation (`src/grenton/`, `lib/clu/*`, `lib/proto/grenton_*`, telnet, TFTP, the plugin
-    host);
-  - `tfbus_slave`;
-  - `mqtt`.
-- **Field values per class:**
+### 1.3 Jak klasa obrazu jest zapisana w kompilacji
 
-  | Field | full / lite sets | tfbus set |
+- Klasę obrazu wyznacza pole `Firmware` wariantu płytki (`kVariant_<id>` w `board_spec.h`): `Full`, `Lite` albo
+  `Tfbus`.
+- Płytka ma osobny zestaw funkcji dla każdej klasy, którą oferuje: `kFeatures_full`, `kFeatures_lite`,
+  `kFeatures_tfbus`. Płytka bez PSRAM nie oferuje klasy pełnej.
+- Środowisko wybiera klasę przez `-DOPENCLU_VARIANT=<id>`. Nazwa środowiska to przedrostek płytki i identyfikator
+  wariantu, np. `waveshare-s3-rs485can-n16r8-tfbus` (`-DOPENCLU_VARIANT=n16r8_tfbus`).
+- `platform/scripts/build/bin_layout.py` bierze klasę z pola `Firmware`. Obrazy trafiają do
+  `bin/tfbus/<env>/<wersja>/`.
+- Funkcje płytki związane z klasą:
+
+  | Funkcja | zestaw pełny i LITE | zestaw TF-Bus |
   |---|---|---|
-  | `clu` | true | false |
-  | `tfbus_slave` | false | true |
-  | `mqtt` | as today | false |
+  | `clu` (cała emulacja CLU) | włączona | wyłączona |
+  | `tfbus_slave` | wyłączona | włączona |
+  | `mqtt` | zależnie od płytki | wyłączona |
 
-- **RS-485 of the tfbus class** is a board fact in the new `kTfbus` block: UART unit, TX, RX, DE.
-  - On a board with a native transceiver these are its pins.
-  - On a board without one they are the pins of the **external converter** the tfbus build expects.
+- Linie RS-485 obrazu TF-Bus opisuje blok `kTfbus` płytki (`TfbusSpec`): numer UART, piny TX, RX i DE oraz typy
+  modułów, które płytka może udawać.
 
-    | Board | Native RS-485 | `kTfbus` pins |
-    |---|---|---|
-    | KC868-A8 | no | the converter's pins |
-    | DevKitC | no | the converter's pins: the default UART1 17/18, DE 16 |
+Zbudowane środowiska:
 
-    Both are still to be chosen in the board files.
-- **First tfbus env:** `waveshare-s3-rs485can-n16r8-tfbus` (native RS-485, UART1 TX 17 / RX 18 / DE 21, bench board).
+| Środowisko | Płytka | Linie TF-Bus | Typ modułu |
+|---|---|---|---|
+| `waveshare-s3-rs485can-n16r8-tfbus` | Waveshare ESP32-S3-RS485-CAN | UART1, TX 17, RX 18, DE 21 | `DIGITAL_INPUT_MINI_FM` (bez modelu: obraz tylko nasłuchuje, rozdz. 9) |
 
-## 2. Physical and link layer
+Środowiska dla Touch-LCD-4.3 z modelem `SMART_PANEL_FM_4` nie ma. Opis modelu SmartPanelu w tym dokumencie dotyczy
+kodu, który jest w repozytorium dla przyszłej płytki TF-Bus z ekranem, ale nie jest budowany.
 
-| # | Item | Value | Status | Source |
+## 2. Warstwa fizyczna i łącza
+
+| # | Element | Wartość | Pewność |
+|---|---|---|---|
+| L1 | Medium | RS-485, półdupleks, jeden master (CLU), moduły są urządzeniami slave | potwierdzone |
+| L2 | Okablowanie i zasilanie | 4 przewody: A, B, +24 V, GND. Moduły FM są zasilane z magistrali: ich PowerSupplyVoltage pokazuje 23,88–24,35 V. Układ wyprowadzeń nie jest znany | hipoteza |
+| L3 | Prędkość | 115200 bodów, 8N1. W 1365 s ruchu nie było błędu XOR, ramki ani parzystości. Zegary modułów odbiegają o −0,8 … +0,6 % (114 286 … 115 942) | potwierdzone pomiarem (F-108) |
+| L4 | Kierunek | DE wysoki = nadawanie, niski w spoczynku i od resetu. IO8 trzyma DE około 1,6 znaku po ostatnim bajcie. DFM zwalnia je około 1 znak za wcześnie (hipoteza). SP czeka na koniec nadawania i usuwa własne echo z bufora odbiorczego | tylko z kodu |
+| L5 | Własne echo | Echo **odpowiedzi** (adresowanej do 0x00) odrzuca parser każdego modułu. Echo **własnego rozgłoszenia 0xFF** (ramka DL `F1`) nie jest odrzucane: IO8 w trybie DL stosuje odebrane ramki F1, więc echo zdarzenia 2 przełączyłoby wyjście dwa razy. SP unika tego, usuwając echo | tylko z kodu |
+| L6 | Ramka mastera | `AA addr kod dane[n] XOR`. Nie ma bajtu długości: `n` jest stałe dla kodu. Ramki rekordowe (0xF0, w DFM także 0x10) niosą `dataCount` w bajcie 3. XOR obejmuje wszystkie wcześniejsze bajty razem z AA. CLU buduje najwyżej 28 bajtów danych, czyli ramkę ≤ 32 B. IO8 i DFM odrzucają ramki > 30 B. Najdłuższe ramki, które CLU wysyła do trzech opisanych typów, mają 26 B (PANEL_30/31) i 11 B (0xF0 z jednym rekordem) | potwierdzone |
+| L7 | Ramka modułu | `AA 00 L dane[L-1] XOR`. ACK to `AA 00 01 AB`, NACK to `AA 00 00 AA`. L = 0 i 1 są zarezerwowane. Najwyżej 32 B: CLU odrzuca bufor, gdy 3 + L ≥ 33, więc L ≤ 29. Odpowiedź modułu ma najwyżej 30 B. Parser CLU odrzuca 1 bajt, gdy bajt 0 ≠ `AA`, i 2 bajty, gdy bajt 1 ≠ 0x00. Rozgłoszenia modułów (`AA FF F1 …`) i echa ramek mastera nie są więc przez CLU przetwarzane | potwierdzone |
+| L8 | Rozgłoszenie z modułu | `AA FF F1 g_lo g_hi zdarzenie XOR`, tylko w trybie DL | potwierdzone (IO8, DFM, SP) |
+| L9 | Adresowanie | 0xFF = rozgłoszenie, 1..66 = adres lokalny (indeks w puli CLU + 1), 0x00 = master. Moduł obsługuje ramki na własny adres **i na 0xFF**, i odpowiada na nie tak jak zawsze | potwierdzone |
+| L10 | Tabela długości | 22 kody znane parserowi (`07 02 08 2A 04 F9 FA FB FC FE FD 30 31 01 05 06 0A 26 27 16 0B F1`). Długości danych: 02→5, 16→4, 26/27/F1/FD/FE→3, 30/31→22, FB→21, pozostałe 0. Tabela SP jest inna: 03→8, 11/12→1, 17/18→3 | potwierdzone (IO8 i DFM zgodne); tabela SP tylko z kodu SP |
+| L11 | Ponowna synchronizacja parsera | Odrzucanie bajtów do następnego `AA`. Zły XOR przesuwa bufor o jeden bajt. IO8 nie ma limitu czasu między bajtami. SP odrzuca połówkę ramki po 1000 ms. DFM wymaga `AA`, po którym idzie bajt ≠ `AA`. **Prawdziwe ramki mają przerwy w środku**: odpowiedzi ściemniaczy z przerwami 0,65–2,2 ms, ramka STATUS mastera przerwana na około 12 ms podczas wysyłania konfiguracji, cztery ramki STATUS przerwane na około 175–190 ms po pierwszych 2–3 bajtach. Moduły odpowiedziały na wszystkie normalnie. CLU też nie ma limitu między bajtami: czyści bufor parsera tylko na początku okna odbioru, a kolejki sterownika UART nie czyści | synchronizacja tylko z kodu; przerwy potwierdzone pomiarem |
+| L12 | Opóźnienie odpowiedzi oryginałów | Ramka jest analizowana i odpowiedź wysyłana **w przerwaniu UART**. Odpowiedź zaczyna się 0,30–0,43 ms po bajcie XOR żądania, u ściemniaczy do 4,86 ms. Typy, które zaczynają odpowiedź przed 0,35 ms (SP, panele dotykowe, MINI, LED_RGBW_FM), tracą pierwsze 1–4 bajty w około 3 na 100 000 odpowiedzi i CLU powtarza wtedy odpytanie. Typy zaczynające po 0,30–0,43 ms i ściemniacze nie straciły żadnej odpowiedzi przez 27,8 h | potwierdzone pomiarem (F-109); przyczyna utraty bajtów to hipoteza |
+| L13 | Limit czasu mastera, powtórzenia, odłączenie | 20 ms od końca żądania. Brak odpowiedzi → ta sama ramka ponownie po 21 ms, kolejne powtórzenia co 33 ms, najwyżej 3, potem następny adres. Uszkodzona odpowiedź jest powtarzana tak samo. Powtórzenie jest dokładną kopią ostatniej ramki dowolnego rodzaju. Po czwartym pustym oknie jednej transakcji moduł jest odłączany. Pełny opis w rozdz. 2.2. Po przerwie w pracy CLU pierwsze powtórzenie przyszło 1,11–1,13 s po żądaniu | powtórzenia potwierdzone pomiarem (F-110); odłączenie z kodu, w pomiarach nie wystąpiło |
+| L14 | Cykl odpytywania | STATUS po kolei do adresów 1 → 24, jedno żądanie naraz. Przy 24 modułach każdy adres co 131 ms. Następny STATUS 3–7 ms po odpowiedzi, przerwa 15,3–15,9 ms po adresie 24. W pracy ustalonej nie ma FORCE_GET_STATUS, PING ani rozgłoszeń. FORCE_GET_STATUS (0x0B) wysyła tylko polecenie konsoli telnet, PING (0x01) nie wysyła nic | potwierdzone pomiarem (F-109) |
+| L15 | Kolizje | Żadna strona nie obsługuje kolizji. Odpowiedzi na SEEK są rozłożone losowym opóźnieniem. **Rozgłoszenia, na które odpowiada każdy moduł, kolidują z założenia.** FORCEASK `AA FF 2A 7F` potwierdzają ACK-iem IO8 i DFM, SP nie odpowiada. CLU 5.15.24 wysyła FORCEASK przy każdym starcie skonfigurowanego CLU i powtarza co 20 ms do pierwszego czystego ACK (zderzone ACK-i nie przechodzą XOR, więc okno się nie kończy). SETLOCADDR jest rozgłoszeniem (`AA FF 02 SN …`), ale odpowiada tylko moduł o tym numerze seryjnym | potwierdzone |
+| L16 | Błędy linii | Moduły ich nie obsługują. Ramka z błędem ramki po prostu nie przechodzi XOR | tylko z kodu |
+
+**Wymagania wobec łącza w openClu:**
+
+- **R-L1.** 115200 8N1 (prędkość jest ustawieniem, A-121). UART ESP32 w trybie `UART_MODE_RS485_HALF_DUPLEX`,
+  z RTS jako DE na płytkach z pinem DE, bez wykrywania kolizji. Płytki z automatycznym kierunkiem nie potrzebują
+  DE (Touch-LCD-4.3).
+  - W tym trybie zwolnienie RTS (DE) po ostatnim bicie stopu wykonuje przerwanie UART: sterownik ESP-IDF
+    podnosi RTS przy zapisie do FIFO nadajnika i opuszcza go w przerwaniu `TX_DONE`, gdy nadajnik jest bezczynny.
+    To zachowanie lepsze niż w DFM i w granicach jednego znaku względem IO8 (A-112).
+  - DE jest więc bezpieczne tylko wtedy, gdy to przerwanie działa (rozdz. 5.4, ryzyko 1).
+- **R-L2.** Parser bajtowy z tabelą długości udawanego typu modułu (L10). Rekordy są ramkowane bajtem 3.
+  Ponowna synchronizacja jak w udawanym module. Tabela i reguła są osobne dla SP i dla modułów TF-Bus 2.0.
+  - **Ramka kończy się długością z nagłówka i sumą XOR, nigdy przerwą.** Żaden limit czasu między bajtami nie
+    kończy ani nie odrzuca ramki. Przerwa w środku ramki jest tolerowana bez własnego limitu czasu (CLU robił
+    przerwy do około 190 ms). Połówkę ramki odrzuca tylko ponowna synchronizacja (zły XOR, nowe `AA`, które nie
+    może kontynuować ramki) albo limit udawanego typu (SP 1000 ms, IO8 i DFM bez limitu).
+- **R-L3.** Odpowiedź **dokładnie taka, jak daje udawany typ**: każde obsługiwane żądanie na własny adres albo
+  na 0xFF dostaje odpowiedź oryginału (FORCEASK w rozgłoszeniu → ACK w IO8 i MINI, nic w SP; RESET w rozgłoszeniu
+  → nic).
+  - Ramki bez żądania to tylko opóźniona odpowiedź na SEEK i rozgłoszenia DL.
+  - **Najwyżej jedna odpowiedź na jedną ramkę żądania.** CLU bierze pierwszą poprawną ramkę `AA 00 …` w oknie
+    za odpowiedź adresowanego modułu, bez sprawdzania nadawcy. Późniejsze bajty zostają w kolejce UART i następne
+    okno odczyta je jako odpowiedź na następne żądanie, czyli innego modułu. Druga odpowiedź na jedno żądanie
+    przesuwa więc odpowiedzi na magistrali o jedną transakcję. CLU wysyła do IO8 i MINI tylko ramki 0xF0 z jednym
+    rekordem (rozdz. 3.5), więc odpowiedzi „na każdy rekord” oryginalnych modułów zawsze są jedną odpowiedzią.
+  - Powtórzone żądanie (dokładna kopia, rozdz. 2.2) dostaje odpowiedź i jest stosowane ponownie. Nie ma numeru
+    sekwencji i oryginały też stosują je ponownie (np. powtórzony BLINK z trybem 2 przełącza jeszcze raz).
+    Powtórzenie nie jest związane z rytmem 21/33 ms.
+  - Spodziewana kolizja FORCEASK jest liczona na stronie Przegląd (`broadcast_replies`) i nie jest błędem.
+  - Najwyżej 32 B na ramkę. Strażnik nadawania opuszcza DE i zatrzymuje moduł, gdy nadawanie trwa dłużej niż
+    32 znaki plus 1 ms (A-119).
+- **R-L4.** Początek odpowiedzi ≤ 2 ms po ostatnim bajcie żądania w 99,9 % przypadków i nigdy ≥ 15 ms
+  (rozdz. 5.4).
+  - **Twardy limit CLU:** cała odpowiedź razem z bajtem XOR musi dotrzeć w oknie 20 ms, które zaczyna się po
+    zakończeniu nadawania żądania. Odpowiedź 32-bajtowa trwa 2,8 ms, więc musi się zacząć nie później niż po
+    17 ms. Odpowiedź, która kończy się później, zostanie odczytana w następnym oknie jako odpowiedź na następne
+    żądanie.
+  - Początek wcześniejszy niż około 0,3 ms nie jest celem: oryginały odpowiadające tak szybko czasem tracą
+    początek odpowiedzi (L12). Ścieżka przez zadanie (około 0,2–2 ms, A-122) nie jest gorsza od oryginałów.
+  - Przerwy w odpowiedzi są dla CLU dopuszczalne, o ile odpowiedź kończy się w oknie. Strażnik nadawania i tak
+    utrzymuje je krótkie.
+- **R-L5.** Odebrane bajty są ignorowane od początku własnego nadawania do jego końca plus jeden znak, na
+  każdej płytce (żadne echo własnej ramki F1 nie może trafić do modelu). Czekanie na koniec nadawania jest
+  ograniczone czasem transmisji przy ustawionej prędkości, zaokrąglonym w górę do ms, plus 1 ms. Przekroczenie
+  limitu zamyka transmisję i zwiększa licznik `tx_wait_timeouts`.
+- **R-L6 (sprzęt).** DE musi być niskie od włączenia zasilania, zanim ruszy firmware. Na Waveshare RS485-CAN
+  rezystor R22 podciąga DE do góry. Obraz, który nadaje, **nie może więc pracować na tej płytce na żywej
+  magistrali, dopóki R22 nie zostanie zastąpiony rezystorem ściągającym do masy** (około 10 kΩ). Firmware jako
+  pierwszy krok ustawia DE nisko i utrzymuje stan pinu przez `gpio_hold_en` także podczas restartów.
+
+### 2.1 Płytki od strony magistrali
+
+| Płytka | Złącze | Terminacja i polaryzacja | Izolacja | Zasilanie z magistrali 24 V |
 |---|---|---|---|---|
-| L1 | Medium | RS-485, half duplex, one master (CLU), modules are slaves | CONFIRMED | TF2 §1, SPP §1, DISC §2.1 |
-| L2 | Wiring and supply | **Hypothesis:** 4 wires (A, B, +24 V, GND). The FM modules are powered from the bus: their PowerSupplyVoltage reads 23.88–24.35 V in production (DFM §3.2, IO8 §3.4). No source in the repo states the pinout | hypothesis, Q9 | – |
-| L3 | Line rate | 115200 baud, 8N1: 0 XOR errors and no framing or parity flag in 1365 s of the house bus. Module clocks are −0.8 … +0.6 % off (114 286 … 115 942) | **CONFIRMED (capture)** F-108, Z-804 closed | HWA §2.1, TF2 §1, `docs/tf-bus/README.md` |
-| L4 | Direction | DE high = transmit; low in idle and from reset. IO8 keeps DE ≈ 1.6 characters after the last byte; DFM drops it ≈ 1 character early (hypothesis); SmartPanel waits for TX done, then flushes its own echo from the RX FIFO | FROM SOURCES ONLY | TF2 §1, DFM §2.1, SPP §1 (`tfb_send` 0xa278) |
-| L5 | Own echo | An echo of a **reply** (addressed to 0x00) is dropped by every module parser. An echo of the module's **own 0xFF broadcast** (DL `F1`) is not: IO8 applies received F1 frames in DL mode, so an echoed event 2 would toggle twice. The SmartPanel avoids it by flushing its echo | FROM SOURCES ONLY | TF2 §2.1, IO8 §4.2, SPP §1 |
-| L6 | Master frame | `AA addr code payload[n] XOR`. No length byte: `n` is fixed per code. Record frames (0xF0; DFM also 0x10) carry `dataCount` in byte 3. XOR covers every earlier byte, AA included. The CLU builds at most 28 payload bytes, so ≤ 32 B (`create_master_packet` `len < 29`, dump 347199); IO8/DFM drop frames > 30 B; the longest frames the CLU sends to our three types are 26 B (PANEL_30/31) and 11 B (one-record 0xF0) | CONFIRMED (module code + CLU `create_master_packet`) | TF2 §2.1, DISC §2.1 |
-| L7 | Slave frame | `AA 00 L data[L-1] XOR`. ACK `AA 00 01 AB`, NACK `AA 00 00 AA`. L = 0/1 are reserved. At most 32 B (CLU `tfbus_frx_parse_frame`: frame length 3 + L must be < 33, else the buffer is dropped, dump 381865, **C**), so L ≤ 29; a module reply is at most 30 B (DFM `txbuf_add_record`/`txbuf_add_raw`: a part is added only while the frame stays < 31 B, 2026-10-24). The CLU parser drops 1 byte when byte 0 ≠ `AA` and 2 bytes when byte 1 ≠ 0x00 (dump 381806-381850, **C**), so module broadcasts (`AA FF F1 …`) and echoes of master frames never reach `TFBus_FrameAction` | CONFIRMED | TF2 §2.2, DISC §2.1 |
-| L8 | Broadcast from a module | `AA FF F1 g_lo g_hi ev XOR`, only in Distributed Logic (DL) mode | CONFIRMED (IO8, DFM, SPP) | TF2 §6, SPP §6 |
-| L9 | Addressing | 0xFF = broadcast, 1..66 = local address (CLU pool index + 1, `TFB_MODULES_COUNT` 66), 0x00 = master. A module dispatches frames to its own address **and 0xFF to its handlers**, which reply as they always do (IO8 `TfBus__dispatch` 0x3758) | CONFIRMED | DISC §2.1, §2.4; TF2 §2.1 |
-| L10 | Length table | 22 codes known for framing (`07 02 08 2A 04 F9 FA FB FC FE FD 30 31 01 05 06 0A 26 27 16 0B F1`). Payload lengths: 02→5, 16→4, 26/27/F1/FD/FE→3, 30/31→22, FB→21, others 0. The SmartPanel's own table differs: 03→8, 11/12→1, 17/18→3 | CONFIRMED (IO8 and DFM code bases agree); SP table from SP code only | TF2 §2.1, SPP §2.1 |
-| L11 | Parser resync | Drop bytes up to the next `AA`. A bad XOR shifts the buffer by one byte. IO8 has no inter-byte timeout; SP drops a half frame after 1000 ms; DFM needs `AA` followed by a byte ≠ `AA`. **Real frames have pauses inside them** (Z-808): dimmer replies with 0.65–2.2 ms gaps, one master STATUS cut by 9 + 4 ms (≈ 12 ms inside the frame) during a configuration upload, answered normally by the module; **series 5 (C, CAP §13.3):** four master STATUS frames split ≈ 175–190 ms after their first 2–3 bytes (CLU pauses, Z-809), each answered normally by the addressed SmartPanel, IO8 or dimmer. **CLU side (C):** no inter-byte time-out either; the CLU clears its parse buffer only at the start of each receive window (`tfbus_frx_reset_internal_ptr`, dump 354170, 382019), not the UART driver queue (`rs485_write` only waits for TX complete, `rs485_flush` dump 378091) | resync FROM SOURCES ONLY; pauses **CONFIRMED (capture)** Z-808 | TF2 §2.1, SPP §1, `docs/tf-bus/README.md` §5 |
-| L12 | Reply latency of the originals | Parsed and answered **inside the UART ISR**. Reply start 0.30–0.43 ms after the request's XOR byte; dimmers up to 4.7 ms (series 5: 4.86 ms). **Series 5 (C, cause H, Z-928):** the types whose reply starts inside the request's UART chunk (< 0.35 ms: SmartPanel, touch panels, MINI, LED_RGBW_FM) lose the first 1–4 bytes of ≈ 3 in 100 000 replies and the CLU replays those polls; types starting at 0.30–0.43 ms (IO8, rollers, LED_RGBW_DIN, ANALOG_IN_DIN, IO_MODULE_FM) and the dimmers never did in 27.8 h | code CONFIRMED; time **CONFIRMED (capture)** F-109, Z-808 | TF2 §5, HWA §2.1, `docs/tf-bus/README.md` §4 |
-| L13 | Master time-out, retries and detach | 20 ms (`TFB_REQ_TIME_OUT`), measured from the end of the request (the write waits for TX complete). No reply → the same frame again 21 ms later, further retries 33 ms apart, at most 3, then the next address (capture; a corrupted reply is retried the same way). The retry is a byte-for-byte replay of the last frame of any kind (STATUS, REQ_2_0, PANEL_31, FORCEASK, SETLOCADDR); after the 4th missed window of one transaction the module is detached. Full state machine in §2.2 | retries **CONFIRMED (capture)** F-110; replay and detach **C** (DUMP, §2.2), no detach seen in the capture. **Series 5 (C, CAP §13.3):** replays 21.0 / 33.0 ms; no fourth missed window in 27.8 h, although the dimmers were answered only at the third replay 131 × in 9.6 h; after a CLU pause the first replay came 1.11–1.13 s after the request (3 ×, Z-809) | DISC §2.4, F-037, F-110, §2.2 |
-| L14 | Poll cycle and gap | STATUS round robin over addresses 1 → 24, one request in flight; each address every 131 ms with 24 modules; the next STATUS 3–7 ms after a reply (whole ms), 15.3–15.9 ms pause after address 24; no FORCE_GET_STATUS, PING or broadcast in steady state. CLU code: FORCE_GET_STATUS (0x0B) is sent only by a telnet shell command, PING (0x01) by no code path (§2.2) | **CONFIRMED (capture)** F-109; senders **C** (DUMP) | `docs/tf-bus/README.md` §4, §2.2 |
-| L15 | Collisions | No collision handling on either side. SEEK replies are spread by a random delay. **Broadcasts answered by every module collide by design:** FORCEASK `AA FF 2A 7F` (CLU 5.13.02 code: once, at the first poll pass without anything to send, dump 353899; CLU 5.15.12 capture: not after an OM discovery, but first at every start of a configured CLU and repeated 20 ms later until one clean ACK, `docs/tf-bus/README.md` §8, §12; the repeat is the generic time-out replay of §2.2: collided ACKs fail the XOR, so no valid frame ends the window) is ACKed by IO8 (`proto_req_forceask` 0x22EE) and DFM (`proto_h_forceask` 0x2e0e); the SmartPanel does not answer it. SETLOCADDR is broadcast (`AA FF 02 SN …`) but only the module with that SN answers | CONFIRMED | DISC §2.3, TF2 §2.4, §3 |
-| L16 | Line errors | Not handled by the modules (DFM). A frame with a framing error simply fails the XOR | FROM SOURCES ONLY | DFM §2.1 |
+| Waveshare RS485-CAN | J6: A, B, SGND | 120 Ω na H2 (domyślnie wyłączone); 4,7 kΩ polaryzacji na A (R27) i B (R24); 4,7 kΩ podciągające DE (R22) | jest | wejście 7–36 V, więc tak |
+| Waveshare Touch-LCD-4.3 | HY2.0 2P: **tylko A i B, bez GND** | 120 Ω na zworce J1 | **brak** | **nie**: tylko USB-C 5 V albo ogniwo Li-ion, potrzebna przetwornica |
 
-**What our link must do** (requirements):
+Szczegóły sprzętu: [HARDWARE.md](../HARDWARE.md).
 
-- **R-L1:** 115200 8N1 (the rate is a setting until Z-804 is closed). ESP32 UART in `UART_MODE_RS485_HALF_DUPLEX`,
-  with RTS as DE on boards with a DE pin. Collision detection off. Boards with automatic direction need no DE
-  (Touch-LCD-4.3; KC868-A2v3 U8, Z-789).
-  - In that mode the RTS (DE) release after the last stop bit is done by the UART ISR. This is better than DFM and
-    within one character of IO8 (A-112, §7).
-  - **Confirmed 2026-10-24 (ESP-IDF v5.4 source, read once):** `uart_enable_tx_write_fifo` (`uart.c` lines 978–991)
-    sets RTS active (`uart_hal_set_rts(…, 0)`) and enables `UART_INTR_TX_DONE` on every TX FIFO write; the ISR's
-    `UART_INTR_TX_DONE` branch (lines 1281–1300) waits for `uart_hal_is_tx_idle`, then resets the RX FIFO and
-    releases RTS (`uart_hal_set_rts(…, 1)`); in RS-485 half-duplex mode `sw_rts = 1` drives the RTS pin low
-    (`hal/esp32s3/include/hal/uart_ll.h` `uart_ll_set_mode_rs485_half_duplex`).
-  - Because of this, DE is only safe while that ISR runs, see §5.4 risk 1.
-- **R-L2:** a byte-wise parser with the master length table of the emulated module type (L10). Records are framed by
-  byte 3. Resync as the emulated module does. The table and resync rule are per module type: SP vs TF-Bus 2.0.
-  - **A frame ends by its header length and XOR, never by an idle gap** (Z-808, capture): no 3.5-character or other
-    inter-byte time-out ends or drops a frame. A pause inside a frame is tolerated with no time limit of our own: the
-    house CLU paused ≈ 175–190 ms inside a master STATUS (series 5, CAP §13.3; corrected 2026-11-02, the earlier
-    figure "at least 13 ms" came from the 12 ms pause of series 1 and was too low). A half frame is dropped only
-    by resync (a bad XOR, a new `AA` that cannot continue the frame) or by the emulated type's own limit (SP
-    1000 ms; IO8 and DFM none).
-- **R-L3:** answer **exactly as the emulated type's handler does**: every handled request to the own address or to
-  0xFF is answered as the original answers it (e.g. FORCEASK broadcast → ACK on IO8 and MINI, nothing on SP; RESET
-  broadcast → nothing).
-  - Unsolicited frames are limited to the delayed SEEK reply and DL broadcasts.
-  - **At most one reply per CLU request frame (C, §2.2):** the CLU takes the first valid `AA 00 …` frame of its
-    window as the reply of the module it addressed, without any sender check, and leaves later bytes in its UART
-    queue, where the next window parses them as the reply of the next request (another module). A second reply to
-    one request therefore shifts the replies of the bus by one transaction. The CLU sends the IO8 and MINI types only
-    one-record 0xF0 frames (§3.5), so the per-record replies of the original modules (TF2 §2.3) are always one reply.
-  - A retried request (byte-equal replay, §2.2) is answered and applied again: there is no sequence number, and the
-    originals re-apply it too (e.g. a replayed BLINK with mode 2 toggles once more). A replay is not tied to the
-    21/33 ms rhythm: after a CLU pause it came 1.11–1.13 s after the request (series 5, 3 ×, CAP §13.3).
-  - The expected FORCEASK collision is counted on the dashboard (`broadcast_replies`) and is not an error.
-  - At most 32 B per frame. A transmit guard drops DE and stops the module if a transmission lasts longer than 32
-    characters plus 1 ms (bus safety on the operator's house bus, A-119).
-- **R-L4:** reply start ≤ 2 ms after the request's last byte at the 99.9th percentile, and never ≥ 15 ms
-  (§5.4). The originals start 0.30–0.43 ms after the XOR byte, dimmers up to 4.7 ms (capture, L12); the CLU retries
-  after 21 ms (L13).
-  - **Hard CLU limit (C):** the whole reply, XOR byte included, must be received within the 20 ms window that starts
-    after the request's TX complete (receive loop of 1 ms steps, ends at `waited_ms ≥ 20`, dump 354295-354310). A
-    32-byte reply lasts 2.8 ms, so its start must be ≤ 17 ms; a reply that ends later is parsed in the next window as
-    the reply of the next request (R-L3).
-  - **Series 5 (C; cause H, Z-928):** the originals that answer inside the request's UART chunk (< 0.35 ms) lose
-    the head of ≈ 3 in 100 000 replies (the CLU replays the poll); those starting at 0.30–0.43 ms never did. A start
-    earlier than ≈ 0.3 ms is therefore no goal; the task path of A-122 (≈ 0.2–2 ms) is not worse than the originals.
-  - Gaps inside our reply are allowed by the CLU (no inter-byte time-out, L11) as long as the reply ends in the
-    window; the transmit guard (R-L3) keeps them short anyway.
-- **R-L5:** ignore received bytes from the start of an own transmission until TX done plus one character, on every
-  board (L5: no own F1 echo may reach the model). The TX done wait is bounded by the transmission limit at the
-  configured line rate, rounded up to ms plus 1 ms (0.14.4); a wait that fails within the limit closes the
-  transmission and counts `tx_wait_timeouts`, so blanking never stays on.
-- **R-L6 (hardware):** DE must be low from power-on, before the firmware runs. On the Waveshare RS485-CAN, R22 pulls
-  DE up (Z-778, Z-805). A tfbus openClu transmits, so that board is **not allowed on a live bus before the pull-down
-  fix** (Q8). The firmware also drives DE low as its first step and keeps it with `gpio_hold_en` through restarts,
-  as the sniffer does (Z-805). On a plain ESP32, choose a DE GPIO that is neither a strapping pin nor one that
-  glitches at boot.
+- Węzeł w środku magistrali ma terminację **wyłączoną**. Dodatkowe rezystory polaryzujące obciążają magistralę.
+- Płytka jest zasilana z 24 V magistrali (przez przetwornicę 24 → 5 V, gdy jest potrzebna), ze wspólną masą.
+- Na Touch-LCD-4.3 masa dociera do płytki przez masę zasilania przetwornicy, bo złącze ma tylko A i B.
+- Touch-LCD-4.3 nie jest izolowana. Gdy jest na magistrali, nie podłączaj jej USB do komputera zasilanego
+  z sieci. Użyj komputera na baterii albo izolowanego adaptera USB.
+- **Hipoteza:** nadajniki z automatycznym kierunkiem (Touch-LCD-4.3) aktywnie wysterowują tylko bity 0. Bity 1
+  zależą od polaryzacji magistrali, a nie wiadomo, czy magistrala Grentona ją ma. Nie sprawdzono na płytce.
 
-### 2.1 Bus-side facts of the candidate boards
+### 2.2 Transakcja CLU, powtórzenia, odłączenie i ponowne przyłączenie
 
-| Board | Connector | Termination / bias | Isolation | Supply from a 24 V bus |
+Opis tego, co moduł widzi ze strony zadania TF-Bus w CLU. Przebieg odczytano w kodzie 5.13.02, stałe są takie
+same w 5.15.24.
+
+Różnice w 5.15.x: zadanie jest tworzone raz i przełączane komunikatami trybu; polecenie telnet `forceAsk`
+wysyła FORCE_GET_STATUS 0x0B; istnieje nowy rekord statusu 0x1A (wartość 8-bajtowa), którego żaden z trzech
+opisanych typów nie wysyła.
+
+**Pętla zadania:** etap wysyłania; jeśli oczekiwana jest odpowiedź, etap odbioru i od razu następny etap
+wysyłania; jeśli nic nie wysłano, 10 ms przerwy. Jedno żądanie naraz.
+
+**Okno odbioru:**
+
+| Element | Reguła |
+|---|---|
+| Początek | bufor parsera wyczyszczony, kolejka UART zachowana (L11) |
+| Pętla | 1 ms czekania, odczyt wszystkich bajtów, analiza |
+| Koniec, żądanie inne niż SEEK | po pierwszej poprawnej ramce (`AA 00`, reguła długości, XOR) albo po 20 krokach pętli |
+| Koniec, SEEK | po 1015 krokach; każda poprawna ramka jest traktowana jako odpowiedź na SEEK |
+| Sprawdzenie nadawcy | brak: każda poprawna ramka kończy oczekiwanie i trafia do obsługi adresowanego modułu |
+| Zły XOR | komunikat „TFBus: Wrong checksum”, okno trwa dalej (późniejsza poprawna ramka może je zakończyć) |
+
+**Obsługa odpowiedzi:**
+
+| Odpowiedź | Działanie CLU |
+|---|---|
+| dowolna, żądanie inne niż SEEK | moduł oznaczony jako komunikujący się |
+| NACK `AA 00 00 AA` | wpis w dzienniku, bez powtórzenia; po 1WIRE_DISC: 20 ms przerwy i licznik błędów +1 |
+| na STATUS (0x04, także 0x1E, 0x21) | jeśli bajt danych 0 = 0xFF **i** bajty 1..4 = numer seryjny modułu → moduł uznany za będący w bootloaderze, ramka odrzucona; w przeciwnym razie, gdy ustawiona jest flaga ponownego połączenia: jednorazowo `D_EV_RECONNECTED`; potem, jeśli to nie ACK, rekordy trafiają do obiektów |
+| na SETLOCADDR | rozdz. 3.2, krok 3 |
+| na GET_VER 0xF9 | wersja z bajtów danych 0..2; bajt 3 = hwVer tylko gdy ramka ma ≥ 8 B, inaczej hwVer 1 |
+| na żądanie 0xFF (bootloader) | bajty danych 0..3 = numer seryjny → moduł w bootloaderze |
+
+**Limit czasu i powtórzenia** (przy następnym etapie wysyłania po oknie bez poprawnej ramki):
+
+1. Licznik błędów < 3: licznik +1 i ponowne wysłanie ostatniej ramki, bajt w bajt. Wyjątek: moduł uznany za
+   będący w bootloaderze nie dostaje powtórzeń przez pierwsze 10 s pracy CLU.
+2. Licznik błędów ≥ 3: stan „odłączony”, bez powtórzenia. Jeśli moduł miał adres, CLU go odłącza.
+
+Jedna transakcja to więc żądanie i do 3 powtórzeń; czwarte puste okno odłącza moduł. Licznik błędów jest
+zerowany przy budowaniu następnego STATUS dla tego modułu, więc nigdy nie obejmuje dwóch transakcji. W pomiarach
+(5.15.24): pierwsze powtórzenie po 21 ms, kolejne co 33 ms, najwyżej 3 powtórzenia, żadnego odłączenia przez
+20,9 h i 27,8 h. Ściemniacze odpowiedziały dopiero na trzecie powtórzenie 131 razy w 9,6 h, ale czwartego
+pustego okna nie było.
+
+**Odłączenie:** CLU kasuje adres lokalny i znacznik pierwszej odpowiedzi. Zdarzenie `D_EV_DISCONNECTED`
+(zdarzenie modułu OnDisconnect) pojawia się tylko w trybie normalnym z uruchomionym Lua. Czujniki 1-Wire huba
+dostają stan 3 „hub niedostępny”. Żadna ramka nie jest wysyłana.
+
+**Odpytywanie i ponowne przyłączenie:**
+
+| Stan modułu | Ramka |
+|---|---|
+| ma adres | STATUS `AA idx 04 XOR` |
+| bez adresu (po odłączeniu albo każdy moduł z zapisanej listy przy starcie skonfigurowanego CLU) | SETLOCADDR `AA FF 02 SN idx XOR` ze starym numerem seryjnym i indeksem, **gdy** CLU pracuje krócej niż 60 000 ms **albo** licznik błędów < 5 **albo** minęło 3000 ms od ostatniej próby; każda próba zwiększa licznik błędów; w przeciwnym razie w tej rundzie nie ma ramki dla tego modułu |
+
+- Po odłączeniu licznik błędów wynosi 3: dwie następne rundy wysyłają SETLOCADDR (licznik 4, 5), potem jedna
+  próba co 3 s. Przez pierwsze 60 s pracy CLU próba jest w każdej rundzie. SETLOCADDR bez odpowiedzi nie jest
+  powtarzany, gdy licznik błędów ≥ 3.
+- Ponowne przyłączenie: ACK (albo rekord MODULE_HUB) na ten SETLOCADDR ustawia adres i, poza wykrywaniem, flagę
+  ponownego połączenia. Następna odpowiedź na STATUS wywołuje `D_EV_RECONNECTED`: zdarzenie modułu OnConnect,
+  a potem `D_EV_RECONNECTED` do każdego elementu modułu, od indeksu 528 do 0. Elementy wysyłają ponownie swoje
+  ustawienia (DIN: Inertion; przyciski SmartPanelu: tryb, LED, teksty, ikony). Pierwsza odpowiedź na STATUS po
+  (ponownym) połączeniu jest pierwszą aktualizacją: klawisze SmartPanelu nie wywołują z niej zdarzeń kliknięcia.
+- Start skonfigurowanego CLU (F-116) to dokładnie ta ścieżka: SETLOCADDR dla każdego modułu z zapisanej listy,
+  runda STATUS, a potem konfiguracja. **Hipoteza:** z dwóch przebiegów konfiguracji SmartPanelu ten w odwrotnej
+  kolejności klawiszy to pętla elementów 528 → 0.
+
+**Kolejkowanie poleceń:** polecenia pochodzą z kolejki komunikatów, jedna ramka na przebieg. W kodzie 5.13.02
+pełna runda STATUS jest wymuszana co najmniej co 500 ms i polecenia wtedy czekają. W pomiarach (5.15.24)
+polecenie idzie po bieżącej transakcji STATUS, a odpytywanie przechodzi do następnego adresu.
+
+**Żądania, których CLU w normalnej pracy nie wysyła:** FORCE_GET_STATUS 0x0B (tylko z polecenia telnet) i PING
+0x01 (brak nadawcy). Moduł odpowiada na oba tak jak jego typ (rozdz. 4), ale żadne zachowanie CLU od nich nie
+zależy.
+
+## 3. Warstwa sieciowa
+
+### 3.1 Tożsamość
+
+| Pole | Rozmiar | IO_MODULE_DIN_8 | DIGITAL_INPUT_MINI_FM | SMART_PANEL_FM_4 |
 |---|---|---|---|---|
-| Waveshare RS485-CAN | J6: A, B, SGND | 120 Ω on H2 (off by default); 4.7 kΩ bias on A (R27) and B (R24); 4.7 kΩ DE pull-up R22 (`HARDWARE.md` §5.6) | yes (B0505LS + π163E31) | 7–36 V input, so yes |
-| Waveshare Touch-LCD-4.3 | HY2.0 2P: **A and B only, no GND** | 120 Ω on jumper J1 (`HARDWARE.md` ch. 2 connector table) | **no** | **no**: USB-C 5 V or a Li-ion cell only (`HARDWARE.md` ch. 2), so a DC-DC converter is needed |
-| KC868-A2v3 | RS-485 terminals, U8 automatic direction (Z-789) | not documented in the repo | not documented | not documented |
-| KC868-A8 | no transceiver | – | – | input range not stated in the repo |
+| SN | u32 LE | wartość fabryczna | wartość fabryczna | wartość fabryczna |
+| hwType | u8 | 0x1E | 0x37 | 0x03 |
+| fwType | u8 | 0x02 | 0x02 | 0x03 |
+| fwApiVer | u8 | 0x02 | 0x01 | 0x07 (panele 6.1.8 w instalacji: 6) |
+| Odpowiedź na GET_VER 0xF9 | – | `AA 00 04 02 00 02 XOR` (2.0.2, bez hwVer) | forma DFM `AA 00 05 maj min fix hwVer XOR`; dla MINI z instalacji `01 01 0A 02` (1.1.10, hwVer 2; hipoteza) | `AA 00 04 07 00 06 XOR` (7.0.6) |
 
-Notes:
+- **Reguła dopasowania w OM:** OM przyjmuje moduł tylko przy dokładnej zgodności `hwType` oraz
+  `fwType/fwApiVer` ze swoim plikiem XML. CLU zapisuje te trzy bajty z odpowiedzi na SEEK w config.txt.
+- **Numer seryjny** jest ustawieniem (rozdz. 5.5). Musi być unikalny na magistrali i nie może być równy numerowi
+  prawdziwego modułu. Dwa moduły z tym samym numerem odpowiadają oba na SETLOCADDR i psują sobie odpowiedzi.
+- Obraz TF-Bus zgłasza SmartPanel jako 7.0.6 / fwApiVer 7 (OM ma `fv07_03`), żeby tożsamość zgadzała się
+  z zachowaniem. Obraz pełny zgłasza swój symulowany SmartPanel inaczej ([odstepstwa.md](odstepstwa.md)).
 
-- A mid-bus node keeps its termination **off**. Extra bias resistors load the bus
-  (sniffer removed in 0.16.0).
-- Wiring (Q9 decided):
-  - Every tfbus board is powered from the bus 24 V (through a 24 → 5 V converter where needed), with a common
-    ground, termination off.
-  - On the Touch-LCD-4.3 the ground reaches the board through the converter's supply ground, because its connector
-    has only A/B.
-  - It is not isolated: never connect its USB to a mains-powered PC while it is on the bus. Use a battery-powered
-    computer or an isolated USB adapter for the console.
-- **Hypothesis:** automatic-direction transceivers (Touch-LCD-4.3, A2v3 U8) actively drive only the 0 bits. The 1
-  bits rely on the bus fail-safe bias, and whether a Grenton bus has fail-safe bias is unknown. Needs a bench check
-  (`docs/testy.md` 171).
+### 3.2 Wykrywanie i nadawanie adresu
 
-### 2.2 CLU transaction, retry, detach and re-attach (code-verified 2026-10-25)
+1. CLU wysyła `AA FF 07 52` (RESET w rozgłoszeniu). Każdy moduł resetuje się **bez odpowiedzi**. W openClu jest
+   to reset protokołu (rozdz. 3.7), nie reset układu.
+2. Po 230 ms CLU wysyła `AA FF 08 5D` (SEEK) i zbiera ramki przez 1016 ms (potwierdzone pomiarem, F-117).
+   - Odpowiada tylko moduł **bez adresu**: `AA 00 08 SN0..SN3 hwType fwType fwApiVer XOR`.
+   - Odpowiedź przychodzi po pseudolosowym opóźnieniu:
 
-What the module sees from the CLU's TF-Bus task, read in the asm of DUMP (5.13.02). The capture rows say where the
-production 5.15.24 was seen to behave the same. The 5.15.24 export (N24, recovered part, Ghidra flow, not asm-checked)
-has the same constants, re-read 2026-10-25: `TFBus_DoTaskSendStage` `errors < 3` → `rs485_replay` (ann:153282-153289),
-else `DS_DETACHED` + `TFBus_KillModule` (ann:153299); `TFBus_DoTaskReceiveStage` 1 ms steps, SEEK window `< 0x3f7`
-(1015 ms), else 20 ms (ann:153464, 153471), SEEK without data ends the discovery (mode 5, ann:153495-153497);
-`TFBus_ModulePoll` 3000 ms ban, uptime > 59 999 ms, `errors > 4` (ann:152746-152747); `TFBus_KillModule`
-ann:152796. The rules below are therefore taken as valid for production: constants **C** (5.15.24), control flow
-**C** for 5.13.02 (asm) and **H** for 5.15.24 until its asm is read (Z-835). Differences of 5.15.x: the task is created
-once and switched by mode mails, an idle mode 5 replaces
-`_task_block()`; telnet `forceAsk` sends FORCE_GET_STATUS 0x0B; a new 2.0 status record 0x1A (8-byte value, no
-5.13.02 counterpart) exists – none of our three types sends it.
+     | Moduł | Reguła opóźnienia | Zakres |
+     |---|---|---|
+     | IO8 | szczelina = (takt + SN0) mod 80 + SN[i] mod 20, +1 gdy szczelina mod 10 = 0; opóźnienie = szczelina × 10 ms; i zmienia się 1, 2, 3, 0 przy kolejnych SEEK | 10–980 ms, nigdy wielokrotność 100 |
+     | SmartPanel | ta sama formuła, ale **zawsze bajt 1 numeru seryjnego** | 10–980 ms |
+     | DFM | (SN0 mod 80) + (SN[i] mod 20) ms; i zmienia się 1, 2, 3, 0 | 0–98 ms |
 
-**Task loop** (`TFBus_Task`, dump 355175-355190, **C**): send stage; if a reply is awaited, receive stage, at once
-the next send stage; if nothing was sent, 10 ms pause. One request in flight.
+3. Dla każdego zebranego numeru seryjnego CLU rozgłasza SETLOCADDR `AA FF 02 SN0..SN3 idx XOR`. Reaguje tylko
+   moduł o tym numerze.
 
-**Receive window** (`TFBus_DoTaskReceiveStage`, dump 354162-354423, **C**):
-
-| Item | Rule | Dump |
-|---|---|---|
-| Start | parse buffer cleared (UART queue kept, L11) | 354170 |
-| Loop | `_time_delay(1)`, read all bytes, parse | 354179-354244 |
-| End, request ≠ SEEK | at the first valid frame (`AA 00`, length rule, XOR) or after 20 loop steps | 354301-354310 |
-| End, SEEK | after 1015 steps; every valid frame is handled as a SEEK reply | 354295-354299 |
-| Sender check | none: any valid frame clears `waitForResp` and goes to `TFBus_FrameAction` for the addressed slot `moduleSent` | 354262-354273 |
-| Bad XOR | `TFBus: Wrong checksum`, the window goes on (a later valid frame can still end it) | 354129-354133 |
-
-**Reply handling** (`TFBus_FrameAction`, dump 352212-352597, **C**):
-
-| Reply | CLU action |
-|---|---|
-| any, request ≠ SEEK | `communicates = TRUE` (352244) |
-| NACK `AA 00 00 AA` | log "got NACK", nothing else, no retry (352269-352280); after 1WIRE_DISC: 20 ms pause and `errors++` (352254-352262) |
-| to STATUS (0x04, also 0x1E, 0x21) | if data byte 0 = 0xFF **and** data bytes 1..4 = the module's SN → module marked in bootloader, frame dropped (352448-352453); else, if `reconnect` is set: `D_EV_RECONNECTED` once (352467-352474); then, unless ACK, the records go to the objects (352481) |
-| to SETLOCADDR | see §3.2 step 3 |
-| to GET_VER 0xF9 | major/minor/fix from data 0..2; data 3 = hwVer only when the frame is ≥ 8 B, else hwVer 1 (352516-352551) |
-| to request 0xFF (bootloader) | data 0..3 = SN → module in bootloader (352552-352593) |
-
-**Time-out and retry** (`TFBus_DoTaskSendStage`, normal mode, dump 353749-353843, **C**): at the next send stage
-after a window without a valid frame:
-
-1. `errors < 3` (`CMP #3`, 353760): `errors++`, `total_errors++`, `rs485_replay()` = the last written frame again,
-   byte-equal (377921). Exception: a module marked in bootloader during the first 10 s of CLU uptime gets no retry
-   (353772-353784).
-2. `errors ≥ 3`: state `DS_DETACHED`, no retry; if the module had an address: `TFBus_KillModule` (353823-353841).
-
-So one transaction = the request plus up to 3 replays; the 4th missed window detaches. `errors` is cleared when the
-next STATUS for that module is built (`TFBus_ModulePoll`, 352646), so the count never spans two transactions. Capture
-(5.15.24): first replay 21 ms, later ones 33 ms apart, at most 3 replays seen, no detach in 20.9 h (CAP §4, §11.5);
-series 5: no detach in 27.8 h, the dimmers answered only at the third replay 131 × in 9.6 h, never a fourth missed
-window (CAP §13.3).
-
-**Detach** (`TFBus_KillModule`, dump 352781-352849, **C**): `hasLocalAddress = FALSE`, `hasFirstResponse = FALSE`;
-Lua `D_EV_DISCONNECTED` → module event OnDisconnect only in normal mode with Lua started (352803-352814);
-the hub's 1-Wire sensors get state 3 "hub unreachable" (352825); LED "module missing" (352846). No frame is sent.
-
-**Polling and re-attach** (`TFBus_ModulePoll`, dump 352607-352741, **C**):
-
-| Module state | Frame |
-|---|---|
-| addressed | STATUS `AA idx 04 XOR` (also when the 1-Wire time-out set `force_retrive_status`: the flag is only cleared, 352621-352628) |
-| unaddressed (after a detach, or every module of the stored list at a configured start) | SETLOCADDR `AA FF 02 SN idx XOR` with the old SN and index **when** CLU uptime < 60 000 ms, **or** `errors < 5`, **or** 3000 ms since the last attempt (352665-352711); `errors++` per attempt; otherwise no frame for this slot in this round (352724) |
-
-- After a detach `errors` is 3: the next two rounds send SETLOCADDR (errors 4, 5), then one attempt every 3 s; in
-  the first 60 s of CLU uptime every round. A SETLOCADDR without reply is not replayed once `errors ≥ 3`.
-- Re-attach: an ACK (or MODULE_HUB record) to that SETLOCADDR sets the address and, outside discovery, `reconnect`
-  (352399-352402). The next STATUS reply raises `D_EV_RECONNECTED` (352467): module event OnConnect, then
-  `D_EV_RECONNECTED` to every item of the module, item index 528 down to 0 (`lModuleClass_Isr`, dump 276419-276471).
-  The items re-send their settings (DIN: Inertion, `lDinClass_Isr` 277016-277124; SmartPanel buttons:
-  `lButtClass_Reconnected` 282757-282897). The first STATUS reply after a (re)connect is a first update: SmartPanel
-  keys raise no click events from it (`TFBus_ActionKeyboardBtn` `hasFirstUpdate`, 350319).
-- Configured start (CAP §8.1, F-116): the SETLOCADDR × 24 from the stored list, the STATUS round and then the
-  configuration are exactly this path (uptime < 60 s, `reconnect`, `D_EV_RECONNECTED`). **H:** of the two SmartPanel
-  configuration passes (CAP §8.1) the one in reverse key order is the item loop 528 → 0 of `lModuleClass_Isr`.
-
-**Scheduling of commands** (dump 353847-353937, **C** for 5.13.02): commands come from a mail queue
-(`TFBus_ReqSender`, one frame per pass, `WriteAndWait`); a full STATUS round is forced at least every 500 ms
-(`TFBUS_QUERY_FOR_STATUS_TIEMOUT`, 353870), during which commands wait. Capture (5.15.24): a command follows the
-current STATUS transaction and polling goes on with the next address (CAP §4.1).
-
-**Requests the CLU never sends in normal operation (C):** FORCE_GET_STATUS 0x0B only from the telnet command
-(`TFBus_ForceGetStusReq` callers: dump 462000, 462020 only; `ModulePoll` always sends 0x04); PING 0x01: no sender in
-DUMP. The module answers both as its type does (§4), but no CLU behaviour depends on them.
-
-## 3. Network layer (all three modules)
-
-### 3.1 Identity
-
-| Field | Size | IO_MODULE_DIN_8 | DIGITAL_INPUT_MINI_FM | SMART_PANEL_FM_4 | Source |
-|---|---|---|---|---|---|
-| SN | u32 LE | factory value | factory value | factory value | TF2 §3, SPP §4 |
-| hwType (mclass) | u8 | 0x1E | 0x37 | 0x03 | OM XML, DISC §5.1 |
-| fwType (mtype) | u8 | 0x02 | 0x02 | 0x03 | same |
-| fwApiVer | u8 | 0x02 | 0x01 | 0x07 (production panel: 6, P-3) | same, SPP §4 |
-| GET_VER 0xF9 reply | – | `AA 00 04 02 00 02 XOR` (2.0.2, no hwVer) | DFM form `AA 00 05 maj min fix hwVer XOR`. For the production MINI: `01 01 0A 02` (1.1.10, hwVer 2 per CONFIG.JSON; hypothesis) | `AA 00 04 07 00 06 XOR` (7.0.6) | IO8 §2.1, DFM §2.3, SPP §2.1, F-83 |
-
-- **OM matching rule:** OM accepts a module only with an exact `hwType` + `fwType/fwApiVer` match against its XML
-  (DISC §2.6). The CLU puts these three bytes from the SEEK reply into config.txt (DISC §2.5). Each is
-  **CONFIRMED** by the production config.txt for 0x1E and 0x03 (03/06).
-- **SN:** a settings field (§5.5). It must be unique on the bus and must never equal a real module's SN. Two modules
-  with one SN both answer SETLOCADDR and corrupt each other's replies (Q7).
-
-### 3.2 Discovery and address assignment (CLU side, CLU code `TFBus_DoTaskSendStage`, DISC §2.3)
-
-1. The CLU sends `AA FF 07 52` (RESET broadcast). Every module resets **with no reply**. Our action: protocol reset
-   (§3.7), not a chip reset.
-2. After 230 ms the CLU sends `AA FF 08 5D` (SEEK) and collects frames for 1016 ms (**CONFIRMED (capture)** OM
-   discovery, F-117: RESET, 230 ms, SEEK, 1016 ms collection, SETLOCADDR).
-   - Only an **unaddressed** module answers: `AA 00 08 SN0..SN3 hwType fwType fwApiVer XOR`.
-   - The reply comes from the main loop after a pseudo-random delay:
-
-     | Module | Delay rule | Range | Source |
-     |---|---|---|---|
-     | IO8 | slot = (tick + SN0) mod 80 + SN[i] mod 20, +1 if slot mod 10 = 0; delay = slot × 10 ms; i cycles 1, 2, 3, 0 over successive SEEKs | 10–980 ms (IO8 ref: 982 with the 2 ms timer granularity), never a multiple of 100 | IO8 `proto_req_seek` 0x2170, `tfb_poll` 0x2458 |
-     | SmartPanel | the same slot formula, but **always SN byte 1** (no cycling) | 10–980 ms | SP `tfb_req08_seek` 0xd6ce |
-     | DFM | (SN0 mod 80) + (SN[i] mod 20) ms; i cycles 1, 2, 3, 0 | 0–98 ms | DFM `proto_h_seek` 0x37d6 |
-
-     The maximum slot is 79 + 19 = 98, so 980 ms. SPP §4 says 990, which is wrong.
-3. For each collected SN the CLU broadcasts SETLOCADDR `AA FF 02 SN0..SN3 idx XOR`. Only the module with that SN
-   reacts; another SN gets silence.
-
-   | Module | idx 0 or 0xFF | Valid idx |
+   | Moduł | idx 0 albo 0xFF | Poprawny idx |
    |---|---|---|
-   | IO8 | NACK | address taken, ACK |
-   | DFM | NACK | address taken, hub record `AA 00 0A 01 0C 05 00 SN0..SN3 01 XOR` (13 B: L = 0x0A, count 1, type 0x0C MODULE_HUB, byte_nr 5, bit_nr 0, SN, 01; `proto_h_setlocaddr` 0x455c with `txbuf_new_records` / `txbuf_add_record`) |
-   | SmartPanel | **ACK**, address unchanged (never NACKs) | address taken, ACK |
+   | IO8 | NACK | adres przyjęty, ACK |
+   | DFM | NACK | adres przyjęty, rekord huba `AA 00 0A 01 0C 05 00 SN0..SN3 01 XOR` (13 B: L = 0x0A, liczba 1, typ 0x0C MODULE_HUB, byte_nr 5, bit_nr 0, SN, 01) |
+   | SmartPanel | **ACK**, adres bez zmiany (nigdy nie daje NACK) | adres przyjęty, ACK |
 
-   The SmartPanel source is `tfb_req02_setlocaddr` 0xda24 with `tfb_set_local_addr` 0x667e. The CLU accepts ACK or
-   a first record of type 0x0C (DISC §2.3).
+   **Jak CLU ocenia odpowiedź na SETLOCADDR:**
 
-   **CLU evaluation of the SETLOCADDR reply** (`TFBus_FrameAction` case 2, dump 352302-352410, **C**):
-
-   | Reply | CLU |
+   | Odpowiedź | CLU |
    |---|---|
-   | ACK | address taken: `DS_OK`, `hasLocalAddress`, ban cleared (352387-352394) |
-   | data whose first record is type 0x0C | record data `SN0..SN3 hub_id`: SN = module SN → `module_hub = hub_id` and hub bit set (1-Wire discovery follows only for `hub_id` 1); SN ≠ module SN → "Hub_sn is wrong", **address still taken**, no hub (352331-352387) |
-   | data whose first record is another type | "OneWireHUB is not recognized", return: **address not taken** (352331-352338) |
-   | NACK | address not taken (generic NACK path, §2.2) |
-   | none in 20 ms | address not taken |
+   | ACK | adres przyjęty |
+   | dane, pierwszy rekord typu 0x0C | dane rekordu `SN0..SN3 hub_id`: SN równy numerowi modułu → moduł jest hubem (wykrywanie 1-Wire tylko dla `hub_id` 1); SN inny → komunikat „Hub_sn is wrong”, **adres mimo to przyjęty**, bez huba |
+   | dane, pierwszy rekord innego typu | komunikat „OneWireHUB is not recognized”, **adres nieprzyjęty** |
+   | NACK | adres nieprzyjęty |
+   | brak w 20 ms | adres nieprzyjęty |
 
-   - Discovery (SEEK mode): a module still without an address after the window gets the SETLOCADDR again, up to 3
-     windows (`errors > 2` → `communicates = FALSE`, dropped from this discovery; receive stage dump 354319-354379),
-     one module per send pass in slot order (dump 353964-354001).
-   - Outside discovery (normal mode, `TFBus_ModulePoll`) the accepted SETLOCADDR also sets `reconnect` (§2.2).
-4. **SEEK rounds (C, dump 353940-354056, 354391-354411):** the first SEEK is preceded by RESET and 230 ms; every
-   later round is SEEK only, sent after all collected modules were addressed. A round whose 1015 ms window received
-   **no byte at all** ends the discovery (`seekAnyData` is set by any byte, garbage included, dump 354095-354100); a
-   window with replies or collision garbage leads to the next round. At most 17 SEEK frames (`seek_req_cnt ≥ 16`
-   after the 17th, 354046). 5.15.24 has the same end rule (recovered `TFBus_DoTaskReceiveStage`, Ghidra flow, op/
-   clu-annotate). **Capture (Z-812):** 3 SEEK rounds (SETLOCADDR after each, the last round without a reply), then
-   1WIRE_DISC, GET_VER × 24 and polling; no FORCEASK after an OM discovery. The 3 rounds are this rule: round 2
-   collected the 3 modules lost in collisions, round 3 heard nothing.
-   After the discovery (5.13.02 code order in normal mode):
-   - GET_VER (0xF9) is sent once to every enabled module of the 2.0 path, and to SmartPanels with fwApiVer 5..8
-     (`check_if_get_version_is_supported`, dump 353317-353341; DISC §2.2, F-105);
-   - FORCEASK `AA FF 2A 7F` is broadcast once, at the first pass with nothing to send (dump 353893-353899; expected
-     collision, L15). The capture of 5.15.24 has no FORCEASK after an OM discovery (Z-812);
-   - then round-robin STATUS `AA idx 04 XOR`.
-5. **Re-attach (C, §2.2):** detach happens on the 4th missed window of one transaction (L13). `TFBus_ModulePoll`
-   then re-sends SETLOCADDR with the old SN/idx: in the next two rounds, afterwards every 3000 ms (every round during
-   the first 60 s of CLU uptime). So a module that lost its address returns without a new SEEK, ≤ 3.2 s after it can
-   answer again. `D_EV_RECONNECTED` follows the next status reply, and the CLU objects re-send their settings (§3.6).
+   - Podczas wykrywania moduł, który po oknie nadal nie ma adresu, dostaje SETLOCADDR ponownie, do 3 okien.
+     Potem jest pomijany w tym wykrywaniu. CLU obsługuje jeden moduł na przebieg, w kolejności miejsc na liście.
+   - Poza wykrywaniem przyjęty SETLOCADDR ustawia też flagę ponownego połączenia (rozdz. 2.2).
+4. **Rundy SEEK.** Pierwszy SEEK poprzedza RESET i 230 ms. Każda następna runda to sam SEEK, wysyłany po
+   zaadresowaniu wszystkich zebranych modułów. Wykrywanie kończy runda, w której oknie 1015 ms nie przyszedł
+   **żaden bajt** (liczą się też śmieci). Okno z odpowiedziami albo śmieciami po kolizji prowadzi do następnej
+   rundy. Najwyżej 17 ramek SEEK. W pomiarze były 3 rundy: druga zebrała 3 moduły utracone w kolizjach, trzecia
+   nie usłyszała nic. Potem 1WIRE_DISC, GET_VER × 24 i odpytywanie.
 
-**CLU restart (CONFIRMED (capture), F-116):** polling stops; RESET `AA FF 07 52` → 4.06 s silence → FORCEASK
-`AA FF 2A 7F` (every module ACKs at once; repeated 20 ms later until one clean ACK) → SETLOCADDR, one per module
-(24 frames, 7–15 ms apart) from the CLU's stored list in address order, **no SEEK** (ACK, or the MODULE_HUB record of a hub) → one STATUS round
-→ 1WIRE_DISC per hub → REQ_2_0 configuration of every module (0xF0 records, one ACK per frame) → GET_VER → SmartPanel
-configuration twice → 131 ms polling 11.1–11.4 s after RESET. The bus address equals the slot of the CLU module list
-(F-115), so our module gets the same address at every start. Our module must be listening within 4 s of the RESET.
+   Po wykryciu:
+   - GET_VER (0xF9) jest wysyłany raz do każdego włączonego modułu TF-Bus 2.0 i do SmartPaneli z fwApiVer 5..8;
+   - w kodzie 5.13.02 FORCEASK `AA FF 2A 7F` jest rozgłaszany raz (spodziewana kolizja, L15); w pomiarze 5.15.24
+     po wykrywaniu z OM nie było FORCEASK;
+   - potem STATUS `AA idx 04 XOR` po kolei.
+5. **Ponowne przyłączenie** (rozdz. 2.2): odłączenie następuje po czwartym pustym oknie jednej transakcji. CLU
+   wysyła potem SETLOCADDR ze starym numerem i indeksem: w dwóch następnych rundach, a dalej co 3000 ms
+   (w pierwszych 60 s pracy CLU w każdej rundzie). Moduł, który stracił adres, wraca więc bez nowego SEEK,
+   najpóźniej 3,2 s po tym, jak znów może odpowiadać. Po następnej odpowiedzi na STATUS przychodzi
+   `D_EV_RECONNECTED` i obiekty CLU wysyłają ponownie ustawienia (rozdz. 3.6).
 
-- **Mechanism (C, DUMP §2.2):** the SETLOCADDR frames are `TFBus_ModulePoll` for unaddressed modules of the stored
-  list (uptime < 60 s → every round), not a discovery; each accepted one sets `reconnect`, the next STATUS reply raises
-  `D_EV_RECONNECTED`, and the objects re-send their settings – that is the "REQ_2_0 configuration" step. The FORCEASK
-  repeat is the time-out replay (L15). **H:** the 4.06 s silence is the CLU start before the TF-Bus task runs; from
-  5.15.01 the task is created once and driven by mode mails (5.15.24 recovered `TFBus_CreateTask`, op/clu-annotate),
-  not read further (Z-812).
-- Consequence for our module: after a RESET it must ACK the FORCEASK (IO8, MINI) or stay silent (SP), accept the
-  SETLOCADDR with its SN without any SEEK before it, and then accept the whole configuration (§3.6), one reply per
-  frame.
+**Restart CLU (potwierdzone pomiarem, F-116):** odpytywanie ustaje; RESET `AA FF 07 52` → 4,06 s ciszy →
+FORCEASK `AA FF 2A 7F` (każdy moduł odpowiada ACK naraz; powtarzane co 20 ms do pierwszego czystego ACK) →
+SETLOCADDR po jednym na moduł (24 ramki co 7–15 ms) z zapisanej listy CLU w kolejności adresów, **bez SEEK** →
+jedna runda STATUS → 1WIRE_DISC dla każdego huba → konfiguracja każdego modułu (rekordy 0xF0, jeden ACK na
+ramkę) → GET_VER → konfiguracja SmartPaneli dwa razy → odpytywanie co 131 ms, 11,1–11,4 s po RESET. Adres na
+magistrali jest równy miejscu modułu na liście CLU (F-115), więc moduł dostaje ten sam adres przy każdym
+starcie. Moduł musi nasłuchiwać najpóźniej 4 s po RESET.
 
-The CLU only polls modules that are on the bus **and** created by `om.lua` (`TFBus_CreateModule`, F-91). The
-operator must therefore add the discovered module to the OM project and send it to the CLU (§8.3).
+- Ramki SETLOCADDR to zwykłe odpytywanie modułów bez adresu z zapisanej listy, nie wykrywanie. Każdy przyjęty
+  ustawia flagę ponownego połączenia, następna odpowiedź na STATUS wywołuje `D_EV_RECONNECTED`, a obiekty
+  wysyłają ustawienia. To jest krok „konfiguracja każdego modułu”. **Hipoteza:** 4,06 s ciszy to start CLU przed
+  uruchomieniem zadania TF-Bus.
+- Wniosek dla modułu: po RESET musi odpowiedzieć ACK na FORCEASK (IO8, MINI) albo milczeć (SP), przyjąć
+  SETLOCADDR ze swoim numerem bez wcześniejszego SEEK, a potem przyjąć całą konfigurację, z jedną odpowiedzią na
+  ramkę.
 
-### 3.3 Keep-alive, poll cycle and CLU contact
+CLU odpytuje tylko moduły, które są na magistrali **i** zostały utworzone przez `om.lua` (F-91). Wykryty moduł
+trzeba więc dodać do projektu w OM i wysłać projekt do CLU.
 
-- **Poll period (CONFIRMED (capture), F-109):** STATUS round robin over addresses 1 → 24, one request in flight;
-  each address every 131 ms with the 24 modules of the installation; retries 21 ms, then 33 ms, at most 3 (L13).
-  Series 5: 131.4 ms mean over 27.8 h (CAP §13.2).
-- **Reporting (operator 2026-10-23, Z-811):** in tfbus mode openClu reports its state only when the real CLU polls
-  it (STATUS reply), exactly like a real module; no other timing or push.
-- **CLU contact** (input to the DL mode and NO-CLU timers):
+### 3.3 Podtrzymanie, cykl odpytywania i kontakt z CLU
 
-  | Module | What counts as contact |
+- **Okres odpytywania (potwierdzone pomiarem, F-109):** STATUS po kolei do adresów 1 → 24, jedno żądanie naraz.
+  Przy 24 modułach każdy adres co 131 ms (średnia 131,4 ms z 27,8 h). Powtórzenia po 21 ms, potem co 33 ms,
+  najwyżej 3.
+- **Raportowanie:** w obrazie TF-Bus openClu zgłasza swój stan tylko wtedy, gdy odpytuje go prawdziwe CLU
+  (odpowiedź na STATUS), dokładnie tak jak prawdziwy moduł.
+- **Kontakt z CLU** (wejście dla zegarów trybu DL i stanu NO CLU):
+
+  | Moduł | Co liczy się jako kontakt |
   |---|---|
-  | IO8 | a STATUS/FORCE_GET_STATUS reply sent, a SEEK, or its own SETLOCADDR (IO8 §4.2) |
-  | DFM | any valid frame except 0xF1, to anyone (DFM §4.2) |
-  | SP | 0x01, own SETLOCADDR, 0x04, 0x08 addressed to it (SPP §6) |
+  | IO8 | wysłana odpowiedź na STATUS albo FORCE_GET_STATUS, SEEK, własny SETLOCADDR |
+  | DFM | każda poprawna ramka oprócz 0xF1, do kogokolwiek |
+  | SP | 0x01, własny SETLOCADDR, 0x04, 0x08 adresowane do niego |
 
-- **Address loss:**
+- **Utrata adresu:**
 
-  | Module | Behaviour |
+  | Moduł | Zachowanie |
   |---|---|
-  | IO8 | drops its address more than 10 000 ms after the last dispatched frame (`sys_tick_elapsed`: now − last > 10000; 10 000 keeps it) (own or broadcast, F1 included) and answers SEEK again |
-  | DFM | never drops it |
-  | SP | reboots when the CLU returns after NO CLU (§4.1.6) |
+  | IO8 | porzuca adres ponad 10 000 ms po ostatniej obsłużonej ramce (własnej albo rozgłoszonej, razem z F1) i znów odpowiada na SEEK |
+  | DFM | nigdy nie porzuca |
+  | SP | restartuje się, gdy CLU wraca po stanie NO CLU (rozdz. 4.1.6) |
 
-### 3.4 Events (module → CLU)
+### 3.4 Zdarzenia (moduł → CLU)
 
-- **No unsolicited events.** Changes travel only in the reply to STATUS (0x04) or FORCE_GET_STATUS (0x0B).
-  **CONFIRMED** in all three code bases.
-- The CLU derives OnClick, OnShortPress, OnLongPress and OnHold from level timing (`lButtClass_SendOnChangeEvents`,
-  `lDinClass_SendOnChangeEvents`, CONC §0).
-- A module therefore needs no click or hold timing. It needs only the **change latch** of its type, so that no edge
-  between two polls is lost (§4.2 and §4.3 differ).
-- **How the CLU reads the TF-Bus 2.0 status records (C)** – rules our IO8 and MINI replies must keep
-  (`TFBus_2_0_status_handler` dump 379221, handlers below; the same in N12:149687-149990 and in the production
-  5.15.24, re-read 2026-10-25: dispatcher ann:167223 with the same type pairs, handlers in the last column):
+- **Nie ma zdarzeń bez żądania.** Zmiany podróżują tylko w odpowiedzi na STATUS (0x04) albo FORCE_GET_STATUS
+  (0x0B). Potwierdzone w kodzie wszystkich trzech modułów.
+- CLU wyznacza OnClick, OnShortPress, OnLongPress i OnHold z czasu trwania poziomów.
+- Moduł nie potrzebuje więc pomiaru czasu kliknięć. Potrzebuje tylko **zatrzasku zmian** swojego typu, żeby
+  nie zgubić zbocza między dwoma odpytaniami (rozdz. 4.2 i 4.3 różnią się tu).
+- **Jak CLU czyta rekordy statusu TF-Bus 2.0** (reguły, które muszą spełniać odpowiedzi IO8 i MINI; takie same
+  w 5.13.02 i 5.15.24):
 
-  | Record | CLU check and use | Dump / N12 / N24 |
-  |---|---|---|
-  | 0x00 DI | `byte_nr` bytes copied as the mask; per DIN item: event when the bit differs from the last report, so the record is a **level** mask, not a change mask | 378209-378265, N12:149687, ann:166781 (byte-identical to 5.13.02) |
-  | 0x01 DO | `byte_nr` must be ≤ 1 (else "Unsupported mask > 1 byte", ignored); per DOUT item event when the bit differs | 378266-378330, N12:149705, ann:166799-166816 |
-  | 0x02 ANALOG_IN (supply) | `bit_nr` must be ≥ 8 (else logged and ignored, asm 0xc4d4e-0xc4d5c, dump 378474-378480); a `bit_nr` that is not a multiple of 8 and more than 8 channels are **only logged, the record is still used** (asm 0xc4d2a-0xc4d4a, dump 378455-378473; corrected 2026-10-25, Z-850); channels = 8·byte_nr / bit_nr; the last channel also becomes the module voltage. IO8/MINI: `02 02 10 lo hi` | 378414-378691, N12:149773, ann:166868-166904 (same checks) |
-  | 0x0B 1-Wire value | **`byte_nr` must be 3**, else the CLU stops (`ASSERT` → `CPSID f`, `BKPT` loop, dump 378700-378712; N12:149894 and ann:166993-166998 the same): `idx`, int16 LE 0.1 °C; unknown idx → ignored; first value of a sensor also sends its ROM identity to Lua | 378692-378785, N12:149888, ann:166983 |
-  | 0x0D state | **`byte_nr` must be 2**, else the CLU stops (same `ASSERT`, dump 378794-378806; N12:149932, ann:167028-167033): `idx`, state → sensor event 9 (§4.3.2) | 378786-378831, N12:149926, ann:167021 |
-  | other types | handled only for the item types that own them; unknown types are skipped | 379221-379600 |
+  | Rekord | Kontrola i użycie w CLU |
+  |---|---|
+  | 0x00 DI | `byte_nr` bajtów skopiowanych jako maska; zdarzenie dla wejścia, gdy bit różni się od ostatniego raportu, więc rekord jest maską **poziomów**, nie zmian |
+  | 0x01 DO | `byte_nr` musi być ≤ 1 (inaczej „Unsupported mask > 1 byte”, rekord pominięty); zdarzenie dla wyjścia, gdy bit się różni |
+  | 0x02 ANALOG_IN (zasilanie) | `bit_nr` musi być ≥ 8 (inaczej rekord pominięty); `bit_nr` niebędący wielokrotnością 8 i więcej niż 8 kanałów są **tylko odnotowane w dzienniku, rekord jest użyty**; kanały = 8·byte_nr / bit_nr; ostatni kanał jest też napięciem modułu. IO8 i MINI: `02 02 10 lo hi` |
+  | 0x0B wartość 1-Wire | **`byte_nr` musi być 3**, inaczej CLU się zatrzymuje (pętla po nieudanej asercji): `idx`, int16 LE w 0,1 °C; nieznany idx → pominięty; pierwsza wartość czujnika wysyła też do Lua jego numer ROM |
+  | 0x0D stan | **`byte_nr` musi być 2**, inaczej CLU się zatrzymuje: `idx`, stan → zdarzenie czujnika (rozdz. 4.3.2) |
+  | inne typy | obsługiwane tylko dla typów elementów, do których należą; nieznane są pomijane |
 
-  A malformed 0x0B/0x0D record halts the whole house CLU (watchdog reset), so the MINI model gets native tests
-  for these two `byte_nr` values (§8.1). A status reply must never start with data byte 0xFF followed by the own SN
-  (CLU bootloader rule, §2.2); none of our record replies can (byte 0 is the record count ≤ 6). A SmartPanel status
-  block cannot start that way in practice either: it would need keys 1..8 all changed (byte 0xFF) and bytes 1..4
-  equal to the module's own SN, the same as on the original module.
+  Błędny rekord 0x0B albo 0x0D zatrzymuje całe CLU (reset przez watchdog). Odpowiedź na STATUS nie może też
+  zaczynać się bajtem danych 0xFF, po którym idzie własny numer seryjny (reguła bootloadera, rozdz. 2.2).
+  Odpowiedzi rekordowe tak się nie zaczynają (bajt 0 to liczba rekordów ≤ 6). Blok statusu SmartPanelu
+  w praktyce też nie: musiałyby zmienić się naraz klawisze 1..8 (bajt 0xFF), a bajty 1..4 być równe numerowi
+  seryjnemu.
 
-### 3.5 Commands (CLU → module)
+### 3.5 Polecenia (CLU → moduł)
 
-- **Plain requests:** the table in TF2 §2.4 (IO8, DFM) and SPP §2.1 (SP).
-- **TF-Bus 2.0 records:** `AA addr F0 dataCount cnt {type byte_nr bit_nr data}… XOR`.
-  - Each record type has a handler.
-  - IO8 and DFM ACK/NACK **each record**, so n records produce n replies (TF2 §2.3). Capture: the CLU sends IO8,
-    IO_MODULE_FM, ANALOG_IN_DIN and the MINI only one-record frames (series 1, 2, 4, 5), so both rules give one reply
-    there; multi-record frames (rollers, LED) get one ACK per frame (TF2 §2.3).
-  - **CONFIRMED (capture), Z-504 closed (F-111):** CLU 5.15.24 (production) sends every module command and the start-up
-    configuration as 0xF0 record frames, one ACK per frame also with 2–4 records. Our parser accepts records in
-    0xF0 frames (DFM also 0x10, as its code); the set of record-carrying codes stays one table.
-  - **One record per frame for IO8 and MINI objects (C):** every 5.13.02 sender of the records our two types get
-    clears the buffer, adds one record and sends (`TFBus_SendReqItem` 2.0 cases dump 348872-349100,
-    `TFBus2_SendReq` 349878 region, `_lDinClass_SetInertion` 276537-276594); 5.15.12 `TFBus_SendReqItem` the same
-    with code 0xF0 (N12:137516-137600, e.g. SETOUT → record 8) and the production 5.15.24 too (re-read 2026-10-25,
-    ann:151281-151423: every 2.0 case clears the buffer, adds one record and sends 0xF0; 0x11 → record 8, 0x12 → 9,
-    0x13 → 0x0A, 0x19 → 0x0B; only reqID 0x1C, not used for our types, sends two frames of two records). Frame:
-    `dataCount` = 2 + 3 + byte_nr (the bytes
-    from `dataCount` to the last record byte, `TFBus_2_0_SendReq` dump 347678), `cnt` = 1. 5.13.02 used the request
-    id (0x11, 0x12, 0x13, 0x19) as the frame code for DOUT commands; 5.15.12 and 5.15.24 send 0xF0 (TF2 §7, F-111).
-  - **Records as the CLU writes them** (record = `type byte_nr bit_nr data`; full frame `AA idx F0 dc 01 <record>
-    XOR`):
+- **Żądania zwykłe:** tabele w rozdz. 4.1.2 (SP), 4.2.2 (IO8) i 4.3.2 (MINI).
+- **Rekordy TF-Bus 2.0:** `AA addr F0 dataCount cnt {typ byte_nr bit_nr dane}… XOR`.
+  - Każdy typ rekordu ma swoją obsługę.
+  - IO8 i DFM odpowiadają ACK albo NACK **na każdy rekord**, więc n rekordów daje n odpowiedzi. CLU wysyła do
+    IO8, IO_MODULE_FM, ANALOG_IN_DIN i MINI tylko ramki z jednym rekordem, więc tam wychodzi jedna odpowiedź.
+    Ramki wielorekordowe (rolety, LED) dostają jeden ACK na ramkę.
+  - **Potwierdzone pomiarem (F-111):** CLU 5.15.24 wysyła każde polecenie do modułu i konfigurację startową jako
+    ramki rekordowe 0xF0, z jednym ACK na ramkę także przy 2–4 rekordach. Parser openClu przyjmuje rekordy
+    w ramkach 0xF0, a dla DFM także 0x10.
+  - **Jeden rekord na ramkę dla obiektów IO8 i MINI:** każdy nadawca rekordów dla tych typów czyści bufor,
+    dodaje jeden rekord i wysyła. Ramka: `dataCount` = 2 + 3 + byte_nr (bajty od `dataCount` do ostatniego
+    bajtu rekordu), `cnt` = 1. CLU 5.13.02 używał identyfikatora żądania (0x11, 0x12, 0x13, 0x19) jako kodu
+    ramki dla poleceń DOUT; 5.15.12 i 5.15.24 wysyłają 0xF0.
+  - **Rekordy tak, jak zapisuje je CLU** (rekord = `typ byte_nr bit_nr dane`; pełna ramka
+    `AA idx F0 dc 01 <rekord> XOR`):
 
-    | Type | Record bytes | From | Dump |
-    |---|---|---|---|
-    | 0x04 SET_INERTIA | `04 03 00 00 ch v`, v = (uint8)(Inertion / 10) (truncated to 8 bits) | DIN Inertion, re-sent on reconnect | 276537-276594 |
-    | 0x08 / 0x09 SET_OUT_ON / OFF | `08 01 01 m` / `09 01 01 m`, m = 1 << channel | DOUT Value/Switch/SwitchOn/Off without time | 348942-348977 |
-    | 0x0A BLINK | `0A 05 01 m t0 t1 t2 mode` (§4.2.2) | DOUT Switch(t), SwitchOff(t) | 349010-349017 |
-    | 0x0B SET_VOLTAGE_TYPE | `0B 02 00 ch type` | DOUT VoltageType | 349032-349039 |
-    | 0x0F SET_SM_GROUP | `0F 04 00 ch kind g_lo g_hi`, kind 0 = input (DIN), 1 = output (DOUT) | DistributedLogicGroup | 276670-276681, 277893-277899 |
-    | 0x10 SET_FREQUENCY | `10 01 00 hz`, only when ≠ 50, once per module (item index 0) | module voltage settings | 364085-364092 |
-    | 0x11 SET_VOLTAGE_VALUE | `11 02 00 ch volts`, only when ≠ 0 and ≠ 230 | DOUT voltage value | 364056-364063 |
+    | Typ | Bajty rekordu | Źródło w CLU |
+    |---|---|---|
+    | 0x04 SET_INERTIA | `04 03 00 00 ch v`, v = (uint8)(Inertion / 10), obcięte do 8 bitów | DIN Inertion, wysyłane ponownie po ponownym połączeniu |
+    | 0x08 / 0x09 SET_OUT_ON / OFF | `08 01 01 m` / `09 01 01 m`, m = 1 << kanał | DOUT Value, Switch, SwitchOn, SwitchOff bez czasu |
+    | 0x0A BLINK | `0A 05 01 m t0 t1 t2 tryb` (rozdz. 4.2.2) | DOUT Switch(t), SwitchOff(t) |
+    | 0x0B SET_VOLTAGE_TYPE | `0B 02 00 ch typ` | DOUT VoltageType |
+    | 0x0F SET_SM_GROUP | `0F 04 00 ch rodzaj g_lo g_hi`, rodzaj 0 = wejście (DIN), 1 = wyjście (DOUT) | DistributedLogicGroup |
+    | 0x10 SET_FREQUENCY | `10 01 00 hz`, tylko gdy ≠ 50, raz na moduł | ustawienia napięcia modułu |
+    | 0x11 SET_VOLTAGE_VALUE | `11 02 00 ch wolty`, tylko gdy ≠ 0 i ≠ 230 | wartość napięcia DOUT |
 
-    `byte_nr` of 0x10 and 0x11 is the size of their structs (1 and 2 B: one field written each, `STRB`, dump
-    364067-364090; **H** for the size, check in the first IO8 capture with these records).
+    `byte_nr` rekordów 0x10 i 0x11 (1 i 2 B) to hipoteza.
 
-### 3.6 Feature get/set, configuration download
+### 3.6 Odczyt i zapis cech, pobieranie konfiguracji
 
-- **No feature reads over the bus.** Every OM feature (Value, Inertion, HoldDelay, …) lives in the CLU object. The
-  module only gets the settings it needs:
-  - Inertion (record 0x04);
-  - DL group (0x0F);
-  - mains frequency (0x10);
-  - voltage type and value (0x0B, 0x11);
-  - for SP: 0x16/0x17/0x18/0x30/0x31.
-- The CLU re-sends them on `D_EV_RECONNECTED`:
-  - `lDinClass_Isr` re-sends Inertion (F-92);
-  - `lButtClass_Reconnected` re-sends key mode, LED mode, texts and icons (CLU code `smartpanel.c`).
-- So **nothing the CLU configures needs to survive a reset**, except:
-  - the DL groups (flash);
-  - for SP, the flash copy of the button/page configuration (§4.1.6).
+- **Cech nie czyta się przez magistralę.** Każda cecha z OM (Value, Inertion, HoldDelay, …) żyje w obiekcie CLU.
+  Moduł dostaje tylko ustawienia, których potrzebuje:
+  - Inertion (rekord 0x04),
+  - grupę DL (0x0F),
+  - częstotliwość sieci (0x10),
+  - typ i wartość napięcia (0x0B, 0x11),
+  - dla SP: 0x16, 0x17, 0x18, 0x30, 0x31.
+- CLU wysyła je ponownie po `D_EV_RECONNECTED`: wejścia wysyłają Inertion (F-92), przyciski SmartPanelu tryb
+  klawisza, tryb LED, teksty i ikony.
+- **Nic, co konfiguruje CLU, nie musi więc przetrwać resetu**, z wyjątkiem grup DL (flash) i, dla SP, kopii
+  konfiguracji przycisków i stron we flashu (rozdz. 4.1.6). Dla modułów TF-Bus 2.0 jest to potwierdzone kodem
+  IO8 i DFM, dla SP znane tylko z kodu.
 
-  This is read in the code of IO8 (IO8 §4.3) and DFM (DFM §4.3), two code bases, so it is CONFIRMED for the TF-Bus
-  2.0 modules. For SP it is FROM SOURCES ONLY (SPP §6, behaviour.md §6). HWA §3 is only a summary of those.
+### 3.7 Błędy i reset
 
-### 3.7 Error and reset behaviour
-
-| Event | Original | tfbus |
+| Zdarzenie | Oryginał | Obraz TF-Bus |
 |---|---|---|
-| RESET 0x07 (own or broadcast) | immediate CPU reset, no reply, address 0xFF | protocol reset to the exact power-on state of the type: address 0xFF, latches cleared, RAM-only settings to defaults, IO8 outputs off (§4.2), SP block A pending (§4.1.3). No chip restart, so Wi-Fi stays up (A-113) |
-| Bad XOR, unknown code | silently dropped (buffer cleared) | same |
-| Unknown record type | skipped silently (IO8) / no reply (DFM) | per module type, same |
-| HardFault / crash | reset (IO8, DFM) | the supervisor restarts the ESP; the address is lost as on a module power cycle |
-| Watchdog | none in any module | ours has the supervisor watchdog (allowed: a restart = a power cycle of the module) |
+| RESET 0x07 (własny albo rozgłoszony) | natychmiastowy reset procesora, bez odpowiedzi, adres 0xFF | reset protokołu do dokładnego stanu typu po włączeniu: adres 0xFF, zatrzaski wyczyszczone, ustawienia trzymane w RAM domyślne, w SP blok A oczekujący (rozdz. 4.1.3). Układ się nie restartuje, więc Wi-Fi zostaje (A-113) |
+| Zły XOR, nieznany kod | ciche odrzucenie (bufor wyczyszczony) | tak samo |
+| Nieznany typ rekordu | pominięty po cichu (IO8) albo bez odpowiedzi (DFM) | jak dany typ modułu |
+| Awaria procesora | reset (IO8, DFM) | nadzór zadań restartuje ESP; adres jest tracony jak przy zaniku zasilania modułu |
+| Watchdog | brak w każdym module | jest watchdog nadzoru zadań; restart odpowiada zanikowi zasilania modułu |
 
-**Restart recovery:** after any ESP restart the module is unaddressed. The CLU detaches it on the 4th missed window
-and re-addresses it through `TFBus_ModulePoll` (§3.2 step 5), not through SEEK: within ≈ 3.2 s of the module
-listening again when the CLU has run > 60 s, at the next poll round before that (§2.2). The target "bus-ready" is therefore:
+**Powrót po restarcie:** po każdym restarcie ESP moduł nie ma adresu. CLU odłącza go po czwartym pustym oknie
+i adresuje ponownie przez zwykłe odpytywanie (rozdz. 3.2, krok 5), nie przez SEEK: w ciągu około 3,2 s od
+chwili, gdy moduł znów nasłuchuje, jeśli CLU pracuje dłużej niż 60 s, a wcześniej w następnej rundzie. Dlatego:
 
-- UART and model listening before that SETLOCADDR arrives: ≤ 1 s from reset (hypothesis, measured in 8.2);
-- DE low and RX ignored from the first instruction of `setup()` (R-L6).
+- UART i model nasłuchują, zanim nadejdzie ten SETLOCADDR: cel ≤ 1 s od resetu (hipoteza, nie zmierzono),
+- DE jest niskie, a odbiór ignorowany od pierwszej instrukcji `setup()` (R-L6).
 
-The CLU sees `D_EV_DISCONNECTED` / `D_EV_RECONNECTED`, as for a real module that lost power.
+CLU widzi `D_EV_DISCONNECTED` i `D_EV_RECONNECTED`, tak jak przy prawdziwym module, który stracił zasilanie.
 
-### 3.8 Firmware update over the bus
+### 3.8 Aktualizacja firmware przez magistralę
 
-- **What the originals do:** IO8 and DFM handle `0xFD hwType fwType hwVer`. On a match they set a flash boot flag,
-  reset and give no reply. The bootloader then speaks FA/FB/FC/FE. That protocol is **not** in the application
-  images (TF2 §7).
-- **CLU side:** `update` from port 24 or OM uses `TFBUS_UPDATE.FW` (F-105).
-- **SmartPanel:** updates from its SD card, not over the bus (smartpanel README "Image").
-- **tfbus:** **out of scope.**
-  - Our firmware updates by OTA over Wi-Fi.
-  - On 0xFD we stay silent, as the original does, but we do not enter a boot mode.
-  - FA–FE are framed and ignored, as by the application.
-  - Effect: a CLU-driven update of "this module" fails at the bootloader stage, and the CLU waits and then detaches
-    it. Deviation **I-33** (impossible: the Grenton images are for LPC/PSoC hardware).
+- **Oryginały:** IO8 i DFM obsługują `0xFD hwType fwType hwVer`. Przy zgodności ustawiają znacznik we flashu,
+  resetują się i nie odpowiadają. Dalej bootloader używa kodów FA, FB, FC, FE. Tego protokołu **nie ma**
+  w obrazach aplikacji.
+- **CLU:** polecenie `update` z portu 24 albo z OM używa pliku `TFBUS_UPDATE.FW` (F-105).
+- **SmartPanel** aktualizuje się z karty SD, nie przez magistralę.
+- **Obraz TF-Bus:** poza zakresem. Firmware aktualizuje się przez OTA po Wi-Fi. Na 0xFD openClu milczy jak
+  oryginał, ale nie wchodzi w tryb bootloadera. Kody FA–FE są ramkowane i ignorowane, jak w aplikacji oryginału.
+  Skutek: aktualizacja „tego modułu” uruchomiona z CLU nie udaje się na etapie bootloadera, CLU czeka, a potem
+  odłącza moduł. To odstępstwo **I-33** (obrazy Grentona są na inny sprzęt).
 
-## 4. Per module type
+## 4. Typy modułów
 
-### 4.1 SMART_PANEL_FM_4 (7.0.6-2345) – stage 1
+### 4.1 SMART_PANEL_FM_4 (7.0.6-2345)
 
-#### 4.1.1 Object model as the CLU sees it
+#### 4.1.1 Model obiektów widziany przez CLU
 
-OM `fv07_03`:
+Interfejs OM `fv07_03`: `PANEL_BUTTON` ×16, `PANEL`, `PANEL_PAGE` ×4, `PANELSENSLIGHT`, `PANELSENSTEMP`.
+Tabele cech i metod są w `lib/clu/clu_xml_tables/src/module_SMART_PANEL_FM_4_fv07_03.h`.
 
-- `PANEL_BUTTON` ×16;
-- `PANEL`;
-- `PANEL_PAGE` ×4;
-- `PANELSENSLIGHT`;
-- `PANELSENSTEMP`.
+CLU wykonuje wszystkie zdarzenia i wywołania Lua strony termostatu (`OBJ:get(n)`, `set(n, v/10)`,
+`execute(n)`, także zdalne `CLUx->OBJ`). Moduł tylko raportuje i rysuje.
 
-Feature and method tables: `lib/grenton_runtime/gen/module_SMART_PANEL_FM_4_fv07_03.h`. CLU code: `smartpanel.c`
-(`lButtClass_*`, `l_panel_isr`, `send_panel_cmd`, `make_request_from_panel`). The CLU runs every event and the
-thermostat-page Lua calls (`make_request_from_panel` builds `OBJ:get(n)` / `set(n,v/10)` / `execute(n)`, also
-`CLUx->OBJ` remote). The module only reports and draws.
+#### 4.1.2 Obsługiwane żądania
 
-#### 4.1.2 Requests handled (SPP §2.1, `tfb_rx_dispatch`)
-
-| Code | n | Reply | Notes |
+| Kod | n | Odpowiedź | Uwagi |
 |---|---|---|---|
-| 0x01 | 0 | ACK | contact |
-| 0x02 | 5 | ACK whenever the SN matches; address taken only if ∉ {0, FF}; **never NACK** (`tfb_req02_setlocaddr` 0xda24) | contact |
-| 0x03 | 8 | `AA 00 05 SN XOR` if bytes 0..3 = SN | purpose unknown |
-| 0x04 | 0 | status block or ACK (§4.1.3) | contact |
+| 0x01 | 0 | ACK | kontakt |
+| 0x02 | 5 | ACK zawsze, gdy zgadza się numer seryjny; adres przyjęty tylko gdy ∉ {0, FF}; **nigdy NACK** | kontakt |
+| 0x03 | 8 | `AA 00 05 SN XOR`, gdy bajty 0..3 = SN | cel nieznany |
+| 0x04 | 0 | blok statusu albo ACK (rozdz. 4.1.3) | kontakt |
 | 0x05 | 0 | `AA 00 05 SN XOR` | |
-| 0x06 | 0 | none | |
-| 0x07 | 0 | reset, none | |
-| 0x08 | 0 | delayed SEEK reply, only unaddressed | contact |
-| 0x11/0x12 | 1 | ACK | set/clear bits of the generic output mask; the original drives shift-register bits 5–7 (P2.6 inverted). We store the mask but have no such outputs (I-35) |
-| 0x16 | 4 | ACK / ACK 0 | sensor sensitivity: temperature (0) or light (1), sensitivity ×100 ms, threshold u16 |
-| 0x17 | 3 | ACK | key mode per mask: 0 momentary / 1 bistable / 2 locked |
-| 0x18 | 3 | ACK | key LED per mask: 0 ShowOK, 1 ShowError, 2 green, 4 off, 0x10 red |
-| 0x30 | 22 | ACK | button 0..15, id (0 IconA, 1 IconB, 2–5 gesture icons, 10 Label), 20 B text. Label 15 characters, icons 9 + `.bmp` |
-| 0x31 | 22 | ACK / ACK 0 | sub-commands 0x00–0x1E (SPP §2.2). Free-draw subs ACK 0 when the 16-entry queue is full or the page is not free draw |
-| 0xF9 | 0 | `AA 00 04 07 00 06 XOR` | identity per Q12 |
-| 0x0B, 0x2A (also broadcast), other | – | **no reply** | |
+| 0x06 | 0 | brak | |
+| 0x07 | 0 | reset, brak | |
+| 0x08 | 0 | opóźniona odpowiedź na SEEK, tylko bez adresu | kontakt |
+| 0x11 / 0x12 | 1 | ACK | ustawienie i kasowanie bitów ogólnej maski wyjść; oryginał steruje bitami 5–7 rejestru przesuwnego. openClu zapisuje maskę, ale takich wyjść nie ma (I-35) |
+| 0x16 | 4 | ACK / ACK 0 | czułość czujnika: temperatura (0) albo światło (1), czułość ×100 ms, próg u16 |
+| 0x17 | 3 | ACK | tryb klawisza według maski: 0 chwilowy, 1 bistabilny, 2 zablokowany |
+| 0x18 | 3 | ACK | LED klawisza według maski: 0 ShowOK, 1 ShowError, 2 zielony, 4 wyłączony, 0x10 czerwony |
+| 0x30 | 22 | ACK | przycisk 0..15, identyfikator (0 IconA, 1 IconB, 2–5 ikony gestów, 10 Label), 20 B tekstu. Label 15 znaków, ikony 9 znaków + `.bmp` |
+| 0x31 | 22 | ACK / ACK 0 | podpolecenia 0x00–0x1E. Podpolecenia rysowania swobodnego dają ACK 0, gdy 16-elementowa kolejka jest pełna albo strona nie jest stroną rysowania swobodnego |
+| 0xF9 | 0 | `AA 00 04 07 00 06 XOR` | tożsamość (rozdz. 3.1) |
+| 0x0B, 0x2A (także rozgłoszone), inne | – | **brak odpowiedzi** | |
 
-#### 4.1.3 STATUS reply
+#### 4.1.3 Odpowiedź na STATUS
 
-There are three pending blocks of 13 B. One goes out per poll, priority C > B > A, as `AA 00 0E <13 B> XOR`
-(17 B). With nothing pending the reply is ACK. Byte 10 bits 7..5 hold the type (SPP §3).
+Są trzy oczekujące bloki po 13 B. Na jedno odpytanie wychodzi jeden, w kolejności C > B > A, jako
+`AA 00 0E <13 B> XOR` (17 B). Gdy nic nie czeka, odpowiedzią jest ACK. Bity 7..5 bajtu 10 niosą typ bloku.
 
-| Block | Type | Content |
+| Blok | Typ | Zawartość |
 |---|---|---|
-| A | 0 | LE16 changed-key mask, LE16 key values, temperature 0.1 °C (≥ 0, with Calibration), light 0.1 %, 2 B unknown (send 0, NEEDS CAPTURE), bit flags proximity/UP/DOWN/LEFT/RIGHT, ProximityValue. Mask, values and gesture bits are cleared after sending; sensors stay |
-| B | 1/2/5 | page shown / OnDraw request / thermostat mode click: page, previous page or object |
-| C | 3 | thermostat object request: obj, idx, code, u32 value. A new C is refused while one is pending |
-| C | 4 | display on (1) / off (0) |
+| A | 0 | maska zmienionych klawiszy (LE16), wartości klawiszy (LE16), temperatura w 0,1 °C (≥ 0, z Calibration), światło w 0,1 %, 2 B o nieznanym znaczeniu (wysyłane 0), flagi zbliżenia i gestów UP/DOWN/LEFT/RIGHT, ProximityValue. Maska, wartości i bity gestów są kasowane po wysłaniu, czujniki zostają |
+| B | 1 / 2 / 5 | pokazana strona / żądanie OnDraw / kliknięcie trybu termostatu: strona, poprzednia strona albo obiekt |
+| C | 3 | żądanie obiektu termostatu: obiekt, indeks, kod, wartość u32. Nowy blok C jest odrzucany, gdy poprzedni czeka |
+| C | 4 | ekran włączony (1) albo wyłączony (0) |
 
-- Key values are 0/1 only. The CLU does the click timing.
-- **At boot block A is already pending:** `tfb_init` 0x6602 sets the A-pending flag (0x20001730 = 1). So the first
-  STATUS after power-on returns block A, not ACK.
-- The protocol reset of §3.7 must reproduce this.
+- Wartości klawiszy to tylko 0 i 1. Czas kliknięć mierzy CLU.
+- **Po włączeniu blok A już czeka.** Pierwszy STATUS po starcie zwraca więc blok A, nie ACK. Reset protokołu
+  (rozdz. 3.7) odtwarza ten stan.
 
-**How the CLU uses the SmartPanel replies (C, code-verified 2026-10-25):**
+**Jak CLU używa odpowiedzi SmartPanelu:**
 
-- The SmartPanel (hwType 3, fwType 3) runs on the CLU's TF-Bus 1.0 path: `check_tfbus_version` is true only for
-  hwType 9 or (fwType 2 and hwType ≥ 10) (dump 347407-347420, N12:136723; 5.15.24 ann:150380, byte-identical to
-  5.13.02). Status replies go to
-  `TFBus_FrameActionInvoke` → per item `TFBus_ActionKeyboardBtn` / `TFBus_ActionKeyboardSensor` / `TFBus_ActionPanel`
-  (dump 350913-351520).
-- **Keys** (`TFBus_ActionKeyboardBtn`, dump 350283-350330): only from a block with type 0 (byte 10 bits 7..5 = 0); a
-  key with its bit set in the changed mask (bytes 0..1) gets its value bit (bytes 2..3); the first reply after a
-  (re)connect is a first update (stores the value, no click events), later ones are state changes. A key whose bit
-  is not in the mask is not touched, so the mask must carry every change since the last reply.
-- **Sensors** (`TFBus_ActionKeyboardSensor`, dump 350340-350365): PANELSENSTEMP reads bytes 4..5, PANELSENSLIGHT
-  bytes 6..7 of every type-0 block (no change check in this function; the objects filter).
-- **Blocks with type ≠ 0** (`TFBus_ActionPanel`, dump 350433-350688; 5.15.12 `FUN_000b9b82` N12:138071 and the
-  production 5.15.24 ann:151948-152021 the same types, re-read 2026-10-25): 1 page shown → page close/open events; 2
-  OnDraw request for the page `byte 0`; 3 object request for the page item `byte 2 − 1` (10 bytes 0..9 passed on); 4
-  display on/off (`byte 0`); 5 thermostat mode button (5.13.02: configuration-changed event; 5.15.12 and 5.15.24:
-  event 7 for the page `LE16 bytes 0..1 − 1`, ann:152007-152011).
-- **Object request answers** (`page_object_command`, dump 321102-321221, asm 321137-321176; 5.15.12
-  `FUN_000ad210` N12:127657; 5.15.24 ann:140134): kind 1 get → after the Lua `OBJ:get(feature)` a PANEL_31 sub 0x13 with
-  the 10 request
-  bytes and the value × 10 in bytes 6..9 (`TFBus_SendReqItem_panel_cmd_send_parameter`, dump 348461:
-  payload `13 01 00 page obj f_lo f_hi v0 v1 v2 v3 …`); kind 2 set and 3 execute → no reply; other kinds → no
-  reply. A failed Lua call → no reply (`page_call_complete`, dump 377099-377181).
-- **Group get 0xFE:** 5.15.12 (N12:127657-127810) and the production 5.15.24 (`page_object_command` ann:140169-140216,
-  collector `FUN_000af8d0` ann:140075-140128, send `FUN_000bb5a4` = `send_panel_cmd(sub 0x13)` ann:150998; re-read
-  2026-10-25) answer it: for get with feature 0xFE the CLU runs 7 internal gets and, when all have completed, sends
-  one PANEL_31 sub 0x13: payload `13 13 00 page obj FE 00 07 v0 v1 … v6` (vi = LE16, value × 10; v_i at request
-  byte 7 + 2i, **C**; the length passed to `send_panel_cmd` comes from the completion call, **H** 21 B + sub). Value
-  order (**C**, 5.15.24 image: literal 0xb0088 → table 0x21b3c = 8, 6, 14, 12, 3, 13, 7): Mode, State, CurrentTemp,
-  TargetTemp, PointValue, ControlOutValue, ControlDirection; when v5 and v6 are both 10 the CLU sends v5 = 20
-  (cooling), otherwise v5 as read: the 7.0.6 order of SPP §5 (heat/cool code 10/20 in byte 11). Objects whose
-  request text contains `COO` (string at 0xafda8) take a 4-get table instead (0x21b4c = 7, 6, 11, 8) with rewrites
-  (Mode + 70, PointValue = TargetTemp, code 0; a `nil` State → State 1, Mode 70), and their single gets are remapped
-  (3 → 8, 6 → 6, 8 → 7, 12 → 8, 14 → 11, ann:140217-140234; set/execute of feature 8 first runs a get of feature 2,
-  ann:140242-140260); which object class this is is open (Z-851). 5.13.02 has no special case: `OBJ:get(254)` →
-  `lBaseClass_Get` index ≥
-  count → nil (dump 271567-271635) → **H:** "nil" is not "error", so a 0x13 reply with value 0 and byte 7 ≠ 7 follows
-  and openClu falls back at once. Our module model (`sp_therm.cpp` `therm_on_value`) reads exactly the 5.15.24 layout
-  (feature at payload 5, marker 7 at 7, values from 8) and treats every other group reply as failed (SPP §5).
-- **Configuration frames** (0x16, 0x17, 0x18, 0x30, 0x31) and GET_VER are sent through the mail queue with a reply
-  wait (`TFBus_SendReq` dump 347317, `send_panel_cmd` 22-byte payload, sub at byte 0, dump 347904-347960): no reply
-  → replay up to 3 times, then detach (§2.2); ACK 0 (NACK) → logged, no retry (the free-draw "queue full" answer of
-  SPP §2.2 therefore simply drops that draw command, as on the original).
-- **Runtime traffic to a SmartPanel (series 5, C, CAP §13.2):** after the start-up configuration the CLU sends the
-  three house panels only STATUS, PANEL_31 0x10 SetPageNr (189 × in 27.8 h, trigger open, Z-823) and PANEL_31 0x13
-  (359 replies to the 359 type 3 blocks of panel 5); no PANEL_30, 0x16, 0x17, 0x18 or other 0x31 sub at runtime.
-  Block types seen: 0, 1, 3, 4; never 2 or 5.
+- SmartPanel (hwType 3, fwType 3) działa w CLU na ścieżce TF-Bus 1.0. Ścieżka 2.0 jest tylko dla hwType 9 albo
+  dla fwType 2 z hwType ≥ 10.
+- **Klawisze:** tylko z bloku typu 0. Klawisz z ustawionym bitem w masce zmian (bajty 0..1) dostaje swój bit
+  wartości (bajty 2..3). Pierwsza odpowiedź po (ponownym) połączeniu jest pierwszą aktualizacją: zapisuje
+  wartość bez zdarzeń kliknięcia. Klawisz bez bitu w masce nie jest ruszany, więc maska musi nieść każdą zmianę
+  od ostatniej odpowiedzi.
+- **Czujniki:** PANELSENSTEMP czyta bajty 4..5, PANELSENSLIGHT bajty 6..7 każdego bloku typu 0. Zmiany filtrują
+  obiekty.
+- **Bloki typu ≠ 0:** 1 – pokazana strona → zdarzenia zamknięcia i otwarcia strony; 2 – żądanie OnDraw dla
+  strony z bajtu 0; 3 – żądanie obiektu dla elementu strony `bajt 2 − 1` (przekazywane jest 10 bajtów 0..9);
+  4 – ekran włączony albo wyłączony (bajt 0); 5 – przycisk trybu termostatu (w 5.15.24 zdarzenie 7 dla strony
+  `LE16 z bajtów 0..1 − 1`).
+- **Odpowiedzi na żądanie obiektu:** rodzaj 1 (get) → po wywołaniu Lua `OBJ:get(cecha)` CLU wysyła PANEL_31
+  z podpoleceniem 0x13, 10 bajtami żądania i wartością × 10 w bajtach 6..9 (dane
+  `13 01 00 strona obiekt f_lo f_hi v0 v1 v2 v3 …`). Rodzaj 2 (set) i 3 (execute) nie dają odpowiedzi.
+  Nieudane wywołanie Lua też nie.
+- **Odczyt grupowy 0xFE:** CLU 5.15.12 i 5.15.24 odpowiadają na get z cechą 0xFE. CLU wykonuje 7 wewnętrznych
+  odczytów i po zakończeniu wszystkich wysyła jedno PANEL_31 z podpoleceniem 0x13: dane
+  `13 13 00 strona obiekt FE 00 07 v0 v1 … v6` (vi = LE16, wartość × 10). Kolejność wartości: Mode, State,
+  CurrentTemp, TargetTemp, PointValue, ControlOutValue, ControlDirection. Gdy v5 i v6 są oba równe 10, CLU
+  wysyła v5 = 20 (chłodzenie). CLU 5.13.02 nie ma tego przypadku: odpowiada wartością 0 bez znacznika 7 i panel
+  od razu przechodzi na odczyty pojedyncze. Model modułu w openClu (`sp_therm.cpp`) czyta dokładnie układ
+  5.15.24 (cecha w bajcie 5 danych, znacznik 7 w bajcie 7, wartości od bajtu 8), a każdą inną odpowiedź grupową
+  traktuje jako nieudaną.
+- **Ramki konfiguracji** (0x16, 0x17, 0x18, 0x30, 0x31) i GET_VER idą przez kolejkę komunikatów z czekaniem na
+  odpowiedź. Brak odpowiedzi → do 3 powtórzeń, potem odłączenie (rozdz. 2.2). ACK 0 (NACK) → wpis w dzienniku,
+  bez powtórzenia. Odpowiedź „kolejka pełna” przy rysowaniu swobodnym po prostu gubi to polecenie rysowania,
+  tak jak w oryginale.
+- **Ruch do SmartPanelu w czasie pracy:** po konfiguracji startowej CLU wysyła do paneli tylko STATUS, PANEL_31
+  0x10 SetPageNr i PANEL_31 0x13 (odpowiedzi na bloki typu 3). W 27,8 h nie było PANEL_30, 0x16, 0x17, 0x18 ani
+  innych podpoleceń 0x31. Widziane typy bloków: 0, 1, 3, 4; nigdy 2 ani 5.
 
-#### 4.1.4 Timing and defaults
+#### 4.1.4 Czasy i wartości domyślne
 
-All from SPP and `docs/smartpanel-firmware/reference/behaviour.md`:
+- Oryginał odpowiada z przerwania. Odpowiedź na SEEK jest opóźniona o 10–980 ms (rozdz. 3.2).
+- Cykl termostatu: odczyt grupowy 0xFE, czekanie 300 ms, następne odpytanie po 3000 ms, awaryjnie odczyty
+  pojedyncze. Model używa `lib/smartpanel/smartpanel_page` (`therm_page`).
+- Wartości domyślne ustawień 0x31:
 
-- Replies come from the ISR. SEEK is delayed 10–980 ms (SN byte 1 only, §3.2).
-- Thermostat cycle: group get 0xFE, wait 300 ms, next poll after 3000 ms, single-get fallback (SPP §5). Reuse
-  `lib/smartpanel/smartpanel_page/therm_page` (already the 7.0.6 module-side state machine).
-- 0x31 defaults:
-
-  | Setting | Default |
+  | Ustawienie | Domyślnie |
   |---|---|
   | ProximitySens | 8 |
   | ProximityTimeout | 5000 ms |
@@ -714,875 +592,514 @@ All from SPP and `docs/smartpanel-firmware/reference/behaviour.md`:
   | PageControlMode | 1 |
   | GestureDisplayMode | 0 |
 
-  Values the house CLU sent to panel 5 at its start (series 5, page examples; OM settings, not module defaults):
-  ProximitySens 5, ProximityTimeout 5000, BuzzerValue 1, GestureMode 3, GestureSens 2, SetPageNr 1,
-  PageDisplayMode 0, ButtonsLEDMode 1, PageControlMode 1, GestureDisplayMode 1, Calibration 0.
+  Dla porównania: wartości, które CLU z instalacji wysłało jednemu z paneli przy starcie (ustawienia z OM, nie
+  domyślne modułu): ProximitySens 5, ProximityTimeout 5000, BuzzerValue 1, GestureMode 3, GestureSens 2,
+  SetPageNr 1, PageDisplayMode 0, ButtonsLEDMode 1, PageControlMode 1, GestureDisplayMode 1, Calibration 0.
 
-- Power-on state:
-  - unaddressed;
-  - block A pending;
-  - the "waiting for configuration" screen, until all 4 pages have a type ≠ 4 (`page_set_obj`).
+- Stan po włączeniu: bez adresu, blok A oczekujący, ekran „czekam na konfigurację” do chwili, gdy wszystkie
+  4 strony mają typ ≠ 4.
 
-#### 4.1.5 What the existing stage-4 simulation gives
+#### 4.1.5 NO CLU, logika rozproszona, pamięć trwała
 
-| Reused unchanged (pure `lib/`) | Changed | Not used |
+- **Stan NO CLU:** po 5000 ms bez kontaktu panel wchodzi w stan NO CLU (sprawdzenie co 100 ms, więc po
+  5001–5100 ms; czas kontaktu jest ustawiany przy starcie, więc NO CLU zaczyna się też 5 s po włączeniu bez
+  kontaktu). Panel wtedy:
+  - przywraca ustawienia domyślne,
+  - wczytuje konfigurację przycisków i stron z kopii we flashu,
+  - ustawia wszystkie klawisze jako chwilowe,
+  - pokazuje migający przekreślony napis „CLU”.
+- **Powrót CLU:** oryginalny panel **restartuje się** i znów czeka na konfigurację. Model w openClu robi zamiast
+  tego reset protokołu do stanu po włączeniu (A-113).
+  - Reset następuje w obsłudze żądania. Przy pierwszym kontakcie po NO CLU: PING nie dostaje ACK, STATUS nie
+    dostaje odpowiedzi, własny SETLOCADDR dostaje ACK i potem następuje reset (adres znów FF), SEEK nie dostaje
+    odpowiedzi.
+- **Logika rozproszona:** tylko w stanie NO CLU, na stronie przycisków z obiektami mającymi grupy DL:
+  - puszczenie przed 200 ms → wartość 2,
+  - przytrzymanie → wartość 1 po 200 ms, potem 0 po puszczeniu,
+  - grupa 1 → identyfikator 0xFF00 + ćwiartka,
+  - grupa 0 → nic.
+- **Kopia we flashu:** obraz **452 B** (na przycisk jeden napis 10-znakowy; na stronę typ, nazwa
+  i 4 × {identyfikator obiektu, nazwa, grupa DL}; nazwy dłuższe niż 10 znaków jako 9 znaków + „..”). IconB,
+  CustomIcons, ikony gestów i ustawienia PANEL nie są zapisywane. Kopia jest używana w stanie NO CLU i wtedy,
+  gdy konfiguracja nie nadejdzie w 11 s od startu. W openClu jest to wpis NVS o tej samej zawartości
+  (przestrzeń `tfbus`, klucz `sp_copy`), zapisywany tylko wtedy, gdy spakowany obraz różni się od zapisanego
+  (A-118).
+
+#### 4.1.6 Sprzęt
+
+| Element | Oryginał | openClu na Waveshare Touch-LCD-4.3 |
 |---|---|---|
-| `smartpanel_oled` renderer (`render(snap, icons, canvas)`, 1-bit `MonoCanvas` and 384×192 hi-res), fonts, 138 open icons (≈ 32.8 KB) | **New snapshot producer**: today `src/grenton/script/smartpanel/smartpanel_snap.cpp` fills `smartpanel::SmartPanelSnap` from the Lua VM every 50 ms. In tfbus a module-side model (`lib/tfbus/tfbus_smartpanel`) fills the same struct from 0x30/0x31/0x16–0x18 frames | `smartpanel_objects` (Lua bindings), `panel_req_queue` and `smartpanel_therm.cpp` (CLU side), `panel_hooks` |
-| `smartpanel_panel` (`DrawCmdList`, 512 commands), `smartpanel_button` (LED/blink), `smartpanel_ui` (touch → key), `smartpanel_page/therm_page` (module side) | **Input path**: `post_smartpanel_button/gesture/touch_presence` stays the UI API. The consumer becomes the tfbus model, which turns the inputs into block A/B/C instead of Lua events | – |
-| `smartpanel_skins`, `smartpanel_background` (LCD boards) | Page navigation, hint, FreeDraw window timers and the page events: today in `objects_panel.cpp` (Lua-bound, CLU-side code). In the module they are module behaviour, so a module-side copy is needed, following SPP §2.2 / screens.md, not the CLU code | – |
-| `src/ui/smartpanel/smartpanel_screen.cpp` (LVGL) | The no-CLU sign is now driven by `grenton::status()`. In tfbus it is driven by the module's NO CLU state (§4.1.6) | – |
+| Ekran | OLED 128×64, 1 bit | LCD 800×480: obraz OLED rysowany w powiększeniu ×3 z wybraną skórką (A-117) |
+| Klawisze | 4 pola pojemnościowe z dwukolorowymi LED | 4 pola dotykowe ekranu (ćwiartki); LED rysowane na ekranie |
+| RS-485 | sterowanie DE z procesora | SP3485 na płytce, automatyczny kierunek, TX 15 / RX 16; tylko A i B, bez GND, bez izolacji, bez wejścia 24 V (rozdz. 2.1) |
+| Temperatura i światło | czujnik temperatury, pomiar światła przez ADC | brak czujników: wartości z ustawień `tfbus_temp_c` i `tfbus_light` (A-116) |
+| Gesty | czujnik podczerwieni | przesunięcia palcem w lewo i w prawo (A-127) |
+| Brzęczyk | PWM 30–5700 Hz | brak (A-116) |
 
-#### 4.1.6 NO CLU, DistributedLogic, persistence (SPP §6)
+### 4.2 IO_MODULE_DIN_8 (2.0.2)
 
-- **NO CLU state:** after 5000 ms without contact openClu enters NO CLU (`link_poll` 0x8a8a every 100 ms with
-  `sys_elapsed` = now − t0 > ms, so 5001–5100 ms; `link_init` 0x8a40 sets the contact time at boot, so NO CLU also
-  starts 5 s after power-on without any contact). It:
-  - resets the settings to defaults;
-  - reloads the button/page configuration from its flash copy;
-  - sets all keys momentary;
-  - shows the blinking crossed "CLU".
-- **CLU return:** the original openClu **reboots** and then waits for the configuration again. Our module does a
-  protocol reset to the power-on state instead (A-113).
-  - The reset happens inside the request handler (`link_set_state` 0x8990 on the change to "ok", called from
-    `link_on_clu_frame` 0x89e4). So on the first contact after NO CLU: PING gets no ACK, STATUS no reply, an own
-    SETLOCADDR its ACK and then the reset (address FF again), SEEK no reply (timer cleared by the reset).
-- **DistributedLogic:** only in NO CLU, on a buttons page with object DL groups:
-  - release < 200 ms → value 2;
-  - hold → value 1 at 200 ms, then 0 on release;
-  - group 1 → id 0xFF00 + quarter;
-  - group 0 → nothing.
-- **Flash copy:** layout in behaviour.md §6: a **452 B** image (`cfg_pack_backup` 0x6c28; per button one 10-char
-  string, per page type, name and 4 × {object id, name, DL group}; names over 10 characters as 9 + "..").
-  IconB, CustomIcons, gesture icons and the PANEL settings are not saved. It is used in NO CLU and when no
-  configuration arrives within 11 s of boot. In tfbus it is an NVS blob of the same 452 B (A-118), written with the
-  change-compare rule of `cfg_save_flash` 0x6cf4 (corrected 2026-10-24: the earlier 1.2 KB estimate is replaced by
-  the code size).
+Rozdział opisuje protokół i zachowanie oryginalnego modułu. Modelu tego typu w openClu nie ma (rozdz. 9).
 
-#### 4.1.7 Hardware needed
+#### 4.2.1 Model obiektów
 
-| Part | Original | tfbus option A: LCD board | tfbus option B: OLED board |
-|---|---|---|---|
-| Display | OLED 128×64 1-bit (SH1106/SSD1306) | Waveshare Touch-LCD-4.3 (800×480, GT911): the stage-4 UI as today | an S3 + PSRAM board with an SSD1306 on I2C, e.g. KC868-A2v3 (its SSD1306 display stage is not built yet). The `MonoCanvas` output goes 1:1 to the OLED, **without LVGL** (hypothesis, Q13) |
-| Keys | 4 CapSense + bi-colour LEDs | 4 touch fields (`smartpanel_ui`) | 4 GPIO keys; LEDs optional (2 GPIO each) |
-| RS-485 | PSoC SCB, DE P2.4 | board SP3485, automatic direction, TX15/RX16; A/B only, no GND, not isolated, no 24 V input (§2.1) | A2v3 U8, automatic direction (Z-789) |
-| Temperature, light, proximity, gestures | LMT85, ADC light, IR front | none on the boards: operator values or an optional I2C sensor; proximity = touch presence | same |
-| Buzzer | PWM 30–5700 Hz | none | a GPIO piezo would allow the original beep (Q13) |
+Interfejs OM `fv02_02`:
 
-### 4.2 IO_MODULE_DIN_8 2.0.2 – stage 2
-
-#### 4.2.1 Object model
-
-OM `fv02_02`:
-
-| Object | Features | Methods | Events |
+| Obiekt | Cechy | Metody | Zdarzenia |
 |---|---|---|---|
 | DIN ×8 | Value, Inertion (0–500 ms), HoldDelay, HoldInterval, StatisticState, Load, DistributedLogicGroup | – | OnValueChange, OnSwitchOn, OnSwitchOff, OnShortPress, OnLongPress, OnHold, OnClick |
 | DOUT ×8 | Value, StatisticState, Load, DistributedLogicGroup | SetValue, Switch(t), SwitchOn(t), SwitchOff(t) | OnValueChange, OnSwitchOn, OnSwitchOff |
-| PowerSupplyVoltage | Value, Value%, Sensitivity, MinValue, MaxValue | – | Value / range events |
+| PowerSupplyVoltage | Value, Value%, Sensitivity, MinValue, MaxValue | – | zdarzenia wartości i zakresu |
 
-Everything except DIN filtering, output switching, BLINK, voltage sampling and DL runs in the CLU.
+Wszystko poza filtrowaniem wejść, przełączaniem wyjść, BLINK, pomiarem napięcia i DL wykonuje CLU.
 
-#### 4.2.2 Requests
+#### 4.2.2 Żądania
 
-IO8 §2.1 (13 plain codes, 7 record types):
-
-| Code | Payload | Reply |
+| Kod | Dane | Odpowiedź |
 |---|---|---|
 | 01 | – | ACK |
-| 02 | SN, addr | ACK / NACK / silent |
-| 03 | – | never answers in practice |
-| 04 | – | status, always (never a bare ACK) |
+| 02 | SN, adres | ACK / NACK / cisza |
+| 03 | – | w praktyce nigdy nie odpowiada |
+| 04 | – | status, zawsze (nigdy sam ACK) |
 | 05 | – | `AA 00 05 SN XOR` |
-| 07 | – | reset, none |
-| 08 | – | delayed SEEK reply `… 1E 02 02` |
-| 0B | – | status with voltage forced |
+| 07 | – | reset, brak |
+| 08 | – | opóźniona odpowiedź na SEEK `… 1E 02 02` |
+| 0B | – | status z wymuszonym napięciem |
 | 19 | – | ACK |
-| 2A | – | ACK only, also to the broadcast `AA FF 2A 7F` (L15) |
-| F1 | group, event | none; applied only in DL mode |
+| 2A | – | tylko ACK, także na rozgłoszenie `AA FF 2A 7F` (L15) |
+| F1 | grupa, zdarzenie | brak; stosowane tylko w trybie DL |
 | F9 | – | 2.0.2 |
-| FD | – | silent (§3.8) |
+| FD | – | cisza (rozdz. 3.8) |
 
-Record types:
+Typy rekordów (każdy rekord dostaje własny ACK albo NACK):
 
-| Type | Name | Data | Action |
+| Typ | Nazwa | Dane | Działanie |
 |---|---|---|---|
-| 04 | SET_INERTIA | `00 ch v` (v = Inertion/10) | N = ⌊v/5⌋ samples of 5 ms, v = 0 → N = 2; **v 1–4 → stuck at 1 (bug, A-42 decision applies)**; Inertion ≥ 1100 ms (Lua only) → 21-sample window as I-12 (`din_module_filter`) |
-| 08 / 09 | SET_OUT_ON / OFF | mask | timers cancelled |
-| 0A | BLINK | mask (the CLU sends 1 << channel; the module uses only the lowest set bit), time LE24 in 10 ms (the CLU sends `(t / 10) & 0xFFFFFF`, so t 1–9 ms → 0), mode 0 off / 1 on / ≥ 2 toggle (the IO8 DOUT sends 0 for SwitchOff(t), 2 for Switch(t), never 1) | apply now like SET_OUT_ON/OFF; time ≠ 0 → one toggle at now + time × 10 ms (ms resolution, max ≈ 46.6 h); time 0 → no deadline (permanent); a new SET_OUT_ON/OFF or BLINK on that output cancels/replaces the deadline; both changes in the next STATUS DOUT record; one ACK per record (`proto_obj_blink` 0x2352, `dout_blink` 0x3032, `dout_poll` 0x3148; `io-module-din-8.md` §3.3; CLU dump 348989–349003, closed Z-825). `SwitchOff(t)` ends ON: tfbus reproduces this on purpose; the full firmware follows the operator's 2026-10-12 choice instead (Z-501) |
-| 0B | SET_VOLTAGE_TYPE | ch, type | ≠ 0 → direct write |
-| 0F | SET_SM_GROUP | ch, kind, u16 group | flash 500 ms after the last change |
-| 10 | SET_FREQUENCY | Hz | 50/60 |
-| 11 | SET_VOLTAGE_VALUE | ch, volts | ACK, ignored |
+| 04 | SET_INERTIA | `00 ch v` (v = Inertion/10) | N = ⌊v/5⌋ próbek co 5 ms; v = 0 → N = 2; **v 1–4 → wejście zablokowane na 1 (błąd oryginału, A-42)** |
+| 08 / 09 | SET_OUT_ON / OFF | maska | zegary anulowane |
+| 0A | BLINK | maska (CLU wysyła 1 << kanał; moduł używa tylko najniższego ustawionego bitu), czas LE24 w 10 ms (CLU wysyła `(t / 10) & 0xFFFFFF`, więc t 1–9 ms → 0), tryb 0 wyłącz / 1 włącz / ≥ 2 przełącz (DOUT wysyła 0 dla SwitchOff(t), 2 dla Switch(t), nigdy 1) | zastosuj od razu jak SET_OUT_ON/OFF; czas ≠ 0 → jedno przełączenie po czasie × 10 ms (maks. około 46,6 h); czas 0 → bez terminu (na stałe); nowe SET_OUT_ON/OFF albo BLINK na tym wyjściu anuluje albo zastępuje termin; obie zmiany w następnym rekordzie DOUT statusu. `SwitchOff(t)` kończy się stanem włączonym |
+| 0B | SET_VOLTAGE_TYPE | ch, typ | ≠ 0 → zapis bezpośredni |
+| 0F | SET_SM_GROUP | ch, rodzaj, grupa u16 | zapis do flasha 500 ms po ostatniej zmianie |
+| 10 | SET_FREQUENCY | Hz | 50 / 60 |
+| 11 | SET_VOLTAGE_VALUE | ch, wolty | ACK, ignorowane |
 
-Each record gets its own ACK/NACK.
+#### 4.2.3 Odpowiedź na STATUS
 
-#### 4.2.3 STATUS reply
+`AA 00 L cnt`, a po tym rekordy:
 
-`AA 00 L cnt` followed by these records:
+1. DIN `00 01 01 m`: maska zatrzaśnięta; pierwsza zmiana po odpowiedzi jest zatrzaskiwana, następne czekają.
+2. DOUT `01 01 01 m`: maska zadana.
+3. Napięcie `02 02 10 lo hi`: jednostka 10 mV; tylko przy zmianie albo zawsze dla 0x0B.
 
-1. DIN `00 01 01 m`: latched mask; the first change after a reply is latched, later ones wait.
-2. DOUT `01 01 01 m`: commanded mask.
-3. Voltage `02 02 10 lo hi`: unit 10 mV; only on change, or always for 0x0B.
+Długość: 13 B bez napięcia, 18 B z napięciem. Po resecie pierwsza odpowiedź pokazuje DIN = 0.
 
-Length: 13 B without the voltage, 18 B with it (IO8 §2.2). After reset the first reply shows DIN = 0.
+#### 4.2.4 Czasy i zachowanie
 
-#### 4.2.4 Timing and behaviour
+- **DIN:** próbkowanie co 5 ms. Zbocze narastające po N aktywnych próbkach, opadające przy pierwszej
+  nieaktywnej.
+- **DOUT:** synchronizacja z przejściem napięcia sieci przez zero, osobno dla każdej grupy 4 wyjść. Gdy przez
+  100 ms nie ma zbocza przejścia przez zero, wyjścia są zapisywane bezpośrednio w każdym przebiegu.
+- **Napięcie:** próbkowanie co około 101 ms.
+- **Tryb DL:** zaczyna się po 5000 ms bez kontaktu. W trybie DL moduł dodatkowo:
+  - przy przytrzymaniu ≥ 200 ms daje zdarzenie 1 po 200 ms, a potem 0 po puszczeniu; przy puszczeniu przed
+    200 ms daje zdarzenie 2,
+  - grupą 1 steruje własnym DOUT o tym samym numerze **tylko wtedy, gdy to DOUT też ma grupę 1**,
+  - dla grupy ≥ 2 rozgłasza F1 i steruje własnymi DOUT tej grupy tylko dla 2 ≤ g < 0xFF00,
+  - zdarzeniem 2 przełącza **osobny bajt stanu DL** wyjścia, nie rzeczywisty stan wyjścia (po poleceniach CLU
+    mogą się różnić),
+  - stosuje odebrane ramki F1 tylko wtedy, gdy sam jest w trybie DL, z tym samym zakresem grup,
+  - odnawia zatrzask DIN co 11 ms, więc raportowana maska podąża za wejściami.
+- **Utrata adresu:** ponad 10 000 ms bez obsłużonej ramki (ramki F1 innych modułów się liczą).
+- **Po włączeniu:** wszystkie wyjścia wyłączone, Inertion N = 2, 50 Hz.
 
-IO8 §3, §4:
+### 4.3 DIGITAL_INPUT_MINI_FM (1.1.10; zachowanie według DIGITAL_IN_FM 1.1.4)
 
-- **DIN:** sampled every 5 ms. Rise after N active samples; fall at the first inactive sample.
-- **DOUT:**
-  - zero-cross sync per group of 4;
-  - with no zero-cross edge for 100 ms, outputs are written directly in every pass;
-  - on our boards (no ZC input) the original's **fallback behaviour** applies exactly. I-34 covers only the missing
-    mains sync.
-- **Voltage:** sampled every ≈ 101 ms.
-- **DL mode:** starts after 5000 ms without contact. In DL mode the module also does the following, all in the
-  model:
-  - hold ≥ 200 ms → event 1 at 200 ms, then 0 on release; release < 200 ms → event 2;
-  - group 1 drives the own DOUT with the same number **only if that DOUT also has group 1** (`dl_apply_local`
-    0x2A3A);
-  - group ≥ 2 → F1 broadcast, plus own DOUTs of that group only for 2 ≤ g < 0xFF00 (`dl_apply_group` 0x29B8);
-  - event 2 toggles a **separate DL state byte** per output, not the real output state (may disagree after CLU
-    commands; reproduced);
-  - received F1 frames act only while this module is in DL mode, with the same group range;
-  - the DIN latch is re-armed every 11 ms, so the reported mask follows the inputs.
-- **Address loss:** more than 10 000 ms (now − last > 10000, `tfb_poll` 0x2458) without a dispatched frame (F1 from other modules counts).
-- **Power-on:** all outputs off, Inertion N = 2, 50 Hz.
+Rozdział opisuje protokół i zachowanie oryginalnego modułu. Modelu tego typu w openClu nie ma (rozdz. 9).
 
-#### 4.2.5 Hardware needed
+#### 4.3.1 Model obiektów
 
-Boards offering IO8 (Q5, §6 table): **KC868-A8** and **DevKitC N16R8** (to confirm in stage 5).
-
-| Part | Need | Boards |
-|---|---|---|
-| DIN | 8 opto inputs | KC868-A8 DI1–DI8 (PCF8574); DevKitC 8 GPIO + external opto inputs |
-| DOUT | 8 relays | KC868-A8 K1–K8 (PCF8574); DevKitC 8 GPIO + external relays |
-| Supply voltage | ADC of the bus 24 V | none on the boards: operator value 24.0 V (A-114) |
-| RS-485 | yes | external converter on both (DevKitC UART1 17/18, DE 16; KC868-A8 pins chosen in stage 5) |
-
-KC868-A8 has all 16 I/O on PCF8574. It is a plain ESP32 without PSRAM and without a transceiver, which is allowed
-for tfbus (Q3 decided):
-
-- an external RS-485 converter, whose pins are in its `kTfbus` block;
-- the IRAM UART ISR and the IRAM transmit guard are mandatory (§5.4).
-
-### 4.3 DIGITAL_INPUT_MINI_FM (1.1.10; behaviour from DIGITAL_IN_FM 1.1.4) – stage 3
-
-#### 4.3.1 Object model
-
-| Object | Contents |
+| Obiekt | Zawartość |
 |---|---|
-| DIN ×2 | as IO8 DIN |
-| PowerSupplyVoltage | as IO8 |
-| Hub role | its SN is the `hub` of `ONEW_SENSOR` objects (separate OM objects, hwType 0xFF lines in config.txt) |
+| DIN ×2 | jak DIN w IO8 |
+| PowerSupplyVoltage | jak w IO8 |
+| Rola huba | jego numer seryjny jest polem `hub` obiektów `ONEW_SENSOR` (osobne obiekty OM, wiersze z hwType 0xFF w config.txt) |
 
-#### 4.3.2 Requests
+#### 4.3.2 Żądania
 
-DFM §2.3:
-
-| Code | Reply |
+| Kod | Odpowiedź |
 |---|---|
 | 01 | ACK |
-| 02 | idx 0/0xFF → NACK; otherwise **hub record `AA 00 0A 01 0C 05 00 SN 01 XOR`** instead of ACK (always, even with no 1-Wire chip; §3.2) |
-| 04 | records: DIN `00 01 01 bitmap`; at most one sensor per reply, round robin: `0B 03 00 idx v16` (only state 1, moved > 0.09 °C from the last reported value) before `0D 02 00 idx state` (only when the state changed; 0 lost, 1 OK, 2 = 85.00 °C); no sensor → no 1-Wire record; voltage `02 02 10 v16` when \|Δ\| ≥ 10 |
+| 02 | idx 0 albo 0xFF → NACK; inaczej **rekord huba `AA 00 0A 01 0C 05 00 SN 01 XOR`** zamiast ACK (zawsze, także bez układu 1-Wire; rozdz. 3.2) |
+| 04 | rekordy: DIN `00 01 01 bitmapa`; najwyżej jeden czujnik na odpowiedź, po kolei: `0B 03 00 idx v16` (tylko w stanie 1 i po zmianie o więcej niż 0,09 °C od ostatnio zgłoszonej wartości) przed `0D 02 00 idx stan` (tylko gdy stan się zmienił; 0 utracony, 1 OK, 2 = 85,00 °C); bez czujników nie ma rekordu 1-Wire; napięcie `02 02 10 v16` przy zmianie o ≥ 10 jednostek |
 | 05 | SN |
 | 07 | reset |
-| 08 | SEEK after 0–98 ms |
-| 0A | 1WIRE_DISC: next `idx 03 ROM0..7`, after the last `count 03 00×8`; NACK while scanning |
-| 0B | DIN + voltage with bit_nr 0, no 1-Wire |
-| 2A | marks every DIN changed, resets every sensor to the unreported state 3 (so the next replies send each state once – seen live after every CLU start, Z-824), ACK (also to the broadcast, L15) |
-| F9 | version |
-| FD | silent |
+| 08 | odpowiedź na SEEK po 0–98 ms |
+| 0A | 1WIRE_DISC: kolejny `idx 03 ROM0..7`, po ostatnim `liczba 03 00×8`; NACK podczas skanowania |
+| 0B | DIN i napięcie z bit_nr 0, bez 1-Wire |
+| 2A | oznacza każde DIN jako zmienione i ustawia każdy czujnik w stan „niezgłoszony” (3), więc następne odpowiedzi wysyłają każdy stan raz (widziane po każdym starcie CLU); ACK, także na rozgłoszenie (L15) |
+| F9 | wersja |
+| FD | cisza |
 
-Record types:
+Typy rekordów:
 
-| Type | Name | Rule |
+| Typ | Nazwa | Reguła |
 |---|---|---|
-| 04 | SET_INERTIA | t = (k·10) & 0xFF, > 100 → 100, 0 → 50; N = t/2 samples of 2 ms; N mod 8 = 0 bug → A-42. Replies: byte_nr ≠ 3 → NACK but processing continues; data[0] ≠ 0 → NACK; otherwise ACK (`proto_o_set_inertia` 0x330c) |
-| 0F | SET_SM_GROUP | needs type = 0, ch < input count (4 in 1.1.4, 2 for MINI: hypothesis) and group ≤ 10000, else NACK; byte_nr < 4 → an extra NACK first; stores the low byte only; flash 500 ms later (`proto_o_set_dl_group` 0x2f74) |
+| 04 | SET_INERTIA | t = (k·10) & 0xFF, > 100 → 100, 0 → 50; N = t/2 próbek co 2 ms; błąd przy N mod 8 = 0 (A-42). Odpowiedzi: byte_nr ≠ 3 → NACK, ale przetwarzanie trwa; dane[0] ≠ 0 → NACK; inaczej ACK |
+| 0F | SET_SM_GROUP | wymaga typu 0, ch < liczba wejść (4 w 1.1.4; 2 dla MINI to hipoteza) i grupy ≤ 10000, inaczej NACK; byte_nr < 4 → najpierw dodatkowy NACK; zapisywany jest tylko młodszy bajt; zapis do flasha po 500 ms |
 
-Records are accepted in 0xF0 **and 0x10**.
+Rekordy są przyjmowane w ramkach 0xF0 **i 0x10**.
 
-**CLU side of the hub, the 1-Wire discovery and the sensor records (C, code-verified 2026-10-25):**
+**Hub, wykrywanie 1-Wire i rekordy czujników od strony CLU:**
 
-- **Hub record at SETLOCADDR:** `AA 00 0A 01 0C 05 00 SN0..SN3 01 XOR`; the CLU needs record type 0x0C first and
-  the module's own SN in it, `hub_id` 1 = 1-Wire hub (§3.2 step 3). Without it no 1WIRE_DISC is ever sent.
-- **1WIRE_DISC** `AA idx 0A XOR` (`one_wire_discovery` dump 353073-353120, `TFBus_OWRDiscoveryReq` dump 349960-349985):
-  per hub at most **24** requests (`MAX_OW_REQUESTS`, `MOVS #24` dump 353104), one per send pass with the 20 ms
-  window; the hub ends early with a reply whose ROM serial bytes 1..6 are all zero (`TFBus_2_0_HandleOneWireDiscovery`
-  dump 351654-351690; 5.15.12 `FUN_000ba45c` N12:138193 and 5.15.24 ann:152396 the same test, re-read 2026-10-25;
-  5.15.24 `one_wire_discovery` loads 24 requests per hub, ann:152924). Reply data: `idx type ROM0..ROM7`
-  (L = 0x0B); the CLU stores ROM, family = ROM0, type = data 1, and keys the sensor by ROM1..ROM4 (LE32); 160 sensors
-  per CLU. A NACK ("still scanning") costs one of the 24 requests and a 20 ms pause (§2.2). So up to 23 sensors plus
-  the end reply, or 24 sensors, fit one hub: the tfbus limit of 20 (Q15) is inside it.
-- **0x0B value** and **0x0D state:** `byte_nr` 3 and 2 exactly, or the CLU halts (§3.4). The CLU does not ask for
-  values: the 60 s readout check only sets `force_retrive_status` (dump 374701-374745), which `TFBus_ModulePoll`
-  clears without sending 0x0B (§2.2). So every value change must come in a STATUS reply.
-- **CLU reaction to 0x0D** (`l1WireClass_Isr` vector 9, dump 313077-313106): state equal to the stored one →
-  nothing; stored state 1 (connected) → OnDisconnect; else state 1 → OnConnect; then the state is stored. The
-  detach of the hub stores state 3 (unreachable, §2.2), so after a re-attach the first `0D … 01` raises OnConnect
-  again; this fits the MINI rule that resets every sensor to "unreported" on FORCEASK and at start (§4.3.2 row 2A,
-  Z-824).
+- **Rekord huba przy SETLOCADDR:** `AA 00 0A 01 0C 05 00 SN0..SN3 01 XOR`. CLU wymaga, żeby pierwszy rekord
+  miał typ 0x0C i zawierał numer seryjny modułu; `hub_id` 1 oznacza hub 1-Wire (rozdz. 3.2, krok 3). Bez tego
+  rekordu CLU nigdy nie wyśle 1WIRE_DISC.
+- **1WIRE_DISC** `AA idx 0A XOR`: na hub najwyżej **24** żądania, jedno na przebieg wysyłania, z oknem 20 ms.
+  Hub kończy wcześniej odpowiedzią, w której bajty 1..6 numeru ROM są zerami. Dane odpowiedzi:
+  `idx typ ROM0..ROM7` (L = 0x0B). CLU zapisuje ROM, rodzinę (ROM0) i typ, a czujnik identyfikuje bajtami
+  ROM1..ROM4 (LE32). CLU obsługuje 160 czujników. NACK („jeszcze skanuję”) kosztuje jedno z 24 żądań i 20 ms
+  przerwy. Na jeden hub mieszczą się więc 23 czujniki i odpowiedź kończąca albo 24 czujniki.
+- **Wartość 0x0B i stan 0x0D:** `byte_nr` dokładnie 3 i 2, inaczej CLU się zatrzymuje (rozdz. 3.4). CLU nie
+  prosi o wartości: kontrola odczytu co 60 s niczego nie wysyła. Każda zmiana wartości musi więc przyjść
+  w odpowiedzi na STATUS.
+- **Reakcja CLU na 0x0D:** stan równy zapamiętanemu → nic; zapamiętany stan 1 (połączony) → OnDisconnect;
+  w przeciwnym razie stan 1 → OnConnect; potem stan jest zapamiętywany. Odłączenie huba zapisuje stan 3
+  (niedostępny), więc po ponownym przyłączeniu pierwsze `0D … 01` znów wywołuje OnConnect. Zgadza się to
+  z regułą MINI, która przy FORCEASK i przy starcie ustawia każdy czujnik w stan „niezgłoszony”.
 
-#### 4.3.3 Change replay and timing
+#### 4.3.3 Powtarzanie zmian i czasy
 
-DFM §2.5, §3, §4:
-
-- **Change replay:** each input has a counter of edges.
-  - c ≤ 1 → current level;
-  - c = 2 → opposite of the last report;
-  - c ≥ 3 → opposite, and c = 2.
-- **DIN sampling:** 2 ms in the original; **5 ms in tfbus mode** (Q14, operator 2026-10-23: a deviation, entered in
-  `docs/odstepstwa.md` in stage 3a).
-- **Voltage:** 100 ms.
-  - **Series 5 (C, CAP §13.2):** the production MINI 23 (1.1.10) sent **no supply record** in 27.8 h (none in the
-    737 s of series 1 either) and its 1-Wire value 29 × (H: on change only); DFM 1.1.4 reports the voltage on a
-    change ≥ 10 raw units (DFM: hypothesis 0.10 V). Which rule 1.1.10 follows is open (Z-929); A-114 (reported
-    once) is the closer one if 1.1.10 never reports it.
+- **Powtarzanie zmian:** każde wejście ma licznik zboczy c.
+  - c ≤ 1 → bieżący poziom,
+  - c = 2 → poziom przeciwny do ostatnio zgłoszonego,
+  - c ≥ 3 → poziom przeciwny, a c = 2.
+- **Próbkowanie DIN:** co 2 ms.
+- **Napięcie:** co 100 ms. DFM 1.1.4 zgłasza napięcie przy zmianie o ≥ 10 surowych jednostek (hipoteza:
+  0,10 V). MINI 1.1.10 z instalacji nie wysłał rekordu zasilania ani razu w 27,8 h. Nie wiadomo, jaką regułę
+  stosuje 1.1.10.
 - **1-Wire:**
-  - one sensor read per second;
-  - scan once at boot; at most 2 sensors in 1.1.4 (MINI 1.1.10 unknown); the tfbus MINI takes up to 20 per hub
-    (Q15, operator 2026-10-23);
-  - state 0 lost / 1 OK / 2 = 85.0 °C;
-  - on return, the value is sent before state 1 in the same frame;
-  - state and value change rules as `lib/modules/value_events` `hub_report.h` (`HubKind::DigitalInFm`); stage 3a
-    reuses that logic for the records (keep the library dependency downward, or move the shared part to a `lib/`
-    library both use – decide in 3a).
+  - jeden odczyt czujnika na sekundę,
+  - skanowanie raz przy starcie; w 1.1.4 najwyżej 2 czujniki (dla 1.1.10 nieznane),
+  - stan 0 utracony, 1 OK, 2 = 85,0 °C,
+  - po powrocie czujnika wartość idzie przed stanem 1 w tej samej ramce.
 - **DL:**
-  - starts after 5000 ms with no valid frame (except F1) on the bus;
-  - while the CLU is lost, input changes are **not queued** (change counter forced to 0), so after the return the CLU
-    sees only current levels;
-  - group byte 1 → id 0xFF00 + input index; other groups are truncated to their low byte;
-  - the address is never dropped.
+  - zaczyna się po 5000 ms bez poprawnej ramki (oprócz F1) na magistrali,
+  - gdy CLU nie ma, zmiany wejść **nie są kolejkowane** (licznik zmian wymuszony na 0), więc po powrocie CLU
+    widzi tylko bieżące poziomy,
+  - bajt grupy 1 → identyfikator 0xFF00 + indeks wejścia; inne grupy są obcinane do młodszego bajtu,
+  - adres nigdy nie jest porzucany.
 
-#### 4.3.4 Hardware needed
+## 5. Budowa obrazu TF-Bus w openClu
 
-| Part | Need | Board candidates |
-|---|---|---|
-| DIN | 2 inputs | **KC868-A2v3** (ESP32-S3 N16R8): DI1/DI2 (GPIO16/17, opto) |
-| 1-Wire | 1-Wire bus | A2v3 free pin (e.g. GPIO 4–6) with `src/bsp/onewire_bus` in its own task (§5.2). The DS2482 bridge is not needed: it is transparent to the CLU |
-| RS-485 | yes | A2v3 on board (U8, TX 7 / RX 15, automatic direction, Z-789; bias unknown, §2.1) |
-| Relays | – | the A2v3 relays stay unused |
+### 5.1 Katalogi i biblioteki
 
-The A2v3 board spec has Wi-Fi off (Ethernet only). The tfbus variant turns Wi-Fi on and Ethernet off (Q5).
+| Miejsce | Zawartość |
+|---|---|
+| `lib/tfbus/tfbus_link/` | kodek ramek: XOR, parser ramek mastera według tabeli długości (tabele SP, IO8 i DFM), reguły ponownej synchronizacji, iterator rekordów, budowanie odpowiedzi (≤ 32 B), obliczanie szczeliny SEEK, stan łącza: adres, zegary kontaktu, utraty adresu i trybu DL |
+| `lib/tfbus/tfbus_smartpanel/` | model `SMART_PANEL_FM_4`: żądania 0x30, 0x31, 0x16–0x18 → `smartpanel::SmartPanelSnap` i lista rysowania; kolejka bloków A, B, C; nawigacja po stronach i zdarzenia; NO CLU; DL; kodek kopii konfiguracji |
+| `lib/tfbus/tfbus_guard/` | strażnik nadawania, reguły okna odpowiedzi, kolejka ramek do wysłania |
+| `lib/tfbus/tfbus_handoff/` | przekazanie obrazu ekranu z modelu do zadania `ui` i dotyku z ekranu do modelu |
+| `lib/tfbus/tfbus_stats/`, `lib/tfbus/tfbus_status/` | liczniki, pomiar opóźnień, migawka stanu i jej JSON |
+| `src/tfbus/tfbus.h` | **jedyny nagłówek publiczny**: `hold_line_early()`, `start()`, `store_step()`, `fill_status()`, `fill_summary()`, `service_text()`, `reset_guard()`, `fault()` oraz dla ekranu SmartPanelu `post_smartpanel_key()`, `post_smartpanel_gesture()`, `post_smartpanel_touch()` i odczyt migawki |
+| `src/tfbus/uart.cpp`, `task.cpp`, `status.cpp` | sterownik UART w trybie RS-485, zadanie `tfbus`, publikacja stanu |
+| `src/tfbus/smartpanel/` | połączenie modelu SmartPanelu z zadaniem i ekranem |
+| `src/tfbus/store/` | zapis kopii konfiguracji SmartPanelu w NVS |
+| `src/web/api_tfbus.cpp` | `GET /api/tfbus` (stan), `POST /api/tfbus/reset_guard` (wymaga logowania) |
+| `web/` | karta „Magistrala TF-Bus” na stronie Przegląd i grupa ustawień „Moduł TF-Bus” |
 
-## 5. Firmware architecture
+- Na płytkę przypada jeden obraz TF-Bus. Typ modułu wybiera ustawienie `tfbus_module`; zmiana wymaga restartu.
+- Płytka ogranicza dostępne typy (`kTfbus.module_types`). Do obrazu trafiają tylko modele typów, które płytka
+  oferuje i które są zbudowane. Dziś jest to wyłącznie model SmartPanelu.
+- **Typ bez modelu tylko nasłuchuje.** Strażnik nadawania odrzuca każdą ramkę, a linie TX i DE nie są podłączone
+  do UART (DE pozostaje trzymane nisko). Tak działa obraz `waveshare-s3-rs485can-n16r8-tfbus`: dekoduje ruch
+  magistrali, liczy ramki i błędy, pokazuje je na stronie WWW, ale nic nie wysyła.
 
-### 5.1 Directories and libraries
+### 5.2 Zadania
 
-| Place | Content | Deps |
-|---|---|---|
-| `lib/tfbus/tfbus_link/` | frame codec: XOR, master parser per length table (SP table, 2.0 table), resync rules, record iterator, reply builder (≤ 32 B), SEEK slot calculators (IO8/SP and DFM forms), link state: address, contact timers, address-loss timer, DL-mode timer | std only |
-| `lib/tfbus/tfbus_io8/` | IO_MODULE_DIN_8 model: request/record dispatch → replies, DIN window filter (reuse `lib/modules/din_module_filter` IO8 mode), report latch, DOUT mask + BLINK + fallback writes, voltage change rule, DL edges/F1 | `tfbus_link`, `din_module_filter` |
-| `lib/tfbus/tfbus_din_mini/` | DIGITAL_INPUT_MINI_FM model: DFM filter (reuse `din_module_filter` DFM mode), edge replay, 1-Wire hub records and state machine (no driver), DL | `tfbus_link`, `din_module_filter` |
-| `lib/tfbus/tfbus_smartpanel/` | SMART_PANEL_FM_4 model: 0x30/0x31/0x16–0x18 → `smartpanel::SmartPanelSnap` + `DrawCmdList`; blocks A/B/C queue; page navigation and events; NO CLU; DL; flash-copy codec | `tfbus_link`, `smartpanel_snap`, `smartpanel_panel`, `smartpanel_page` |
-| `src/tfbus/tfbus.h` | **one public header**: `start()`, `status()` snapshot, `post_input()` (SP keys), `restart_link()` | – |
-| `src/tfbus/link/` | UART driver, RS-485 mode, RX event task, TX, transmit guard | bsp, core |
-| `src/tfbus/io/` | pin sampling at the module period, relay writes, ADC, 1-Wire driver glue | bsp, `src/bsp/onewire_bus` |
-| `src/tfbus/store/` | NVS: DL groups, SP flash copy | core/config |
-| `src/web/api_tfbus.cpp` | `GET /api/tfbus` (status), `POST /api/tfbus/reset_link` (`require_auth`) | tfbus |
-| `web/` | dashboard card "Magistrala TF-Bus" + settings form section | – |
+| Zadanie | Rdzeń | Priorytet | Stos | Praca |
+|---|---|---|---|---|
+| `tfbus` | 1 (rdzeń 0 obsługuje Wi-Fi i sieć) | 12 (powyżej `ui` 4, `httpd` 5) | 4 KB (`kStacks.tfbus`), zawsze w wewnętrznej pamięci RAM | instaluje sterownik UART na rdzeniu 1, czeka na kolejkę zdarzeń UART, analizuje ramki, wykonuje model modułu, buduje i wysyła odpowiedzi; **jedyny piszący do UART** |
+| `ui` | jak w obrazie pełnym | 4 | jak w obrazie pełnym | ekran SmartPanelu i ekrany serwisowe, tylko na płytce z ekranem |
 
-- **One tfbus image per board** (Q4 decided). The module type (SmartPanel / IO8 / MINI) is the setting
-  `tfbus_module`, changed on the web or through the API, with a restart after the change.
-  - The board limits the offered types (`kTfbus.module_types`): SmartPanel only with a display; IO8 / MINI only when
-    the board has enough inputs and outputs.
-  - Every type model the board offers is compiled into its tfbus image. A model the board can never offer is left
-    out by a `features.py` entry on `kTfbus.module_types` (rule "unused code never in flash").
-- `tfbus` is a new lib area. It goes in the "Functional areas" table of `docs/architektura.md` and in `[env]`
-  `lib_extra_dirs` (`lib/tfbus`; checked by `verify.sh`).
-
-### 5.2 Tasks
-
-The rows below are new entries in `cfg::kTask*` (`app_config.h`). Board-dependent stack sizes go in `kStacks` (G8).
-
-| Task | Core | Prio | Stack | Placement | Work |
-|---|---|---|---|---|---|
-| `tfbus` | 1 (0 is Wi-Fi/net) | **12**: above ui 4, cluplug 6, httpd 5 | `kStacks.tfbus` (4 KB) | **internal SRAM** (latency path; must not map flash, `check_flash_map` rule) | installs the UART driver (on core 1, so the UART ISR runs on core 1); blocks on the UART event queue; parses; builds and sends replies; **the only writer of the UART** |
-| `tfmod` | 1 | 7 | `kStacks.tfmod` (4 KB) | internal | 1 ms tick (`vTaskDelayUntil`): DIN samples every 5 ms for every module type (Q14), BLINK deadlines, the DL 10 ms work, SEEK reply timer, voltage 100 ms, SP timers (thermostat 300/3000 ms, NO CLU 5000 ms, FreeDraw) |
-| `tfow` | 0 | 2 | `kStacks.tfow` (3 KB) | PSRAM allowed (no flash mapping) | MINI only: 1-Wire scan at boot and one sensor per second through `src/bsp/onewire_bus`. Its RMT operations block for a whole transaction (reset ≈ 1 ms, scratchpad several ms), which would break 2 ms sampling in `tfmod`. Results go to the model under the lock |
-| `ui` | as now | 4 | 9 KB | – | SP on a display board only |
-
-**Transmit hand-off:**
-
-- `tfmod` never touches the UART. A SEEK reply or a DL F1 frame is put into a 2-entry TX queue (≤ 32 B each), and
-  `tfbus` is woken with a task notification.
-- `tfbus` sends queued frames only when no request is being parsed and no reply is in progress. Replies to requests
-  always win.
-- The queue is `lib/tfbus/tfbus_guard` `tfbus_tx_queue` (with native tests); no `src/` code uses it before `tfmod`
-  exists. It is kept for the IO8 and MINI stages (2b, 3), which create `tfmod` (2026-10-25).
-- A SEEK reply is sent when its timer expires even if the address was set meanwhile: IO8 `tfb_poll` 0x2458, DFM
-  `proto_seek_reply` 0x4734 and SP `tfb_send_seek_reply` 0x68d4 do not check the address at send time (2026-10-24).
-- RX is ignored from TX start to TX done plus one character (R-L5).
-
-**Shared state:**
-
-- The model state is shared by `tfbus`, `tfmod` and `tfow` under one `rtos::MutexLock` with a 2 ms time-out.
-  Critical sections are short: no I/O and no logging inside.
-- The reply is built under the lock and sent after it.
-- Lock order: model → none (the UART is touched only by `tfbus`).
-- **Status for the web (core 0)** never takes the model lock. `tfbus` and `tfmod` publish a snapshot into a double
-  buffer (sequence counter, atomics in SRAM), and `tfbus::status()` copies the stable half.
+- Model modułu działa w zadaniu `tfbus`. Zadanie `ui` nigdy go nie dotyka: czyta obraz ekranu przez podwójny
+  bufor (zadanie `tfbus` wypełnia go najwyżej co 50 ms, `cfg::kTfbusSnapMinMs`), a dotyk wstawia do kolejki
+  16 zdarzeń, którą opróżnia zadanie `tfbus`.
+- Stan dla strony WWW (rdzeń 0) nie bierze żadnej blokady zadania `tfbus`. Zadanie publikuje migawkę do
+  podwójnego bufora co 250 ms, a `fill_status()` kopiuje stabilną połowę.
+- Kopię konfiguracji SmartPanelu zapisuje do NVS pętla aplikacji (`store_step()`), bo zapis NVS blokuje na
+  milisekundy i nie może działać w zadaniu `tfbus`.
+- Odbiór jest ignorowany od początku nadawania do jego końca plus jeden znak (R-L5).
 
 ### 5.3 Watchdog
 
-- New tasks `Tfbus`, `TfMod` and `TfOw`. Their stages are appended at the end of `supervisor::Stage`, never
-  inserted, so existing numbers stay: `tfb_rx`, `tfb_tx`, `tfm_tick`, `tfo_scan`, `tfo_read`.
-  - `tfbus` feeds on every event and on the 100 ms queue time-out.
-  - `tfmod` feeds every tick.
-  - `tfow` calls `mark()` per device.
-- **Task slots (Q2 decided, operator 2026-10-23: option a):**
-  - `supervisor::Task` has 7 entries in every production image (`src/core/supervisor.h:40-55`); only `TfbusSniff`
-    is under `#if`.
-  - `kMaxTasks` = 8 (`src/core/supervisor/state.h:40`).
-  - Stage 1c raises `kMaxTasks` to 10 and bumps `RtcDiag` `kVersion` (9 → 10) for every image. The stored crash
-    report of the old layout is dropped once at the update.
-  - New `Task` entries and stages are appended, never inserted.
-- No restart on bus silence: a silent bus is normal (no CLU means DL mode).
+- Zadanie `Tfbus` jest wpisane na listę nadzoru zadań (`src/app/platform_lists.h`) w każdym obrazie, ale
+  rejestruje je tylko obraz TF-Bus. Etapy: `tfb_rx` (jedno zdarzenie UART), `tfb_tx` (jedna odpowiedź albo
+  ramka z kolejki), `tfb_idle` (czekanie na kolejkę UART), `tfb_store` (zapis kopii SmartPanelu do NVS w pętli
+  aplikacji).
+- Zadanie zgłasza się nadzorowi przy każdym zdarzeniu i po 100 ms czekania na kolejkę.
+- Nadzór zadań ma 10 miejsc (`kMaxTasks` w `platform/src/core/supervisor/state.h`).
+- Cisza na magistrali nie powoduje restartu: brak CLU to dla modułu stan normalny.
 
-### 5.4 Real-time path (reply deadline)
+### 5.4 Ścieżka czasu rzeczywistego
 
-- **Deadline:**
-
-  | Bound | Value |
-  |---|---|
-  | Hard | 20 ms CLU time-out |
-  | Target | ≤ 2 ms at p99.9 |
-  | Original | ≈ 0.35 ms |
-
-- **UART set-up:**
-  - RX FIFO full threshold 32 (> longest master frame of 30 B);
-  - `rx_timeout_thresh` = 2 symbols (time-out event ≈ 174 µs after the last byte): **only a wake-up** of `tfbus`,
-    which then feeds the received bytes to the parser; it never marks the end of a frame (Z-808).
-  - The frame end is the header length and the XOR (R-L2). A pause inside a frame (seen up to ≈ 190 ms in series 5,
-    CAP §13.3; no time limit of our own) only produces a further wake-up with the rest of the frame.
-  - A complete request is therefore seen ≈ 174 µs after its last byte, inside the originals' 0.30–0.43 ms (L12),
-    so no per-byte interrupts are needed.
-  - `uart_driver_install` runs inside `tfbus` on core 1.
-- **Stale request (A-119 extension, operator 2026-10-25, Z-837):** a request frame that is complete while further
-  received bytes already wait behind it (in the same read chunk or the driver's ring) is neither applied nor answered
-  and counted in `stale_requests`: the CLU has moved on (replay or next frame), a reply would land in the next
-  window (R-L3). Never happens while the task keeps up.
-- **Arrival bound (Z-838):** an event already queued when the task asks for it is dated back to the start of the
-  task's previous loop pass (`guard::arrival_upper_bound`); the reply window and the latency count from there.
-  `loop_busy_max_us` shows the longest pass. The task's log lines wait until no byte and no event is waiting.
-- **Read and wake (Z-839):** each data event reads every byte buffered in the driver (at least the event's size,
-  at most the ring per call); the screen's wake is a semaphore in a queue set with the UART event queue, never an
-  entry of that queue.
-- **Measured budget for the task path:** not measured. Hypothesis: 50–200 µs ISR→task on an idle core 1, plus TX
-  start.
-- **Risk 1 – flash operations (Q3 decided):**
-  - The UART ISR is in flash: `CONFIG_UART_ISR_IN_IRAM` is off in both prebuilt SDKs
-    (`framework-arduinoespressif32-libs/esp32/sdkconfig:1148`, `esp32s3/sdkconfig:1781`), and the project cannot set
-    it.
-  - In RS485 half-duplex mode the DE (RTS) release after TX done happens in that ISR (R-L1, to confirm in `uart.c`).
-  - **Plain ESP32 (no XIP from PSRAM):** every flash erase or write freezes the cache and every non-IRAM ISR and
-    task. That covers OTA writes, NVS writes (settings save, Wi-Fi driver NVS, DL groups, SP copy) and LittleFS. If
-    it happens while a reply is on the wire:
-    - **DE stays high** for tens to hundreds of ms and jams the whole bus;
-    - the `tfbus` task and the transmit guard freeze too.
-  - **ESP32-S3 with PSRAM XIP (`qio_opi`):** the flash functions of this SDK do not disable the caches or the
-    non-IRAM interrupts (Z-806, hypothesis until 166.10/166.11 pass), so the ISR keeps running.
-  - **Rule (operator 2026-10-23, Q3):** plain ESP32 boards without PSRAM are allowed for tfbus. On them our own
-    UART ISR **and** the transmit guard in IRAM are **mandatory**, not a fallback, so DE is released even while the
-    cache is off. S3 + PSRAM (XIP) boards may use the driver/task path first and switch to the IRAM ISR only if
-    R-L4 fails (Q10).
-  - Even on S3, NVS writes happen only where the original writes flash (DL group change + 500 ms, SP config copy);
-    the overflow counter shows any loss.
-- **Risk 2:** Wi-Fi bursts run on core 0 and do not touch core 1.
-- **Risk 3:** LVGL on core 1 (SP on LCD) runs below the `tfbus` priority and is pre-empted.
-- **IRAM ISR** (mandatory without PSRAM; on S3 only if R-L4 fails, Q10): our own UART ISR in IRAM (`esp_intr_alloc` with `ESP_INTR_FLAG_IRAM`,
-  `uart_ll`) parsing and replying in the ISR, like the originals.
-  - CLAUDE.md §2 forbids locks in ISRs. The model then needs a lock-free design: ISR-owned link state, a
-    `portMUX` spinlock for the few fields `tfmod` writes, and RMW atomics only in SRAM. This is a listed rule
-    exception for operator approval.
-- **Boot to bus-ready:** UART and model start before Wi-Fi and the web server, ≤ 1 s from reset (hypothesis). This is
-  well inside the CLU's re-addressing path (§3.7).
-
-### 5.5 Settings (`lib/core/settings_model`)
-
-New group `tfbus_*`: fields, defaults, validation and JSON in the flat struct, plus `validate_tfbus(s, TfbusChoices)`
-with board choices as a parameter (G5). Same fields on every board (G6); the form is shown only with
-`tfbus_slave`.
-
-| Key | Type | Default | Validation |
-|---|---|---|---|
-| `tfbus_module` | enum (`smartpanel`, `io_din8`, `din_mini`) | first type of `kTfbus.module_types` | must be offered by the board (validation gets the board mask as a parameter, G5); change → restart (Q4) |
-| `tfbus_sn` | u32 | derived from the MAC (low 32 bits, Q7) | ≠ 0, ≠ 0xFFFFFFFF |
-| `tfbus_baud` | u32 | 115200 | 9600…250000 (Z-804; hidden "advanced") |
-| `tfbus_supply_v` | u16 (0.01 V) | 2400 | 0…3000; used when the board has no supply ADC (operator value, D-38 precedent) |
-| `tfbus_temp_c`, `tfbus_light` (SP) | i16 0.1 °C / u16 0.1 % | 210 / 0 | only without a sensor (A-12 precedent, Q13) |
-
-- Not settings:
-  - pins: board spec;
-  - DL groups and SP copy: module state in NVS, not user settings; shown read-only.
-- Wi-Fi, admin password, OTA and log stay as today.
-
-### 5.6 Web dashboard and log
-
-`GET /api/tfbus` returns:
-
-- `module` (type, hwType/fwType/fwApiVer, fwVer reported, SN);
-- `link`: address or `null`, `clu_seen` (ms since last contact), `mode` (`addressed`, `unaddressed`, `dl`, `no_clu`
-  for SP), baud;
-- `counters`: frames ok, own frames, replies, ACK/NACK sent, broadcast replies (FORCEASK, expected), XOR errors, framing errors, FIFO overflows, SEEK
-  replies, resets, F1 sent/received, transmit-guard trips;
-- reply latency min/avg/max (µs, measured from the RX time-out event to TX start);
-- `last_frame` (hex, ≤ 32 B, time);
-- `io` (DIN raw/filtered/latched, DOUT mask, voltage, Inertion per channel, DL groups);
-- SP: page, configured pages, pending blocks.
-
-Dashboard rules:
-
-- The dashboard shows every anomaly (CLAUDE.md §7): no CLU seen > 5 s, address lost, XOR errors rising, transmit
-  guard trip, deadline > 15 ms.
-- Polish UI texts.
-- Logs (`kTag = "tfbus"`): state changes only (addressed with idx, address lost, DL on/off, NO CLU, reset request,
-  transmit-guard trip). No per-frame logs.
-
-### 5.7 Board spec additions
-
-The tfbus class of a board (§1.3): a `kVariant_<id>_tfbus` with `Firmware::Tfbus` and the feature set
-`kFeatures_tfbus`.
-
-- `kFeatures_tfbus`: `clu=false`, `tfbus_slave=true`, `lua=false`, `mqtt=false`, `ethernet=false`, `wifi=true`,
-  `psram` as the board (PSRAM first where present), `display` per board, `smartpanel` only with a display;
-  `rs485` and `onewire` false until the stage that builds their code (1c, 3b), so `/api/status` lists no feature
-  without code and routes. In every class `mqtt` and `modbus` need `clu`, `mqtt_tls` needs `mqtt` (rule 25).
-- New `TfbusSpec kTfbus`:
-  - UART unit, TX, RX, DE (0xFF = auto direction): the native transceiver, or the external converter on a board
-    without one;
-  - `module_types` (bools io_din8 / din_mini / smartpanel): the types this board may offer (§5.1);
-  - DIN sources (pin or expander port, active level), DOUT sinks, 1-Wire pin, optional supply ADC channel + divider,
-    SP key pins/LED pins;
-  - `din_sample_ms` per module (5 / 2).
-- `kStacks`: new members `tfbus`, `tfmod` and `tfow` (G8).
-
-Every full/lite feature set gets `tfbus_slave=false`, `clu=true` and `mqtt` as today. A board that offers no tfbus
-class has an empty `kTfbus` (`check_spec_fields`).
-
-### 5.8 Compiled out (new `features.py` entries)
-
-| Entry | Excludes |
+| Granica | Wartość |
 |---|---|
-| `clu` (requires clu) | `src/grenton/` (all), `src/plugins/` (host, esp32, pcf857x as plugin, rs485 plugin, modbus, onewire plugin), `src/web/api_grenton*.cpp`, `api_plugins.cpp`, `api_modules*.cpp`, `api_modbus.cpp`; libs `lib/clu/*`, `lib/proto/grenton_*`, `telnet_*`, `tftp_server`, `mfs_name`, `modules/grenton_devices`, `module_logic`, `modules_objects`, `button_timing`, `value_events`, `plugins_*`, `smartpanel_objects` |
-| `mqtt` (requires mqtt) | MQTT client, `mqtt_task` |
-| `tfbus_slave` (requires tfbus_slave) | `src/tfbus/`, `src/web/api_tfbus.cpp`, `lib/tfbus/tfbus_link` |
-| `tfbus_io8` / `tfbus_din_mini` / `tfbus_smartpanel` (require `tfbus_slave` and `tfbus_types.<type>` from `kTfbus.module_types`) | the module libs a board can never offer |
+| Twarda | 20 ms, limit czasu CLU |
+| Cel | ≤ 2 ms w 99,9 % przypadków |
+| Oryginał | około 0,35 ms |
 
-- The PCF8574 and 1-Wire drivers are needed as plain bsp drivers (`src/bsp/onewire_bus`, a `src/bsp/pcf857x` split
-  out of the plugin; hypothesis about its current structure, check before stage 2).
-- `check_symbols.py` gets two more checks: no `lua_*` and no `grenton::` symbols in a tfbus image.
+- **Ustawienia UART:**
+  - próg zapełnienia FIFO odbiornika 32 bajty (więcej niż najdłuższa ramka mastera, 30 B),
+  - limit czasu odbiornika 2 znaki (zdarzenie około 174 µs po ostatnim bajcie). To **tylko pobudka** zadania
+    `tfbus`, które przekazuje bajty do parsera. Nigdy nie oznacza końca ramki.
+  - Koniec ramki wyznaczają długość z nagłówka i XOR (R-L2). Przerwa w środku ramki daje tylko kolejną pobudkę
+    z resztą ramki.
+  - Kompletne żądanie jest więc widoczne około 174 µs po ostatnim bajcie, czyli w zakresie 0,30–0,43 ms
+    oryginałów. Przerwania na każdy bajt nie są potrzebne.
+  - Bufor odbiorczy sterownika ma 1 KB, kolejka zdarzeń 16 pozycji.
+- **Przeterminowane żądanie (A-119):** ramka żądania, która jest kompletna, gdy za nią czekają już kolejne
+  odebrane bajty, nie jest stosowana ani nie dostaje odpowiedzi. Jest liczona w `stale_requests`. CLU poszło
+  już dalej (powtórzenie albo następna ramka), a odpowiedź trafiłaby w następne okno (R-L3). Nie zdarza się,
+  dopóki zadanie nadąża.
+- **Górna granica czasu nadejścia:** zdarzenie, które już czekało w kolejce, gdy zadanie o nie zapytało, jest
+  datowane na początek poprzedniego przebiegu pętli zadania. Od tej chwili liczą się okno odpowiedzi
+  i opóźnienie. `loop_busy_max_us` pokazuje najdłuższy przebieg. Wpisy dziennika zadania czekają, aż nie będzie
+  bajtów ani zdarzeń do obsłużenia.
+- **Odczyt i pobudka:** każde zdarzenie danych odczytuje wszystkie bajty z bufora sterownika. Pobudka od ekranu
+  jest semaforem w zestawie kolejek razem z kolejką zdarzeń UART, a nie wpisem tej kolejki.
+- **Strażnik nadawania (A-119):** ramka wychodzi tylko jako odpowiedź w ciągu 15 ms od kompletnej ramki dla
+  openClu, jako opóźniona odpowiedź na SEEK albo jako rozgłoszenie DL, i ma najwyżej 32 bajty. Nadawanie
+  dłuższe niż (długość + 1) znaków plus 1 ms wyzwala strażnika: DE jest wymuszane nisko i trzymane, nadajnik
+  zatrzymany, nic więcej nie wychodzi. Strona Status i `/health/ready` pokazują to do restartu albo do
+  `POST /api/tfbus/reset_guard`.
+- **Opóźnienie ścieżki przez zadanie:** nie zmierzono. Hipoteza: 50–200 µs od przerwania do zadania na
+  bezczynnym rdzeniu 1 plus rozpoczęcie nadawania.
+- **Ryzyko 1 – operacje na pamięci flash.** Przerwanie UART sterownika ESP-IDF jest w pamięci flash, a w trybie
+  RS-485 to ono zwalnia DE po zakończeniu nadawania.
+  - Na zwykłym ESP32 (bez PSRAM) każde kasowanie i zapis flasha zatrzymuje pamięć podręczną i wszystkie
+    przerwania spoza IRAM: zapisy OTA, NVS i LittleFS. Gdyby zdarzyło się to w trakcie odpowiedzi, DE zostałoby
+    wysokie przez dziesiątki do setek ms i zablokowało całą magistralę. Obraz TF-Bus na takiej płytce wymagałby
+    własnej obsługi przerwania UART i strażnika nadawania w IRAM. Takiego obrazu nie ma (rozdz. 9).
+  - Na ESP32-S3 z PSRAM funkcje flasha używanego SDK nie wyłączają pamięci podręcznej ani przerwań spoza IRAM,
+    więc przerwanie działa dalej (hipoteza, nie sprawdzono na płytce). Oba zbudowane obrazy są na takich
+    płytkach.
+  - Zapisy NVS następują tylko tam, gdzie oryginał zapisuje flash (kopia konfiguracji SmartPanelu).
+- **Ryzyko 2:** ruch Wi-Fi działa na rdzeniu 0 i nie dotyka rdzenia 1.
+- **Ryzyko 3:** LVGL na rdzeniu 1 (SmartPanel na LCD) ma priorytet niższy niż `tfbus` i jest wywłaszczany.
+- **Start:** UART i model ruszają przed Wi-Fi i serwerem WWW (cel ≤ 1 s od resetu, hipoteza).
 
-## 6. Hardware requirements
+### 5.5 Ustawienia
 
-**Memory alone does not need PSRAM** (module state < 1 KB, SP model ≈ 45 KB). The operator allows tfbus on boards
-without PSRAM (2026-10-23, Q1/Q3): every board may offer lite and tfbus, and boards with PSRAM also full.
+Grupa `tfbus_*` w `lib/core/settings_model`. Pola istnieją tylko w obrazie z funkcją `tfbus_slave`.
 
-- On S3 + PSRAM, XIP keeps the UART ISR running during flash writes, and PSRAM is used first as everywhere.
-- Without PSRAM, the IRAM UART ISR and IRAM transmit guard are mandatory (§5.4).
-- `validate()` rule 8 (`!psram` → `!lua && !display && !smartpanel && !assets`) holds for the tfbus sets as it is: a
-  SmartPanel needs a display board, and every display board has PSRAM.
-
-**Measured (0.5.19, stage 1a skeleton, `waveshare-s3-rs485can-n16r8-tfbus`, operator build 2026-10-23):** image
-1 483 066 B after the review fixes and the settings cut (first build 1 507 706 B; 28.3 % of the 5 MB app slot; full
-image of the same board 2 602 994 B), static internal RAM 55 176 B (`.data` 26 472 B + `.bss` 28 704 B of the first
-build; full 65 132 B), IRAM 83 455 B (first build). `check_symbols.py`: OK, no Lua, `grenton::`, `plugins::`,
-`modbus_model::`, `onewire_model::`, `mqtt_model::` symbols and no CLU statics; the Grenton and MQTT settings groups
-and the `mqtt.js`/`modbus.js` page scripts are left out. Still linked through the shared core: `time_zones`
-(`net/time.cpp`, `config_store`, `settings_model`) and `clu_watchdog_log` (`core/supervisor/boot.cpp`, `wdt.cpp`).
-**Measured (0.5.20, stage 1c, operator build order 2026-10-24):** image 1 506 942 B (+23 876 B over 0.5.19: the
-`tfbus` task, UART driver use, link, guard, statistics, status JSON and the API routes; 28.7 % of the 5 MB app slot),
-static internal RAM 55 248 B (+72 B); full image of the same board 2 606 358 B / 65 180 B (+3 364 B / +48 B), lite
-`kc868a8-n4` 1 681 390 B / 43 552 B (+3 104 B / +48 B; 1 678 286 B / 43 504 B at 0.5.19). Zero warnings in project
-code, `check_symbols.py --env` OK for all three.
-**Measured (0.5.21, stage 1d-2, standing build order for tfbus stages):** Touch-LCD-4.3 tfbus
-(`waveshare-s3-lcd43-n16r8-tfbus`, SmartPanel model, service screens, no SmartPanel screen yet) 1 946 322 B (37.1 % of
-the 5 MB app slot), static internal RAM 56 720 B; RS485-CAN tfbus 1 512 326 B / 55 280 B (+5 384 B / +32 B over 0.5.20:
-the owner rules, the per-type transmit rule, the copy store and the new status fields; the SmartPanel model is not in
-this image); full RS485-CAN 2 606 358 → 2 607 726 B / 65 180 → 65 196 B; lite `kc868a8-n4` 1 681 390 → 1 682 698 B /
-43 552 → 43 552 B. Zero warnings in project code, `check_symbols.py --env` OK for all four.
-**Measured (0.5.21, stage 1d-3, standing build order for tfbus stages):** Touch-LCD-4.3 tfbus with the SmartPanel
-screen fed by the module model 1 946 322 → 2 047 482 B (+101 160 B: the stage-4 screen, its page and panel libraries,
-the snapshot hand-off and the touch input; 39.1 % of the 5 MB app slot), static internal RAM 56 720 → 57 384 B;
-the snapshot (`SmartPanelSnap`) is 16 116 B, four of them in one PSRAM block (64 464 B: the two halves, the
-`tfbus` task's staging copy, the `ui` task's scratch copy). RS485-CAN tfbus 1 512 606 B / 55 288 B; full RS485-CAN 2 607 854 B / 65 196 B; full Touch-LCD-4.3
-(`waveshare-s3-lcd43-n16r8`, screen source adapter) 3 148 594 B / 67 756 B; lite `kc868a8-n4` 1 682 826 B /
-43 552 B. Zero warnings in project code, `check_symbols.py --env` OK for all five.
-The figures below for the skeleton are replaced by these measurements; the per-module
-rows stay estimates until stages 2–4.
-
-The estimates below were made before that measurement. They come from:
-
-- `docs/targets.md`: the LITE kc868a8 image is 1.74 MB (with Ethernet, lwIP, MQTT, static engine, plugins); the
-  DevKitC full image is 2.5 MB;
-- S3 static RAM ≈ 63–65 KB;
-- web page 174 KB gzip;
-- the SP figures in §4.1.
-
-| Item | IO8 | MINI (+1-Wire) | SP on OLED 128×64 | SP on LCD 800×480 | full (today) | lite (today) |
-|---|---|---|---|---|---|---|
-| CPU | ESP32 (IRAM ISR mandatory) or ESP32-S3 + PSRAM | same | same | ESP32-S3 + PSRAM (RGB LCD) | ESP32-S3 | ESP32 |
-| App image | ≈ 1.1–1.4 MB (Wi-Fi ≈ +0.5 MB vs Ethernet; no Lua, no CLU stack) | ≈ 1.1–1.4 MB | ≈ 1.3–1.6 MB (icons 33 KB, 1-bit fonts, no LVGL) | ≈ 2.0–2.5 MB + 2 MB assets partition | 2.5–3.0 MB | 1.74 MB |
-| Flash needed | 4 MB would do (2 OTA slots of ≈ 1.9 MB); candidate boards have 16 MB | same | same | 16 MB | 16 MB | 4 MB |
-| Internal RAM, firmware use | ≈ 120–160 KB: Wi-Fi + lwIP + httpd ≈ 90–110 KB, tasks ≈ 30 KB | same | same; SP model in PSRAM | as stage 4 | ≈ 65 KB static + heap | 328 KB DRAM, 24 KB reserve |
-| PSRAM | not needed; a few KB used where present | same | not needed (≈ 45 KB used where present) | 8 MB (LVGL pool, 0.75 MB framebuffers, 147 + 74 KB OLED buffers) | required | none |
-| RS-485 | transceiver with DE (pull-down at power-on) or automatic direction (bias check, §2.1) | same | same | board SP3485 (automatic direction, A/B only) | – | – |
-| I/O | 8 DIN + 8 relays | 2 DIN + 1-Wire pin (up to 20 sensors per hub, Q15: ≈ 20 × 16 B sensor records, under 1 KB) | 4 keys (+ LEDs, buzzer optional) | touch | – | – |
-
-**Candidate boards:**
-
-**Boards and offered module types (Q5 decided).** Every board gets one tfbus env; the RS485-CAN is first (stage 1a),
-the Touch-LCD-4.3 comes in stage 1d-2, the others in stage 5. The offered types follow from the board facts below (`kTfbus.module_types`); a row
-marked "to confirm" is checked against the board files in stage 5.
-
-| Board | RS-485 | PSRAM | SmartPanel | IO8 (8 DIN + 8 DOUT) | MINI (2 DIN + 1-Wire) |
-|---|---|---|---|---|---|
-| Waveshare RS485-CAN (bench) | native, DE GPIO21 (R22 → pull-down, Q8) | yes | no (no display) | no (14 free GPIO, no expander) | **yes** (GPIO 1–14) |
-| Waveshare Touch-LCD-4.3 | native, automatic direction, A/B only | yes | **yes** | no (only GPIO6 free) | no (only GPIO6 free) |
-| DevKitC N16R8 | external converter (UART1 17/18, DE 16) | yes | no | **yes** (26 header pins, to confirm) | **yes** |
-| KC868-A2v3 | native U8, automatic direction (Z-789) | yes | later: OLED SSD1306 build (Q13) | no (2 relays, 2 DI) | **yes** (DI1/DI2 + a free pin for 1-Wire) |
-| KC868-A8 | **external converter**, pins to choose among the free GPIO (board fact, stage 5) | **no**: IRAM ISR mandatory | no | **yes** (DI1–DI8, K1–K8 on PCF8574) | **yes** (2 expander inputs + 1-Wire `ow1` GPIO14) |
-
-**Reduction against full:**
-
-- no Lua heap (2 MB);
-- no CLU stack, about half the image;
-- internal RAM well below today's;
-- PSRAM stays only as the XIP platform.
-
-The hardware requirement itself (I/O, flash size) would fit a 4 MB plain ESP32 once the IRAM ISR exists.
-
-## 7. Deviations from the original modules (candidates for `docs/odstepstwa.md`)
-
-- Numbers continue the register: highest today A-110 and I-32. The numbers below are proposals and are fixed when
-  entered.
-- **Process:** each stage enters its own deviations in `docs/odstepstwa.md` (ch. 1 for operator approval, ch. 2 for
-  "impossible" with proof). It adds the `CHANGELOG.md` deviation lines and the `docs/zgodnosc.md` rows **before its
-  commit** (CLAUDE.md §9.6). The "Stage" column says where each one is entered first.
-
-| # | Deviation | Register | Stage |
+| Klucz | Typ | Domyślnie | Zakres i uwagi |
 |---|---|---|---|
-| I-33 | No firmware update over the bus. 0xFD → silent, no boot mode; FA–FE ignored; update by OTA | ch. 2 (images are for LPC/PSoC; bootloader protocol unknown) | 1c |
-| A-122 | Reply latency ≈ 0.2–2 ms (task path) instead of ≈ 0.35 ms from the ISR, until measured; always < 20 ms | ch. 1 (drop it if measured equal) | 1c |
-| A-112 | DE released after the last stop bit (hardware RS-485 mode), not 1 character early (DFM) or 1.6 characters late (IO8) | ch. 1 | 1c |
-| A-113 | RESET 0x07 and a crash-free protocol reset: power-on state of the type without a chip restart, so Wi-Fi and web stay up. 1c covers the TF-Bus 2.0 reset; 1d extends it to the SP "reboot when the CLU returns" | ch. 1 | 1c, 1d |
-| A-119 | Transmit guard (bus-safety stop), an addition that never triggers in normal use | ch. 1 | 1c |
-| A-120 | Wi-Fi configuration and monitoring interface (web page, JSON API, OTA, log): the original modules have only RS-485 | ch. 1 | 1c |
-| A-121 | Configurable line rate (default 115200, Z-804) | ch. 1 | 1c |
-| A-123 | (not approved, operator 2026-10-24: no bench mode; until a type model exists the tfbus image only listens) Bench mode: link-only answers while a setting is on | – | 1c (dropped) |
-| A-116 | SP sensors and buzzer: temperature/light = operator values (settings `tfbus_temp_c`, `tfbus_light`) through the original sampling and report rule; no buzzer on the LCD board (a GPIO piezo is possible) (precedents A-12, A-31, I-9, I-10; approved by Q13). Swipes as gestures are a separate entry of stage 1d-3, proximity = touch presence one of stage 1e | ch. 1 (optional hardware exists, so not "impossible") | 1d-1 (swipes: 1d-3; proximity: 1e; new numbers) |
-| A-117 | SP display: 800×480 LCD with ×3 rendering and skin (as stage 4, A-40 fonts), or a real 128×64 OLED; touch fields = the four CapSense keys, the key LEDs drawn on screen (approved 2026-10-24, Q9) | ch. 1 (extends A-40) | 1d-3 |
-| A-127 | SP gestures: LEFT/RIGHT finger swipes enter the model as the classified IR gestures; UP/DOWN not posted (approved 2026-10-24 for left/right, Q11) | ch. 1 (precedent A-39) | 1d-3 |
-| A-118 | SP flash copy and DL groups in NVS: same contents, other medium | ch. 1 | 1d |
-| I-35 | SP 0x11/0x12: the generic output bits 5–7 (shift register) are stored, but there are no such outputs | ch. 2 (no hardware) | 1d |
-| I-34 | IO8: no mains zero-cross sync (the boards have no ZC input). The original's own no-ZC fallback (direct write) applies; SET_FREQUENCY is stored only | ch. 2 (no ZC hardware) | 2b |
-| A-114 | PowerSupplyVoltage = operator value (default 24.00 V) where the board has no supply divider. Reported once, then on FORCE_GET_STATUS (original: on every raw change) | ch. 1 (precedent D-38/P-2) | 2a |
-| A-115 | MINI behaviour from DIGITAL_IN_FM 1.1.4 (stand-in); the 1.1.10 fixes are unknown (A-42 decision: do not reproduce dead or stuck inputs; sensor limit per Q15) | ch. 1 (extends A-42, Z-505) | 3a |
-| (MINI 5 ms) | MINI inputs sampled every 5 ms instead of 2 ms (Q14, approved by the operator 2026-10-23) | ch. 1 | 3a |
+| `tfbus_module` | `smartpanel` \| `io_din8` \| `din_mini` | pierwszy typ oferowany przez płytkę | musi być oferowany przez płytkę; zmiana wymaga restartu |
+| `tfbus_sn` | u32 | młodsze 32 bity adresu MAC | 1–4294967294 |
+| `tfbus_baud` | u32 | 115200 | 9600–250000 (A-121) |
+| `tfbus_temp_c` | i16, 0,1 °C | 210 (21,0 °C) | −200–500; temperatura zgłaszana przez model SmartPanelu; zmiana działa od razu (A-116) |
+| `tfbus_light` | u16, 0,1 % | 0 | 0–1000; poziom światła zgłaszany przez model SmartPanelu; zmiana działa od razu (A-116) |
 
-Capture series 5 (2026-11-02, CAP §13) adds no new candidate. It supports A-122 (the fastest originals lose a reply
-head now and then, Z-928) and, if MINI 1.1.10 never reports its supply, A-114 (Z-929).
+- Piny nie są ustawieniem: pochodzą z opisu płytki.
+- Kopia konfiguracji SmartPanelu jest stanem modułu w NVS, nie ustawieniem użytkownika.
+- Wi-Fi, hasło administratora, OTA i dziennik działają jak w pozostałych obrazach.
 
-Not deviations, listed so nobody "harmonises" them:
+Opis pól w API: [api.md](api.md).
 
-- IO8 address timeout 10 s, DFM none, SP reboot (reproduced as A-113);
-- `SwitchOff(t)` ends ON in tfbus (original), unlike full (Z-501).
+### 5.6 Strona WWW i dziennik
 
-## 8. Test plan
+`GET /api/tfbus` zwraca między innymi:
 
-### 8.1 Native tests
+- `module`: typ, hwType, fwType, fwApiVer, zgłaszana wersja, numer seryjny,
+- `uart`: stan sterownika,
+- `link`: adres albo `null`, czas od ostatniego kontaktu z CLU, tryb (`addressed`, `unaddressed`, `no_clu`,
+  `listen`), prędkość,
+- `counters`: ramki odebrane, ramki dla modułu, wysłane odpowiedzi, odpowiedzi na rozgłoszenia (FORCEASK,
+  spodziewane), błędy XOR, błędy linii, przepełnienia FIFO, resety, utraty adresu, przeterminowane żądania,
+  odpowiedzi spóźnione i odrzucone przez strażnika,
+- `latency_us`: opóźnienie odpowiedzi (min, średnie, maks., p99,9),
+- `guard`: stan strażnika nadawania,
+- `last_frame`: ostatnia ramka szesnastkowo (≤ 32 B) i jej wiek,
+- `anomalies`: wykryte nieprawidłowości,
+- dla SmartPanelu: strona, typy stron, oczekujące bloki, stan konfiguracji i kopii we flashu.
 
-New `test/native/tfbus/test_*`. Changed lines ≥ 90 % line and ≥ 80 % branch coverage
-(`platform/scripts/test/coverage.sh --diff`).
+Pełny opis pól: [api.md](api.md).
 
-- **`tfbus_link`:**
-  - XOR, both length tables, record framing, 30/32 B limits;
-  - resync cases: garbage, `AA AA`, bad XOR mid-stream, half frame, own echo `AA 00 …`;
-  - SEEK slot formulas against hand-computed tables (never multiple of 100 ms; 0–98 ms);
-  - address set/NACK rules, contact rules per type, 10 s address loss (IO8), 5 s DL entry;
-  - CLU-driven sequences of §2.2 (from DUMP, 2026-10-25): a byte-equal replay of the last request is answered
-    again; a configured start (RESET, FORCEASK replayed after a collision, SETLOCADDR without SEEK, STATUS, the
-    configuration) gives exactly one reply per request frame; every reply ≤ 32 B;
-  - stale requests (§5.4, Z-837; `test_tfbus_owner`): `test_stale_status_replay_answered_once`,
-    `test_stale_status_then_other_module`, `test_single_frame_not_stale`, `test_stale_setlocaddr_not_applied`;
-    `test_tfbus_guard` `test_request_is_stale`;
-  - arrival bound and loop pass (§5.4, Z-838): `test_tfbus_guard` `test_arrival_upper_bound`,
-    `test_window_from_arrival_bound`; `test_tfbus_stats` `test_loop_busy_max`.
-- **`tfbus_io8`:**
-  - every request/record → exact reply bytes;
-  - Inertion table of IO8 §3.1 (incl. v 1–4 per A-42);
-  - latch "first change latched";
-  - BLINK toggle-once incl. `SwitchOff(t)` → ON;
-  - per-record ACK count;
-  - voltage on change / forced;
-  - DL events 0/1/2 at 200 ms, F1 apply only in DL mode.
-- **`tfbus_din_mini`:**
-  - hub record on SETLOCADDR, edge replay c = 0..4, filter table of DFM §3.1;
-  - 1-Wire records (value before state, one sensor per reply, round robin), 1WIRE_DISC sequence;
-  - every 0x0B record has `byte_nr` 3 and every 0x0D record `byte_nr` 2 (the CLU halts on any other value, §3.4;
-    `RecordReply::add` refuses others, `test_tfbus_link` `test_records_onewire_rules`,
-    `test_records_output_analog_rules`, `test_records_full_frame_unchanged`, Z-840);
-    hub record SN = own SN; 1WIRE_DISC with 20 sensors ends with the all-zero reply within 21 requests (CLU limit
-    24, §4.3.2);
-  - 0x10 records.
-- **`tfbus_smartpanel`:**
-  - each 0x31 sub → snapshot/draw list;
-  - block A/B/C priority and clearing, ACK when idle;
-  - C refused while pending;
-  - configuration-complete rule, NO CLU entry/exit, DL;
-  - thermostat cycle via `therm_page`; group reply in the 5.15.24 layout `13 13 00 page obj FE 00 07 v0..v6`
-    (§4.1.3) and the 5.13.02 form (value 0, no marker) → single gets at once.
-- **Trace replay:** every capture the sniffer produces (`tools/tfbus-sniff/decode.py` output) becomes a fixture.
-  This is the main conformance test. The model is fed the CLU frames sent to a real module's address and its replies
-  are compared with the real ones:
-  - **IO8 (2.0.2 on both sides, F-08): byte-equal**, except the voltage value (A-114) and fields that depend on
-    input timing.
-  - **SmartPanel** (production 6.1.8 / fwApiVer 6, P-3; model 7.0.6):
-    - excluded frames: the GET_VER reply, the SEEK reply (fwApiVer byte);
-    - excluded content: the thermostat traffic that differs between 6.x and 7.0.6 (group read 0xFE), sensor values in
-      block A (A-116), block A bytes 8–9;
-    - every other reply must be byte-equal.
-  - **MINI** (production 1.1.10; model DFM 1.1.4):
-    - excluded frames: the GET_VER reply;
-    - excluded content: the voltage value, 1-Wire records beyond the model's sensor limit, records that depend on the
-      1.1.10 fixes (A-115);
-    - every other reply must be byte-equal.
-  - The exclusions are listed in the fixture file, one line each with its reason.
+- Strona Status pokazuje każdą nieprawidłowość: brak CLU dłużej niż 5 s, utratę adresu, rosnącą liczbę błędów
+  XOR (okno 60 s), zadziałanie strażnika nadawania, opóźnienie odpowiedzi powyżej 15 ms.
+- Dziennik (znacznik `tfbus`) zapisuje tylko zmiany stanu: nadanie adresu z indeksem, utratę adresu, NO CLU,
+  żądanie resetu, zadziałanie strażnika. Nie ma wpisów dla pojedynczych ramek.
 
-### 8.2 Bench test (PC master + sniffer)
+### 5.7 Opis płytki
 
-Bench bus: no real CLU is needed. The set-up:
+Klasa TF-Bus płytki to wariant `kVariant_<id>_tfbus` z `Firmware::Tfbus` i zestawem funkcji `kFeatures_tfbus`:
 
-- the board running the tfbus image;
-- a **PC master**: `tools/tfbus-master/` (Python, created in stage 1c) drives a USB-RS485 adapter and replays CLU
-  frames from captures (RESET, SEEK, SETLOCADDR, STATUS cycle, records, FORCEASK broadcast);
-- the sniffer board on the same pair to time the replies.
+- `clu`, `lua`, `mqtt`, `modbus`, `rs485`, `onewire`, `ethernet` wyłączone; `tfbus_slave` i `wifi` włączone;
+  `psram`, `display` i `smartpanel` zgodnie z płytką. Funkcja `rs485` dotyczy wtyczki RS485 emulacji CLU,
+  dlatego jest wyłączona: UART magistrali TF-Bus bierze numer i piny wyłącznie z bloku `kTfbus`.
+- Blok `TfbusSpec kTfbus`: numer UART, TX, RX, DE (brak przy automatycznym kierunku) i `module_types`, czyli
+  typy modułów, które płytka może udawać (`io_din8`, `din_mini`, `smartpanel`).
+- Limity klasy TF-Bus to limity klasy pełnej bez silnika Lua i bez Modbus.
 
-A PC adapter is preferred over a second ESP board: it needs no firmware, and the captures replay directly.
+Płytka, która nie oferuje klasy TF-Bus, ma pusty blok `kTfbus`.
 
-Pass criteria:
+### 5.8 Co jest wycinane z kompilacji
 
-- reply bytes equal to the trace (exclusions of §8.1);
-- reply start p99.9 ≤ 2 ms, max < 15 ms over 100 000 polls while the web page is open;
-- also during an OTA download and repeated settings saves: on S3 + PSRAM (XIP) boards with the task path, and on
-  boards without PSRAM with the mandatory IRAM ISR and transmit guard;
-- no transmission without a request, except the SEEK reply, DL frames and the broadcast answers of R-L3;
-- no own F1 echo reaches the model (R-L5);
-- DE low through power-on, EN, OTA and crash restart (scope or the sniffer's line-error counters);
-- on automatic-direction boards: 1 bits readable by the sniffer with the bench bias removed and fitted (§2.1).
+Wpisy w `scripts/build/features.py`:
 
-### 8.3 Real-CLU acceptance (operator steps)
-
-**Acceptance on the house bus with the house CLU (operator 2026-10-23, Q11).**
-
-- `CLU100000002` / `test.omp` is the **openClu's own emulated CLU identity** (`docs/grenton.md` start), not hardware.
-- The tests run on the house TF-Bus with the house CLU 220000001. The operator sends the OM configuration himself,
-  at his own risk. Agents never send OM configuration and never use TFTP to the real CLU.
-
-Steps (operator):
-
-1. Bench (8.2) passed. DE pull-down fix on the board (Q8). Termination off, bias per §2.1.
-2. Connect openClu to the house TF-Bus with the CLU off. Wiring and supply per Q9.
-3. Power the CLU. The dashboard shows: addressed (idx), CLU seen < 1 s, XOR errors 0, one broadcast reply counted
-   (FORCEASK).
-4. In OM: discover modules on the house CLU. Expected: the new module with the configured SN, the type per §3.1, and
-   fwVer as in §3.1.
-5. The operator adds a small script to the house project (DIN OnClick → DOUT Switch; SP pages) and sends it.
-6. Per module, the checklist of §4.x:
-   - every DIN event (Click/Short/Long/Hold) at Inertion 0/100/500;
-   - every DOUT method incl. `Switch(t)` / `SwitchOff(t)`;
-   - PowerSupplyVoltage;
-   - 1-Wire sensor connect/disconnect;
-   - SP: all page types, texts, icons, FreeDraw, thermostat page, LED modes, beep.
-7. Pull A/B for 6 s: DL mode starts, and F1 broadcasts show on the sniffer.
-   - IO8 drops its address after 10 s.
-   - Reconnect: the CLU re-addresses through `TFBus_ModulePoll`, and the sniffer shows Inertion being re-sent.
-     Expected (§2.2): 3 replays of the missed STATUS, then SETLOCADDR with the old index in the next two rounds and
-     every 3 s after that; after the ACK one STATUS reply, then the settings of every object of the module.
-   - Also restart openClu (OTA): the same re-address path.
-8. CLU reset from OM: RESET broadcast, rediscovery, same address order.
-
-### 8.4 `docs/testy.md` sections to add
-
-The highest section today is 166. New sections:
-
-| Section | Content |
+| Wpis | Co obejmuje |
 |---|---|
-| 167 | tfbus bench link (8.2) |
-| 168 | SmartPanel on the house CLU (Q11) |
-| 169 | IO_MODULE_DIN_8 on the house CLU (Q11) |
-| 170 | DIGITAL_INPUT_MINI_FM + 1-Wire on the house CLU (Q11) |
-| 171 | DE at power-on and bus bias per tfbus board (R-L6, §2.1) |
-| 172 | SmartPanel module on the bench, Touch-LCD-4.3: part A bus (8.2; the transmit part of 167, stage 1d-2), part B screen (stage 1d-3) |
+| `clu` | całą emulację CLU: `src/grenton/`, `src/plugins/`, trasy API modułów i wtyczek, biblioteki `lib/clu/*`, protokół Grentona, telnet, TFTP, modele modułów i wtyczek |
+| `mqtt` | klienta MQTT i jego zadanie |
+| `tfbus_slave` | `src/tfbus/`, `src/web/api_tfbus.cpp`, `lib/tfbus/tfbus_link` |
+| `tfbus_smartpanel` | model SmartPanelu; wymaga `tfbus_slave` i typu `smartpanel` w `kTfbus.module_types` |
 
-## 9. Staged implementation plan
+Obraz TF-Bus nie zawiera symboli Lua ani emulacji CLU.
 
-Rules for every stage:
+## 6. Sprzęt i rozmiary
 
-- Each stage is one executor task.
-- Native tests and lizard are part of every stage.
-- **Firmware builds run only on the operator's order:** the acceptance items that need an image (1a, 1c, 1e, 2b, 3b)
-  wait for that order.
-- Each stage enters its own deviations (§7, column "Stage") with `CHANGELOG.md` and `docs/zgodnosc.md` rows
-  before its commit.
+Sam moduł potrzebuje niewiele pamięci: stan modułu poniżej 1 KB, model SmartPanelu około 45 KB. Migawka ekranu
+(`SmartPanelSnap`) ma 16 116 B; cztery jej kopie leżą w jednym bloku PSRAM (64 464 B).
 
-| Stage | Content | Acceptance |
+| Środowisko | Rozmiar `firmware.bin` | Zajętość slotu 5 MB |
 |---|---|---|
-| 0 | Captures (operator, sniffer 0.5.18): house bus ≥ 1 h including a CLU restart (RESET/SEEK/SETLOCADDR/FORCEASK), OM "send configuration" (by the operator on the house project, as done anyway), SmartPanel page changes and thermostat, IO8 outputs switched (Z-504), MINI with 1-Wire. Decoder summary per §10.2 | Z-804 and Z-504 answered in `docs/grenton.md` (F entries) and TF2 §7; timing table filled (poll period, reply latency of the originals, inter-frame gap) |
-| 1a – **done 2026-10-23, 0.5.19** (commits on `op/tfbus`: `0679e8b7`–`c925aaa5` the stage, `5fd9986a` build fix, `041cc971` measured image, `dda88ab9`–`8d3e218f` and the CHANGELOG/spec housekeeping after it: review fixes) | Variant mechanism per Q1 (§1.3): `Firmware` enum, per-class feature sets, `Variant::firmware`, `board_select.h`, `bin_layout.py`/`copy_bins.py`, `board_features.py`, `check_targets.py`, `check_symbols.py`; new `Features` fields `clu`, `mqtt`, `tfbus_slave`; `kTfbus` block; `features.py` entries `clu`, `mqtt`, `tfbus_slave`; first env `waveshare-s3-rs485can-n16r8-tfbus`; skeleton `src/tfbus/` (public header; `start()` drives and holds DE low, R-L6); lib area `tfbus`; `docs/architektura.md`, `docs/targets.md`. | native tests, lizard, `check_targets.py`, `board_features.py --check-all` green. **With an operator build order:** tfbus image without `lua_*`/`grenton::` symbols; size and free internal heap measured into `docs/targets.md` (§6 estimates replaced) |
-| 1b – **done 2026-10-24** (commits on `op/tfbus`: `ac4d4b80`–`f03cf64b`, docs in the commit after them) | `lib/tfbus/tfbus_link` (framers per module flavor, XOR, records, reply builder, SEEK slots, link rules for SETLOCADDR / RESET / FORCEASK / broadcast / contact / address loss, type reply interface) + native tests with capture vectors; `lib/tfbus` in `lib_extra_dirs`; capture vectors from `tools/tfbus-sniff/make_vectors.py` | coverage ≥ 90/80 %; every capture vector passes (V31, CLU restart window 1137.0–1143.0 s of `c000013.bin`: 3 STATUS frames to the MINI at 23, not 10) |
-| 1c – **code done 2026-10-24, 0.5.20** (commits on `op/tfbus` after `3776b37d`; the build, testy 167 and 171 wait for the operator) | `src/tfbus/`: UART on core 1 (TfbusSpec pins; the `rs485` feature stays off: it gates the CLU's RS485 plugin), `tfbus` task, RX blanking, transmit guard, latency statistics, supervisor slots (`kMaxTasks` 10, `RtcDiag` version bump, Q2), `tfbus` block in `/api/status` + `GET /api/tfbus` + `POST /api/tfbus/reset_guard`, dashboard card, settings `tfbus_module` / `tfbus_sn` / `tfbus_baud` (Q4, Q7, A-121); the TX hand-off queue for `tfmod` as a tested library (`lib/tfbus/tfbus_guard`, wired with stage 2b). **Listen only** until a type model exists (operator 2026-10-24: bench mode A-123 not approved; the guard refuses every frame, TX and DE are not routed to the UART); `tools/tfbus-master/` (PC master, used from stage 1d); deviations I-33, A-112, A-113, A-119, A-120, A-121, A-122. The IRAM ISR mandatory without PSRAM comes with the first such env (stage 5, KC868-A8) | native tests. **With a build order:** testy 167 (receive-only bench check: frames decoded, nothing transmitted), 171 |
-| 1d-1 – **done 2026-10-24, 0.5.21** (commits on `op/tfbus`: `f5d6317a`–the CHANGELOG commit after it; lib only, no build) | `lib/tfbus/tfbus_smartpanel` model (requests, blocks incl. boot block A, NO CLU and the reboot on CLU return, DL, page/key/display/free-draw logic, operator sensor values, flash-copy codec, `SmartPanelSnap` fill) + tests; two `tfbus_link` hooks: `Module::on_rx_activity()` (the `prox_invalidate()` call that SP `tfb_rx_byte` 0x64d8 makes on every byte from the 4th of a frame to the own address or broadcast) and `Module::on_contact()` (reboot on CLU return); deviations A-113 (SP part), A-116 (sensors, buzzer), A-118, I-35 | native: every SPP row covered; trace replay of the stage-0 SP captures (exclusions of §8.1); coverage ≥ 90/80 % |
-| 1d-2 – **code done 2026-10-24, 0.5.21** (commits on `op/tfbus`: `47db521d`–the CHANGELOG commit after `f1830372`; built, bench tests wait for the operator) | transmitting per type (SmartPanel only; other types stay listen-only), the model in the `tfbus` task (no `tfmod` yet; `link.poll()` skipped while the model's main loop is blocked, Z-820), NVS store of the flash copy, settings `tfbus_temp_c`/`tfbus_light`, SP status/API/dashboard, the Touch-LCD-4.3 tfbus env (moved from stage 5) with the service UI, PC master replay options | **Build (standing order for tfbus stages):** LCD-4.3 tfbus, RS485-CAN tfbus and full, lite KC868-A8, `check_symbols`. **Operator:** testy 172 part A (the transmit part of 167: bench 8.2 with the PC master, latency criteria on the sniffer) and 171.2 (bias, C13) |
-| 1d-3 – **code done 2026-10-24, 0.5.21** (commits on `op/tfbus`: `069577d8`–the close commit after `95ddfc88`; built, bench tests wait for the operator) (same task; operator 2026-10-24: the real SmartPanel screen already in 1d) | the stage-4 SmartPanel screen in the tfbus image: rule 17 allows `smartpanel` with `tfbus_slave` and no `lua`, `features.py` screen entry split from the CLU glue, `assets` on; snapshot hand-off model → `ui` (PSRAM double buffer, atomic sequence in SRAM; the model never touched from `ui`); touch → model through a queue to the `tfbus` task (quarters, swipes as gestures, touch, thermostat icon width); service UI fallback; deviations A-117 and swipes | native tests of the rule, the hand-off and the input codec. **Build:** as 1d-2 plus the full LCD-4.3 image. **Operator:** testy 172 part B (screen) |
-| 1e | proximity from touch presence through the module's averaging and detection rule (`proximity_measure_start`/`proximity_sample`), and the IR gesture classifier path (`gest_classify`) for a board with an IR sensor; their deviation entry | **With a build order:** testy 168 on the house bus with the house CLU (Q11; OM configuration sent by the operator) |
-| 2a | `lib/tfbus/tfbus_io8` + tests (reuse `din_module_filter`, all §4.2.4 DL details); deviation A-114 | native as §8.1; IO8 trace replay byte-equal; 0x0A vectors (record `type byte_nr bit_nr data`, the CLU writes bit_nr 1, dump 349010–349017): `0A 05 01 02 1E 00 00 00` (SwitchOff(300) on ch 1 → off now, on after 300 ms), `0A 05 01 10 14 00 00 02` (Switch(200) on ch 4 → toggle now and back after 200 ms), time 0 permanent, a SET_OUT cancels, one ACK per record |
-| 2b | `src/tfbus/io` for IO8: sampling every 5 ms (Q14), relay writes (direct), DL group NVS, the IO8 board variant; deviation I-34 | **With a build order:** testy 169 on the house bus (Q11) |
-| 3a | `lib/tfbus/tfbus_din_mini` + tests (DFM filter, replay, no queuing in DL, NACK rules, hub records); deviations A-115, MINI 5 ms sampling (Q14) | native; trace replay with exclusions; 1-Wire vectors from `docs/tf-bus/seria4/e000001.bin`: `AA 00 16 04 00 01 01 00 0B 03 00 00 EE 00 0D 02 00 00 01 …` (value 23.8 °C then state 1 in one reply after FORCEASK); sensor loss → `0D idx 00` only; return → value then state 1 in one reply; FORCE_GET_STATUS without 1-Wire records |
-| 3b | MINI glue, `tfow` 1-Wire task, A2v3 tfbus variant (Wi-Fi on) | **With a build order:** testy 170 on the house bus (Q11) |
-| 4 | Final pass: `docs/zgodnosc.md` ratio table, `docs/api.md`, register check that every deviation is entered | supervisor review |
-| 5 | tfbus envs of the other boards (Q5), including the IRAM UART ISR + IRAM transmit guard for KC868-A8 (mandatory without PSRAM, Q3): DevKitC (IO8, MINI; external converter), KC868-A2v3 (MINI; Wi-Fi on), KC868-A8 (IO8, MINI; external converter pins in its board files; IRAM ISR mandatory, so after the 1c ISR work) – each a `kVariant_<id>_tfbus`, `ClassSpec`, `TfbusSpec` and env | per board: `check_targets.py` green; with a build order: image size into `docs/targets.md` |
+| `waveshare-s3-rs485can-n16r8-tfbus` | 1 566 345 B | 29,9 % |
 
-## 10. Open questions and capture list
+Dla porównania obraz pełny tej płytki ma 2 662 429 B.
 
-### 10.1 Operator questions
+| Płytka | RS-485 | Oferowany typ modułu | Uwagi |
+|---|---|---|---|
+| Waveshare ESP32-S3-Touch-LCD-4.3 | na płytce, automatyczny kierunek, tylko A i B | `SMART_PANEL_FM_4` | ekran zajmuje większość GPIO, wolny jest tylko GPIO6; środowisko nie jest budowane |
+| Waveshare ESP32-S3-RS485-CAN | na płytce, DE na GPIO21 (R22 podciąga DE, rozdz. 2, R-L6) | `DIGITAL_INPUT_MINI_FM` | bez ekranu; 14 wolnych GPIO to za mało na `IO_MODULE_DIN_8` (16 linii) |
 
-The questions are ordered by what blocks stage 1a first. The recommended answer is in bold. Q1–Q4, Q6, Q7, Q11, Q12,
-All questions Q1–Q15 are answered (2026-10-23).
+Obraz TF-Bus jest kompilowany i objęty testami automatycznymi. Nie sprawdzono go na magistrali z prawdziwym CLU.
 
-1. **Q1 – how the variant is built. ANSWERED 2026-10-23:**
-   - every board can offer the classes lite, full and tfbus;
-   - a board without PSRAM offers only lite and tfbus;
-   - a board without native RS-485 needs an external converter for tfbus.
+## 7. Odstępstwa od oryginalnych modułów
 
-   Design: per-class feature sets selected through `OPENCLU_VARIANT` (§1.3). Built in stage 1a.
-2. **Q2 – supervisor task slots. ANSWERED 2026-10-23:** option (a). Raise `kMaxTasks` and bump the `RtcDiag`
-   version, append-only (§5.3). Done in stage 1c.
-3. **Q3 – chip class. ANSWERED 2026-10-23 (follows from Q1):** plain ESP32 without PSRAM is allowed. On it the IRAM
-   UART ISR and the IRAM transmit guard are mandatory. S3 + PSRAM boards may use the task path first (§5.4).
-4. **Q4 – module type selection. ANSWERED 2026-10-23:**
-   - one tfbus image per board;
-   - the module type is the setting `tfbus_module` (web/API, restart after a change);
-   - the board limits the offered types (SmartPanel only with a display, IO8/MINI only with enough I/O);
-   - all offered models are compiled in (§5.1, §5.5).
-5. **Q5 – boards. ANSWERED 2026-10-23 (operator):** tfbus is built on **all** boards, one tfbus env per board
-   (Q1/Q4).
-   - Each board offers the module types its hardware allows:
-     - SmartPanel needs a display;
-     - IO8 needs 8 DIN + 8 DOUT (e.g. KC868-A8 through its expanders);
-     - MINI needs 2 DIN + 1-Wire.
-   - A board without native RS-485 needs an external converter, whose pins are board facts.
-   - On ESP32 without PSRAM the IRAM ISR is mandatory.
-   - The per-board table is in §6. The tfbus envs of the boards other than the RS485-CAN are stage 5 (§9).
-6. **Q6 – additions to approve (ch. 1). APPROVED 2026-10-23 (operator):** the Wi-Fi web/API/OTA interface (A-120),
-   the configurable line rate (A-121) and the transmit guard (A-119). Their `docs/odstepstwa.md` ch. 1 entries are
-   written in the stage that introduces each feature.
-7. **Q7 – serial number. ANSWERED 2026-10-23 (operator):** a settings field; the default is the low 32 bits of the
-   MAC; it is never a real module's SN. Shown on the dashboard.
-8. **Q8 – DE at power-on. ANSWERED 2026-10-23 (operator):**
-   - The operator replaces R22 on the RS485-CAN with a pull-down to GND (about 10 kΩ) before any live-bus test.
-   - The firmware keeps the early DE drive-low and `gpio_hold_en` anyway (R-L6, stage 1a `tfbus::start()`).
-   - On boards with automatic direction, the idle state at power-on is checked in testy 171.
-9. **Q9 – wiring, supply and termination. ANSWERED 2026-10-23 (operator):**
-   - The module is powered from the TF-Bus 24 V through a 24 → 5 V converter, like the original. It shares a common
-     ground with the CLU, and its termination is off.
-   - A board that takes 24 V directly (RS485-CAN: 7–36 V on J2) needs no converter. Its isolated RS-485 side gets
-     the bus GND on SGND.
-   - **Touch-LCD-4.3:** its RS-485 connector has only A/B, so the common ground comes through the converter's
-     supply ground.
-   - **The Touch-LCD-4.3 is not isolated:** while it is on the bus, its USB must not be connected to a mains-powered
-     PC. Use a battery-powered computer or an isolated USB adapter for the console.
-10. **Q10 – fast reply path. ANSWERED 2026-10-23 (operator):** approved as the fallback on S3 + PSRAM.
-    - The high-priority `tfbus` task on core 1 comes first.
-    - The IRAM UART ISR that parses and replies, with a `portMUX` spinlock instead of a mutex, is used only if the
-      bench measurement (§8.2) exceeds p99.9 ≤ 2 ms.
-    - On ESP32 without PSRAM the IRAM ISR is mandatory (Q3).
-    - When the ISR path is used, the exception to CLAUDE.md §2 "no locks in ISRs" is written into
-      `docs/architektura.md` in the same change.
-11. **Q11 – a real CLU for acceptance. ANSWERED 2026-10-23 (operator):** the acceptance tests run on the house bus
-    with the house CLU. The operator sends the OM configuration himself, at his own risk. Agents never send OM
-    configuration and never use TFTP to the real CLU (`CLU100000002` stays openClu's emulated identity only).
-12. **Q12 – SmartPanel identity. ANSWERED 2026-10-23 (operator):** report 7.0.6 / fwApiVer 7 (OM has `fv07_03`),
-    so identity and behaviour match. This reverses P-3 (operator 2026-10-13: hwVer 1, fw 6.1.8, fwApiVer 6) for the
-    tfbus image only; the full image keeps P-3. The operator re-discovers the module in OM.
-13. **Q13 – SmartPanel display, sensors and buzzer. ANSWERED 2026-10-23 (operator):**
-    - The Touch-LCD-4.3 comes first (existing UI).
-    - Temperature and light are operator values in the settings (`tfbus_temp_c`, `tfbus_light`).
-    - No buzzer. This is a deviation, entered with A-116 in stage 1d-1 (operator 2026-10-24: "in this stage").
-    - The OLED 128×64 + piezo build comes later.
-14. **Q14 – input sampling period. ANSWERED 2026-10-23 (operator):** every 5 ms in tfbus mode for every module type
-    (`tfmod`). IO8 is unchanged (its own 5 ms); MINI goes from 2 ms to 5 ms, a deviation approved by the operator and
-    entered in `docs/odstepstwa.md` in stage 3a. A-108 (10 ms grid) does not extend to tfbus.
-15. **Q15 – MINI identity and sensors. ANSWERED 2026-10-23 (operator):** report fwVer 1.1.10 / hwVer 2 as the
-    production module does, with the 1.1.4 behaviour (A-115), and up to 20 1-Wire sensors per hub (as A-30; the
-    original 1.1.4 takes 2 – a deviation entered with A-115 in stage 3a).
+Pełne opisy są w [odstepstwa.md](odstepstwa.md).
 
-### 10.2 Protocol facts the RS-485 captures must settle
+| # | Odstępstwo |
+|---|---|
+| A-112 | DE jest zwalniane po ostatnim bicie stopu (sprzętowy tryb RS-485), a nie 1 znak za wcześnie (DFM) ani 1,6 znaku za późno (IO8) |
+| A-113 | RESET 0x07 i powrót CLU po stanie NO CLU to reset protokołu do stanu po włączeniu, bez restartu układu; Wi-Fi i strona WWW zostają |
+| A-116 | SmartPanel: temperatura i światło to wartości z ustawień, przepuszczone przez oryginalną regułę próbkowania i raportowania; brak brzęczyka |
+| A-117 | SmartPanel: ekran LCD 800×480 z powiększeniem ×3 i skórką zamiast OLED 128×64; pola dotykowe zamiast klawiszy pojemnościowych; LED rysowane na ekranie |
+| A-118 | SmartPanel: kopia konfiguracji w NVS zamiast we flashu modułu; ta sama zawartość i reguła zapisu |
+| A-119 | Strażnik nadawania: dodatek, który w normalnej pracy nie działa |
+| A-120 | Interfejs konfiguracji i podglądu przez Wi-Fi (strona WWW, API JSON, OTA, dziennik); oryginalne moduły mają tylko RS-485 |
+| A-121 | Prędkość linii jest ustawieniem (domyślnie 115200) |
+| A-122 | Odpowiedź zaczyna zadanie po zdarzeniu UART (około 0,2–2 ms), a nie przerwanie (około 0,35 ms); zawsze poniżej 20 ms |
+| A-126 | SmartPanel: rysowanie nie czeka na koniec sygnału dźwiękowego ani pomiaru podczerwieni, bo ich nie ma |
+| A-127 | SmartPanel: gesty LEFT i RIGHT pochodzą z przesunięć palcem; UP i DOWN nie są przekazywane |
+| I-33 | Brak aktualizacji firmware przez magistralę: na 0xFD cisza, bez trybu bootloadera; FA–FE ignorowane |
+| I-35 | SmartPanel 0x11 / 0x12: bity wyjść 5–7 są zapisywane, ale takich wyjść nie ma |
 
-Use sniffer 0.5.18, `docs/testy.md` 166. First house-bus capture 2026-10-23: `docs/tf-bus/README.md`, F-108 … F-117.
+To nie są odstępstwa i nie należy ich „wyrównywać”:
 
-**Closed by the capture:**
+- IO8 porzuca adres po 10 s, DFM nigdy, SP restartuje się po powrocie CLU (odtworzone jako A-113),
+- `SwitchOff(t)` w oryginalnym IO8 kończy się stanem włączonym.
 
-| # | Fact | Result |
-|---|---|---|
-| C1 | Line rate and format (Z-804) | 115200 8N1, 0 XOR errors (F-108, L3) |
-| C2 | Record command byte (Z-504) | every command and the configuration in 0xF0 record frames, one ACK per frame (F-111, §3.5) |
-| C3 | Reply latency of the originals | 0.30–0.43 ms, dimmers up to 4.7 ms; pauses inside frames (Z-808, L11, L12); framer tests V28 and the split dimmer reply |
-| C4 | Poll period and gap | round robin 1 → 24, 131 ms per address, retries 21 / 33 ms, at most 3 (F-109, F-110, L13, L14) |
-| C5 | Start-up sequence | restart and OM discovery sequences (F-116, F-117, §3.2); differences from the 5.13.02 code in Z-812 |
-| C11 | Unsolicited frames while the CLU runs | none in 1105 s (F-109), none in the 20.9 h series 2 run (README §11.5) and in the 27.8 h series 5 run (its 5 orphan replies are the capture start and the 4 split master frames, README §13.4) |
-| C12 | FORCEASK collision | all modules ACK at once; the CLU repeats FORCEASK 20 ms later until one clean ACK (F-116) |
+## 8. Testy
 
-**Still open:**
+### 8.1 Testy na komputerze
 
-| # | Fact | Why |
-|---|---|---|
-| C6 | SmartPanel (the house panels run 6.1.8): real block A bytes 8–9, the use of 0x03/0x05/0x06/0x11/0x12 and 0x31 sub 0x1D; the CLU's answer to the group read 0xFE: **answered from the code 2026-10-25** (5.15.12 and the production 5.15.24 send one 0x13 with marker 7 and 7 LE16 values; value order read in the 5.15.24 image: Mode, State, CurrentTemp, TargetTemp, PointValue, ControlOutValue, ControlDirection; §4.1.3; `COO` objects Z-851), still not seen on the bus (the house panels never send 0xFE); object request and 0x13 layout: get answered, set/execute not (code, §4.1.3; Z-810) | §4.1 |
-| C7 | MINI: SETLOCADDR hub record and 1WIRE_DISC seen on the hubs (F-116); state record `0D 02 00 idx state` seen (MINI 23 state 1 with its sensor, LED_RGBW_FM 24 state 0 without one, only after a start; README §12, Z-824); still open: record order on a sensor return, voltage threshold, the MINI's 0xF9 reply bytes (Z-813: production versions differ from the analysed images); state record rules explained from DFM 1.1.4 and the start-up FORCEASK (Z-824 closed); still open: MINI 1.1.10 with no sensor (DFM 1.1.4 sends nothing, LED_RGBW_FM sends state 0) | §4.3, Q7 |
-| C8 | IO8: BLINK record bytes for `Switch(t)` / `SwitchOff(t)` (STATUS with DI + DO, supply only on change: F-112); record 0x0A seen live twice (ACKed) but its bytes were not kept (Z-825); requirement entered in §4.2.2 and the stage 2a acceptance (2026-10-25) | §4.2 |
-| C9 | DL: F1 broadcasts when the CLU is off (groups, values, timing 200 ms); not in the capture | §4.2.4, §4.3 |
-| C10 | DE timing of the originals: last byte complete or cut (DFM early release, hypothesis) | A-112 |
-| C13 | Bus idle level and bias without an active driver (automatic-direction boards) | §2.1 |
-| C14 | Module loss and re-attach: **rules read in the CLU asm 2026-10-25** (§2.2: replay up to 3, detach on the 4th missed window, SETLOCADDR re-attach next two rounds then every 3 s, `D_EV_RECONNECTED` and the settings re-sent; FORCE_GET_STATUS only from telnet, no PING); still to be seen on 5.15.24: a detach and a re-attach (bench 8.2 or house bus 8.3 step 7; Z-835); series 5: no detach in 27.8 h | §2.2, §3.2 step 5, L13 |
+Katalog `test/native/tfbus/`, uruchamiane przez `pio test -e native`:
 
-## Change log of this verification (2026-10-25)
+| Test | Zakres |
+|---|---|
+| `test_tfbus_framer` | XOR, tabele długości, ramkowanie rekordów, limity 30 i 32 B, ponowna synchronizacja (śmieci, `AA AA`, zły XOR w środku strumienia, połówka ramki, własne echo) |
+| `test_tfbus_seek` | formuły szczeliny SEEK |
+| `test_tfbus_link`, `test_tfbus_link_rules`, `test_tfbus_link_hooks` | nadawanie adresu i NACK, reguły kontaktu dla każdego typu, utrata adresu po 10 s (IO8), wejście w DL po 5 s, rekordy (w tym `byte_nr` 3 dla 0x0B i 2 dla 0x0D) |
+| `test_tfbus_owner` | sekwencje CLU z rozdz. 2.2: powtórzone żądanie dostaje odpowiedź ponownie, start skonfigurowanego CLU daje dokładnie jedną odpowiedź na ramkę, przeterminowane żądania |
+| `test_tfbus_guard` | strażnik nadawania, okno odpowiedzi, górna granica czasu nadejścia, kolejka ramek |
+| `test_tfbus_stats`, `test_tfbus_status` | liczniki, opóźnienia, JSON stanu |
+| `test_tfbus_handoff` | przekazanie obrazu ekranu i kodek dotyku |
+| `test_tfbus_smartpanel*` | model SmartPanelu: każde podpolecenie 0x31, kolejność i kasowanie bloków A, B, C, ACK w spoczynku, odrzucenie drugiego bloku C, reguła zakończenia konfiguracji, wejście i wyjście z NO CLU, DL, cykl termostatu z odpowiedzią grupową w układzie 5.15.24 i w formie 5.13.02 |
+| `test_tfbus_smartpanel_replay` | odtworzenie przechwyconego ruchu: model dostaje ramki CLU wysłane do prawdziwego panelu, a jego odpowiedzi są porównywane z prawdziwymi |
 
-Checked against DUMP (asm), N12, the recovered 5.15.24 export (op/clu-annotate) and CAP; C/H marks as in the header.
+W odtwarzaniu ruchu SmartPanelu (panele z instalacji mają firmware 6.1.8, model 7.0.6) z porównania wyłączone
+są: odpowiedź na GET_VER i na SEEK (bajt fwApiVer), ruch termostatu różniący się między 6.x a 7.0.6 (odczyt
+grupowy 0xFE), wartości czujników w bloku A (A-116) i bajty 8–9 bloku A. Każda inna odpowiedź musi być zgodna
+co do bajtu.
 
-- Header: sources DUMP, N12, CAP; 5.13.02 vs 5.15.12 coverage note (core not in N12, Z-835). Corrected the same day:
-  production is 5.15.24 (N24 added, captures relabelled; re-check of §2.2, §3.4, §3.5, §4.1.3, §4.3.2 in N24).
-- §2 L6, L7, L11, L13, L14, L15: CLU frame limits (master ≤ 32 B, reply ≤ 32 B, dump 347199, 381865), CLU parser
-  drops, no CLU inter-byte time-out and no RX queue flush, retry = replay of the last frame, FORCEASK repeat
-  explained, FORCE_GET_STATUS/PING senders.
-- R-L3: one reply per request frame (CLU has no sender check), replayed requests re-applied. R-L4: hard limit = reply
-  complete within 20 ms of the request's TX end.
-- New §2.2: CLU task loop, receive window, reply handling, retry/detach, re-attach, `D_EV_RECONNECTED`, command
-  scheduling (dump 347317-355190, 276419-276471).
-- §3.2: SETLOCADDR reply evaluation (ACK / hub record / other data / NACK), discovery SETLOCADDR retries, SEEK round
-  end rule (explains the 3 captured rounds, Z-812), GET_VER filter, FORCEASK point; re-attach timing; mechanism of
-  the configured start (Z-812).
-- §3.4: CLU checks of the 2.0 status records; 0x0B/0x0D `byte_nr` ASSERT halts the CLU (dump 378700, 378794,
-  N12:149894, 149932); bootloader rule of a status reply.
-- §3.5: one record per frame for IO8/MINI objects (5.13.02, 5.15.12 and 5.15.24), record bytes as the CLU writes them.
-- §4.1.3: SmartPanel on the 1.0 path, key/sensor/block dispatch, object request answers, 5.15.12 / 5.15.24
-  group-read reply layout and value order (N12:127598-127810, ann:140075-140234), reply need of the configuration
-  frames.
-- §4.3.2: hub record check, 1WIRE_DISC limit 24 per hub and end rule, no CLU value request, CLU reaction to 0x0D.
-- §3.7, §8.1, §8.3: re-attach timing, new native test items, expected re-attach sequence.
-- §10.2 C6 and C14 answered from the code (bus sightings still open).
+Wektory testowe powstają z przechwyconego ruchu narzędziami `tools/tfbus-sniff/` (`decode.py`,
+`make_vectors.py`, `make_sp_vectors.py`).
 
-## Change log: capture series 5 (2026-11-02)
+### 8.2 Test na stole
 
-House-bus capture `docs/tf-bus/seria5/` (README §13): start-up configuration, then 27.8 h steady state.
+Prawdziwe CLU nie jest potrzebne. Zestaw:
 
-- Header: CAP covers series 5.
-- §2 L11, L12, L13: CLU pauses of ≈ 175–190 ms inside a master frame, answered by the modules; reply head damage
-  of the fastest originals (Z-928); replays 21.0 / 33.0 ms, late replays 1.1 s after a CLU pause, no detach.
-- R-L2 corrected (no 13 ms limit: pauses up to ≈ 190 ms seen), R-L3 late replays, R-L4 no benefit below ≈ 0.3 ms;
-  §5.4 pause figure corrected.
-- §2.2, §3.3, §3.5: detach margin, poll period over 27.8 h, one-record frames to IO8/MINI again.
-- §4.1.3: runtime traffic to a SmartPanel; §4.1.4: configured values of panel 5.
-- §4.3.3: MINI 1.1.10 sent no supply record (Z-929).
-- §7: no new candidate; §10.2 C11, C14 updated.
+- płytka z obrazem TF-Bus,
+- **master na komputerze**: `tools/tfbus-master/` (Python) steruje adapterem USB–RS485 i odtwarza ramki CLU
+  z przechwyceń (RESET, SEEK, SETLOCADDR, cykl STATUS, rekordy, rozgłoszenie FORCEASK),
+- drugi odbiornik na tej samej parze przewodów do pomiaru czasu odpowiedzi.
+
+Kryteria:
+
+- bajty odpowiedzi równe przechwyconym (z wyłączeniami z rozdz. 8.1),
+- początek odpowiedzi w 99,9 % przypadków ≤ 2 ms, maksimum < 15 ms na 100 000 odpytań przy otwartej stronie
+  WWW, także podczas pobierania OTA i wielokrotnego zapisu ustawień,
+- żadnego nadawania bez żądania, poza odpowiedzią na SEEK, ramkami DL i odpowiedziami na rozgłoszenia (R-L3),
+- żadne echo własnej ramki F1 nie trafia do modelu (R-L5),
+- DE niskie podczas włączania, resetu, OTA i restartu po awarii,
+- na płytkach z automatycznym kierunkiem: bity 1 czytelne dla drugiego odbiornika z rezystorami polaryzującymi
+  i bez nich (rozdz. 2.1).
+
+### 8.3 Próba z prawdziwym CLU
+
+Podłączenie do magistrali działającej instalacji robisz na własne ryzyko. Kolejność:
+
+1. Test na stole (8.2) zaliczony. Na RS485-CAN rezystor R22 zastąpiony ściągającym do masy (R-L6). Terminacja
+   wyłączona, polaryzacja według rozdz. 2.1.
+2. Podłącz openClu do magistrali przy wyłączonym CLU. Okablowanie i zasilanie według rozdz. 2.1.
+3. Włącz CLU. Strona Status powinna pokazać: adres nadany, kontakt z CLU poniżej 1 s, 0 błędów XOR, jedną
+   policzoną odpowiedź na rozgłoszenie (FORCEASK), jeśli typ modułu na nie odpowiada.
+4. W OM wykryj moduły. Powinien pojawić się nowy moduł z ustawionym numerem seryjnym, typem i wersją według
+   rozdz. 3.1.
+5. Dodaj moduł do projektu, przypisz mu proste działania (strony SmartPanelu) i wyślij projekt do CLU.
+6. Sprawdź SmartPanel: wszystkie typy stron, teksty, ikony, rysowanie swobodne, stronę termostatu, tryby LED.
+7. Odłącz A i B na 6 s: moduł wchodzi w stan NO CLU. Po podłączeniu CLU adresuje go ponownie (rozdz. 2.2):
+   3 powtórzenia utraconego STATUS, potem SETLOCADDR ze starym indeksem w dwóch następnych rundach i co 3 s
+   dalej; po ACK jedna odpowiedź na STATUS, a potem ustawienia każdego obiektu modułu.
+8. Zaktualizuj openClu przez OTA: ta sama ścieżka ponownego adresowania.
+9. Zresetuj CLU z OM: rozgłoszony RESET, ponowne wykrycie, ten sam adres.
+
+## 9. Czego nie ma
+
+- **Model `IO_MODULE_DIN_8`.** Rozdział 4.2 opisuje tylko protokół oryginału. Typ `io_din8` istnieje jako wartość
+  ustawienia, ale żadna płytka go nie oferuje.
+- **Model `DIGITAL_INPUT_MINI_FM`** razem z hubem 1-Wire. Rozdział 4.3 opisuje tylko protokół oryginału. Obraz
+  `waveshare-s3-rs485can-n16r8-tfbus` oferuje ten typ, ale bez modelu tylko nasłuchuje (rozdz. 5.1).
+- **Tryb DL dla modułów TF-Bus 2.0** (rozgłoszenia F1) – należy do brakujących modeli.
+- **Wykrywanie zbliżenia i gesty UP/DOWN w SmartPanelu.** Ekran przekazuje modelowi tylko dotyk klawiszy
+  i przesunięcia w lewo i w prawo.
+- **SmartPanel na ekranie OLED 128×64** i brzęczyk.
+- **Obrazy TF-Bus dla pozostałych płytek** (DevKitC, KC868-A2v3, KC868-A8) oraz własna obsługa przerwania UART
+  w IRAM, potrzebna na płytkach bez PSRAM (rozdz. 5.4).
+- **Aktualizacja firmware przez magistralę** (I-33).
+
+## 10. Otwarte kwestie protokołu
+
+Rozstrzygnięte pomiarem:
+
+| Fakt | Wynik |
+|---|---|
+| Prędkość i format linii | 115200 8N1, 0 błędów XOR (F-108, L3) |
+| Bajt polecenia rekordowego | każde polecenie i konfiguracja w ramkach rekordowych 0xF0, jeden ACK na ramkę (F-111, rozdz. 3.5) |
+| Opóźnienie odpowiedzi oryginałów | 0,30–0,43 ms, ściemniacze do 4,7 ms; przerwy w środku ramek (L11, L12) |
+| Okres odpytywania i przerwy | po kolei 1 → 24, 131 ms na adres, powtórzenia 21 / 33 ms, najwyżej 3 (F-109, F-110) |
+| Sekwencja startu | restart CLU i wykrywanie z OM (F-116, F-117, rozdz. 3.2) |
+| Ramki bez żądania podczas pracy CLU | żadnej w 1105 s, 20,9 h ani 27,8 h |
+| Kolizja FORCEASK | wszystkie moduły odpowiadają ACK naraz; CLU powtarza FORCEASK co 20 ms do pierwszego czystego ACK (F-116) |
+
+Nadal otwarte:
+
+| Fakt | Stan |
+|---|---|
+| SmartPanel: rzeczywiste bajty 8–9 bloku A; użycie żądań 0x03, 0x05, 0x06, 0x11, 0x12 i podpolecenia 0x1D ramki 0x31 | nieznane |
+| SmartPanel: odpowiedź CLU na odczyt grupowy 0xFE | układ znany z kodu 5.15.24 (rozdz. 4.1.3), nie widziany na magistrali, bo panele 6.1.8 nie wysyłają 0xFE |
+| MINI 1.1.10: kolejność rekordów po powrocie czujnika, próg zgłaszania napięcia, bajty odpowiedzi na 0xF9, zachowanie bez czujnika | nieznane; wersje w instalacji różnią się od analizowanych obrazów |
+| IO8: bajty rekordu BLINK dla `Switch(t)` i `SwitchOff(t)` | rekord 0x0A widziany na magistrali dwa razy (potwierdzony ACK), bajtów nie zachowano |
+| DL: rozgłoszenia F1 przy wyłączonym CLU (grupy, wartości, czas 200 ms) | nie przechwycono |
+| Czas zwalniania DE w oryginałach | hipoteza (L4) |
+| Poziom spoczynkowy i polaryzacja magistrali bez aktywnego nadajnika | nie sprawdzono (rozdz. 2.1) |
+| Odłączenie i ponowne przyłączenie modułu w CLU 5.15.24 | reguły znane z kodu (rozdz. 2.2), na magistrali nie widziane |

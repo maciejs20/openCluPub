@@ -25,4 +25,9 @@ StartStep start_step(bool read, bool service_decided, bool service_mode, bool st
 // or after `limit_ms` (a plugin start that hangs does not keep Grenton off).
 bool grenton_may_start(bool plugins_on, bool plugins_ready, uint32_t since_ms, uint32_t now_ms, uint32_t limit_ms);
 
+// Whether the network lets Grenton start in a normal start that began at `since_ms` (wrap-safe against `now_ms`,
+// operator 2026-11-17): when the uplink (Wi-Fi or LAN) has an address (`uplink_up`), or after `limit_ms` without
+// one (a board with no reachable network still runs its project).
+bool grenton_net_ready(bool uplink_up, uint32_t since_ms, uint32_t now_ms, uint32_t limit_ms);
+
 } // namespace net_uplink

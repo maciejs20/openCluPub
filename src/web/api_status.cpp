@@ -42,6 +42,7 @@
 #include "core/boot_marker/boot_marker.h"
 #include "core/config_store.h"
 #include "core/cpu_load.h"
+#include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/psram.h"
 #include "core/log.h"
@@ -957,6 +958,9 @@ void release_status_cache(void *)
   // Empty while invalid, only "busy" when the result lock stayed busy (Z-165); the request keeps the sampling
   // running (Z-200).
   cpu_load::fill_cpu(d["cpu"].to<JsonObject>(), cpu_core_label);
+  r.put();
+  // Flash writes per writer since start (espPlatform contract section 22): wear estimate, match with stalls.
+  flash_writes::fill(d["flash_writes"].to<JsonObject>());
   r.put();
   supervisor::fill_tasks(d["tasks"].to<JsonArray>());
   r.put();

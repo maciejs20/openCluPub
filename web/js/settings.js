@@ -11,6 +11,7 @@ var FIELD_NAMES = {
   hostname: 'nazwa openClu', wifi_ssid: 'sieć Wi-Fi', wifi_pass: 'hasło Wi-Fi',
   time_zone: 'strefa czasowa', ntp_server: 'serwer czasu', screen_off_s: 'wygaszanie ekranu',
   deep_sleep_auto: 'automatyczne usypianie', deep_sleep_s: 'czas do uśpienia', wake_interval_s: 'budzenie timerem',
+  cpu_clock: 'taktowanie procesora',
   clu_sn: 'numer seryjny CLU', clu_pass: 'Secret Key',
   clu_identity: 'tożsamość w Object Managerze',
   ip_mode: 'tryb adresu IP', ip_addr: 'adres IP', ip_mask: 'maska podsieci', ip_gw: 'brama domyślna',
@@ -281,6 +282,23 @@ async function loadConfig(quiet = false) {
         h('button', { type: 'button', class: 'link', text: 'Spróbuj ponownie', onclick: () => loadConfig() }));
     }
   }
+}
+
+// Clock range of the cpu_clock value "auto" (cpu_clock::kAutoMinMhz..kAutoMaxMhz of espPlatform): a read under auto
+// gives only the clock of that moment, so the hint names the range.
+var CPU_AUTO_RANGE = '80–240 MHz';
+
+// Hint under the CPU clock select from power of GET /api/status: "Teraz: auto (80–240 MHz)" under auto,
+// "Teraz: N MHz" for a fixed clock, "" without a known clock (no status yet or the state could not be read).
+function cpuClockHint(power) {
+  const p = power || {};
+  if (p.cpu_mode === 'auto') return `Teraz: auto (${CPU_AUTO_RANGE}).`;
+  return p.cpu_mhz ? `Teraz: ${p.cpu_mhz} MHz.` : '';
+}
+
+// Writes the CPU clock hint from the power section of the last status (called by status.js on every status).
+function refreshCpuClockHint(power) {
+  setText('cpu-clock-hint', cpuClockHint(power));
 }
 
 // Locks (`on`) or unlocks every group of the settings form; a disabled fieldset keeps the own disabled

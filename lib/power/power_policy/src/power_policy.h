@@ -215,6 +215,19 @@ ScreenProfileSteps screen_profile_steps(const ScreenProfile &last, const ScreenP
 // whose clocks are in effect (or being entered), `current` the CPU clock mode in effect.
 bool cpu_step(State state, bool boost, cpu_clock::Mode current, const ScreenProfileConfig &c, cpu_clock::Mode &out);
 
+// Clock mode of the cpu_clock setting text (1.11.0): "80", "160", "240", "auto"; false, `out` untouched, for any
+// other text (also nullptr).
+bool cpu_mode_from_setting(const char *text, cpu_clock::Mode &out);
+
+// Lower-power of two clock modes, order 80 < auto < 160 < 240 (auto may run between 80 and 240 MHz, so it draws
+// less than a fixed 160 or 240 and more than a fixed 80).  A value outside the enum counts as the highest.
+cpu_clock::Mode lower_power_cpu(cpu_clock::Mode a, cpu_clock::Mode b);
+
+// Clock sets with the CPU clock setting `setting` (op. 2026-11-15): the active CPU clock is the setting; the
+// screen-off one is the lower-power of the setting and `base.screen_off_cpu` (80 stays 80, 160/240 go to auto).
+// The pixel clocks come from `base` unchanged.
+ScreenProfileConfig with_cpu_setting(const ScreenProfileConfig &base, cpu_clock::Mode setting);
+
 // Delay of the backlight after a wake: the ST7262 start-up `settle_ms` is added only when the reset was
 // released in this transition; `on_delay_ms` (one frame drawn) is always waited.
 uint32_t wake_backlight_delay_ms(bool reset_released, uint32_t settle_ms, uint32_t on_delay_ms);

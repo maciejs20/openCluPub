@@ -5,6 +5,7 @@
 
 #include <atomic>
 
+#include "core/flash_writes.h"
 #include "core/log.h"
 #include "core/psram.h"
 
@@ -68,6 +69,10 @@ esp_err_t write_blob()
     err = nvs_commit(h);
   }
   nvs_close(h);
+  if (err == ESP_OK)
+  {
+    flash_writes::note("tfbus_store", s_len);
+  }
   return err;
 }
 

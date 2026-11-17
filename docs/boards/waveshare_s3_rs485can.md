@@ -1,35 +1,45 @@
 # Waveshare ESP32-S3-RS485-CAN
 
-Target `waveshare-s3-rs485can-n16r8` ([targets.md](../targets.md)); spec
-`src/bsp/boards/waveshare_s3_rs485can/board_spec.h`; hardware facts [HARDWARE.md](../../HARDWARE.md) ch. 5. Since
-0.5.14 only compiled, not run on the board yet (first flash: `docs/testy.md` 162).
+Specyfikacja: `src/bsp/boards/waveshare_s3_rs485can/board_spec.h`. Tabela celów, limity i piny dla wtyczek:
+[targets.md](../targets.md). Opis sprzętu: [HARDWARE.md](../../HARDWARE.md). Płytka jest tylko kompilowana i objęta
+testami automatycznymi; nie sprawdzono jej na sprzęcie.
 
-## Hardware
+## Środowiska
 
-- ESP32-S3R8 (8 MB octal PSRAM in the chip) + W25Q128JVSI 16 MB flash; power 7–36 V on J2 or 5 V on USB-C.
-- Pins for plugins: GPIO1/2 on J4, GPIO3–14 on P1 (2×10, 2.0 mm); GPIO3 is a strapping pin (input only); GPIO11–14
-  have only ADC2 (no analog input with Wi-Fi). Pin table with connectors: [targets.md](../targets.md).
-- Console UART0 only on P1-5 (TXD, GPIO43) / P1-7 (RXD, GPIO44), 3.3 V, no USB-UART bridge.
-- USB-C is the native USB only (USB-Serial-JTAG, GPIO19/20): flashing works over it; on the Mac the port is
-  `/dev/cu.usbmodem*`.
-- RS485: isolated SP3485 on J6 (A, B, SGND), TX GPIO17 / RX GPIO18 / DE GPIO21; 120 Ω terminator by jumper H2 (off by
-  default). CAN (TJA1051, J5, jumper H1) is not used.
-- RTC PCF85063 (0x51) on the internal I2C bus GPIO38/39, INT GPIO40; backup cell on J7 – only a rechargeable cell (the
-  board charges it from 3.3 V without a limit).
+| Środowisko | Rodzaj obrazu | Zastosowanie |
+|---|---|---|
+| `waveshare-s3-rs485can-n16r8` | pełny | emulacja CLU z Lua |
+| `waveshare-s3-rs485can-n16r8-ota` | pełny | to samo środowisko z wgrywaniem przez sieć |
+| `waveshare-s3-rs485can-n16r8-tfbus` | moduł TF-Bus | płytka jako moduł `DIGITAL_INPUT_MINI_FM` na magistrali TF-Bus prawdziwego CLU (UART1, TX 17 / RX 18 / DE 21) |
 
-## Firmware on this board
+## Sprzęt
 
-- No display: no `ui` task, `grenton` runs on core 1; no SMART_PANEL_FM_4 module (I-28).
-- Network: Wi-Fi station uplink, configuration AP as fallback.
-- RS485: plugin bus `rs485-1` `"uart":"board"` (UART1 with DE GPIO21), off in the factory configuration.
-- Test env `waveshare-s3-rs485can-n16r8-sniff` (0.5.18, passive TF-Bus sniffer): removed in 0.16.0 (op. 2026-11-15).
-  The production RS485 driver still releases a DE pad hold left by it.
-- RTC used (operator 2026-10-22, Z-776, `docs/odstepstwa.md` A-110): the system time is restored from the RTC at
-  start and written after every SNTP sync and `SetDateTime`; `/api/status` `time.source`, `hw.rtc`, `/health/ready`
-  check `rtc`.
-- Limits and stacks: the DevKitC values, provisional until the first board run.
+- ESP32-S3R8 (8 MB PSRAM octal w układzie) z pamięcią flash W25Q128JVSI 16 MB. Zasilanie 7–36 V na złączu J2 albo
+  5 V z USB-C.
+- Piny dla wtyczek: GPIO1/2 na złączu J4, GPIO3–14 na złączu P1 (2×10, raster 2,0 mm). GPIO3 to pin rozruchowy
+  i działa tylko jako wejście. GPIO11–14 mają tylko ADC2, więc przy włączonym Wi-Fi nie mierzą napięcia.
+- Konsola UART0 jest tylko na P1-5 (TXD, GPIO43) i P1-7 (RXD, GPIO44), poziom 3,3 V, bez mostka USB-UART.
+- USB-C to wyłącznie natywny port USB (USB-Serial-JTAG, GPIO19/20). Wgrywanie przez niego działa. Na macOS port
+  nazywa się `/dev/cu.usbmodem*`.
+- RS485: izolowany SP3485 na złączu J6 (A, B, SGND), TX GPIO17 / RX GPIO18 / DE GPIO21. Terminator 120 Ω załącza
+  zworka H2 (fabrycznie wyłączony).
+- CAN (TJA1051, złącze J5, zworka H1) nie jest używany.
+- Zegar RTC PCF85063 (adres 0x51) na wewnętrznej magistrali I2C GPIO38/39, przerwanie na GPIO40. Do złącza J7
+  wolno podłączyć tylko ogniwo ładowalne, bo płytka ładuje je z 3,3 V bez ograniczenia prądu.
 
-## Open hardware questions
+## Firmware na tej płytce
 
-- Z-778: GPIO21 (DE) is undriven while the board RS485 bus is off; whether the transceiver then holds the line is to
-  be measured (`docs/testy.md` 162.4).
+- Płytka nie ma wyświetlacza, więc nie ma zadania `ui`, a zadanie `clu` działa na rdzeniu 1. Moduł
+  `SMART_PANEL_FM_4` nie jest przyjmowany (I-28).
+- Sieć: Wi-Fi, z punktem dostępowym konfiguracji w razie braku sieci.
+- RS485: magistrala wtyczek `rs485-1` z `"uart":"board"` (UART1 z linią DE na GPIO21). W konfiguracji fabrycznej
+  jest wyłączona.
+- RTC (odstępstwo A-110): czas systemowy jest odtwarzany z układu przy starcie i zapisywany do niego po każdej
+  synchronizacji SNTP oraz po `SetDateTime`. Stan widać w `/api/status` (`time.source`, `hw.rtc`) i w
+  `/health/ready` (kontrola `rtc`).
+- Limity i stosy są takie jak na DevKitC.
+
+## Otwarte kwestie sprzętowe
+
+- GPIO21 (DE) nie jest sterowany, gdy magistrala RS485 płytki jest wyłączona. Nie sprawdzono na płytce, czy
+  nadajnik trzyma wtedy linię.

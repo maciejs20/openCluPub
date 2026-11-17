@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "clu_volume_owner.h"
+#include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "grenton/clu/files/store_path.h"
@@ -56,7 +57,12 @@ bool write_owner(const char *identity)
     return false;
   }
   file.close();
-  return LittleFS.rename(clu_volume_owner::kOwnerTmpPath, clu_volume_owner::kOwnerPath);
+  if (!LittleFS.rename(clu_volume_owner::kOwnerTmpPath, clu_volume_owner::kOwnerPath))
+  {
+    return false;
+  }
+  flash_writes::note("clu_files", n);
+  return true;
 }
 
 // True when `path` is a directory without entries.
@@ -120,6 +126,10 @@ bool swap_entry(const char *entry, const char *from, const char *to)
   {
     LOGE(kTag, "volumes: %s -> %s failed", new_stash, entry);
     return false;
+  }
+  if (a.remove_live || a.live_to_old || a.new_to_live)
+  {
+    flash_writes::note("clu_files", 0);
   }
   return true;
 }

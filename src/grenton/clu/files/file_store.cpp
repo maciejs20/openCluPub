@@ -23,6 +23,7 @@
 #include "app/app_config.h"
 #include "bsp/board.h"
 #include "core/file_close.h"
+#include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "cjson_print.h"
@@ -119,6 +120,17 @@ bool seek_walk(const char *path, size_t index)
   }
   return s_walk.next == index;
 }
+
+// Counts one write of `bytes` by the CLU file store in the flash write counter when `ok` (the rename or removal that
+// ends the write succeeded); returns `ok` unchanged.  grenton task.
+bool note_done(bool ok, size_t bytes)
+{
+  if (ok)
+  {
+    flash_writes::note("clu_files", bytes);
+  }
+  return ok;
+}
 } // namespace
 
 // Builds "/a/<name><suffix>" or "/m/<name><suffix>" in `dst`.  Returns false when it does not fit
@@ -158,6 +170,7 @@ public:
   bool begin() override
   {
     file_ = LittleFS.open(tmp_, "w");
+    bytes_ = 0;
     return static_cast<bool>(file_);
   }
 
@@ -168,7 +181,9 @@ public:
     {
       return file_ && len == 0;
     }
-    return file_.write(data, len) == len;
+    const bool ok = file_.write(data, len) == len;
+    bytes_ += ok ? len : 0;
+    return ok;
   }
 
   // Closes the temporary file and gives it the final name; true when the rename succeeded.  A failed commit removes
@@ -184,6 +199,10 @@ public:
     {
       LittleFS.remove(tmp_);
       LOGW(kTag, "tftp commit %s failed", final_);
+    }
+    else
+    {
+      flash_writes::note("clu_files", bytes_);
     }
     store_->recount();
     return ok;
@@ -211,6 +230,8 @@ private:
   File file_;
   char final_[kPathCap] = {};
   char tmp_[kPathCap] = {};
+  // Bytes appended since begin(), counted as one flash write at a successful commit.
+  size_t bytes_ = 0;
 };
 
 // `generated` produces the content of generated files; `user` is passed back to it.
@@ -298,7 +319,7 @@ bool FileStore::save_devices_json(const char *json, size_t size)
     LittleFS.remove("/devices.json.tmp");
     return false;
   }
-  return LittleFS.rename("/devices.json.tmp", "/devices.json");
+  return note_done(LittleFS.rename("/devices.json.tmp", "/devices.json"), size);
 }
 
 // Chunk reader over an open LittleFS file (`ud` is the File).
@@ -356,7 +377,7 @@ bool FileStore::keep_bad_user_storage()
   {
     return false;
   }
-  return LittleFS.rename(path, "/user-storage.bad");
+  return note_done(LittleFS.rename(path, "/user-storage.bad"), 0);
 }
 
 // Writes "/user-storage.txt.tmp" from `produce`, then renames it over the old file (atomic in LittleFS, Z-158;
@@ -373,13 +394,14 @@ bool FileStore::write_user_storage(StreamProducer produce, void *ud)
     return false;
   }
   const bool produced = produce(&file_chunk_write, &file, ud);
+  const size_t bytes = file.size();
   const bool ok = core_file::close_checked(LittleFS, file, "/user-storage.txt.tmp") && produced;
   if (!ok)
   {
     LittleFS.remove("/user-storage.txt.tmp");
     return false;
   }
-  return LittleFS.rename("/user-storage.txt.tmp", "/user-storage.txt");
+  return note_done(LittleFS.rename("/user-storage.txt.tmp", "/user-storage.txt"), bytes);
 }
 
 // Streams `name` of `volume`, or its temp `tmp_path` when only that one exists (task_loop::pick_temp_file).
@@ -425,13 +447,14 @@ bool FileStore::write_volume_replace(tftp::Volume volume, const char *name, cons
     return false;
   }
   const bool produced = produce(&file_chunk_write, &file, ud);
+  const size_t bytes = file.size();
   const bool ok = core_file::close_checked(LittleFS, file, tmp_path) && produced;
   if (!ok)
   {
     LittleFS.remove(tmp_path);
     return false;
   }
-  const bool renamed = LittleFS.rename(tmp_path, path);
+  const bool renamed = note_done(LittleFS.rename(tmp_path, path), bytes);
   recount();
   return renamed;
 }
@@ -456,6 +479,10 @@ bool FileStore::append_clu_log(const char *text, size_t len)
   const size_t end_written = ok ? file.write(reinterpret_cast<const uint8_t *>("\r\n"), 2) : 0;
   ok = ok && end_written == 2;
   file.close();
+  if (text_written + end_written > 0)
+  {
+    flash_writes::note("clu_files", text_written + end_written);
+  }
   // LOG.TXT is in volume a:, so the usage TFTP sees counts it; the bytes written are added instead of
   // walking the directory for every line (Z-104).
   usage_.appended(text_written + end_written);
@@ -641,7 +668,7 @@ size_t FileStore::remove_dir_files(const char *dir)
         {
           return 0;
         }
-        if (!LittleFS.rmdir(path))
+        if (!note_done(LittleFS.rmdir(path), 0))
         {
           LOGW(kTag, "rmdir %s failed", path);
           return 1;
@@ -660,7 +687,7 @@ size_t FileStore::remove_dir_files(const char *dir)
       }
       if (!sub)
       {
-        if (!LittleFS.remove(path))
+        if (!note_done(LittleFS.remove(path), 0))
         {
           LOGW(kTag, "remove %s failed", path);
           return 1;
@@ -707,7 +734,7 @@ size_t FileStore::remove_project_files()
     shell_close();
   }
   size_t failed = remove_dir_files("/a") + remove_dir_files("/m");
-  if (core_fs::present("/user-storage.txt") && !LittleFS.remove("/user-storage.txt"))
+  if (core_fs::present("/user-storage.txt") && !note_done(LittleFS.remove("/user-storage.txt"), 0))
   {
     ++failed;
     LOGW(kTag, "remove /user-storage.txt failed");
@@ -744,7 +771,7 @@ bool FileStore::write_file(tftp::Volume volume, const char *name, const char *da
     return false;
   }
   file.close();
-  const bool ok = LittleFS.rename(tmp_path, final_path);
+  const bool ok = note_done(LittleFS.rename(tmp_path, final_path), size);
   if (!ok)
   {
     // A failed rename must not leave the temporary file counting against the store.
@@ -812,7 +839,7 @@ bool FileStore::remove_file(tftp::Volume volume, const char *name)
   {
     return true;
   }
-  const bool ok = LittleFS.remove(path);
+  const bool ok = note_done(LittleFS.remove(path), 0);
   recount();
   return ok;
 }
@@ -833,7 +860,7 @@ bool FileStore::rename_file(tftp::Volume volume, const char *from, const char *t
   {
     LittleFS.remove(to_path);
   }
-  const bool ok = LittleFS.rename(from_path, to_path);
+  const bool ok = note_done(LittleFS.rename(from_path, to_path), 0);
   recount();
   return ok;
 }
@@ -999,7 +1026,7 @@ bool FileStore::save_label(tftp::Volume volume, const char *label)
     return false;
   }
   file.close();
-  return LittleFS.rename(tmp, path);
+  return note_done(LittleFS.rename(tmp, path), n);
 }
 
 // Reads the label text of `volume` into `dst` (NUL-terminated); false without a label.

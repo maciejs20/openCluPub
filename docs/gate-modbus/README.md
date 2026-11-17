@@ -1,60 +1,61 @@
-# CLU_GATE_MODBUS analysis
+# Analiza bramki CLU_GATE_MODBUS
 
-What the GATE MODBUS controller (hwType 0x12, hwVer 2, fwType 1, fwApiVer 0x578, firmware 1.4.1-2334) does, taken
-from the published OM interface files and the Grenton user manual. The firmware images are encrypted and are not
-analysed (Z-521). openClu's GATE mode (multi-board stages 28-31) is built from [modbus.md](modbus.md).
+Opis tego, co robi bramka GATE MODBUS (hwType 0x12, hwVer 2, fwType 1, fwApiVer 0x578, firmware 1.4.1-2334).
+Pochodzi z plików interfejsu dołączonych do Object Managera i z instrukcji użytkownika Grentona. Obrazy firmware
+bramki są zaszyfrowane i nie były analizowane. Na podstawie [modbus.md](modbus.md) powstał tryb GATE w openClu:
+po wybraniu tożsamości „Bramka Modbus” openClu przedstawia się jako `CLU_GATE_MODBUS` i obsługuje jej obiekty.
 
-## Sources
+## Źródła
 
-OM XML files live outside the repository in
-an OM 1.13.1 installation, `configuration/com.grenton.om/device-interfaces/`; the same rows,
-flattened, are in `docs/non-free/clu-firmware/api/clu-api-full.csv`. The manual is
-`docs/non-free/manual/grenton2-user-manual-en.md` (chapter XIV, lines 5790-7278; chapters XIII and XV only for the
-CLU object and the Timer shared by every GATE). Both are not free texts: `modbus.md` paraphrases them and copies no
-sentence or table.
+Pliki XML interfejsów leżą poza repozytorium, w instalacji Object Managera 1.13.1, w katalogu
+`configuration/com.grenton.om/device-interfaces/`. Instrukcja to „Grenton 2 – User Manual” (rozdział XIV;
+rozdziały XIII i XV tylko dla obiektu CLU i timera wspólnych dla każdej bramki). Oba źródła są objęte prawem
+autorskim: `modbus.md` opisuje je własnymi słowami i nie kopiuje żadnego zdania ani tabeli.
 
-| Tag | Source |
+| Znacznik | Źródło |
 |---|---|
-| `G578` | `clu_GATE_MODBUS_ft00000001_fv00000578_ht00000012_hv00000002.xml` (current) |
-| `G3e8`, `G44c`, `G456` | the same file for fwApiVer 0x3e8, 0x44c, 0x456 (history) |
-| `TMR2` | `object_gate_timer_v2.xml` (GATE Timer, class 6) |
-| `RTU` | `object_modbus_rtu_v1.xml` (ModbusRTU, class 203) |
-| `SCFG` | `object_modbus_config_v1.xml` (ModbusSlaveConfigRTU, class 202) |
-| `SRTU` | `object_modbus_slave_rtu_v1.xml` (ModbusSlaveRTU, class 204) |
-| `CLI` | `object_modbus_client_v1.xml` (ModbusClient, class 205) |
-| `SRV` | `object_modbus_server_v1.xml` (ModbusServer, class 206) |
-| `MB1`, `MB2` | `object_modbus_v1.xml`, `object_modbus_v2.xml` (Modbus, class 200, deprecated) |
-| `MBV` | `object_modbus_val_v1.xml` (ModbusValue, class 201, deprecated) |
-| `csv:N` | line N of `clu-api-full.csv` (used for the CLU Timer v1 rows) |
-| `M:N` | line N of the user manual |
+| `G578` | `clu_GATE_MODBUS_ft00000001_fv00000578_ht00000012_hv00000002.xml` (aktualny) |
+| `G3e8`, `G44c`, `G456` | ten sam plik dla fwApiVer 0x3e8, 0x44c, 0x456 (starsze wersje) |
+| `TMR2` | `object_gate_timer_v2.xml` (GATE Timer, klasa 6) |
+| `RTU` | `object_modbus_rtu_v1.xml` (ModbusRTU, klasa 203) |
+| `SCFG` | `object_modbus_config_v1.xml` (ModbusSlaveConfigRTU, klasa 202) |
+| `SRTU` | `object_modbus_slave_rtu_v1.xml` (ModbusSlaveRTU, klasa 204) |
+| `CLI` | `object_modbus_client_v1.xml` (ModbusClient, klasa 205) |
+| `SRV` | `object_modbus_server_v1.xml` (ModbusServer, klasa 206) |
+| `MB1`, `MB2` | `object_modbus_v1.xml`, `object_modbus_v2.xml` (Modbus, klasa 200, wycofany) |
+| `MBV` | `object_modbus_val_v1.xml` (ModbusValue, klasa 201, wycofany) |
+| `TMR1` | interfejs timera CLU w wersji 1 (do porównania w rozdz. 3) |
+| `M` | instrukcja użytkownika |
 
-Our own CLU knowledge used for comparison: `docs/clu-firmware/reference/discovery-tfbus-wifi.md` (discovery,
-`config.txt`), `docs/grenton.md` (F-xx facts), `lib/proto/modbus_rtu`, `src/plugins/rs485/`, `docs/odstepstwa.md`.
+Do porównań służy też własna wiedza o CLU: [grenton.md](../grenton.md), [odstepstwa.md](../odstepstwa.md) oraz kod
+`lib/proto/modbus_rtu`, `lib/clu/gate_objects` i `src/plugins/rs485/`.
 
-## How to read `modbus.md`
+## Jak czytać `modbus.md`
 
-- A citation `[RTU:ResponseTimeout/6]` is the element `ResponseTimeout` with index 6 in the file tagged `RTU`
-  (feature index; `setN` / `execN` = method of kind set / execute with index N; `evN` = event address N).
-  `[G578:options]`, `[RTU:features]` name a whole XML section. `[M:5855]` is a manual line.
-- A statement without *hypothesis* is what a source says. *Hypothesis* marks our reading. **Not stated** means
-  neither source has it; the sentence names the backlog entry with the probe on a real GATE.
-- Section 2 marks every element of the GATE CLU object as **can** or **cannot** for openClu; the **cannot** rows
-  are the item list of the deviation "GATE identity: features openClu cannot have".
-- Section 11 lists all 31 questions with their state: 9 answered, 17 partly, 5 open.
+- Odwołanie `[RTU:ResponseTimeout/6]` oznacza element `ResponseTimeout` o indeksie 6 w pliku ze znacznikiem `RTU`.
+  Dla cech to indeks cechy; `setN` i `execN` to metoda ustawiająca albo wykonawcza o indeksie N; `evN` to
+  zdarzenie o adresie N. `[G578:options]` i `[RTU:features]` wskazują całą sekcję XML. `[M]` to instrukcja.
+- Zdanie bez słowa *hipoteza* podaje to, co mówi źródło. *Hipoteza* oznacza naszą interpretację.
+  **Nieustalone** znaczy, że żadne źródło tego nie podaje i rozstrzygnąć może tylko próba na prawdziwej bramce.
+  Przy takich punktach jest opisane, jak zachowuje się openClu.
+- Rozdział 2 oznacza każdy element obiektu CLU bramki jako **jest** albo **brak** w openClu. Wiersze **brak** to
+  lista elementów odstępstwa „tożsamość GATE: cechy, których openClu nie może mieć”.
+- Rozdział 11 zbiera 31 pytań ze stanem: 9 rozstrzygniętych, 17 częściowo, 5 otwartych.
 
-## Open questions (backlog, `docs/zaleglosci.md`)
+## Pytania otwarte
 
-All need a probe on a real CLU_GATE_MODBUS 1.4.1-2334 (a Modbus slave simulator on RS-485, a logic analyser or a
-serial sniffer, a Modbus TCP client/server on the LAN, OM for configuration). Owner: operator.
+Wszystkie wymagają próby na prawdziwej bramce CLU_GATE_MODBUS 1.4.1-2334. Potrzebne są: symulator urządzenia
+Modbus na RS-485, analizator stanów logicznych albo podsłuch portu szeregowego, klient i serwer Modbus TCP
+w sieci LAN oraz Object Manager do konfiguracji.
 
-| Entry | Topic |
+| Temat | Rozdział |
 |---|---|
-| Z-531 | ResponseTimeout and RefreshInterval: 25 ms / 5 ms resolution, rounding, out-of-range values from Lua |
-| Z-532 | Poll order, priority of writes, retries, ModbusMasterFrameSpace base and character length |
-| Z-533 | ModbusRTU objects with different serial settings on one bus |
-| Z-534 | ErrorCode details (CRC, -6, -7 on RTU), when OnError fires, IsValueValid, writes to read-only types |
-| Z-535 | WriteValue blocking, wait limits, OnValueChange / OnValueRead / OnValueWritten on errors and at start |
-| Z-536 | RawValue stage, Divisor string, bit-field writes and corrections, coil Value encoding, FC for wide writes |
-| Z-537 | InitialValueAccess / InitialValue: time of the first read or write, events, repeats |
-| Z-538 | Slave RTU and Server maps, unit ids, unmapped registers; Client / Server connection handling |
-| Z-539 | Identity details (config.txt, FirmwareVersion, ResetReason, bus log texts, old objects) and panel limit |
+| ResponseTimeout i RefreshInterval: rozdzielczość 25 ms i 5 ms, zaokrąglanie, wartości spoza zakresu ustawiane z Lua | 5.1 |
+| kolejność odpytywania, pierwszeństwo zapisów, powtórzenia, podstawa i długość znaku dla ModbusMasterFrameSpace | 5.2, 5.4 |
+| obiekty ModbusRTU o różnych parametrach portu na jednej magistrali | 4.1 |
+| szczegóły ErrorCode (CRC, −6, −7 dla RTU), kiedy występuje OnError, IsValueValid, zapis do typów tylko do odczytu | 7 |
+| blokowanie WriteValue, limity czekania, zdarzenia OnValueChange, OnValueRead i OnValueWritten przy błędach i na starcie | 5.3, 7.2 |
+| etap RawValue, Divisor jako tekst, zapisy pola bitowego i korekty, kodowanie Value dla cewek, funkcja dla szerokich zapisów | 4.2, 6.3, 6.4 |
+| InitialValueAccess i InitialValue: chwila pierwszego odczytu albo zapisu, zdarzenia, powtórzenia | 6.6 |
+| mapy slave RTU i serwera, adresy urządzeń, rejestry bez obiektu; obsługa połączeń klienta i serwera | 8 |
+| szczegóły tożsamości (config.txt, FirmwareVersion, ResetReason, teksty dziennika magistrali, stare obiekty) | 1, 2, 9 |

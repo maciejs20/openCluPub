@@ -236,6 +236,10 @@
               „p5 · r0” = priorytet 5, rdzeń 0.
               Czas przerwań wlicza się do przerwanego zadania – koszt odświeżania ekranu
               (głównie rdzeń 1) pokazuje autotest w Serwisie.</p>
+            <div id="cpu-clock" hidden>
+              <h3 class="legend">Taktowanie od startu</h3>
+              <div class="tasks" id="cpu-clock-rows"></div>
+            </div>
           </section>
 
         </div>
@@ -275,6 +279,10 @@
               <dt>Największy blok</dt><dd id="s-heap-blk" class="num">–</dd>
               <dt>Najmniej stosu</dt><dd id="s-stack-min" class="num">–</dd>
             </dl>
+            <div id="flash-writes" hidden>
+              <p class="hint num" id="flash-writes-total"></p>
+              <div class="tasks" id="flash-writes-rows"></div>
+            </div>
             <a class="more-link" href="#memory">Szczegóły pamięci →</a>
           </section>
 
@@ -309,7 +317,7 @@
         <nav class="toc" id="toc" aria-label="Grupy ustawień">
           <a href="#g-wifi">Sieć</a>
           <a href="#g-power" data-feature="display" hidden>Zasilanie</a>
-          <a href="#g-time">Czas</a>
+          <a href="#g-cpu">Procesor</a>
           <a href="#g-grenton" data-feature="clu" hidden>CLU</a>
           <a href="#g-mqtt" data-feature="mqtt" hidden>MQTT</a>
           <a href="#g-tfbus" data-feature="tfbus_slave" hidden>Moduł TF-Bus</a>
@@ -540,49 +548,25 @@
             </div>
           </fieldset>
 
-          <fieldset class="pane group" tabindex="-1" id="g-time">
-            <legend>Czas <span class="gbadge" hidden></span></legend>
-            <p class="gdesc">Strefa czasowa i serwer NTP – te same cechy co TimeZone i NTPServer CLU.</p>
+          <!-- CPU clock (1.11.0): on every board; applied at once, no restart. -->
+          <fieldset class="pane group" tabindex="-1" id="g-cpu">
+            <legend>Procesor <span class="gbadge" hidden></span></legend>
+            <p class="gdesc">Niższe taktowanie zmniejsza pobór prądu; „auto” zmienia je
+              od 80 do 240 MHz według obciążenia. Przy wygaszonym ekranie procesor
+              zwalnia do „auto”, chyba że wybrano 80 MHz. Zmiana działa od razu,
+              bez ponownego uruchomienia.</p>
             <div class="field srow">
-              <div class="sl"><label for="f-tz">Strefa czasowa</label><p class="hint">Lista z Object Managera.</p></div>
-              <div class="sc">
-                <select id="f-tz" name="time_zone" data-number required>
-                  <option value="0">Europe/Warsaw</option>
-                  <option value="1">Europe/London</option>
-                  <option value="2">Europe/Moscow</option>
-                  <option value="3">Europe/Istanbul</option>
-                  <option value="4">Europe/Athens</option>
-                  <option value="5">Asia/Dubai</option>
-                  <option value="6">Asia/Jakarta</option>
-                  <option value="7">Asia/HongKong</option>
-                  <option value="8">Australia/Sydney</option>
-                  <option value="9">Australia/Perth</option>
-                  <option value="10">Australia/Brisbane</option>
-                  <option value="11">NewZeland/Auckland</option>
-                  <option value="12">USA/Hawaii</option>
-                  <option value="13">USA/Alaska</option>
-                  <option value="14">USA/CentralTime</option>
-                  <option value="15">USA/EasternTime</option>
-                  <option value="16">USA/AtlanticTime</option>
-                  <option value="17">America/Brazil</option>
-                  <option value="18">America/Colombia</option>
-                  <option value="19">America/Argentina</option>
-                  <option value="20">America/CentralAmerica</option>
-                  <option value="21">Pacific Time</option>
-                  <option value="22">UTC</option>
-                  <option value="23">Asia/Kolkata</option>
-                  <option value="24">Asia/Tehran</option>
-                  <option value="25">Asia/Riyadh</option>
-                  <option value="26">Africa/Lagos</option>
-                  <option value="27">Africa/Johannesburg</option>
-                </select>
+              <div class="sl">
+                <label for="f-cpu-clock">Taktowanie procesora</label>
+                <p class="hint" id="cpu-clock-hint" aria-live="polite"></p>
               </div>
-            </div>
-            <div class="field srow">
-              <div class="sl"><label for="f-ntp">Serwer czasu (NTP)</label><p class="hint">Host albo IPv4.</p></div>
               <div class="sc">
-                <input id="f-ntp" name="ntp_server" maxlength="99" required spellcheck="false" autocapitalize="off"
-                       translate="no">
+                <select id="f-cpu-clock" name="cpu_clock">
+                  <option value="80">80 MHz</option>
+                  <option value="160">160 MHz</option>
+                  <option value="240">240 MHz (domyślnie)</option>
+                  <option value="auto">auto (80–240 MHz)</option>
+                </select>
               </div>
             </div>
           </fieldset>
@@ -1037,17 +1021,6 @@
               <span class="hint" id="term-free-names" translate="no"></span></summary>
             <div class="tlines needs-auth" id="term-free-rows" role="table" aria-label="Wolne zaciski"></div>
           </details>
-          <!-- D7: the plugin name stays in the API, out of the way. -->
-          <details class="term-free" id="plug-settings">
-            <summary>Ustawienia zacisków</summary>
-            <div class="plug-set needs-auth">
-              <div class="field w-m">
-                <label for="plug-name">Nazwa zacisków ESP32</label>
-                <input id="plug-name" type="text" maxlength="32" data-field="name" autocomplete="off" translate="no">
-              </div>
-              <button type="button" class="quiet" data-no-lock id="plug-reload">Wczytaj ponownie</button>
-            </div>
-          </details>
           <!-- Long help behind "i" (docs/web-connections.md): one sentence stays visible. -->
           <p class="hint plug-foot">Wyjście po starcie jest wyłączone, potem jego stan ustawia projekt Lua.
             <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-plug-foot"
@@ -1060,7 +1033,7 @@
 
         <section class="pane" tabindex="-1" id="ow-view" aria-labelledby="ow-title" hidden>
           <div class="pane-head">
-            <h2 id="ow-title">Termometry 1-Wire</h2>
+            <h2 id="ow-title">Termometry 1-Wire i symulowane z MQTT</h2>
             <span class="hint" id="ow-count"></span>
             <button type="button" class="quiet needs-auth" id="ow-scan">Skanuj</button>
           </div>
@@ -1076,15 +1049,6 @@
           <div class="tlines needs-auth" id="ow-sensors" role="table" aria-label="Termometry"></div>
           <div id="ow-cal" hidden>
             <p class="hint" id="ow-cal-line" role="status"></p>
-            <div class="field ow-cal-new needs-auth">
-              <label for="ow-cal-new">Czujnik spoza magistrali</label>
-              <div class="ow-cal-add-row">
-                <input id="ow-cal-new" class="mono" maxlength="16" autocomplete="off" spellcheck="false"
-                       autocapitalize="off" translate="no" placeholder="28b4c73bb222074a…">
-                <button type="button" id="ow-cal-add">Dodaj czujnik</button>
-              </div>
-              <p class="field-err" id="ow-cal-new-err" role="alert" hidden></p>
-            </div>
           </div>
           <p class="hint plug-foot">Magistrala potrzebuje zewnętrznego rezystora 4,7 kΩ do 3,3 V.
             <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-ow-foot"
@@ -1276,9 +1240,9 @@
         <div>
           <h1 id="memory-title"><span class="narrow-only">Pamięć</span><span class="wide-only">Zasoby</span></h1>
           <p class="hint"><span class="wide-only">Obciążenie procesora i stosy zadań. </span>Kto zajmuje RAM
-            wewnętrzny, PSRAM i flash. Bloki według rozmiaru; „pozostałe” to
-            zajęta
-            pamięć, której żaden moduł nie zgłosił (sterta systemu, stos sieciowy, małe bloki).</p>
+            wewnętrzny, PSRAM i flash. Największe bloki według rozmiaru, mniejsze razem w jednym wierszu;
+            „pozostałe (nieprzypisane)” to zajęta pamięć, której żaden moduł nie zgłosił (sterta systemu,
+            stos sieciowy, małe bloki). Flash i pamięć zajęta przy starcie są zwinięte.</p>
         </div>
       </div>
       <p class="msg" id="mem-msg" role="status"></p>

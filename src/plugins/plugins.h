@@ -102,6 +102,11 @@ void start();
 // RS485, Modbus) initialised and ran their first step.  Any task (atomics).
 bool started();
 
+// Ends the start grace of the pin samples (operator 2026-11-17): called once by the app loop when the CLU emulation
+// started (or was left out).  Failed sample gaps before it are only summed and logged once as info; later ones count
+// for the dashboard and log a warning.  Any task (atomic).
+void note_clu_started();
+
 // Keeps the current output levels and holds the GPIO before deep sleep (4.6: the outputs keep
 // their state, not the safe value).  Called by power_manager before esp_deep_sleep_start(); waits
 // at most cfg::kCluPlugShutdownWaitMs.  Returns at once if the cluplug task is not running.
