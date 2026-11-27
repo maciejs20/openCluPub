@@ -1359,7 +1359,7 @@ Każdy kanał wyjściowy stosuje regułę `IO_MODULE_DIN_8`: wyłączony przy st
 skryptu Lua, a każdy zapis z Lua do niego dociera. Tożsamość GATE włącza ustawienie `clu_identity` =
 `gate-modbus` (płytki z funkcją `modbus`): obiekt CLU bramki, `ModbusRTU`, slave RTU oraz `ModbusClient`
 i `ModbusServer` (Modbus TCP). Nie sprawdzono tego na prawdziwej bramce GATE. Szczegóły: `docs/clu-plugins.md`
-i `docs/gate-modbus/`. Projekt osobnego obrazu GATE ALARM zasilanego z trybu MQTT centrali beWave (decyzje
+i wewnętrzna specyfikacja GATE MODBUS (poza kopią publiczną). RS485, kanały Modbus i tożsamość GATE MODBUS są wkompilowane tylko w obraz eksperymentalny (flaga `OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`, Z-991); obraz publiczny ich nie ma. Projekt osobnego obrazu GATE ALARM zasilanego z trybu MQTT centrali beWave (decyzje
 operatora z 2026-11-22, implementacja w toku).
 
 ## Partycja assets

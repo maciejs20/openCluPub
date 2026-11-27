@@ -2730,7 +2730,7 @@ Jeden wpis na skonfigurowaną magistralę (`/plugins/rs485-<n>.json`). Obie odpo
 | `exceptions` | odpowiedzi wyjątku Modbus |
 | `last_error` | `none`, `timeout`, `crc`, `frame`, `exception` – ostatnia nieudana transakcja (przerwana nie jest liczona) |
 | `last_error_age_s`, `last_device` | sekundy od tego błędu i adres urządzenia, którego dotyczył; `null`, gdy `last_error` to `none` |
-| `slave` | `true`, gdy magistrala pracuje w roli slave bramki Modbus (obiekt ModbusSlaveConfigRTU, opis: [gate-modbus/modbus.md](gate-modbus/modbus.md)) |
+| `slave` | `true`, gdy magistrala pracuje w roli slave bramki Modbus (obiekt ModbusSlaveConfigRTU, opis: wewnętrzna specyfikacja GATE MODBUS, poza kopią publiczną) |
 | `slave_map_failed` | `true`, gdy ostatniej mapy rejestrów slave nie udało się zapisać z braku pamięci; próba jest ponawiana |
 
 W roli slave liczniki liczą zapytania mastera: `rx_frames` to zapytania z poprawnym CRC do obsługiwanego adresu

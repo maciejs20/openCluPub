@@ -72,8 +72,8 @@ Poziomy pewności: **[P]** potwierdzone w kodzie albo plikach, **[S]** potwierdz
 Fakt niepewny ma przypisany pomiar `P-xx` i wstrzymuje tylko to, co od niego zależy.
 
 Firmware bramki GATE MODBUS (`CLU_GATE_MODBUS`, hwType 0x12, fwApiVer 0x578) jest zaszyfrowany, więc jej
-zachowanie znamy tylko z plików XML Object Managera i z instrukcji. Opis jest w
-[gate-modbus/modbus.md](gate-modbus/modbus.md).
+zachowanie znamy tylko z plików XML Object Managera i z instrukcji. Opis jest w wewnętrznej specyfikacji
+GATE MODBUS (poza kopią publiczną). RS485, kanały Modbus i tożsamość GATE MODBUS są wkompilowane tylko w obraz eksperymentalny (flaga `OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`, Z-991); obraz publiczny ich nie ma.
 
 ---
 
@@ -417,7 +417,7 @@ pokazują strona WWW, `/api/status` i dziennik.
 Druga tożsamość to `CLU_GATE_MODBUS` fv578 (fwType 1, fwApiVer 0x578, hwType 0x12, hwVer 2, firmware
 `1.4.1-2334`). Wybiera ją ustawienie `clu_identity` = `gate-modbus` (wymaga restartu). W tym trybie openClu
 rejestruje tylko klasy bramki (obiekt CLU GATE, Timer v2, obiekty Modbus), nie uruchamia listy modułów ani
-kanałów Modbus. Opis: [gate-modbus/modbus.md](gate-modbus/modbus.md), odstępstwa A-64–A-66.
+kanałów Modbus. Opis: wewnętrzna specyfikacja GATE MODBUS (poza kopią publiczną), odstępstwa A-64–A-66.
 
 Każda tożsamość ma własne woluminy, tak jak każde prawdziwe urządzenie ma własny system plików. Bieżące `a:`
 i `m:` (z etykietami `format`) należą do tożsamości zapisanej w `/volumes_owner`. Przy starcie z drugą

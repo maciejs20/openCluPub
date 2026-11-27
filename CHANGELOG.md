@@ -3,6 +3,19 @@
 Format: Keep a Changelog, SemVer. Pierwszy nagłówek `## [x.y.z]` to numer wersji firmware (czyta go
 `platform/scripts/build/gen_common.py`). Historia wersji testowych sprzed 1.9.0 nie jest publikowana.
 
+## [1.34.1] - 2026-11-27
+
+### Documentation
+
+- The public copy leaves out the GATE MODBUS specification (`docs/gate-modbus/`). Technical docs that stay name it
+  without a link and state that RS485, Modbus channels and the GATE MODBUS identity exist only in an experimental
+  build (Z-991).
+
+### Plan
+
+Stage closed: public copy without the GATE MODBUS spec. Remaining: public release after the operator declares a stable
+version.
+
 ## [1.34.0] - 2026-11-27
 
 ### Changed

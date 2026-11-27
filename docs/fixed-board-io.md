@@ -2,7 +2,7 @@
 
 Na sterownikach z własnymi zaciskami wejść i wyjść (Kincony KC868) część modułów jest na stałe połączona
 z płytką. Taki moduł nazywa się wbudowanym: jego porty odpowiadają zaciskom płytki, nie można do nich podłączyć
-innego źródła (MQTT, Modbus, inny pin), a cała jego konfiguracja jest zablokowana. Żeby użyć innego źródła, trzeba
+innego źródła (MQTT, Modbus – tylko obraz eksperymentalny, inny pin), a cała jego konfiguracja jest zablokowana. Żeby użyć innego źródła, trzeba
 dodać nowy moduł. Płytki ogólnego przeznaczenia z ESP32-S3 modułów wbudowanych nie mają.
 
 ## 1. Które płytki

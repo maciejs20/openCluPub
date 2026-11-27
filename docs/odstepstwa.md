@@ -93,6 +93,8 @@ z [grenton.md](grenton.md). Numeracja ma luki po wpisach, które przestały być
 
 ### 1.3 Tożsamość bramki GATE
 
+Tożsamość GATE MODBUS i obiekty Modbus istnieją tylko w obrazie eksperymentalnym (`OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`, Z-991); poniższe odstępstwa dotyczą tylko tego obrazu.
+
 | # | Co się różni | Gdzie | Dlaczego |
 |---|---|---|---|
 | A-64 | Cechy obiektu CLU bramki, których openClu mieć nie może: `UseCloud`, `CloudConnection` (zawsze wyłączone) i `OverloadDetection` (przeciążenie nigdy nie jest wykrywane) | `lib/clu/gate_objects` | nie ma klienta chmury ani układu wykrywania przeciążenia |

@@ -9,7 +9,7 @@ Wzorce wyglądu są zapisane w `.interface-design/system.md`.
 | Zakładka | Rola |
 |---|---|
 | Moduły (`#modules`) | To, co widzi Object Manager: moduły, ich porty i źródło każdego portu. Jedyna lista modułów. |
-| Źródła (`#plugins`) | Sprzęt i sygnały: tryby pinów, opcje, czujniki, kanały MQTT i Modbus. Części: „Zaciski płytki”, „Termometry 1-Wire”, „MQTT – kanały”, „Modbus – kanały”. |
+| Źródła (`#plugins`) | Sprzęt i sygnały: tryby pinów, opcje, czujniki, kanały MQTT i Modbus (Modbus tylko w obrazie eksperymentalnym, `OPENCLU_EXPERIMENTAL_BUILD`). Części: „Zaciski płytki”, „Termometry 1-Wire”, „MQTT – kanały”, „Modbus – kanały”. |
 | Płytka (`#board`) | Sprzęt i magistrale. Pasek pinów prowadzi do wiersza zacisku w Źródłach, a tabela pinów jest zwinięta pod „Możliwości pinów”. |
 
 Każde połączenie portu ze źródłem ma jeden edytor: okno „Podłącz” (natywny `<dialog>`). Otwiera się je z obu

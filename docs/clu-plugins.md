@@ -870,8 +870,10 @@ Każdy stan inny niż `ok` i `off` jest nieprawidłowością na stronie Przeglą
 
 ## 14. RS485 i transport Modbus RTU
 
+RS485, kanały Modbus i tożsamość GATE MODBUS są wkompilowane tylko w obraz eksperymentalny (flaga `OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`, Z-991); obraz publiczny ich nie ma. Dotyczy też rozdziału 15.
+
 Wtyczka `rs485` nie ma własnych kanałów. Daje transport, z którego korzystają kanały Modbus (rozdz. 15) i obiekty
-trybu GATE ([gate-modbus/modbus.md](gate-modbus/modbus.md)).
+trybu GATE (wewnętrzna specyfikacja GATE MODBUS, poza kopią publiczną).
 
 ### 14.1 Magistrale
 
