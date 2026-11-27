@@ -115,6 +115,10 @@ const char *subscription_topic(const Channel &ch, bool bound, const char *bound_
 // unbound one by its type (Binary = on/off, every other type a number).
 Target input_target(const Channel &ch, bool bound, bool port_binary);
 
+// Target of a message of input channel `ch` with the press gestures (mqtt_gesture.h): BinaryGesture for a channel
+// bound to a binary input (`port_binary`), otherwise input_target().
+Target gesture_target(const Channel &ch, bool bound, bool port_binary);
+
 // Range a number of input channel is checked against: the bound port's range, none (any finite number) for an
 // unbound channel, which has no port and keeps the value only as its last value (operator's board 0.1.265:
 // `{"temp":30.3}` was refused as out_of_range against the empty range of an unbound channel).
@@ -154,6 +158,10 @@ void delivery_skip(Delivery &d);
 
 // Lua was loaded again: the last posted value becomes pending and due once more.
 void delivery_replay(Delivery &d);
+
+// A gesture edge posted `value` to the port outside the delivery: it becomes the last posted value and any pending
+// value is dropped (a level message compares with the real port level).
+void delivery_mark(Delivery &d, double value);
 
 // --- Input channel feeding a 1-Wire sensor object (ONEW_SENSOR) ---
 

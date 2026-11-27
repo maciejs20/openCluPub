@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" role="img" aria-labelledby="t d">
+<title id="t">Przycisk podłączony do wejścia cyfrowego</title>
+<desc id="d">Na KC868-A2v3 przycisk między zacisk DI1 albo DI2 a GND (styk bezpotencjałowy, wejście z transoptorem). Na pozostałych płytkach przycisk między wolny pin GPIO a GND.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker></defs>
+<rect width="900" height="470" fill="#f8f9fa"/>
+<text x="30" y="34" font-size="15" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">KC868-A2v3: wejścia DI1 i DI2 (zacisk P6)</text>
+<rect x="40" y="60" width="200" height="150" rx="8" fill="#ffffff" stroke="#1c5fa8" stroke-width="2"/>
+<text x="140" y="86" font-size="14" text-anchor="middle" font-weight="bold" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">KC868-A2v3</text>
+<text x="60" y="116" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">P6-1  DI1</text>
+<text x="60" y="135" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">P6-2  DI2</text>
+<text x="60" y="154" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">P6-8  GND</text>
+<circle cx="240" cy="112" r="4" fill="#1f2933"/>
+<circle cx="240" cy="168" r="4" fill="#1f2933"/>
+<line x1="240" y1="112" x2="330" y2="112" stroke="#52606d" stroke-width="2"/>
+<line x1="330" y1="112" x2="330" y2="130" stroke="#52606d" stroke-width="2"/>
+<line x1="330" y1="150" x2="330" y2="168" stroke="#52606d" stroke-width="2"/>
+<line x1="330" y1="168" x2="240" y2="168" stroke="#52606d" stroke-width="2"/>
+<line x1="318" y1="130" x2="342" y2="130" stroke="#1f2933" stroke-width="3"/>
+<line x1="322" y1="150" x2="338" y2="142" stroke="#1f2933" stroke-width="3"/>
+<circle cx="330" cy="130" r="3" fill="#1f2933"/>
+<circle cx="330" cy="150" r="3" fill="#1f2933"/>
+<text x="360" y="145" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">przycisk (zwierany styk)</text>
+<text x="40" y="236" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Styk ma być bezpotencjałowy: nie podawaj na DI1 ani DI2 żadnego napięcia.</text>
+<text x="40" y="255" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Zwarcie DI1 z GND to „wciśnięty”. W OM: wejście DIN1 modułu wbudowanego.</text>
+<text x="30" y="300" font-size="15" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Pozostałe płytki: wolny pin GPIO (np. GPIO5 na DevKitC-1)</text>
+<rect x="40" y="320" width="200" height="90" rx="8" fill="#ffffff" stroke="#1c5fa8" stroke-width="2"/>
+<text x="140" y="346" font-size="14" text-anchor="middle" font-weight="bold" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">płytka ESP32-S3</text>
+<text x="60" y="372" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GPIO5  (wolny pin)</text>
+<text x="60" y="391" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GND</text>
+<circle cx="240" cy="368" r="4" fill="#1f2933"/>
+<circle cx="240" cy="394" r="4" fill="#1f2933"/>
+<line x1="240" y1="368" x2="330" y2="368" stroke="#52606d" stroke-width="2"/>
+<line x1="330" y1="368" x2="330" y2="374" stroke="#52606d" stroke-width="2"/>
+<line x1="330" y1="388" x2="330" y2="394" stroke="#52606d" stroke-width="2"/>
+<line x1="330" y1="394" x2="240" y2="394" stroke="#52606d" stroke-width="2"/>
+<line x1="318" y1="374" x2="342" y2="374" stroke="#1f2933" stroke-width="3"/>
+<line x1="322" y1="388" x2="338" y2="382" stroke="#1f2933" stroke-width="3"/>
+<circle cx="330" cy="374" r="3" fill="#1f2933"/>
+<circle cx="330" cy="388" r="3" fill="#1f2933"/>
+<text x="370" y="356" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Domyślnie pin ma włączone podciąganie do 3,3 V,</text>
+<text x="370" y="375" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">więc rezystora nie dokładaj. Zwarcie do GND daje 0;</text>
+<text x="370" y="394" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">żeby wciśnięcie dawało 1, zaznacz „Odwróć” przy pinie.</text>
+<text x="370" y="413" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Waveshare Touch-LCD-4.3: GPIO6 to złącze 1-Wire,</text>
+<text x="370" y="432" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">a GPIO11-13 są na gnieździe microSD.</text>
+</svg>

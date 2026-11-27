@@ -58,7 +58,7 @@ Rodzaje obrazu:
 - **pełny** – emulacja CLU ze skryptami Lua,
 - **LITE** – emulacja CLU bez Lua, ekranu i SmartPanelu, ze stałym zestawem modułów, dla płytek bez PSRAM,
 - **bramka alarmowa** – CLU_GATE_ALARM ze skryptami Lua; odwzorowuje obiekty Satel na centralę alarmową beWave
-  przez broker MQTT (rozdz. 6.9 instrukcji),
+  przez broker MQTT (rozdz. 23 instrukcji),
 - **moduł TF-Bus** – płytka nie udaje CLU, tylko jeden moduł podłączony do magistrali TF-Bus prawdziwego CLU.
 
 **ALFA.** Komunikacja z CLU po magistrali TF-Bus zamiast przez sieć jest zaimplementowana wstępnie i nie była testowana. Autor włączy ją i dokończy, jeśli będzie zainteresowanie. Obraz jest budowany tylko dla płytki Waveshare ESP32-S3-RS485-CAN i na razie wyłącznie nasłuchuje magistrali. Kod emulacji `SMART_PANEL_FM_4` po TF-Bus jest w repozytorium, ale żadne środowisko go nie buduje.
@@ -94,7 +94,7 @@ poleceniem `esptool --port <port> --baud 921600 write-flash @flash_args` (wykona
 `pip install esptool`; po kompilacji ze źródeł ten sam komplet zapisuje `./upload.sh --port <port>`) albo w
 przeglądarce stroną [ESP Tool](https://espressif.github.io/esptool-js/). Działające
 openClu zaktualizujesz samym `firmware.bin` w Serwis → Aktualizacja firmware. Szczegóły:
-[docs/instrukcja.md](docs/instrukcja.md), rozdz. 5.1, 5.2 i 5.8. Wymagania i kroki dalej dotyczą kompilacji ze
+[docs/instrukcja.md](docs/instrukcja.md), rozdz. 7, 10 i 17. Wymagania i kroki dalej dotyczą kompilacji ze
 źródeł.
 
 ## Wymagania

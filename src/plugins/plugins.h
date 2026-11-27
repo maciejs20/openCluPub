@@ -334,6 +334,7 @@ struct MqttChannelView
   bool has_rom = false;                 // the topic or field path names a thermometer ROM (hub table)
   char rom[onewire_model::kRomTextLen + 1] = {};
   bool sensor = false;                  // bound to the temperature port of a ONE_WIRE sensor module
+  bool gestures = false;                // bound to a binary input: takes the press gestures (mqtt_gesture.h)
   bool sensor_lost = false;             // sensor: the data ended by the timeout ("zgubiony")
   bool sensor_connected = false;        // sensor: the object got the connect report
   bool has_value = false;               // input: a valid value arrived and did not time out

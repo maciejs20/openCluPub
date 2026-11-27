@@ -47,7 +47,12 @@ var MQTT_DECODE = {
   not_binary: 'nie 0/1 ani false/true',
   not_number: 'nie liczba',
   out_of_range: 'liczba poza zakresem portu',
+  // "2" is the firmware queue depth cfg::kMqttGestureQueue (docs/api.md, MQTT values).
+  gesture_busy: 'za dużo gestów naraz (czekają najwyżej 2)',
 };
+
+// Payloads of a binary input (firmware cfg::kMqttGesture*: hold 1–600 s).
+var MQTT_GESTURE_HINT = 'Wartości: 0/1 (stan) albo gest: click, short, long, hold:<sekundy 1–600>.';
 
 // Polish texts of a channel file load state that lost the file (no channels work).
 var MQTT_CONFIG_FAIL = {
@@ -313,6 +318,7 @@ var MQTT_DECODE_SHORT = {
   not_binary: 'nie 0/1',
   not_number: 'nie liczba',
   out_of_range: 'poza zakresem',
+  gesture_busy: 'za dużo gestów',
 };
 
 // Value text of the page: a number with a decimal comma and the port unit ("21,4 °C"), 0/1 as is.
@@ -427,6 +433,27 @@ async function mqttRemove(ch) {
   renderMqtt();
 }
 
+// Accepted payloads of an input bound to a binary input (firmware field `gestures`, docs/api.md MQTT values), or null.
+function mqttGestureHint(ch, key) {
+  const st = ch.dir === 'in' ? mqttChannelState(ch.id) : null;
+  if (!st || !st.gestures) return null;
+  return h('p', { class: 'hint mq-note', id: key + '-gestures',
+    text: MQTT_GESTURE_HINT });
+}
+
+// Adds or removes the gesture hint of input `ch` (row `index`) when the channel state brought or lost `gestures`;
+// the hint sits under the key field and nothing else of the row is touched.
+function mqttSyncGestureHint(ch, index) {
+  const key = 'mqtt-' + index;
+  const hint = document.getElementById(key + '-gestures');
+  const fresh = mqttGestureHint(ch, key);
+  if (hint && !fresh) hint.remove();
+  if (!hint && fresh) {
+    const field = document.getElementById(key + '-field');
+    if (field && field.parentElement) field.parentElement.append(fresh);
+  }
+}
+
 // Cells shared by both tables: name, topic (with its note and folded options), key, type.
 function mqttCommonCells(ch, key) {
   const limits = mqttView.cfg.limits || {};
@@ -469,7 +496,7 @@ function mqttCommonCells(ch, key) {
   return [
     h('div', { class: 'mq-c mq-name' }, name),
     h('div', { class: 'mq-c mq-topic' }, topic, note),
-    h('div', { class: 'mq-c mq-field' }, field, ch.dir === 'out' ? preview : null),
+    h('div', { class: 'mq-c mq-field' }, field, ch.dir === 'out' ? preview : mqttGestureHint(ch, key)),
     h('div', { class: 'mq-c mq-type' }, type),
   ];
 }
@@ -554,6 +581,7 @@ function updateMqttState(state) {
     // Replaced only when its text or choices changed, so a focused choice keeps its focus.
     const fresh = mqttHintCell(ch, 'mqtt-' + i);
     if (hint && hint.dataset.key !== fresh.dataset.key) hint.replaceWith(fresh);
+    mqttSyncGestureHint(ch, i);
     mqttUpdateMsg(ch, i);
   });
   if (mqttView.edit) renderMqttLine();

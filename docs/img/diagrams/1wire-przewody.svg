@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-labelledby="t d">
+<title id="t">Podłączenie czujników 1-Wire</title>
+<desc id="d">Czujniki DS18B20 podłączone równolegle: GND do GND, DQ do linii danych, VDD do 3,3 V, rezystor 4,7 kiloomów między linią danych a 3,3 V. Tabela złączy dla każdej płytki.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker></defs>
+<rect width="900" height="560" fill="#f8f9fa"/>
+<text x="30" y="34" font-size="15" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Schemat (czujniki równolegle, linia a nie gwiazda)</text>
+<line x1="60" y1="90" x2="420" y2="90" stroke="#2f7d32" stroke-width="3"/>
+<text x="40" y="94" font-size="12" text-anchor="end" font-weight="normal" fill="#2f7d32" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">3,3 V</text>
+<line x1="60" y1="140" x2="420" y2="140" stroke="#1c5fa8" stroke-width="3"/>
+<text x="40" y="144" font-size="12" text-anchor="end" font-weight="normal" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">dane</text>
+<line x1="60" y1="190" x2="420" y2="190" stroke="#1f2933" stroke-width="3"/>
+<text x="40" y="194" font-size="12" text-anchor="end" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GND</text>
+<rect x="78" y="104" width="34" height="22" rx="3" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="95" y="119" font-size="10" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">4,7 kΩ</text>
+<line x1="95" y1="90" x2="95" y2="104" stroke="#2f7d32" stroke-width="2"/>
+<line x1="95" y1="126" x2="95" y2="140" stroke="#1c5fa8" stroke-width="2"/>
+<circle cx="95" cy="90" r="4" fill="#2f7d32"/>
+<circle cx="95" cy="140" r="4" fill="#1c5fa8"/>
+<rect x="196" y="215" width="68" height="40" rx="4" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="230" y="239" font-size="11" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DS18B20 #1</text>
+<line x1="210" y1="215" x2="210" y2="90" stroke="#2f7d32" stroke-width="1.5"/>
+<line x1="230" y1="215" x2="230" y2="140" stroke="#1c5fa8" stroke-width="1.5"/>
+<line x1="250" y1="215" x2="250" y2="190" stroke="#1f2933" stroke-width="1.5"/>
+<circle cx="210" cy="90" r="3" fill="#2f7d32"/>
+<circle cx="230" cy="140" r="3" fill="#1c5fa8"/>
+<circle cx="250" cy="190" r="3" fill="#1f2933"/>
+<text x="210" y="268" font-size="10" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">VDD</text>
+<text x="230" y="268" font-size="10" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DQ</text>
+<text x="250" y="268" font-size="10" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GND</text>
+<rect x="316" y="215" width="68" height="40" rx="4" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="350" y="239" font-size="11" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DS18B20 #2</text>
+<line x1="330" y1="215" x2="330" y2="90" stroke="#2f7d32" stroke-width="1.5"/>
+<line x1="350" y1="215" x2="350" y2="140" stroke="#1c5fa8" stroke-width="1.5"/>
+<line x1="370" y1="215" x2="370" y2="190" stroke="#1f2933" stroke-width="1.5"/>
+<circle cx="330" cy="90" r="3" fill="#2f7d32"/>
+<circle cx="350" cy="140" r="3" fill="#1c5fa8"/>
+<circle cx="370" cy="190" r="3" fill="#1f2933"/>
+<text x="330" y="268" font-size="10" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">VDD</text>
+<text x="350" y="268" font-size="10" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DQ</text>
+<text x="370" y="268" font-size="10" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GND</text>
+<text x="30" y="300" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Czujnik ma trzy przewody: VDD (3,3 V), DQ (dane), GND.</text>
+<text x="30" y="319" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Zasilanie podłącz zawsze: tryb „pasożytniczy” (dwa przewody)</text>
+<text x="30" y="338" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">nie jest obsługiwany.</text>
+<text x="30" y="370" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Rezystor 4,7 kΩ jest potrzebny raz na linię, przy płytce.</text>
+<text x="30" y="389" font-size="13" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Na KC868-A2v3 jest już na płytce (R11, R12).</text>
+<rect x="450" y="50" width="430" height="490" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="465" y="76" font-size="15" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Gdzie podłączyć na płytce</text>
+<text x="465" y="106" font-size="13" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Waveshare Touch-LCD-4.3</text>
+<text x="465" y="125" font-size="12" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">złącze Sensor (3 piny): 3V3, GND, AD = GPIO6.</text>
+<text x="465" y="143" font-size="12" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Rezystor 4,7 kΩ AD–3V3: dołóż.</text>
+<text x="465" y="194" font-size="13" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">KC868-A2v3</text>
+<text x="465" y="213" font-size="12" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">zacisk P6: 5 = 3,3 V, 7 = TMP1 (GPIO18),</text>
+<text x="465" y="231" font-size="12" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">6 = TMP2 (GPIO8), 8 = GND. Rezystor jest na płytce.</text>
+<text x="465" y="282" font-size="13" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">ESP32-S3-DevKitC-1</text>
+<text x="465" y="301" font-size="12" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GPIO4 (dane), 3V3 i GND z listwy płytki.</text>
+<text x="465" y="319" font-size="12" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Rezystor 4,7 kΩ: dołóż.</text>
+<text x="465" y="370" font-size="13" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Waveshare RS485-CAN</text>
+<text x="465" y="389" font-size="12" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">GPIO4 (dane), 3V3 i GND ze złączy płytki.</text>
+<text x="465" y="407" font-size="12" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Rezystor 4,7 kΩ: dołóż.</text>
+<text x="465" y="458" font-size="13" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">KC868-A8</text>
+<text x="465" y="477" font-size="12" text-anchor="start" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">złącze TEM/HUMI 1# = GPIO14.</text>
+<text x="465" y="495" font-size="12" text-anchor="start" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Rezystor: sprawdź w opisie płytki.</text>
+</svg>

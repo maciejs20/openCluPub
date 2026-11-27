@@ -1,7 +1,7 @@
 # Strony połączeń na stronie WWW openClu (Moduły, Źródła, Płytka)
 
 Dokument opisuje, jak na stronie WWW łączy się porty modułów ze źródłami sygnału i jakie zasady obowiązują
-w zakładkach Moduły, Źródła i Płytka. Opis dla użytkownika jest w [instrukcja.md](instrukcja.md), rozdz. 5.6.
+w zakładkach Moduły, Źródła i Płytka. Opis dla użytkownika jest w [instrukcja.md](instrukcja.md), rozdz. 20.
 Wzorce wyglądu są zapisane w `.interface-design/system.md`.
 
 ## 1. Podział na zakładki

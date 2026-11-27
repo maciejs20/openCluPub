@@ -3,6 +3,108 @@
 Format: Keep a Changelog, SemVer. Pierwszy nagłówek `## [x.y.z]` to numer wersji firmware (czyta go
 `platform/scripts/build/gen_common.py`). Historia wersji testowych sprzed 1.9.0 nie jest publikowana.
 
+## [1.33.4] - 2026-11-27
+
+### Summary
+
+Page fix, built for the Waveshare Touch-LCD-4.3 and checked on that board (result in the report).
+
+### Fixed
+
+- Źródła: the hint with the accepted press gestures (click, short, long, hold) under the key of an MQTT input bound to
+  a binary input now shows on the first load of the page, not only after switching to another tab and back.
+
+### Plan
+
+Lista usterek z firmware jest kompletna, powiadomienia o usterkach wysyłane (w toku: test na sprzęcie, sekcje 243–248).
+
+## [1.33.3] - 2026-11-27
+
+### Summary
+
+Documentation only: the screenshots of the user manual are shot again on a Waveshare Touch-LCD-4.3 running 1.33.2, and
+new ones are added. No firmware change; nothing built.
+
+### Documentation
+
+- Manual screenshots re-shot from the live page (light theme, one dark example, phone shots 390 px wide). Addresses,
+  network names, MAC addresses, serial numbers, topic prefixes and the broker address in them are replaced with
+  example values.
+- New screenshots: login window, add module, connect window (desktop and phone), 1-Wire thermometer list, MQTT channel
+  with the press-gesture hint, topic listening window, Settings network list, firmware update panel, notification
+  categories; phone shots of Modules, Sources, Settings and Service. Captions say what each image shows.
+- Two unused phone screenshots removed.
+
+### Plan
+
+Lista usterek z firmware jest kompletna, powiadomienia o usterkach wysyłane (w toku: test na sprzęcie, sekcje 243–248).
+
+## [1.33.2] - 2026-11-27
+
+### Summary
+
+Pins espPlatform v0.53.2, which only rewords comments and changelog lines. Same behaviour as 1.33.1.
+
+### Changed
+
+- espPlatform v0.53.2: product names removed from its comments and changelog; no code change.
+
+### Plan
+
+Lista usterek z firmware jest kompletna, powiadomienia o usterkach wysyłane (w toku: test na sprzęcie, sekcje 243–248).
+
+## [1.33.1] - 2026-11-27
+
+### Summary
+
+Documentation only: the user manual is rewritten for ordinary users and revised after six reviews. The manual covers
+1.33.x, including the button press messages of 1.33.0. No firmware change; nothing built, nothing tried on hardware.
+
+### Documentation
+
+- User manual `docs/instrukcja.md` rewritten in two parts: part I for a home owner (what openClu is and is not, the
+  honest recommendation of the original system, the supported boards with places for their photos, what to send when a
+  board is missing from the list, power and mains safety, a plain list of features and limits, a comparison with the
+  vClu project, first start step by step, first button, thermometer, MQTT and SmartPanel examples, update, backup,
+  factory reset, going back to the original CLU, what the overview messages mean, FAQ); part II keeps the detailed
+  reference, now with the MQTT and Modbus channel fields. Terms are explained at first use. Section numbers changed;
+  README and the other documents point to the new ones.
+- Five diagrams in `docs/img/diagrams/`: where openClu sits in the installation, port and source, 1-Wire wiring per
+  board, button to a digital input, timing of the MQTT button messages. The overview screenshot with a private-looking
+  address and an old version is removed.
+- Backlog Z-986: firmware texts shown without Polish letters.
+
+### Plan
+
+Lista usterek z firmware jest kompletna, powiadomienia o usterkach wysyłane (w toku: test na sprzęcie, sekcje 243–248).
+
+## [1.33.0] - 2026-11-27
+
+### Summary
+
+Press gestures for binary inputs fed from MQTT. Checked by native tests only; no firmware built, not tried on
+hardware.
+
+### Added
+
+- An MQTT input bound to a DIN or a SmartPanel button takes the messages `click`, `short`, `long` and
+  `hold:<seconds>` (1 to 600). openClu presses the input and releases it after 0.2 s, 1.2 s, 2.6 s or the given
+  seconds with its own clock, so the module gets OnClick, OnShortPress, OnLongPress or OnHold whatever the network
+  delay. `0` and `1` work as before.
+- A gesture that arrives while another runs waits (at most two); more are refused and counted. A `0` or `1` stops a
+  running gesture. A paused channel, a lost broker connection, a changed channel file or a Lua reload releases a
+  pressed input at once.
+- A binary input left at 1 by its channel being changed or removed in the channel file is released too.
+- The MQTT channel editor shows the accepted messages for such an input.
+
+### Documentation
+
+- API description of the gestures and their overlap rules; hardware test section 251.
+
+### Plan
+
+Lista usterek z firmware jest kompletna, powiadomienia o usterkach wysyłane (w toku: test na sprzęcie, sekcje 243–248).
+
 ## [1.32.7] - 2026-11-27
 
 ### Summary

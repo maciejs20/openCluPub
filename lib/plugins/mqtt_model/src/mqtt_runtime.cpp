@@ -146,6 +146,12 @@ Target input_target(const Channel &ch, bool bound, bool port_binary)
   return ch.type == ChanType::Binary ? Target::Binary : Target::Number;
 }
 
+// Gestures only for a bound binary input.
+Target gesture_target(const Channel &ch, bool bound, bool port_binary)
+{
+  return bound && port_binary ? Target::BinaryGesture : input_target(ch, bound, port_binary);
+}
+
 // Port range when bound, the whole double range otherwise.
 Range input_range(bool bound, Range port_range)
 {
@@ -186,6 +192,14 @@ void delivery_done(Delivery &d)
 // Nothing to post.
 void delivery_skip(Delivery &d)
 {
+  d.pending = false;
+}
+
+// The posted edge is the last value; nothing pending.
+void delivery_mark(Delivery &d, double value)
+{
+  d.last = value;
+  d.has_last = true;
   d.pending = false;
 }
 

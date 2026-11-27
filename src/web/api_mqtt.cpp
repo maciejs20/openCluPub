@@ -376,6 +376,7 @@ void fill_mqtt_state(JsonObject out)
     o["field"] = static_cast<const char *>(v.field);
     o["dir"] = mqtt_model::dir_name(v.dir);
     o["bound"] = v.bound;
+    o["gestures"] = v.gestures;
     o["linked"] = v.linked;
     o["paused"] = v.paused;
     o["topic"] = static_cast<const char *>(v.topic);

@@ -204,6 +204,17 @@ constexpr size_t kMqttMaxChannels = board::kLimits.mqtt_channels;
 constexpr size_t kMqttTopicMax = 96;
 constexpr size_t kMqttFieldMax = 32;
 constexpr size_t kMqttPayloadMax = 256;
+// Press gestures of an MQTT binary input (docs/api.md, MQTT values; operator 2026-11-27): openClu presses and releases
+// the input with its own clock.  Each time sits well inside its band of lib/modules/button_timing (checked in
+// mqtt_plugin.cpp against those constants), so a loop period or a 100 ms timer step never moves it to another event:
+// click 200 ms (OnClick up to 500 ms on a SmartPanel button, 750 ms on a DIN), short 1200 ms (OnShortPress band 751 ms
+// to 2000 ms), long 2600 ms (OnLongPress above 2000 ms).  hold:<s> holds 1..600 s (10 min bounds a forgotten hold).
+constexpr uint32_t kMqttGestureClickMs = 200;
+constexpr uint32_t kMqttGestureShortMs = 1200;
+constexpr uint32_t kMqttGestureLongMs = 2600;
+constexpr uint16_t kMqttGestureHoldMaxS = 600;
+// Gestures waiting behind the running one on a channel: two cover a double click sent at once; more are refused.
+constexpr uint8_t kMqttGestureQueue = 2;
 // Longest display name of an MQTT channel, in bytes (a Polish letter takes two).
 constexpr size_t kMqttNameMax = 32;
 // Largest /plugins/mqtt.json and body of PUT /api/plugins/config?id=mqtt.  16 channels at every maximum

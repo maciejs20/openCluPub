@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-labelledby="t d">
+<title id="t">Gdzie w instalacji jest openClu</title>
+<desc id="d">Komputer z Object Managerem, prawdziwe CLU i openClu w jednej sieci domowej; czujniki, przekaźniki, urządzenia RS485 i broker MQTT z Home Assistant podłączone do openClu.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker></defs>
+<rect width="900" height="520" fill="#f8f9fa"/>
+<rect x="20" y="20" width="860" height="480" rx="12" fill="#eef2f6" stroke="#9aa5b1" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="36" y="46" font-size="14" text-anchor="start" font-weight="bold" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Sieć domowa (router, Wi-Fi albo kabel)</text>
+<rect x="40" y="80" width="220" height="110" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="150" y="112" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Komputer z programem</text>
+<text x="150" y="131" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Object Manager (OM)</text>
+<text x="150" y="168" font-size="13" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">projekt, skrypty Lua</text>
+<rect x="340" y="80" width="220" height="110" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="450" y="112" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Prawdziwe CLU Grenton</text>
+<text x="450" y="131" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">(jeśli je masz)</text>
+<text x="450" y="168" font-size="13" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">moduły na szynie TF-Bus</text>
+<rect x="640" y="80" width="220" height="110" rx="8" fill="#ffffff" stroke="#1c5fa8" stroke-width="2.5"/>
+<text x="750" y="112" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">openClu</text>
+<text x="750" y="131" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">na płytce ESP32</text>
+<text x="750" y="168" font-size="13" text-anchor="middle" font-weight="normal" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">wirtualne moduły</text>
+<line x1="260" y1="120" x2="340" y2="120" stroke="#52606d" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="300" y="112" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">UDP</text>
+<polyline points="150,190 150,214 750,214 750,192" fill="none" stroke="#1c5fa8" stroke-width="2"/>
+<line x1="750" y1="200" x2="750" y2="191" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)"/>
+<line x1="150" y1="200" x2="150" y2="191" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)"/>
+<text x="450" y="208" font-size="12" text-anchor="middle" font-weight="normal" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">OM widzi openClu jak CLU: wykrycie, projekt (TFTP)</text>
+<line x1="560" y1="120" x2="640" y2="120" stroke="#52606d" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="600" y="112" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">wywołania</text>
+<rect x="40" y="290" width="200" height="90" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="140" y="320" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Czujniki temperatury</text>
+<text x="140" y="339" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">1-Wire (DS18B20)</text>
+<text x="140" y="368" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">kabel do płytki</text>
+<rect x="260" y="290" width="200" height="90" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="360" y="320" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Przekaźniki i wejścia</text>
+<text x="360" y="339" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">na płytce, przyciski</text>
+<text x="360" y="368" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">piny, DI/K, ekspandery</text>
+<rect x="480" y="290" width="200" height="90" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="580" y="320" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Urządzenia RS485</text>
+<text x="580" y="339" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Modbus RTU</text>
+<text x="580" y="368" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">liczniki, regulatory</text>
+<rect x="700" y="290" width="160" height="90" rx="8" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="780" y="320" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Broker MQTT</text>
+<text x="780" y="339" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Home Assistant</text>
+<text x="780" y="368" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">wiadomości</text>
+<polyline points="140,290 140,258 700,258 700,194" fill="none" stroke="#52606d" stroke-width="2"/>
+<polyline points="360,290 360,258" fill="none" stroke="#52606d" stroke-width="2"/>
+<polyline points="580,290 580,258" fill="none" stroke="#52606d" stroke-width="2"/>
+<polyline points="780,290 780,194" fill="none" stroke="#52606d" stroke-width="2"/>
+<line x1="700" y1="230" x2="700" y2="193" stroke="#52606d" stroke-width="2" marker-end="url(#a)"/>
+<line x1="780" y1="250" x2="780" y2="193" stroke="#52606d" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="420" y="250" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">źródła: openClu podłącza je do portów wirtualnych modułów</text>
+<rect x="40" y="420" width="820" height="60" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5"/>
+<text x="450" y="446" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Strona WWW openClu (komputer, telefon): moduły, źródła, ustawienia, stan i usterki</text>
+<text x="450" y="468" font-size="13" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Bez zalogowania widać wszystko, zmiany wymagają hasła administratora.</text>
+</svg>

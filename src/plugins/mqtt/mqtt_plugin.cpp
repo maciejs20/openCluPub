@@ -67,7 +67,10 @@
 #include "core/rtos_lock.h"
 #include "core/supervisor.h"
 #include "grenton/grenton.h"
+#include "button_timing.h"
 #include "hub_sensors.h"
+#include "mqtt_gesture.h"
+#include "mqtt_port_step.h"
 #include "mqtt_inspect.h"
 #include "mqtt_text.h"
 #include "mqtt_topics_state.h"
@@ -102,6 +105,27 @@ static_assert(mqtt_model::burst_loops(21, cfg::kMqttSendPerLoop) * cfg::kCluIoPe
 static_assert(cfg::kMqttTopicMax <= mqtt_model::kTopicCap, "listen entry too small for kMqttTopicMax");
 static_assert(cfg::kMqttLastPayloadBytes <= cfg::kMqttPayloadMax, "kept message larger than a received one");
 
+// Gesture times sit inside their button_timing bands on both binary input classes (DIN and SmartPanel button), with
+// at least one 100 ms timer step to spare, so a loop period never moves a gesture to the neighbouring event.
+using grenton::button_timing::kDinParams;
+using grenton::button_timing::kLongPressAboveMs;
+using grenton::button_timing::kPanelButtonParams;
+using grenton::button_timing::kTimerStepMs;
+static_assert(kPanelButtonParams.short_press_min_ms > cfg::kMqttGestureClickMs + kTimerStepMs &&
+                  kDinParams.short_press_min_ms >= kPanelButtonParams.short_press_min_ms,
+              "click must stay an OnClick on a DIN and a SmartPanel button");
+static_assert(cfg::kMqttGestureShortMs >= kDinParams.short_press_min_ms + kTimerStepMs &&
+                  kLongPressAboveMs >= cfg::kMqttGestureShortMs + kTimerStepMs,
+              "short must stay an OnShortPress");
+static_assert(cfg::kMqttGestureLongMs >= kLongPressAboveMs + 2 * kTimerStepMs, "long must be an OnLongPress");
+static_assert(cfg::kMqttGestureHoldMaxS >= 1, "hold needs at least one second");
+static_assert(mqtt_model::kReleaseCap >= cfg::kMqttMaxChannels, "one owed release per channel must fit");
+static_assert(mqtt_model::kGestureQueueCap >= cfg::kMqttGestureQueue, "gesture queue deeper than GestureRun holds");
+// Press times of the gestures (lib/plugins/mqtt_model mqtt_gesture.h).
+constexpr mqtt_model::GestureConfig kGestureConfig{
+    mqtt_model::GestureTimes{cfg::kMqttGestureClickMs, cfg::kMqttGestureShortMs, cfg::kMqttGestureLongMs},
+    cfg::kMqttGestureQueue};
+
 // Run-time state of one channel (cluio task).
 struct ChanRt
 {
@@ -120,6 +144,7 @@ struct ChanRt
   char subscribed[cfg::kMqttTopicMax + 1] = {}; // topic subscribed with the current connection
   mqtt_model::InputState input;
   mqtt_model::Delivery delivery;
+  mqtt_model::GestureRun gesture;  // BinaryIn: press gesture being played and its queue (cluio task)
   bool no_data_pending = false;    // NumberIn: the "no data" event waits for room in the queue
   bool sensor = false;             // NumberIn bound to the temperature port of a ONE_WIRE sensor module
   uint32_t hub = 0;                // sensor: SN of its hub module (HubSerialNumber)
@@ -181,6 +206,7 @@ struct Work : mqtt_session::Session
   bool force_outputs = false;      // publish every bound output again
   bool resubscribe = false;
   bool lua_loaded = false;
+  mqtt_model::ReleaseList releases; // gesture releases a settings reload owes (cluio task)
   uint32_t lua_loads = 0;          // grenton load counter seen last (a fast reload keeps lua_loaded true)
   uint32_t last_decode_ms = 0;     // time of the last rejected payload
   uint32_t last_publish_failed_ms = 0; // time of the last refused publish
@@ -328,12 +354,43 @@ void carry_message(const Reconfig &r, uint8_t i)
   c.msg_ms = was.msg_ms;
 }
 
+// Settings reload: a binary port whose gesture holds a press, or which sits at level 1 while its channel is rebuilt or
+// removed (`kept` by old index false), owes its release, kept in Work::releases until the port input queue takes it
+// (step_inputs), so no port stays pressed; every gesture is dropped.  cluio task.
+void release_held_ports(const bool *kept)
+{
+  for (uint8_t i = 0; i < s_w->cfg.count; ++i)
+  {
+    ChanRt &c = s_w->ch[i];
+    if (c.bound && c.role == PortRole::BinaryIn &&
+        mqtt_model::owes_release(mqtt_model::held_press(c.gesture), mqtt_model::level_high(c.delivery), kept[i]))
+    {
+      // The list fills only when releases of several reloads or binding changes stay refused by a full input queue;
+      // that port then stays pressed, so it is logged.
+      if (!mqtt_model::release_add(s_w->releases, c.sn, c.din_number))
+      {
+        LOGW(kTag, "%s: release list full, port %lu/%u not released", s_w->cfg.ch[i].id,
+             static_cast<unsigned long>(c.sn), static_cast<unsigned>(c.din_number));
+      }
+      mqtt_model::delivery_mark(c.delivery, 0.0);
+    }
+    mqtt_model::gesture_cancel(c.gesture);
+  }
+}
+
+// Posts an owed release of input `port` of module `sn` (mqtt_model::ReleasePost); false when the queue is full.
+bool post_release(uint32_t sn, uint8_t port)
+{
+  return grenton::post_port_input(grenton::PortInputEvent{sn, port, false, 1});
+}
+
 // Applies r.next_cfg by its diff against s_w->cfg: kept channels move their state to their new
 // index (a resumed one restarts its timeout window or publishes once), the others start from scratch;
 // then every channel is bound again and the subscriptions brought in line.  The client keeps running.
 void apply_config(Reconfig &r, uint32_t now_ms)
 {
   mqtt_model::config_diff(s_w->cfg, r.next_cfg, r.diff);
+  release_held_ports(r.diff.kept);
   drop_subscriptions(s_w->cfg, r);
   for (std::size_t i = 0; i < cfg::kMqttMaxChannels; ++i)
   {
@@ -631,39 +688,60 @@ void keep_message(ChanRt &c, const mqtt::Event &ev, uint32_t now_ms)
   c.msg_dirty = true;
 }
 
+// Counts payload error `err` of input channel `c` for the channel and the dashboard; logged once until a valid one.
+void reject_payload(ChanRt &c, const mqtt_model::Channel &def, mqtt_model::DecodeError err, uint32_t now_ms)
+{
+  ++c.errors;
+  c.last_error = err;
+  c.rejected = true;
+  ++s_w->status.decode_errors;
+  s_w->status.last_decode_error = err;
+  s_w->last_decode_ms = now_ms;
+  if (!c.error_logged)
+  {
+    LOGW(kTag, "%s: payload rejected (%s)", def.id, mqtt_model::decode_error_name(err));
+    c.error_logged = true;
+  }
+}
+
 // Input channel `c` takes a payload: kept as its last message, decoded by the bound port (an unbound one by its
-// type), kept as the last value, and for a bound channel the value waits for delivery to the port.
+// type), kept as the last value, and for a bound channel the value waits for delivery to the port; a gesture of a
+// bound binary input starts or queues (a full queue counts as gesture_busy) and a level cancels a running gesture.
 void take_payload(ChanRt &c, const mqtt_model::Channel &def, const mqtt::Event &ev, uint32_t now_ms)
 {
   keep_message(c, ev, now_ms);
-  const mqtt_model::Target target = mqtt_model::input_target(def, c.bound, c.role == PortRole::BinaryIn);
-  mqtt_model::Decoded d;
-  const mqtt_model::DecodeError err = mqtt_model::decode_payload(ev.data, ev.data_len, def.field, target,
-                                                                 mqtt_model::input_range(c.bound, c.range),
-                                                                 cfg::kMqttPayloadMax, psram::json(), d);
-  if (err != mqtt_model::DecodeError::Ok)
+  const mqtt_model::Target target = mqtt_model::gesture_target(def, c.bound, c.role == PortRole::BinaryIn);
+  // A gesture target takes the longest hold as the range maximum (mqtt_payload.h).
+  const mqtt_model::Range range = target == mqtt_model::Target::BinaryGesture
+                                      ? mqtt_model::Range{0, static_cast<double>(cfg::kMqttGestureHoldMaxS)}
+                                      : mqtt_model::input_range(c.bound, c.range);
+  mqtt_model::InputMessage m;
+  m.target = target;
+  m.drives_port = mqtt_model::input_takes_message(def, c.bound);
+  m.err = mqtt_model::decode_payload(ev.data, ev.data_len, def.field, target, range, cfg::kMqttPayloadMax,
+                                     psram::json(), m.d);
+  const mqtt_model::MessageTake take = mqtt_model::take_message(m, c.gesture, kGestureConfig);
+  if (take == mqtt_model::MessageTake::Rejected)
   {
-    ++c.errors;
-    c.last_error = err;
-    c.rejected = true;
-    ++s_w->status.decode_errors;
-    s_w->status.last_decode_error = err;
-    s_w->last_decode_ms = now_ms;
-    if (!c.error_logged)
-    {
-      LOGW(kTag, "%s: payload rejected (%s)", def.id, mqtt_model::decode_error_name(err));
-      c.error_logged = true;
-    }
+    reject_payload(c, def, m.err, now_ms);
     return;
   }
+  const mqtt_model::Decoded &d = m.d;
+  const bool drives_port = m.drives_port;
   c.error_logged = false;
   c.rejected = false;
   mqtt_model::input_received(c.input, now_ms);
   c.value_ms = now_ms;
   // Every input shows its last value; only a bound one hands it to its module port.
-  const bool drives_port = mqtt_model::input_takes_message(def, c.bound);
-  if (target == mqtt_model::Target::Binary)
+  if (take == mqtt_model::MessageTake::Gesture)
   {
+    // The gesture was taken above; its edges are posted by deliver_gesture().
+    mqtt_model::format_gesture(d.gesture, d.hold_s, c.value, sizeof c.value);
+    return;
+  }
+  if (take == mqtt_model::MessageTake::Level)
+  {
+    // take_message() cancelled a running gesture; the level sets the port itself.
     mqtt_model::format_binary(d.binary, c.value, sizeof c.value);
     if (drives_port)
     {
@@ -694,6 +772,16 @@ void route_data(const mqtt::Event &ev, uint32_t now_ms)
   }
 }
 
+// The broker connection ended: every running gesture releases its input at once (no stuck press); the release is posted
+// by deliver_gesture() in the next input step.
+void abort_gestures()
+{
+  for (uint8_t i = 0; i < s_w->cfg.count; ++i)
+  {
+    mqtt_model::gesture_abort(s_w->ch[i].gesture);
+  }
+}
+
 // After a connection: "online" (retained) on the status topic, subscriptions and every output again.
 void on_connected(uint32_t now_ms)
 {
@@ -716,6 +804,7 @@ void drain_events(uint32_t now_ms)
       break;
     case mqtt::EventKind::Disconnected:
       mqtt_session::on_disconnected(*s_w);
+      abort_gestures();
       forget_subscriptions();
       break;
     case mqtt::EventKind::Data:
@@ -738,12 +827,34 @@ void drain_events(uint32_t now_ms)
 
 // --- Stage 4: bindings ---
 
+// Topic in effect of channel `c` (definition `def`) bound to port `port_id` of module `sn`: its own topic, or the
+// default of the port.  Returns false when it does not fit cfg::kMqttTopicMax.  cluio task.
+bool bind_topic(ChanRt &c, const mqtt_model::Channel &def, uint32_t sn, const char *port_id)
+{
+  if (def.topic[0] != '\0')
+  {
+    return copy_text(c.topic, sizeof c.topic, def.topic);
+  }
+  return mqtt_model::port_topic(c.topic, sizeof c.topic, s_w->broker.prefix, sn, port_id, def.dir == Dir::Out);
+}
+
+// Another sensor object for channel `c`: it starts disconnected and without the identity; a delivering channel hands
+// its last value over with both.  cluio task.
+void restart_sensor(ChanRt &c)
+{
+  onewire_model::sensor_reset(c.link);
+  if (onewire_model::sensor_replay(c.link))
+  {
+    mqtt_model::delivery_replay(c.delivery);
+  }
+}
+
 // Binds channel `i` to the port that names it ("mqtt/<id>") in the snapshot copy (lib/plugins/mqtt_model
 // find_channel_port): the link for the page, then, when the port fits the direction and the channel type
 // (binding_issue), the role, range, DIN number and the topic in effect (own topic, or the default of the
 // port).  Unbound when no port names it, it does not fit or the default topic does not fit
 // cfg::kMqttTopicMax.
-void bind_channel(uint8_t i)
+void bind_port(uint8_t i)
 {
   ChanRt &c = s_w->ch[i];
   const mqtt_model::Channel &def = s_w->cfg.ch[i];
@@ -784,10 +895,7 @@ void bind_channel(uint8_t i)
   devices::ObjectClass cls = devices::ObjectClass::Dout;
   uint8_t number = 0;
   c.din_number = devices::object_of_port(mod.type, p, cls, number) ? number : 0;
-  const bool topic_ok = def.topic[0] != '\0' ? copy_text(c.topic, sizeof c.topic, def.topic)
-                                             : mqtt_model::port_topic(c.topic, sizeof c.topic, s_w->broker.prefix,
-                                                                      mod.sn, port.id, def.dir == Dir::Out);
-  c.bound = topic_ok;
+  c.bound = bind_topic(c, def, mod.sn, port.id);
   c.pause_seen = mod.paused[p];
   devices::ValueReport sink;
   c.sensor = c.bound && c.role == PortRole::NumberIn && devices::value_report(mod.type, p, 0.0, sink) &&
@@ -795,14 +903,53 @@ void bind_channel(uint8_t i)
   c.hub = mod.hub;
   if (c.sensor && (!was_sensor || was_sn != c.sn || was_position != c.position))
   {
-    // Another sensor object: it starts disconnected and without the identity; a delivering channel hands
-    // its last value over with both.
-    onewire_model::sensor_reset(c.link);
-    if (onewire_model::sensor_replay(c.link))
+    restart_sensor(c);
+  }
+}
+
+// Binary input port of channel `c` as bound now (mqtt_model::BinaryPort).
+mqtt_model::BinaryPort binary_port(const ChanRt &c)
+{
+  return mqtt_model::BinaryPort{c.bound && c.role == PortRole::BinaryIn, c.sn, c.din_number};
+}
+
+// Binds channel `i` again (bind_port).  When its binary port goes away or becomes another port while it sits at 1
+// (a held gesture press or level 1), the old port is owed its release (Work::releases, posted by step_inputs); the
+// gesture and its queue are dropped and the new port starts from a clean delivery, so it never gets a same-value 0.
+// cluio task.
+void bind_channel(uint8_t i)
+{
+  ChanRt &c = s_w->ch[i];
+  const mqtt_model::BinaryPort was = binary_port(c);
+  const bool held = mqtt_model::held_press(c.gesture);
+  const bool high = mqtt_model::level_high(c.delivery);
+  bind_port(i);
+  const mqtt_model::BinaryPort now = binary_port(c);
+  if (!mqtt_model::port_left(was, now))
+  {
+    return;
+  }
+  if (mqtt_model::rebind_owes_release(was, now, held, high) &&
+      !mqtt_model::release_add(s_w->releases, was.sn, was.din))
+  {
+    LOGW(kTag, "%s: release list full, port %lu/%u not released", s_w->cfg.ch[i].id,
+         static_cast<unsigned long>(was.sn), static_cast<unsigned>(was.din));
+  }
+  mqtt_model::gesture_cancel(c.gesture);
+  c.delivery = mqtt_model::Delivery{};
+}
+
+// True when module `sn` is in the snapshot copy (mqtt_model::ReleaseKeep).  cluio task.
+bool module_listed(uint32_t sn)
+{
+  for (uint8_t m = 0; m < s_snap->count; ++m)
+  {
+    if (s_snap->modules[m].sn == sn)
     {
-      mqtt_model::delivery_replay(c.delivery);
+      return true;
     }
   }
+  return false;
 }
 
 // Checks every "mqtt/..." binding of the snapshot copy (lib/plugins/mqtt_model binding_issue); keeps the first
@@ -873,6 +1020,8 @@ void refresh_bindings()
   {
     bind_channel(i);
   }
+  // An owed release of a module that left the list has no port any more.
+  mqtt_model::release_prune(s_w->releases, module_listed);
   check_bindings();
   s_w->resubscribe = true;
 }
@@ -963,6 +1112,25 @@ void deliver_pause(ChanRt &c, bool paused)
   }
 }
 
+// Posts the edge the gesture of binary input `c` wants at `now_ms` through the port input path; a refused post is
+// tried again in the next loop, so the press time counts from the posted press.  A posted edge is the port's last
+// level for the level messages (delivery_mark).
+void deliver_gesture(ChanRt &c, uint32_t now_ms)
+{
+  const mqtt_model::GestureEdge edge = mqtt_model::gesture_edge(c.gesture, now_ms);
+  if (edge == mqtt_model::GestureEdge::None)
+  {
+    return;
+  }
+  const bool press = edge == mqtt_model::GestureEdge::Press;
+  grenton::PortInputEvent ev{c.sn, c.din_number, press, 1};
+  if (grenton::post_port_input(ev))
+  {
+    mqtt_model::gesture_posted(c.gesture, now_ms);
+    mqtt_model::delivery_mark(c.delivery, press ? 1.0 : 0.0);
+  }
+}
+
 // Posts the pending value or "no data" of input channel `c` to grenton; a refused post stays pending.  A
 // sensor's "no data" carries the disconnect report, its value the identity and the connect report its
 // object still needs (recorded only when the post is taken).
@@ -1034,11 +1202,35 @@ void tick_input(ChanRt &c, const mqtt_model::Channel &def, uint32_t now_ms)
   mqtt_model::delivery_skip(c.delivery);
 }
 
+// Posts the gesture edge or pending value of bound input `c` at `now_ms`.  A binary port owed a release by a settings
+// reload takes nothing new until that release is posted; a running gesture owns the port, so a replayed level waits
+// until its release (which then replaces it).  cluio task.
+void deliver_port(ChanRt &c, uint32_t now_ms)
+{
+  const bool binary = c.role == PortRole::BinaryIn;
+  const bool owed = binary && mqtt_model::release_owed(s_w->releases, c.sn, c.din_number);
+  if (mqtt_model::gesture_turn(binary, owed))
+  {
+    deliver_gesture(c, now_ms);
+  }
+  if (mqtt_model::level_turn(binary, owed, mqtt_model::gesture_active(c.gesture)))
+  {
+    deliver_input(c);
+  }
+}
+
 // Timeouts and deliveries of every bound input channel.  When Lua was loaded again the last values are
 // handed over once more, also for a paused channel (it only ignores new messages), except a sensor input
 // that does not deliver (paused or lost): its new object stays disconnected.
 void step_inputs(uint32_t now_ms, bool lua_reloaded)
 {
+  // Releases owed by a settings reload or a binding change go first; refused ones are tried again in the next loop.
+  // New Lua objects start released, so a release still owed then would only reach a port at 0: dropped.
+  if (lua_reloaded)
+  {
+    mqtt_model::release_clear(s_w->releases);
+  }
+  mqtt_model::release_flush(s_w->releases, post_release);
   for (uint8_t i = 0; i < s_w->cfg.count; ++i)
   {
     ChanRt &c = s_w->ch[i];
@@ -1047,7 +1239,21 @@ void step_inputs(uint32_t now_ms, bool lua_reloaded)
     {
       continue;
     }
-    tick_input(c, def, now_ms);
+    if (lua_reloaded)
+    {
+      // New objects start released: no release edge to them, the queue goes.
+      mqtt_model::gesture_lua_reload(c.gesture, c.delivery);
+    }
+    else if (def.paused)
+    {
+      // No stuck press: a paused channel gets the release at once, the queue goes.
+      mqtt_model::gesture_abort(c.gesture);
+    }
+    // The "no data" time never ends a running gesture for lack of messages.
+    if (!mqtt_model::gesture_active(c.gesture))
+    {
+      tick_input(c, def, now_ms);
+    }
     if (lua_reloaded && c.sensor)
     {
       onewire_model::sensor_reset(c.link);
@@ -1057,7 +1263,7 @@ void step_inputs(uint32_t now_ms, bool lua_reloaded)
       mqtt_model::delivery_replay(c.delivery);
     }
     deliver_pause(c, def.paused);
-    deliver_input(c);
+    deliver_port(c, now_ms);
   }
 }
 
@@ -1240,6 +1446,7 @@ void view_channel(uint8_t i, uint32_t now_ms)
     v.rom[0] = '\0';
   }
   v.sensor = c.sensor;
+  v.gestures = c.bound && c.role == PortRole::BinaryIn;
   v.sensor_lost = c.sensor && c.link.lost;
   v.sensor_connected = c.sensor && c.link.told;
   v.has_value = v.dir == Dir::In ? c.input.has_value : c.output.sent;
@@ -1358,8 +1565,9 @@ bool open_work()
 
 // True when the plugin may give its memory back: MQTT off, the client stopped, and no bound input still
 // holds a value (it times out into "no data" and is replayed after a Lua load, as while the plugin ran)
-// or waits for the grenton queue.  While such inputs keep the state after the switch-off this is logged once per
-// off period (the "state freed" line follows when the last one timed out).  cluio task.
+// or waits for the grenton queue, and no release is still owed (Work::releases).  While such inputs keep the state
+// after the switch-off this is logged once per off period (the "state freed" line follows when the last one timed
+// out).  cluio task.
 bool may_close()
 {
   if (s_w->broker.enabled || mqtt::running())
@@ -1377,6 +1585,8 @@ bool may_close()
       ++held;
     }
   }
+  // Owed releases are posted first (step_inputs keeps trying while the plugin is off), so no port stays pressed.
+  held = static_cast<uint8_t>(held + s_w->releases.count);
   if (held != 0 && !s_w->off_hold_logged)
   {
     s_w->off_hold_logged = true;

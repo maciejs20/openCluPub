@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" role="img" aria-labelledby="t d">
+<title id="t">Port wirtualnego modułu i źródło</title>
+<desc id="d">Port DIN 1 modułu IO_MODULE_DIN_8 jest podłączony do pinu GPIO, DIN 2 do kanału MQTT, DOUT 1 do przekaźnika; hub 1-Wire ma trzy czujniki ONEW_SENSOR.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606d"/></marker></defs>
+<rect width="900" height="470" fill="#f8f9fa"/>
+<text x="60" y="36" font-size="15" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Wirtualny moduł (zakładka Moduły)</text>
+<text x="640" y="36" font-size="15" text-anchor="start" font-weight="bold" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Źródło (zakładka Źródła)</text>
+<rect x="40" y="50" width="260" height="230" rx="8" fill="#ffffff" stroke="#1c5fa8" stroke-width="2"/>
+<text x="170" y="76" font-size="15" text-anchor="middle" font-weight="bold" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">IO_MODULE_DIN_8</text>
+<text x="170" y="96" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">tak widzi go OM</text>
+<rect x="60" y="98" width="220" height="32" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="120" font-size="14" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DIN 1</text>
+<rect x="60" y="138" width="220" height="32" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="160" font-size="14" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DIN 2</text>
+<rect x="60" y="178" width="220" height="32" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="200" font-size="14" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DOUT 1</text>
+<rect x="60" y="218" width="220" height="32" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="240" font-size="14" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DOUT 2</text>
+<rect x="600" y="98" width="260" height="32" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="730" y="120" font-size="13" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">pin GPIO (np. przycisk)</text>
+<rect x="600" y="138" width="260" height="32" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="730" y="160" font-size="13" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">kanał MQTT „przycisk-garaz”</text>
+<rect x="600" y="178" width="260" height="32" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="730" y="200" font-size="13" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">przekaźnik K1 na płytce</text>
+<rect x="600" y="218" width="260" height="32" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="730" y="240" font-size="13" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">(wolny port)</text>
+<line x1="280" y1="114" x2="600" y2="114" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<line x1="280" y1="154" x2="600" y2="154" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<line x1="280" y1="194" x2="600" y2="194" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="440" y="106" font-size="12" text-anchor="middle" font-weight="normal" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">„Podłącz…”</text>
+<rect x="40" y="310" width="260" height="140" rx="8" fill="#ffffff" stroke="#1c5fa8" stroke-width="2"/>
+<text x="170" y="336" font-size="14" text-anchor="middle" font-weight="bold" fill="#1c5fa8" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">DIGITAL_INPUT_MINI_FM</text>
+<text x="170" y="355" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">hub 1-Wire</text>
+<rect x="60" y="364" width="220" height="22" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="380" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">ONEW_SENSOR 1</text>
+<rect x="600" y="364" width="260" height="22" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="730" y="380" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">termometr 28ff…1</text>
+<line x1="280" y1="375" x2="600" y2="375" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="60" y="388" width="220" height="22" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="404" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">ONEW_SENSOR 2</text>
+<rect x="600" y="388" width="260" height="22" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="730" y="404" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">termometr 28ff…2</text>
+<line x1="280" y1="399" x2="600" y2="399" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<rect x="60" y="412" width="220" height="22" rx="5" fill="#eef6ff" stroke="#1c5fa8" stroke-width="1.5"/>
+<text x="170" y="428" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">ONEW_SENSOR 3</text>
+<rect x="600" y="412" width="260" height="22" rx="5" fill="#ffffff" stroke="#52606d" stroke-width="1.5"/>
+<text x="730" y="428" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2933" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">termometr 28ff…3</text>
+<line x1="280" y1="423" x2="600" y2="423" stroke="#1c5fa8" stroke-width="2" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="440" y="466" font-size="12" text-anchor="middle" font-weight="normal" fill="#52606d" stroke="#f8f9fa" stroke-width="4" stroke-linejoin="round" paint-order="stroke" font-family="Arial, Helvetica, sans-serif">Jeden port łączy się z jednym źródłem. W OM porty mają nazwy modułu, np. DIN1.</text>
+</svg>

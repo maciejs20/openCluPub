@@ -2216,6 +2216,31 @@ Limit kanałów podaje `limits.channels`: 16 na płytkach z ESP32-S3, 4 na KC868
 Wartości:
 
 - Port DIN przyjmuje `0`, `1`, `false`, `true` (tekst, wartość logiczna JSON albo liczba JSON 0/1).
+- Wejście powiązane z wejściem binarnym (DIN, przycisk SmartPanelu) przyjmuje też gest naciśnięcia (od 1.33.0).
+  openClu naciska wejście i zwalnia je własnym zegarem, więc opóźnienia sieci i brokera nie zmieniają zdarzenia,
+  które widzi moduł. Wartość to dokładnie te małe litery ASCII, sama, jako tekst JSON albo w polu `field`:
+
+  | Wartość | Czas naciśnięcia | Zdarzenie DIN |
+  |---|---|---|
+  | `click` | 200 ms (`cfg::kMqttGestureClickMs`) | OnClick |
+  | `short` | 1200 ms (`cfg::kMqttGestureShortMs`) | OnShortPress |
+  | `long` | 2600 ms (`cfg::kMqttGestureLongMs`) | OnLongPress |
+  | `hold:<s>` | `<s>` sekund, liczba całkowita 1–600 bez zera na początku (`cfg::kMqttGestureHoldMaxS`) | jak przycisk trzymany tyle czasu: OnHold po HoldDelay i co HoldInterval, potem zdarzenie zwolnienia dla tego czasu |
+
+  Po każdym naciśnięciu następuje zwolnienie; moduł widzi tylko te dwa zbocza, jak od prawdziwego przycisku. Każda
+  inna wartość (`Click`, `hold:0`, `hold:601`, `hold:`, `hold:5x`) jest odrzucana jako `not_binary` i liczona.
+  Gest na porcie trzymanym w stanie 1 (po wiadomości `1`) zaczyna się od naciśnięcia na już naciśnięty port: moduł
+  najpierw zgłasza zdarzenia zwolnienia tamtego naciśnięcia (np. OnLongPress), a potem gest, jak prawdziwy przycisk,
+  którego zwolnienia nie zauważono.
+- Nakładanie: gest, który przychodzi w trakcie innego gestu tego kanału, czeka; czekają najwyżej 2
+  (`cfg::kMqttGestureQueue`), następny jest odrzucany i liczony jako `gesture_busy`. Wiadomość stanu (`0`, `1`,
+  `false`, `true`) przerywa trwający gest i czekające i ustawia stan. Wstrzymanie kanału, rozłączenie z brokerem
+  i zmiana pliku kanałów od razu zwalniają naciśnięte wejście i usuwają czekające gesty. Po zmianie pliku kanałów
+  albo powiązania portu zwolnienie trafia do starego portu także wtedy, gdy kanał zmieniono, usunięto albo
+  powiązano z innym portem; dotyczy to też wejścia ustawionego wiadomością `1`. Gdy kolejka wejść jest pełna,
+  zwolnienie jest ponawiane w każdej pętli, a port do tego czasu nie przyjmuje nic nowego. Po wczytaniu Lua nowe
+  obiekty startują zwolnione: zwolnienie nie jest wysyłane, a zaległe zwolnienia są usuwane, także te dla modułów,
+  których już nie ma na liście. Czas „brak danych” (`mqtt_timeout_s`) nigdy nie przerywa trwającego gestu.
 - Port liczbowy przyjmuje liczbę ze swojego zakresu: AnalogIN 0–10 V, ONEW_SENSOR −55–125 °C, `temp` SmartPanelu
   0–45 °C, `light` 0–100 %.
 - Wszystko inne jest odrzucane i liczone, a port się nie zmienia. Wiadomości dłuższe niż 256 B są odrzucane.
@@ -2285,6 +2310,7 @@ Pola kanału w `channels[]`:
 | `sn`, `port` | przy `linked`: port, który wskazuje kanał |
 | `issue` | przy `linked`: `none` albo `kind_mismatch` (port nie pasuje do kierunku albo typu) |
 | `unit` | przy `linked`: `°C`, `%`, `V` albo puste, według wartości portu |
+| `gestures` | `true` dla wejścia powiązanego z wejściem binarnym (DIN, przycisk SmartPanelu): przyjmuje też gesty naciśnięcia (Wartości wyżej) |
 | `topic` | subskrybowany temat każdego niewstrzymanego wejścia: temat portu przy powiązaniu, w innym razie własny temat kanału. Puste, gdy kanał nie ma tematu, i dla wyjścia |
 | `sensor`, `sensor_connected`, `sensor_lost` | dla wejścia powiązanego z portem temperatury czujnika ONE_WIRE: `sensor` = `true`; obiekt dostał zgłoszenie podłączenia; wiadomości nie przychodzą dłużej niż `mqtt_timeout_s` |
 | `has_value`, `value` | ostatnia poprawna wartość wejścia albo ostatnio opublikowana wartość wyjścia (bez otaczającego JSON) |
@@ -2727,7 +2753,7 @@ Karta RS485 w zakładce „Płytka” pokazuje `tx_frames`, `timeouts`, `crc_err
 | `rx_per_min`, `tx_per_min` | to samo dla ostatniej pełnej minuty; strona pokazuje te wartości, gdy obie wartości sekundowe są równe 0 |
 | `rx_total`, `tx_total`, `connects` | liczniki od startu |
 | `flapping` | co najmniej 4 połączenia w ciągu 5 minut: broker rozłącza openClu, np. przez zdublowany identyfikator klienta. Poziom `warn`, pozycja „Broker rozłącza openClu” |
-| `decode_errors`, `last_decode_error` | odrzucone wiadomości i przyczyna ostatniej: `empty`, `too_long`, `not_json`, `field_missing`, `not_binary`, `not_number`, `out_of_range` |
+| `decode_errors`, `last_decode_error` | odrzucone wiadomości i przyczyna ostatniej: `empty`, `too_long`, `not_json`, `field_missing`, `not_binary`, `not_number`, `out_of_range`, `gesture_busy` |
 | `last_decode_error_age_s`, `decode_errors_recent` | sekundy od ostatniego odrzucenia (tylko przy `decode_errors` > 0); ostatnie odrzucenie jest młodsze niż 10 minut (tylko wtedy poziom `warn` i pozycja na stronie Przegląd) |
 | `publish_failed`, `publish_failed_recent` | wiadomości odrzucone przez klienta; ostatnia odmowa jest młodsza niż 10 minut (poziom i pozycja na stronie Przegląd) |
 | `events_dropped` | odebrane zdarzenia utracone przez pełną kolejkę |
