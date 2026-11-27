@@ -1,4 +1,4 @@
-// Power policy of the panel (lib/power/power_policy): state machine Active / ScreenOff / DeepSleep with
+// Power policy of openClu (lib/power/power_policy): state machine Active / ScreenOff / DeepSleep with
 // timers and inhibits, plus the backlight channel of the ESP32 plugin and the clock profile of each state.
 // Decides only; the power manager in src/power executes the decisions.  Pure logic, tested natively.
 
@@ -51,7 +51,7 @@ Policy::Policy(const PolicyConfig &config, uint32_t now_ms, State initial)
   }
 }
 
-// New timings; the timers restart from now so a settings change never puts the panel to sleep at once.
+// New timings; the timers restart from now so a settings change never puts openClu to sleep at once.
 void Policy::set_config(const PolicyConfig &config, uint32_t now_ms)
 {
   config_ = config;
@@ -153,7 +153,7 @@ RequestResult Policy::request_backlight(bool on, uint32_t now_ms)
 }
 
 // Gives the screen to a module output or takes it back; taking it back wakes the screen and restarts
-// the screen-off timer, so the panel never stays dark without a way to wake it.
+// the screen-off timer, so openClu never stays dark without a way to wake it.
 void Policy::set_external_backlight(bool on, uint32_t now_ms)
 {
   if (on == external_backlight_)

@@ -1,0 +1,112 @@
+{
+ "catalog": [
+  {
+   "code": "sys.safeMode",
+   "text": "Tryb awaryjny po serii awarii",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "error",
+   "enabled": true
+  },
+  {
+   "code": "sys.rescueMode",
+   "text": "Tryb ratunkowy, bez autorestartu",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "error",
+   "enabled": true
+  },
+  {
+   "code": "sys.settingsUnreadable",
+   "text": "Ustawienia nieczytelne, domyslne",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.settingsErased",
+   "text": "Ustawienia skasowane przy starcie",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "critical",
+   "enabled": true
+  },
+  {
+   "code": "sys.nvsLow",
+   "text": "Malo miejsca w pamieci ustawien",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.settingsFieldsReset",
+   "text": "Czesc ustawien zastapiona domyslnymi",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.crashRestart",
+   "text": "Ostatni restart byl awaria",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.coredump",
+   "text": "Zapisany zrzut pamieci z awarii",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.heapLow",
+   "text": "Malo wolnej pamieci RAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.stackLow",
+   "text": "Malo wolnego stosu zadania",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.psramLow",
+   "text": "Malo wolnej pamieci PSRAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  },
+  {
+   "code": "sys.webReplyNoMemory",
+   "text": "Odpowiedzi WWW odrzucone, brak RAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true,
+   "chosen": "warning",
+   "enabled": true
+  }
+ ]
+}

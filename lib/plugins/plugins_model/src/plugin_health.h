@@ -1,7 +1,7 @@
 #pragma once
 
 // Health of the plugins for the dashboard and /health/ready (docs/clu-plugins.md 5.3, 6): the load
-// state of a plugin file and the decision which irregularities make the panel "degraded".
+// state of a plugin file and the decision which irregularities make openClu "degraded".
 //
 // Pure logic: callable from any task (no I/O, no shared state).
 

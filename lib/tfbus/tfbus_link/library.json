@@ -1,7 +1,7 @@
 {
   "name": "tfbus_link",
   "version": "0.1.0",
-  "description": "TF-Bus link layer of the panel as one TF-Bus module: framers per module flavor, XOR, record iterator, reply builders, SEEK reply slots and the link rules. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "description": "TF-Bus link layer of openClu as one TF-Bus module: framers per module flavor, XOR, record iterator, reply builders, SEEK reply slots and the link rules. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "build": {
     "srcDir": "src",
     "includeDir": "src"

@@ -12,7 +12,9 @@ namespace board_model
 namespace
 {
 
-// Baud rates of the RS485 buses (rule 10).
+// Baud rates of the RS485 buses: docs/clu-plugins.md rule 10 ("one of eight speeds 1200-115200 b/s"), a rule of the
+// plugin files, not the TransmissionSpeed list of the GATE Modbus object XML (gate_modbus_objects model_checks.h
+// kSpeeds).  The two lists hold the same eight speeds by choice; each may change on its own.
 constexpr uint32_t kBauds[] = {1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200};
 
 // I2C clock range of an own bus.
@@ -115,11 +117,11 @@ void write_file_fields(JsonDocument &doc, const char *type, const char *board_id
 // Serialises `doc` into `out`; 0 when it does not fit.
 std::size_t finish(JsonDocument &doc, char *out, std::size_t cap)
 {
-  if (doc.overflowed() || cap == 0 || measureJson(doc) + 1 > cap)
+  if (doc.overflowed())
   {
     return 0;
   }
-  return serializeJson(doc, out, cap);
+  return plugins::serialize_fit(doc, out, cap);
 }
 
 // "uart": 1..254 or "board".
@@ -257,11 +259,10 @@ void put_rs485(JsonObject o, const Rs485Bus &b)
   }
 }
 
-// Fields of an own I2C bus.
-BusResult read_i2c(JsonObjectConst o, int index, I2cBus &b)
+// Id and enabled flag of bus entry `index` of `list` ("i2c", "onewire"): the first fields of every bus entry.
+BusResult read_bus_head(JsonObjectConst o, const char *list, int index, char *id, std::size_t id_cap, bool &enabled)
 {
-  const char *list = "i2c";
-  if (!copy_nonempty(o["id"].is<const char *>() ? o["id"].as<const char *>() : nullptr, b.id, sizeof b.id))
+  if (!copy_nonempty(o["id"].is<const char *>() ? o["id"].as<const char *>() : nullptr, id, id_cap))
   {
     return error_at(BusError::Id, list, index, "id");
   }
@@ -269,7 +270,19 @@ BusResult read_i2c(JsonObjectConst o, int index, I2cBus &b)
   {
     return error_at(BusError::Enabled, list, index, "enabled");
   }
-  b.enabled = o["enabled"].as<bool>();
+  enabled = o["enabled"].as<bool>();
+  return BusResult{};
+}
+
+// Fields of an own I2C bus.
+BusResult read_i2c(JsonObjectConst o, int index, I2cBus &b)
+{
+  const char *list = "i2c";
+  const BusResult h = read_bus_head(o, list, index, b.id, sizeof b.id, b.enabled);
+  if (h.error != BusError::Ok)
+  {
+    return h;
+  }
   if (!read_gpio(o["sda"], false, b.sda))
   {
     return error_at(BusError::Gpio, list, index, "sda");
@@ -372,15 +385,11 @@ void put_expander(JsonObject o, const Expander &e)
 BusResult read_onewire(JsonObjectConst o, int index, OneWireBus &b)
 {
   const char *list = "onewire";
-  if (!copy_nonempty(o["id"].is<const char *>() ? o["id"].as<const char *>() : nullptr, b.id, sizeof b.id))
+  const BusResult h = read_bus_head(o, list, index, b.id, sizeof b.id, b.enabled);
+  if (h.error != BusError::Ok)
   {
-    return error_at(BusError::Id, list, index, "id");
+    return h;
   }
-  if (!o["enabled"].is<bool>())
-  {
-    return error_at(BusError::Enabled, list, index, "enabled");
-  }
-  b.enabled = o["enabled"].as<bool>();
   if (!read_gpio(o["gpio"], !b.enabled, b.gpio))
   {
     return error_at(BusError::Gpio, list, index, "gpio");

@@ -100,6 +100,10 @@ struct Esp32Config
 // Mode of a channel.
 Esp32Mode esp32_mode(const Esp32Channel &ch);
 
+// Index of the first channel of `cfg` in mode Ain on a board without analog inputs (`has_adc` false); -1 when none
+// or when the board has them.
+int first_analog_channel(const Esp32Config &cfg, bool has_adc);
+
 // Channel kind of a mode (Off is reported as DigitalIn; the caller checks the mode first).  `value` is the option
 // "value" of an Ain channel: AnalogValue instead of ValueIn.
 ChannelKind esp32_channel_kind(Esp32Mode mode, bool value = false);

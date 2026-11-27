@@ -32,11 +32,12 @@
 #include "core/log.h"
 #include "core/psram.h"
 #include "core/sockets.h"
-#include "gate_objects.h"
+#include "gate_modbus_objects.h"
 #include "grenton/proto/tcp/tcp_io.h"
 #include "modbus_tcp.h"
 #include "net/connect_requests.h"
 #include "net/net.h"
+#include "ms_clock.h"
 
 namespace grenton
 {
@@ -159,27 +160,24 @@ void close_client(Client &c)
 // Index of the first open client connection without a transaction in flight, or -1 when there is none.
 std::int8_t idle_client_index()
 {
+  modbus_tcp::ConnView views[kSockets] = {};
   for (std::uint8_t i = 0; i < kSockets; ++i)
   {
-    if (s_clients[i] != nullptr && s_clients[i]->fd >= 0 && !s_clients[i]->busy)
-    {
-      return static_cast<std::int8_t>(i);
-    }
+    const Client *c = s_clients[i];
+    views[i] = {c != nullptr, c != nullptr && c->fd >= 0, c != nullptr && c->busy};
   }
-  return -1;
+  return modbus_tcp::idle_slot(views, kSockets);
 }
 
 // Index of the first free server connection record, or -1 when all are taken.
 std::int8_t free_conn_slot()
 {
+  bool taken[kSockets] = {};
   for (std::uint8_t i = 0; i < kSockets; ++i)
   {
-    if (s_conns[i] == nullptr)
-    {
-      return static_cast<std::int8_t>(i);
-    }
+    taken[i] = s_conns[i] != nullptr;
   }
-  return -1;
+  return modbus_tcp::free_slot(taken, kSockets);
 }
 
 // True when a server accept can succeed now: a record free and a socket free or freeable (accept_possible).
@@ -494,7 +492,7 @@ void step_client(Client &c)
     }
   }
   // Wrap-safe deadline: a connect that did not finish is a connection error, a missing answer a timeout.
-  if (static_cast<std::int32_t>(s_now_ms - c.deadline_ms) >= 0)
+  if (ms_clock::reached(s_now_ms, c.deadline_ms))
   {
     end_client(c, c.connected ? modbus_rtu::TxError::Timeout : modbus_rtu::TxError::Aborted);
   }
@@ -572,37 +570,16 @@ void open_listener(Listener &l)
   LOGI(kTag, "modbus tcp server: listening on port %u", static_cast<unsigned>(l.port));
 }
 
-// True when port `p` is among the `n` wanted ports.
-bool wanted(const std::uint16_t *ports, std::size_t n, std::uint16_t p)
-{
-  for (std::size_t i = 0; i < n; ++i)
-  {
-    if (ports[i] == p)
-    {
-      return true;
-    }
-  }
-  return false;
-}
-
-// Listener entry of `port`, else a free entry, else nullptr.
+// Listener entry of `port`, else a free entry, else nullptr (choice: modbus_tcp::listener_slot).
 Listener *listener_for(std::uint16_t port)
 {
-  for (Listener &l : s_listeners)
+  modbus_tcp::ListenerView views[kSockets] = {};
+  for (std::uint8_t i = 0; i < kSockets; ++i)
   {
-    if (l.used && l.port == port)
-    {
-      return &l;
-    }
+    views[i] = {s_listeners[i].used, s_listeners[i].port};
   }
-  for (Listener &l : s_listeners)
-  {
-    if (!l.used)
-    {
-      return &l;
-    }
-  }
-  return nullptr;
+  const std::int8_t slot = modbus_tcp::listener_slot(views, kSockets, port);
+  return slot < 0 ? nullptr : &s_listeners[slot];
 }
 
 // Listeners follow the Port values of the ModbusServer objects: closed for a port no object has, opened (or retried)
@@ -613,7 +590,7 @@ void sync_listeners()
   const std::size_t n = gate_objects::modbus_server_ports(ports, kSockets + 1);
   for (Listener &l : s_listeners)
   {
-    if (l.used && !wanted(ports, n, l.port))
+    if (l.used && !modbus_tcp::port_listed(ports, n, l.port))
     {
       close_listener(l);
     }
@@ -627,14 +604,15 @@ void sync_listeners()
       l->port = ports[k];
     }
   }
-  if (n > kSockets && !s_ports_over_noted)
+  const bool over = modbus_tcp::ports_over(n, kSockets);
+  if (over && !s_ports_over_noted)
   {
     refuse("server port");
   }
-  s_ports_over_noted = n > kSockets;
+  s_ports_over_noted = over;
   for (Listener &l : s_listeners)
   {
-    if (l.used && l.fd < 0 && static_cast<std::int32_t>(s_now_ms - l.retry_ms) >= 0)
+    if (l.used && l.fd < 0 && ms_clock::reached(s_now_ms, l.retry_ms))
     {
       open_listener(l);
     }

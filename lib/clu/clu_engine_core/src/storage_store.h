@@ -35,7 +35,7 @@ constexpr std::uint8_t kKindText = 2;
 constexpr std::uint8_t kKindInteger = 3;
 constexpr std::uint8_t kKindNone = 4;
 
-// Results of Storage_AddKey (FUN_000c89a4): stored, GFS write failure (panel: budget or memory), key too long.
+// Results of Storage_AddKey (FUN_000c89a4): stored, GFS write failure (openClu: budget or memory), key too long.
 constexpr int kAddOk = 0;
 constexpr int kAddFailed = -1;
 constexpr int kAddKeyTooLong = -3;

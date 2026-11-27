@@ -24,6 +24,7 @@
 #include "tfbus_frame.h"
 #include "tfbus_module.h"
 #include "tfbus_owner.h"
+#include "ms_clock.h"
 
 namespace tfbus::smartpanel
 {
@@ -96,7 +97,7 @@ public:
   // tick 0 comes detail::kBootMs later; the stored copy stays.
   void reset(uint32_t now_ms) noexcept override;
   // The module runs (its first tick passed): before it the owner feeds no byte to the link (the module is silent).
-  bool running(uint32_t now_ms) const noexcept override { return static_cast<int32_t>(now_ms - boot_ms_) >= 0; }
+  bool running(uint32_t now_ms) const noexcept override { return ms_clock::reached(now_ms, boot_ms_); }
   // Time of the module's tick 0 (the owner starts or restarts its link with it).
   uint32_t tick_origin() const noexcept override { return boot_ms_; }
   // Runs every module thread at now_ms; DistributedLogic frames go to `dl_sink`.

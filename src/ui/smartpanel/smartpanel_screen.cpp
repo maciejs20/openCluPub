@@ -38,6 +38,7 @@
 #include "ui/smartpanel/snap_source.h"
 #include <lvgl.h>
 #include <Arduino.h>
+#include <atomic>
 #include <new>
 #include <cstring>
 
@@ -89,6 +90,8 @@ static lv_obj_t *s_oled_img = nullptr;
 static lv_image_dsc_t s_oled_dsc;
 static uint16_t *s_oled_buf = nullptr;
 static std::uint8_t *s_oled_hires_buf = nullptr;
+// A screen buffer got no PSRAM (fault display.spNoMemory): written by the ui task, read by the app loop.  SRAM.
+static std::atomic<bool> s_no_memory{false};
 static smartpanel_oled::PanelIconTable s_icon_table;
 
 // True after the first OLED render since screen creation: used to log the first-render duration
@@ -648,6 +651,7 @@ void smartpanel_screen_create()
     else
     {
       LOGE(kTag, "failed to allocate OLED RGB565 buffer in PSRAM");
+      s_no_memory.store(true, std::memory_order_relaxed);
     }
   }
 
@@ -664,6 +668,7 @@ void smartpanel_screen_create()
     {
       // psram::allocate does not log; without the snapshot the screen shows nothing of the panel.
       LOGE(kTag, "no memory for the snapshot (%u B)", static_cast<unsigned>(sizeof(::smartpanel::SmartPanelSnap)));
+      s_no_memory.store(true, std::memory_order_relaxed);
     }
   }
   if (s_oled_hires_buf == nullptr)
@@ -678,6 +683,7 @@ void smartpanel_screen_create()
     else
     {
       LOGE(kTag, "failed to allocate OLED hi-res intensity buffer in PSRAM");
+      s_no_memory.store(true, std::memory_order_relaxed);
     }
   }
 
@@ -954,3 +960,14 @@ void smartpanel_screen_tick()
 }
 
 } // namespace ui::smartpanel
+
+namespace ui
+{
+
+// See ui/ui.h.
+bool smartpanel_no_memory()
+{
+  return smartpanel::s_no_memory.load(std::memory_order_relaxed);
+}
+
+} // namespace ui

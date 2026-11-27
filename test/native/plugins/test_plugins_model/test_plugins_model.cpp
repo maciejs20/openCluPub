@@ -24,6 +24,7 @@
 #include "output_policy.h"
 #include "channel_binding.h"
 #include "pin_clock.h"
+#include "plugin_text.h"
 #include "plugin_path.h"
 #include "resource_alloc.h"
 #include "target_parse.h"
@@ -2066,6 +2067,73 @@ void test_plugin_path_ok()
   TEST_ASSERT_FALSE(plugins::plugin_path_ok("/plugins/abcd", 13));
 }
 
+// PCF8574 / PCF8575 address range 0x20-0x27 at and around both ends.
+void test_pcf8574_range_bounds()
+{
+  using board_model::I2cChip;
+  TEST_ASSERT_FALSE(board_model::chip_addr_ok(I2cChip::Pcf8574, 0x1F));
+  TEST_ASSERT_TRUE(board_model::chip_addr_ok(I2cChip::Pcf8574, 0x20));
+  TEST_ASSERT_TRUE(board_model::chip_addr_ok(I2cChip::Pcf8574, 0x27));
+  TEST_ASSERT_FALSE(board_model::chip_addr_ok(I2cChip::Pcf8574, 0x28));
+  TEST_ASSERT_TRUE(board_model::chip_addr_ok(I2cChip::Pcf8575, 0x20));
+  TEST_ASSERT_FALSE(board_model::chip_addr_ok(I2cChip::Pcf8575, 0x28));
+}
+
+// PCF8574A address range 0x38-0x3F at and around both ends.
+void test_pcf8574a_range_bounds()
+{
+  using board_model::I2cChip;
+  TEST_ASSERT_FALSE(board_model::chip_addr_ok(I2cChip::Pcf8574A, 0x37));
+  TEST_ASSERT_TRUE(board_model::chip_addr_ok(I2cChip::Pcf8574A, 0x38));
+  TEST_ASSERT_TRUE(board_model::chip_addr_ok(I2cChip::Pcf8574A, 0x3F));
+  TEST_ASSERT_FALSE(board_model::chip_addr_ok(I2cChip::Pcf8574A, 0x40));
+}
+
+// serialize_fit: a text of cap - 1 characters fits with its NUL; cap equal to the length does not.
+void test_serialize_fit_exact_cap_minus_one()
+{
+  JsonDocument doc;
+  doc["a"] = 1; // {"a":1} = 7 characters
+  char out[8] = {};
+  TEST_ASSERT_EQUAL_size_t(7, plugins::serialize_fit(doc, out, 8));
+  TEST_ASSERT_EQUAL_STRING("{\"a\":1}", out);
+  char small[7] = {'x', '\0'};
+  TEST_ASSERT_EQUAL_size_t(0, plugins::serialize_fit(doc, small, 7));
+  TEST_ASSERT_EQUAL_STRING("x", small);
+}
+
+// serialize_fit: cap 0 never fits and writes nothing.
+void test_serialize_fit_zero_cap()
+{
+  JsonDocument doc;
+  doc["a"] = 1;
+  char out[1] = {'x'};
+  TEST_ASSERT_EQUAL_size_t(0, plugins::serialize_fit(doc, out, 0));
+  TEST_ASSERT_EQUAL_CHAR('x', out[0]);
+  TEST_ASSERT_FALSE(plugins::json_fits(doc, 0));
+}
+
+// serialize_fit: a text far longer than cap leaves the buffer untouched.
+void test_serialize_fit_too_long_writes_nothing()
+{
+  JsonDocument doc;
+  doc["long"] = "0123456789abcdef";
+  char out[10] = "untouched";
+  TEST_ASSERT_EQUAL_size_t(0, plugins::serialize_fit(doc, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("untouched", out);
+}
+
+// write_file_header: clears the document and writes type, name, schema, board in that order.
+void test_file_header_fields()
+{
+  JsonDocument doc;
+  doc["old"] = true;
+  plugins::write_file_header(doc, "mqtt", "Kanały", 2, "board-x");
+  char out[96] = {};
+  serializeJson(doc, out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("{\"type\":\"mqtt\",\"name\":\"Kanały\",\"schema\":2,\"board\":\"board-x\"}", out);
+}
+
 // Test runner.
 int main(int, char **)
 {
@@ -2197,5 +2265,11 @@ int main(int, char **)
   RUN_TEST(test_rs485_placeholder);
   RUN_TEST(test_claim_conflicts_i2c);
   RUN_TEST(test_function_change_conflict);
+  RUN_TEST(test_pcf8574_range_bounds);
+  RUN_TEST(test_pcf8574a_range_bounds);
+  RUN_TEST(test_serialize_fit_exact_cap_minus_one);
+  RUN_TEST(test_serialize_fit_zero_cap);
+  RUN_TEST(test_serialize_fit_too_long_writes_nothing);
+  RUN_TEST(test_file_header_fields);
   return UNITY_END();
 }

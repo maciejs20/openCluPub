@@ -19,7 +19,7 @@ namespace
 
 constexpr const char *kTag = "clu";
 
-// Catalogue type of the module `sn` of the panel's list, or nullptr when it is not on the list.
+// Catalogue type of the module `sn` of openClu's list, or nullptr when it is not on the list.
 const char *module_type(std::uint32_t sn)
 {
   const Runtime &rt = runtime();

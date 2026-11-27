@@ -1,0 +1,43 @@
+<project id="1">
+  <modules>
+    <module id="11244">
+      <moduleClass>ANALOG_DIN</moduleClass>
+      <moduleTypeFirmware>2</moduleTypeFirmware>
+      <moduleVersion>1</moduleVersion>
+    </module>
+    <module id="16212">
+      <moduleClass>DIN_MINI</moduleClass>
+      <moduleTypeFirmware>2</moduleTypeFirmware>
+      <moduleVersion>1</moduleVersion>
+    </module>
+    <module id="11964">
+      <moduleClass>ONE_WIRE</moduleClass>
+      <moduleTypeFirmware>28</moduleTypeFirmware>
+      <moduleVersion>3</moduleVersion>
+    </module>
+  </modules>
+  <objects>
+    <Input id="20"><nameOnCLU>AIN1</nameOnCLU><type>AnalogIN</type><classTypeId>4</classTypeId><number>1</number>
+      <module reference="11244"/>
+      <features>
+        <feature><name>Value</name><index>0</index><accessType>READ</accessType>
+          <unit>V</unit>
+          <constrainAsString>[0-10]</constrainAsString>
+        </feature>
+      </features>
+      <events><event><index>0</index><name>OnChange</name></event></events>
+    </Input>
+    <Input id="21"><nameOnCLU>DIN1</nameOnCLU><type>DigitalIN</type><classTypeId>2</classTypeId><number>1</number>
+      <module reference="16212"/>
+      <features>
+        <feature><name>Value</name><index>0</index></feature></features>
+      <events><event><index>1</index><name>OnSwitchOn</name></event></events>
+    </Input>
+    <Output id="22"><nameOnCLU>ONEW1</nameOnCLU><type>OneWireSensor</type><classTypeId>9</classTypeId><number>2</number>
+      <module reference="11964"/>
+      <features>
+        <feature><name>Threshold</name><index>3</index><accessType>ALL</accessType></feature></features>
+      <events></events>
+    </Output>
+  </objects>
+</project>

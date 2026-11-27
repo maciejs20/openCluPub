@@ -62,16 +62,21 @@ enum class SpecError : uint8_t
   FixedEsp32Channel,      // (22) a fixed binding to the ESP32 plugin that is not "esp32/gpio<n>" of a pin with an
                           //      ESP32 channel (a channel pin among the first esp32_channels of the table)
   VariantClass,           // (23) a variant whose firmware has not exactly one class, or a class no variant names
-  FullWithoutPsram,       // (24) a variant of the Full class without PSRAM (operator 2026-10-23, Q1)
+  FullWithoutPsram,       // (24) a variant of the Full or GateAlarm class without PSRAM (operator 2026-10-23, Q1)
   ClassFeatures,          // (25) class features not matching the class: Full lua, clu, no tfbus_slave; Lite no lua,
                           //      clu, no tfbus_slave; Tfbus no lua, no clu, tfbus_slave, no mqtt, no ethernet, wifi;
-                          //      in every class mqtt and modbus need clu, mqtt_tls needs mqtt
+                          //      GateAlarm lua, clu, gate_alarm, no TF-Bus, bus, SmartPanel or display feature, no
+                          //      module family or fixed module; gate_alarm only in GateAlarm; in every class mqtt
+                          //      and modbus need clu, mqtt_tls needs mqtt
   TfbusPins,              // (26) a Tfbus class without the TF-Bus UART, TX or RX of TfbusSpec, a TF-Bus line that is
                           //      no pin with a hardware role (a user GPIO), or DE on a strapping pin
   TfbusSmartpanel,        // (27) a Tfbus class offering the SmartPanel module type without a display
   UsbConsole,             // (28) the usb_console feature on a chip other than the ESP32-S3, with Wi-Fi, or on a
                           //      board whose pin table has no USB-Serial-JTAG pin (Role::UsbJtag)
   FixedModuleName,        // (29) a fixed module without a name or with one longer than kFixedNameMax (Z-936)
+  FaultLimits,            // (30) fault_instances outside 1..16 or above fault_entries
+  NotifyLimits,           // (31) with the notify feature: notifier log entries outside 1..100, faults per message
+                          //      outside 1..20 or delivery queue outside 1..16; without it: any of them not 0
 };
 
 // CLU limits a board may not exceed (rule 10).
@@ -589,8 +594,9 @@ constexpr SpecError check_buses(const BoardSpec &spec)
     }
   }
   const uint8_t board_uarts = board_uart_bus_count(spec);
-  // The default buses are plugin buses: a class without the CLU emulation (no plugin host) does not use them.
-  if (board_uarts > 0 && spec.features.clu && !spec.features.rs485)
+  // The default buses are plugin buses: a class without the CLU emulation (no plugin host) does not use them, and a
+  // GateAlarm class has no RS-485 plugin (docs/gate-alarm/alarm.md 1.3), so its board UART default stays unused.
+  if (board_uarts > 0 && spec.features.clu && !spec.features.rs485 && !spec.features.gate_alarm)
   {
     return SpecError::DefaultBusPin;
   }
@@ -759,6 +765,53 @@ constexpr SpecError check_pin_sampling(const Limits &l)
   return l.pin_sample_ms == 0 ? SpecError::PinSampling : SpecError::Ok;
 }
 
+// Most fault instances of one code a board may list (rule 30): enough for every instance of a per-device code on the
+// largest board (D8, operator 2026-11-25).
+constexpr uint8_t kFaultInstancesMax = 16;
+
+// Rule 30 (operator 2026-11-25, D8): the fault snapshot lists 1..kFaultInstancesMax instances of one code and holds at
+// least that many in total.
+constexpr SpecError check_fault_limits(const Limits &l)
+{
+  const bool ok = l.fault_instances >= 1 && l.fault_instances <= kFaultInstancesMax &&
+                  l.fault_instances <= l.fault_entries;
+  return ok ? SpecError::Ok : SpecError::FaultLimits;
+}
+
+// Notifier bounds (rule 31): the log of sms-alerts-impl.md §GUI holds at most 100 entries; faults per generic message
+// and delivery queue as notify::valid() (platform/docs/contract.md §31: faults_max 1-20, outbox 1-16).
+constexpr uint16_t kNotifyLogMax = 100;
+constexpr uint8_t kNotifyFaultsMax = 20;
+constexpr uint8_t kNotifyOutboxMax = 16;
+
+// Rule 31: with the notify feature the notifier sizes of the board are within the bounds above, each at least 1;
+// without it (LITE, operator 2026-11-25) all three are 0, since nothing uses them.
+constexpr SpecError check_notify_limits(const BufferLimits &b, bool notify)
+{
+  if (!notify)
+  {
+    const bool none = b.notify_log_entries == 0 && b.notify_faults_max == 0 && b.notify_outbox == 0;
+    return none ? SpecError::Ok : SpecError::NotifyLimits;
+  }
+  const bool ok = b.notify_log_entries >= 1 && b.notify_log_entries <= kNotifyLogMax && b.notify_faults_max >= 1 &&
+                  b.notify_faults_max <= kNotifyFaultsMax && b.notify_outbox >= 1 &&
+                  b.notify_outbox <= kNotifyOutboxMax;
+  return ok ? SpecError::Ok : SpecError::NotifyLimits;
+}
+
+// Rules 19, 30 and 31 in that order: the pin sample period, the fault list and the notifier sizes (`notify` = the
+// notify feature); the first broken.
+constexpr SpecError check_runtime_lists(const Limits &l, bool notify)
+{
+  const SpecError sampling = check_pin_sampling(l);
+  if (sampling != SpecError::Ok)
+  {
+    return sampling;
+  }
+  const SpecError faults = check_fault_limits(l);
+  return faults != SpecError::Ok ? faults : check_notify_limits(l.buffers, notify);
+}
+
 // Rule 20 (A-60, 0.5.10): the Grenton file store limits of every variant (TFTP uploads and the CLU logs) fit its
 // LittleFS partition: one file at most the total, and the total below the partition size, which also holds the plugin
 // files, devices.json, user-storage.txt and the file system metadata.  A variant without a partition size (0) is not
@@ -807,13 +860,20 @@ constexpr bool variant_classes_ok(const BoardDef &def)
   return true;
 }
 
-// Rule 24 (operator 2026-10-23, Q1): true when every variant of the Full class has PSRAM (the Lua engine and the
-// SmartPanel need it; a variant without PSRAM builds only lite or tfbus).
+// True for a firmware class whose image needs PSRAM: Full (operator 2026-10-23, Q1) and GateAlarm (the Lua engine,
+// docs/gate-alarm/alarm.md 1.3).
+constexpr bool class_needs_psram(Firmware fw)
+{
+  return fw == Firmware::Full || fw == Firmware::GateAlarm;
+}
+
+// Rule 24 (operator 2026-10-23, Q1): true when every variant of a class that needs PSRAM (Full, GateAlarm: the Lua
+// engine and the SmartPanel need it) has PSRAM; a variant without PSRAM builds only lite or tfbus.
 constexpr bool full_has_psram(const BoardDef &def)
 {
   for (uint8_t v = 0; v < def.variant_count; ++v)
   {
-    if (def.variants[v].firmware == Firmware::Full && def.variants[v].psram == PsramType::None)
+    if (class_needs_psram(def.variants[v].firmware) && def.variants[v].psram == PsramType::None)
     {
       return false;
     }
@@ -821,21 +881,39 @@ constexpr bool full_has_psram(const BoardDef &def)
   return true;
 }
 
-// Rule 25: true when the MQTT and Modbus plugins come with the CLU emulation (their plugin host) and MQTT over TLS
-// with MQTT.
+// Rule 25: true when the Modbus plugin comes with the CLU emulation (its plugin host), MQTT over TLS with MQTT, and a
+// broker session without the CLU emulation (no MQTT plugin) serves the fault notifier (operator 2026-11-25, Q3).
 constexpr bool plugin_features_ok(const Features &f)
 {
-  return !(f.mqtt && !f.clu) && !(f.mqtt_tls && !f.mqtt) && !(f.modbus && !f.clu);
+  return !(f.mqtt && !f.clu && !f.notify) && !(f.mqtt_tls && !f.mqtt) && !(f.modbus && !f.clu);
+}
+
+// Rule 25: true when a GateAlarm class runs the GATE ALARM identity alone (docs/gate-alarm/alarm.md 1.3, 7.2, 9.1):
+// the Lua engine and the CLU emulation with the gate_alarm set, and none of the TF-Bus module, RS-485, Modbus,
+// 1-Wire, I2C expander, analog input, SmartPanel and display features, no module family and an empty fixed module
+// set.
+constexpr bool gate_alarm_class_ok(const ClassSpec &cls)
+{
+  const Features &f = cls.features;
+  const ModuleTypes &t = cls.module_types;
+  const bool needed = f.lua && f.clu && f.gate_alarm;
+  const bool none = !f.tfbus_slave && !f.rs485 && !f.modbus && !f.onewire && !f.i2c_expander && !f.adc_value &&
+                    !f.smartpanel && !f.display;
+  const bool no_modules = !t.io_din8 && !t.din_mini && !t.analog_din && !t.one_wire && !t.smartpanel &&
+                          cls.module_set.count == 0;
+  return needed && none && no_modules;
 }
 
 // Rule 25: true when the class features match the class (docs/tfbus-spec.md 1.3, 5.7): Full runs the CLU emulation in
-// the Lua engine, Lite in the static engine, Tfbus is one TF-Bus module without the CLU emulation, MQTT and Ethernet,
-// configured over Wi-Fi.  In every class the MQTT and Modbus plugins need the CLU emulation (the plugin host) and MQTT
-// over TLS needs MQTT.  The WebSocket status push is never in a Lite image (operator 2026-11-02).
+// the Lua engine, Lite in the static engine, Tfbus is one TF-Bus module without the CLU emulation and Ethernet,
+// configured over Wi-Fi (its MQTT broker session only for the notifier, operator 2026-11-25), GateAlarm as
+// gate_alarm_class_ok().  Only a GateAlarm class has gate_alarm.  In every class the Modbus plugin needs the CLU
+// emulation (the plugin host), MQTT without it the notifier, and MQTT over TLS needs MQTT.  The WebSocket
+// status push is never in a Lite image (operator 2026-11-02).
 constexpr bool class_features_ok(const ClassSpec &cls)
 {
   const Features &f = cls.features;
-  if (!plugin_features_ok(f))
+  if (!plugin_features_ok(f) || f.gate_alarm != (cls.firmware == Firmware::GateAlarm))
   {
     return false;
   }
@@ -846,7 +924,9 @@ constexpr bool class_features_ok(const ClassSpec &cls)
   case Firmware::Lite:
     return !f.lua && f.clu && !f.tfbus_slave && !f.ws_push;
   case Firmware::Tfbus:
-    return !f.lua && !f.clu && f.tfbus_slave && !f.mqtt && !f.ethernet && f.wifi;
+    return !f.lua && !f.clu && f.tfbus_slave && !f.ethernet && f.wifi;
+  case Firmware::GateAlarm:
+    return gate_alarm_class_ok(cls);
   }
   return false;
 }
@@ -962,10 +1042,10 @@ constexpr SpecError validate(const BoardSpec &spec)
   {
     return web;
   }
-  const SpecError sampling = detail::check_pin_sampling(spec.limits);
-  if (sampling != SpecError::Ok)
+  const SpecError lists = detail::check_runtime_lists(spec.limits, spec.features.notify);
+  if (lists != SpecError::Ok)
   {
-    return sampling;
+    return lists;
   }
   const SpecError store = detail::check_file_store(spec);
   if (store != SpecError::Ok)
@@ -1118,6 +1198,24 @@ constexpr bool display_timing_ok(const DisplayPlan &d)
            d.vsync_pulse == 0 && d.vsync_back == 0 && d.vsync_front == 0 && !d.lcd_pclk_active_neg;
   }
   return d.lcd_pclk_hz > 0 && d.hsync_pulse > 0 && d.vsync_pulse > 0 && v_total <= kLcdVTotalMax;
+}
+
+// Most alarm zones of the GATE ALARM identity (docs/gate-alarm/alarm.md 6.2) and most scenes (the scene number range
+// 201-256 of spec 2.5: 56 numbers).
+constexpr uint8_t kGateAlarmZonesMax = 32;
+constexpr uint8_t kGateAlarmScenesMax = 56;
+
+// GATE ALARM size block of a board: with a GateAlarm class (`present`) every size above 0, zones at most
+// kGateAlarmZonesMax and scenes at most kGateAlarmScenesMax; without one every size 0.
+constexpr bool gate_alarm_plan_ok(const GateAlarmPlan &p, bool present)
+{
+  if (!present)
+  {
+    return p.devices == 0 && p.zones == 0 && p.scenes == 0 && p.stale_topics == 0 && p.name_bytes == 0 &&
+           p.command_queue == 0;
+  }
+  return p.devices > 0 && p.zones > 0 && p.zones <= kGateAlarmZonesMax && p.scenes > 0 &&
+         p.scenes <= kGateAlarmScenesMax && p.stale_topics > 0 && p.name_bytes > 0 && p.command_queue > 0;
 }
 
 } // namespace board_model

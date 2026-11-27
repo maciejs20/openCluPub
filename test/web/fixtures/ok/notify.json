@@ -1,0 +1,116 @@
+{
+ "page": {
+  "windows": 4,
+  "budget": true,
+  "recipientRequired": false,
+  "logEntries": 100,
+  "channels": false,
+  "keys": {
+   "enabled": "notifyEnabled",
+   "prefix": "notifyPrefix",
+   "name": "notifyName",
+   "dailyCap": "notifyDailyCap",
+   "segments": "notifySegments",
+   "severities": "notifySeverities",
+   "codes": "notifyCodes",
+   "awaitAnswer": "notifyAwaitAnswer",
+   "recipient": "notifyRecipient"
+  },
+  "routes": {
+   "status": "/api/notify",
+   "catalog": "/api/notify/catalog",
+   "settings": "/api/notify/settings",
+   "test": "/api/notify/test"
+  }
+ },
+ "settings": {
+  "notifyEnabled": true,
+  "notifyPrefix": "openclu",
+  "notifyName": "openClu",
+  "notifyDailyCap": 15,
+  "notifySegments": 1,
+  "notifySeverities": {
+   "critical": {
+    "enabled": true,
+    "recipient": "",
+    "windows": [
+     "00:00-24:00"
+    ],
+    "gatherS": 60,
+    "repeatS": 7200,
+    "dailyCap": 10
+   },
+   "error": {
+    "enabled": true,
+    "recipient": "",
+    "windows": [
+     "07:00-12:00",
+     "14:00-22:00"
+    ],
+    "gatherS": 300,
+    "repeatS": 28800,
+    "dailyCap": 5
+   },
+   "warning": {
+    "enabled": true,
+    "recipient": "",
+    "windows": [
+     "08:00-20:00"
+    ],
+    "gatherS": 900,
+    "repeatS": 0,
+    "dailyCap": 3
+   }
+  },
+  "notifyCodes": {
+   "sys.settingsUnreadable": {
+    "enabled": false,
+    "severity": "warning"
+   }
+  },
+  "notifyAwaitAnswer": false
+ },
+ "path": {
+  "mqttEnabled": true,
+  "connected": false,
+  "lastAnswer": null,
+  "configFault": null,
+  "bridgeSilent": false,
+  "inFlight": false
+ },
+ "warnings": [
+  {
+   "code": "brokerDown"
+  }
+ ],
+ "today": {
+  "day": 20454,
+  "critical": 0,
+  "error": 0,
+  "warning": 0,
+  "total": 1
+ },
+ "queue": [
+  {
+   "code": "sys.safeMode",
+   "source": "subsystem",
+   "severity": "error",
+   "reason": "path",
+   "recovery": false
+  }
+ ],
+ "log": [
+  {
+   "id": 1,
+   "atMs": 1767222000000,
+   "severity": "test",
+   "recipient": "",
+   "faults": [],
+   "text": "Test openClu: powiadomienia dzialaja, 23:00",
+   "ref": "openclu-1767222000000-1",
+   "outcome": "sent",
+   "error": "",
+   "recipients": []
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 {
   "name": "tfbus_status",
   "version": "0.1.0",
-  "description": "TF-Bus module status of the panel: the module type to link identity mapping, the status snapshot of the tfbus task, its dashboard anomalies and its JSON for /api/status and GET /api/tfbus. Pure logic, no hardware.",
+  "description": "TF-Bus module status of openClu: the module type to link identity mapping, the status snapshot of the tfbus task, its dashboard anomalies and its JSON for /api/status and GET /api/tfbus. Pure logic, no hardware. Thread safety: pure functions, constants and value types, no module state; any task (the snapshot is built by the tfbus task and copied by others).",
   "build": {
     "srcDir": "src",
     "includeDir": "src"

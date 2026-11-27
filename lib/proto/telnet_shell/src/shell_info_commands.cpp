@@ -1,5 +1,5 @@
 // Information commands of the port 24 shell (see shell_info_commands.h): texts of the CLU 5.13.02 handlers with the
-// panel data.  Pure logic, tested natively with a fake data source (test_telnet_shell_cmds).
+// openClu data.  Pure logic, tested natively with a fake data source (test_telnet_shell_cmds).
 
 #include "shell_info_commands.h"
 
@@ -15,7 +15,7 @@ namespace
 {
 
 // BSP_DEFAULT_ENET_DEVICE and BSP_ENET_DEVICE_COUNT of the CLU: one interface, number 0 (the usage prints "default
-// 0"; the panel has one Wi-Fi interface).
+// 0"; openClu has one Wi-Fi interface).
 constexpr std::uint32_t kEnetDefault = 0;
 constexpr std::uint32_t kEnetCount = 1;
 // luac_type of the three object kinds `lsmod` lists (LUAC_TFBUS_MODULE, LUAC_TFBUS_ITEM, LUAC_1WIRE_MODULE; values
@@ -27,7 +27,7 @@ constexpr std::uint8_t kLuacOneWire = 0x0d;
 constexpr std::uint8_t kStageModules = 0;
 constexpr std::uint8_t kStageItems = 1;
 constexpr std::uint8_t kStageOneWire = 2;
-// ENETERR_INITIALIZED_DEVICE: ipcfg_init_device on the running interface (ENET_initialize_ex 0x85606); the panel
+// ENETERR_INITIALIZED_DEVICE: ipcfg_init_device on the running interface (ENET_initialize_ex 0x85606); openClu
 // interface is always initialised while a client is connected.
 constexpr std::uint32_t kEnetInitialized = 0xa419;
 // Error codes of ipcfg (F-102): 0x1d01 the ipcfg lock is busy (ipcfg_unbind 0x8356c, ipcfg_bind_staticip 0x836ce;
@@ -39,7 +39,7 @@ constexpr std::uint32_t kIpcfgNotInit = 0x1d03;
 constexpr std::uint32_t kIpcfgBindFailed = 0x1d04;
 // spidisk_error_message (dump 0xcfd2e).
 constexpr const char *kFlashError = "SPI FLASH ERROR\n\r";
-// The file Shell_mem opens for writing, fopen("a:\\test", "w") (dump:460105); the panel store keeps names in upper
+// The file Shell_mem opens for writing, fopen("a:\\test", "w") (dump:460105); openClu's store keeps names in upper
 // case.
 constexpr const char *kMemTestFile = "TEST";
 
@@ -128,7 +128,7 @@ const char *arg_at(int argc, const char **argv, int index)
 }
 
 // Shell_ipconfig_init (dump:457546): an optional MAC (Shell_parse_enet_address), then ipcfg_init_device, which fails
-// on the panel's running interface with ENETERR_INITIALIZED_DEVICE.  False on an error.
+// on openClu's running interface with ENETERR_INITIALIZED_DEVICE.  False on an error.
 bool ipconfig_init(const Context &ctx, std::uint32_t device, int index, int argc, const char **argv)
 {
   std::uint8_t mac[6] = {};
@@ -146,7 +146,7 @@ bool ipconfig_init(const Context &ctx, std::uint32_t device, int index, int argc
 // Shell_ipcfg_phy_registers (dump:458156, asm 0xe9348..0xe9386): "Phy registers." and one line per register 0-31
 // when ipcfg_phy_registers succeeds, else "Error reading phy registers!"; success code either way.  The CLU format
 // "Register %2d (0x%02x) = 0x%04x" gets only the index and the value (B-7, also 5.15.24): the value lands in the
-// second field and the third prints an uninitialised stack word, which the panel prints as 0x0000 (I-3).  A W5500
+// second field and the third prints an uninitialised stack word, which openClu prints as 0x0000 (I-3).  A W5500
 // board (no clause-22 registers, Z-858; accepted I-3, operator 2026-10-27) prints the header and one line in the same
 // format with the PHYCFGR offset and its value; before PHYCFGR was read it gets the read error below.
 void ipconfig_phyinfo(const Context &ctx)
@@ -346,7 +346,7 @@ Outcome bind_begin(Context &ctx, const BindRequest &req)
 
 // Shell_ipconfig_staticip (dump:457890): the address, the mask and an optional gateway (each parsed like the CLU),
 // then ipcfg_bind_staticip on the running interface (no IParams, so a restart brings the saved address back, F-102).
-// The CLU leaves the gateway of a missing argument uninitialised (stack value, not defined); the panel binds without a
+// The CLU leaves the gateway of a missing argument uninitialised (stack value, not defined); openClu binds without a
 // gateway, the case of RTCS_gate_add being skipped for 0 (0x835ee).
 Outcome ipconfig_staticip(Context &ctx, int index, int argc, const char **argv)
 {
@@ -640,15 +640,10 @@ void cmd_cls(Context &ctx, int argc, const char **argv)
     ctx.out.put("\x0c");
     return;
   }
-  if (short_help)
-  {
-    print(ctx.out, "%s \n", argv[0]);
-    return;
-  }
-  ctx.out.put("Usage: clear screen\n");
+  put_help(ctx.out, short_help, "%s \n", argv[0], "Usage: clear screen\n");
 }
 
-// Shell_version (dump:460271), also `ver`: "%s \n" of SW_VERSION_FULL, the CLU firmware the panel reports.  The
+// Shell_version (dump:460271), also `ver`: "%s \n" of SW_VERSION_FULL, the CLU firmware openClu reports.  The
 // short help is "reg" for both names, as in the CLU.
 void cmd_version(Context &ctx, int argc, const char **argv)
 {
@@ -824,12 +819,7 @@ void cmd_getsn(Context &ctx, int argc, const char **argv)
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s \n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage: Zwraca numer SN CLU\n");
+    put_help(ctx.out, short_help, "%s \n", argv[0], "Usage: Zwraca numer SN CLU\n");
     return;
   }
   if (ctx.data == nullptr)
@@ -847,12 +837,7 @@ void cmd_diagnostic_pack(Context &ctx, int argc, const char **argv)
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s\n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage: diagnostic_pack\n");
+    put_help(ctx.out, short_help, "%s\n", argv[0], "Usage: diagnostic_pack\n");
     return;
   }
   if (ctx.data == nullptr)

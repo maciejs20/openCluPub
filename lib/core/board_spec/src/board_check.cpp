@@ -165,7 +165,7 @@ constexpr uint16_t kImageChipEsp32 = 0x0000;
 constexpr uint16_t kImageChipEsp32S3 = 0x0009;
 constexpr uint16_t kImageChipEsp32P4 = 0x0012;
 
-// See board_check.h.  One text per known build chip, so the operator reads the chip the panel expects.
+// See board_check.h.  One text per known build chip, so the operator reads the chip openClu expects.
 const char *image_chip_refusal(uint16_t image_chip_id, uint16_t build_chip_id)
 {
   if (image_chip_id == build_chip_id)

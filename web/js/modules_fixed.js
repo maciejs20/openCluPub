@@ -32,7 +32,7 @@ function fixedSourceName(ch, target) {
 }
 
 // Source cell of a read-only port row: the channel's name, a grey „brak” for a port without a source and a warn
-// badge for a binding that names no known channel (the supply voltage has no row: it is in the fact line).
+// badge for a binding that names no known channel (the supply voltage has no row: it is not shown, op. 2026-11-26).
 function fixedSourceCell(target, ch) {
   const cell = h('div', { class: 'prow-src' });
   if (target) {
@@ -90,22 +90,19 @@ function fixedSummary(mod, title, bound) {
     h('span', { class: 'badge', text: fixedPortCount(bound) }));
 }
 
-// Note block of a built-in module (op. 2026-11-09, design §4): why it is locked and, on an open set,
-// „Dodaj moduł” (the page's add action, login only); a closed set says no other source can be wired.
+// Note block of a built-in module (op. 2026-11-09, design §4): why it is locked; a closed set also says no other
+// source can be wired (op. 2026-11-26: an open set has no add hint here, „Dodaj moduł” is in the page header).
 function fixedNote() {
-  const open = modulesOpen();
   return h('div', { class: 'mfixed' },
     h('p', { class: 'mfixed-h', text: 'Moduł wbudowany płytki' }),
     h('p', { text: 'Porty tego modułu są na stałe połączone z wejściami i wyjściami płytki. '
       + 'Tej konfiguracji nie można zmienić ani podłączyć do niej innych źródeł. '
       + 'Nieużywane porty zawsze wskazują 0.' }),
-    h('p', { text: open ? 'Aby podłączyć MQTT, Modbus lub inne źródło, dodaj nowy moduł.'
-      : 'Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.' }),
-    open ? h('button', { type: 'button', class: 'needs-auth mfixed-add', text: 'Dodaj moduł',
-      onclick: () => addModule() }) : null);
+    modulesOpen() ? null
+      : h('p', { text: 'Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.' }));
 }
 
-// Row of a built-in module of a locked set: the summary, the note block, the fact line (supply voltage), the bound
+// Row of a built-in module of a locked set: the summary, the note block, the fact line, the bound
 // ports only, one muted line counting the unbound ones, and the hub's 1-Wire table (scan allowed, no binding); no
 // fields, no bulk bind, no „Usuń moduł”.
 function fixedModuleCard(mod, index) {

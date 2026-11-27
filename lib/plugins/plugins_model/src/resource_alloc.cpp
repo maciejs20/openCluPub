@@ -182,7 +182,7 @@ AllocError check_pin_use(const BoardSpec &spec, const BoardConfig &cfg, uint8_t 
   {
     return AllocError::CapsMismatch;
   }
-  // A boot pin driven by the panel (or pulled low by a bus) can change the boot mode after a reset.
+  // A boot pin driven by openClu (or pulled low by a bus) can change the boot mode after a reset.
   if (find_pin(gpio, spec.pins, spec.pin_count)->strapping && drives_line(use))
   {
     return AllocError::Strapping;
@@ -205,19 +205,6 @@ const I2cRange *board_range_of(const BoardSpec &spec, uint8_t addr)
     }
   }
   return nullptr;
-}
-
-// True when `addr` lies in the address range of `chip` (PCF8574 / PCF8575 0x20-0x27, PCF8574A 0x38-0x3F).
-bool chip_addr_ok(I2cChip chip, uint8_t addr)
-{
-  switch (chip)
-  {
-  case I2cChip::Any: return true;
-  case I2cChip::Pcf8574:
-  case I2cChip::Pcf8575: return addr >= 0x20 && addr <= 0x27;
-  case I2cChip::Pcf8574A: return addr >= 0x38 && addr <= 0x3F;
-  }
-  return false;
 }
 
 // Sets the error position of `r`.
@@ -567,8 +554,11 @@ void addr_error_text(const AllocResult &r, const BoardSpec &spec, const Resource
                   r.other_plugin < n ? all[r.other_plugin].plugin : "");
     return;
   case AllocError::I2cAddrRange:
-    std::snprintf(out, cap, "%s ma adresy %s", chip, a_chip ? "0x38–0x3F" : "0x20–0x27");
+  {
+    const PcfChipInfo *info = pcf_chip_info(a_chip ? I2cChip::Pcf8574A : I2cChip::Pcf8574);
+    std::snprintf(out, cap, "%s ma adresy 0x%02X–0x%02X", chip, info->first, info->last);
     return;
+  }
   default: out[0] = '\0'; return;
   }
 }
@@ -864,6 +854,13 @@ PinCap effective_pin_caps(const BoardSpec &spec, const BoardConfig &cfg, uint8_t
     return find_pin(gpio, spec.pins, spec.pin_count)->caps;
   }
   return caps;
+}
+
+// See resource_alloc.h.
+bool chip_addr_ok(I2cChip chip, uint8_t addr)
+{
+  const PcfChipInfo *c = pcf_chip_info(chip);
+  return chip == I2cChip::Any || (c != nullptr && addr >= c->first && addr <= c->last);
 }
 
 } // namespace board_model

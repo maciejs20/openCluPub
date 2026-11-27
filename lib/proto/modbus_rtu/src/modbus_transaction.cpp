@@ -5,6 +5,8 @@
 
 #include <cstring>
 
+#include "ms_clock.h"
+
 namespace modbus_rtu
 {
 namespace
@@ -33,12 +35,6 @@ TxError error_of(ParseResult r)
   case ParseResult::Incomplete: break;
   }
   return TxError::Frame;
-}
-
-// True when `a` is at or after `b` on the wrapping millisecond clock.
-bool reached(uint32_t a, uint32_t b)
-{
-  return static_cast<int32_t>(a - b) >= 0;
 }
 
 } // namespace
@@ -154,7 +150,7 @@ void Transaction::extend_deadline(uint32_t now_ms)
   const std::size_t want = expected_response_length(request_, rx_, rx_len_);
   const std::size_t remaining = want > rx_len_ ? want - rx_len_ : kMinRemaining;
   const uint32_t next = now_ms + static_cast<uint32_t>((remaining * char_us_ + 999u) / 1000u) + timeout_ms_;
-  if (reached(next, deadline_ms_))
+  if (ms_clock::reached(next, deadline_ms_))
   {
     deadline_ms_ = next;
   }
@@ -184,7 +180,7 @@ void Transaction::try_parse(uint32_t now_ms)
 // At the deadline: broadcast done, a lone FC 5/6 copy is the response (no echo on this bus), else timeout.
 void Transaction::poll(uint32_t now_ms)
 {
-  if (state_ != TxState::Wait || !reached(now_ms, deadline_ms_))
+  if (state_ != TxState::Wait || !ms_clock::reached(now_ms, deadline_ms_))
   {
     return;
   }

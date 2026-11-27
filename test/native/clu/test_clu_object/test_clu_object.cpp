@@ -22,6 +22,7 @@
 #include "remote/remote.h"
 #include "req_eval.h"
 #include "../../support/main_lua.h"
+#include "../../support/vm_fixture.h"
 #include "../../support/om_clu_refresh.h"
 #include "udp_dispatch.h"
 
@@ -41,22 +42,11 @@ void tearDown()
 namespace
 {
 
-// Loads `om` into `vm` (opened here); fails the test when the load fails.
-void load(Vm &vm, const char *om)
-{
-  TEST_ASSERT_TRUE(vm.open(nullptr, nullptr));
-  TEST_ASSERT_TRUE(test_support::load_scripts(vm, "", 0, om, std::strlen(om), nullptr, 0, nullptr));
-}
+// Opens `vm` and loads `om` (test_support::open_with of vm_fixture.h under this suite's name).
+constexpr auto &load = test_support::open_with;
 
-// Evaluates `expr` in `vm` and checks the readable answer `expected`.
-void expect(Vm &vm, const char *expr, const char *expected)
-{
-  char out[128] = {};
-  const grenton::runtime::ReqReply reply = vm.eval(expr, out, sizeof out, nullptr, 0);
-  TEST_ASSERT_EQUAL_INT_MESSAGE(static_cast<int>(grenton::runtime::ReqKind::Value), static_cast<int>(reply.kind),
-                                expr);
-  TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, out, expr);
-}
+// Checks the readable answer of `expr` (test_support::expect_eval of vm_fixture.h under this suite's name).
+constexpr auto &expect = test_support::expect_eval;
 
 // Runs `steps` timer steps of 100 ms on `vm` (the first advance after a load only arms the clock).
 void run_steps(Vm &vm, std::uint32_t &clock, int steps)
@@ -131,7 +121,7 @@ struct LuaRefreshRig
     return reply.kind == grenton::runtime::ReqKind::Value ? std::string(out) : std::string("<none>");
   }
 
-  // Advances the panel uptime and the Vm timer grid by `ms` in 100 ms passes, each followed by the client poll.
+  // Advances openClu's uptime and the Vm timer grid by `ms` in 100 ms passes, each followed by the client poll.
   void run_ms(std::uint32_t ms)
   {
     for (std::uint32_t t = 0; t < ms; t += 100)

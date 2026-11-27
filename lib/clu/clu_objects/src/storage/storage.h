@@ -1,7 +1,7 @@
 #pragma once
 
 // Purpose: Storage object (class 44) of CLU 5.15.24 (lStorage_*, N:125096-125440; store FUN_000c8920..FUN_000c9042,
-// N:151048-151400; methods at IMG 0x225f8): one user store for the whole CLU with typed boxes kept in the panel's
+// N:151048-151400; methods at IMG 0x225f8): one user store for the whole CLU with typed boxes kept in openClu's
 // hidden snapshot file instead of the CLU GFS flash area, the methods 0 Set, 1 Get, 2 Delete, 3 Erase,
 // 4 RegisterFeature, 5 RegisterObjectFeature, the properties 0 Keys and 1 UsedSpace, the events OnChange (0) and
 // OnNotStored (1), and the poll of the
@@ -30,7 +30,7 @@ constexpr std::size_t kRecordHead = grenton::runtime::storage_store::kRecordHead
 enum class SetResult : unsigned char
 {
   Stored = 0,    // ret >= 0: OnChange (also for an unchanged value)
-  NotStored = 1, // -1 (GFS write failure; panel: the byte budget or no memory): OnNotStored
+  NotStored = 1, // -1 (GFS write failure; openClu: the byte budget or no memory): OnNotStored
   Refused = 2,   // -3 key too long: no event
 };
 
@@ -47,7 +47,7 @@ std::size_t used_bytes();
 // property 1 UsedSpace.
 std::size_t gfs_used_bytes();
 // UsedSpace percent like Storage_CheckFreeSpacePercent: (uint32)((float)used * 100.0 / (float)total + 0.5); the
-// panel's total is the byte budget (A-54), 0 gives 0.
+// openClu's total is the byte budget (A-54), 0 gives 0.
 std::uint32_t used_space_percent(std::size_t used, std::size_t total);
 // Empties the boxes and the registered features and frees them (forget, tests).  Grenton task only.
 void clear();

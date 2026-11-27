@@ -93,92 +93,84 @@ function oneWireChips(o) {
   ];
 }
 
-// Attention item of the bound sensors that are „zgubiony” (lost_sensors of /api/status, both sources: the bus
-// stopped answering, or the MQTT messages stopped for longer than the channel's "no data" time); null when
-// none.  Shown also with the bus off, because an MQTT source does not need it.
-function oneWireLostItem(o) {
-  const list = (o && o.lost_sensors) || [];
-  if (!list.length) return null;
-  const text = list.map(x => `SN ${x.sn}: ` + (x.source === 'bus' ? `magistrala 1-Wire ${x.bus || ''}, ROM ` + x.rom
-    : 'MQTT ' + x.topic)).join('; ');
-  return { level: 'warn', title: 'Zgubione czujniki 1-Wire', text: text + '. Obiekt CLU dostał OnDisconnect ' +
-    '(Status 0, wartość bez zmian); następny odczyt da OnConnect.',
-    action: { label: 'Pokaż termometry', run: () => openPluginPane('ow-view') } };
+// Action of the 1-Wire fault items.
+function owSourcesAction() {
+  return { label: 'Źródła', run: () => selectTab('plugins') };
 }
 
-// Attention item of the thermometer correction while it is on but not applied as saved (no memory, a broken or
-// unreadable file): the readings then pass through unchanged.  null otherwise.
-function oneWireCalItem(o) {
-  const c = o && o.calibration;
-  if (!c || !c.enabled || c.pending) return null;
-  const why = c.no_memory ? 'brak pamięci na tablicę korekty'
-    : (c.file === 'invalid' ? 'plik korekty jest błędny'
-      : (c.file === 'read_error' || c.file === 'no_files' ? 'nie udało się odczytać pliku korekty' : ''));
-  if (!why) return null;
-  return { level: 'warn', title: 'Korekta termometrów 1-Wire nie działa',
-    text: why + ' – obiekty CLU, MQTT i strona dostają odczyty bez korekty. Zapisz tablicę ponownie.',
-    action: { label: 'Źródła', run: () => selectTab('plugins') } };
+// Bus of /api/status onewire.buses[] whose id is the fault source, with its name „1-Wire ow2 (GPIO13)”.
+function owBusOf(s, id) {
+  const b = ((s.onewire || {}).buses || []).find(x => x.id === id) || { id };
+  return { b, name: `1-Wire ${b.id}` + (b.gpio !== undefined ? ` (GPIO${b.gpio})` : '') };
 }
 
-// Attention items of the 1-Wire plugin (area "plugins"): the bound sensors that are lost (bus or MQTT), the
-// correction not applied, the bus not working with its cause, other lost thermometers, CRC errors, a full table,
-// binding issues, a broken file.
-function oneWireIssues(o) {
-  const out = [];
-  const lost = oneWireLostItem(o);
-  if (lost) out.push(lost);
-  const cal = oneWireCalItem(o);
-  if (cal) out.push(cal);
-  if (!o || !o.enabled) {
-    if (o && OW_CONFIG_FAIL[o.config]) {
-      out.push({ level: 'warn', title: 'Wtyczka 1-Wire nie działa', text: OW_CONFIG_FAIL[o.config] +
-        ' – wtyczka jest wyłączona do zapisu nowych ustawień.', action: { label: 'Źródła',
-          run: () => selectTab('plugins') } });
-    }
-    return out;
+// Explanation of onewire.sensorLost: a bound sensor by ROM or MQTT topic (lost_sensors of /api/status: the bus
+// stopped answering, or the MQTT messages stopped for longer than the channel's "no data" time), or the unbound
+// thermometers of a bus by its id.
+function owLostDetail(f, s) {
+  const o = s.onewire || {};
+  const x = (o.lost_sensors || []).find(e => e.rom === f.source || faultSource(e.topic) === f.source);
+  const show = { label: 'Pokaż termometry', run: () => openPluginPane('ow-view') };
+  if (x) {
+    return { text: `SN ${x.sn}: ` + (x.source === 'bus' ? `magistrala 1-Wire ${x.bus || ''}, ROM ` + x.rom
+      : 'MQTT ' + x.topic) + '. Obiekt CLU dostał OnDisconnect (Status 0, wartość bez zmian); następny odczyt da '
+      + 'OnConnect.', action: show };
   }
-  const plug = { label: 'Źródła', run: () => selectTab('plugins') };
-  for (const b of o.buses || []) oneWireBusIssues(b, plug, out);
-  // Thermometers the bus lost that no port binds (the bound ones are in the item above).
-  const unbound = (o.lost || 0) - ((o.lost_sensors || []).filter(x => x.source === 'bus').length);
-  if (unbound > 0) {
-    out.push({ level: 'warn', title: 'Utracone czujniki 1-Wire',
-      text: `${unbound} niepodpięty czujnik(i) nie odpowiada w kolejnych odczytach.`, action: plug });
-  }
-
-  if (o.binding_issues > 0) {
-    out.push({ level: 'warn', title: 'Błędne podpięcia czujników 1-Wire',
-      text: `${o.binding_issues} port(y) wskazują czujnik 1-Wire błędnie (zły zapis ROM, port inny niż ` +
-        'temperatura czujnika ONE_WIRE albo wyłączona wtyczka).',
-      action: { label: 'Moduły', run: () => selectTab('modules') } });
-  }
-  return out;
+  const { b } = owBusOf(s, f.source);
+  const bound = (o.lost_sensors || []).filter(e => e.source === 'bus' && e.bus === b.id).length;
+  const n = (b.lost || 0) - bound;
+  if (n <= 0) return { action: show };
+  return { text: `${n} ${plural(n, 'niepodpięty czujnik nie odpowiada', 'niepodpięte czujniki nie odpowiadają',
+    'niepodpiętych czujników nie odpowiada')} w kolejnych odczytach.`, action: owSourcesAction() };
 }
 
-// Attention items of one bus (onewire.buses[]), each titled with the bus id and pin („1-Wire ow2 (GPIO13): …”):
-// not working, CRC errors, a full table, a ROM another bus already reads.
-function oneWireBusIssues(b, plug, out) {
-  if (b.state === 'off') return;
-  const name = `1-Wire ${b.id}` + (b.gpio !== undefined ? ` (GPIO${b.gpio})` : '');
-  if (b.state !== 'ok') {
-    out.push({ level: 'err', title: `${name}: magistrala nie działa`, text: (OW_BUS[b.state] || b.state) + '.',
-      action: plug });
-  }
-  if (b.crc_errors > 0) {
-    out.push({ level: 'warn', title: `${name}: błędy CRC`,
-      text: `${b.crc_errors} od startu. Sprawdź przewody, długość magistrali i rezystor 4,7 kΩ.`, action: plug });
-  }
-  if (b.too_many) {
-    out.push({ level: 'warn', title: `${name}: za dużo urządzeń`,
-      text: 'Skan znalazł więcej urządzeń niż openClu obsługuje (20 na magistralę); nadmiarowe są pominięte.',
-      action: plug });
-  }
-  if (b.duplicate_roms > 0) {
-    out.push({ level: 'warn', title: `${name}: czujnik na dwóch magistralach`,
-      text: `${b.duplicate_roms} czujnik(i) znalezione też na innej magistrali – odczytuje je tamta. Sprawdź, ` +
-        'czy jeden przewód nie jest podłączony do dwóch pinów.', action: plug });
-  }
+// Why the thermometer correction is not applied as saved ('' when the status says nothing).
+function owCalWhy(c) {
+  if (c.no_memory) return 'brak pamięci na tablicę korekty';
+  if (c.file === 'invalid') return 'plik korekty jest błędny';
+  return c.file === 'read_error' || c.file === 'no_files' ? 'nie udało się odczytać pliku korekty' : '';
 }
+
+// Explanations of the 1-Wire faults (fault model part 2, 1.22.0): the texts and counts of the former page items, each
+// bus item with the bus name the old title carried; the title comes from the catalogue.  Only with status.js loaded
+// before (the overview).
+const OW_FAULT_DETAIL = {
+  'onewire.busDead': (f, s) => {
+    const { b, name } = owBusOf(s, f.source);
+    return { text: b.state ? `${name}: ${OW_BUS[b.state] || b.state}.` : '', action: owSourcesAction() };
+  },
+  'onewire.config': (f, s) => ({ text: (OW_CONFIG_FAIL[(s.onewire || {}).config] || '') +
+    ' – wtyczka jest wyłączona do zapisu nowych ustawień.', action: owSourcesAction() }),
+  'onewire.sensorLost': owLostDetail,
+  'onewire.calFailed': (f, s) => ({ text: owCalWhy((s.onewire || {}).calibration || {}) +
+    ' – obiekty CLU, MQTT i strona dostają odczyty bez korekty. Zapisz tablicę ponownie.',
+    action: owSourcesAction() }),
+  'onewire.crcErrors': (f, s) => {
+    const { b, name } = owBusOf(s, f.source);
+    return { text: `${name}: ${b.crc_errors} od startu. Sprawdź przewody, długość magistrali i rezystor 4,7 kΩ.`,
+      action: owSourcesAction() };
+  },
+  'onewire.tooMany': (f, s) => ({ text: `${owBusOf(s, f.source).name}: skan znalazł więcej urządzeń niż openClu `
+    + 'obsługuje (20 na magistralę); nadmiarowe są pominięte.', action: owSourcesAction() }),
+  'onewire.duplicateRom': (f, s) => {
+    const { b, name } = owBusOf(s, f.source);
+    const n = b.duplicate_roms;
+    return { text: `${name}: ${n} ${plural(n, 'czujnik znaleziony też na innej magistrali – odczytuje go',
+      'czujniki znalezione też na innej magistrali – odczytuje je',
+      'czujników znalezionych też na innej magistrali – odczytuje je')} tamta. Sprawdź, czy jeden przewód `
+      + 'nie jest podłączony do dwóch pinów.', action: owSourcesAction() };
+  },
+  'onewire.bindingInvalid': (f, s) => {
+    const n = (s.onewire || {}).binding_issues;
+    return { text: `${n} ${plural(n, 'port wskazuje', 'porty wskazują', 'portów wskazuje')} czujnik 1-Wire błędnie `
+      + '(zły zapis ROM, port inny niż temperatura czujnika ONE_WIRE albo wyłączona wtyczka).',
+      action: { label: 'Moduły', run: () => selectTab('modules') } };
+  },
+  'onewire.pluginNoMemory': () => ({
+    text: 'Zabrakło pamięci na stan wtyczki 1-Wire – 1-Wire jest wyłączone. Uruchom openClu ponownie.',
+    action: owSourcesAction() }),
+};
+if (typeof FAULT_DETAIL === 'object') Object.assign(FAULT_DETAIL, OW_FAULT_DETAIL);
 
 // --------------------------------------------------------------- sensors
 
@@ -461,27 +453,39 @@ function owCalCell(id) {
       } }) : null);
 }
 
-// One line of the table in one fixed height: ROM (family and the SN the CLU gives it in the title) | temperature and
-// age | OM object | state | action; while the correction is on also a, b, on.
-function owLine(line, cal) {
+// Title of a line's ROM cell: family, the SN the CLU gives it and the bus reading, joined with „·”.
+function owTermTitle(line) {
   const read = line.rom ? owRead(line.rom) : null;
-  const temp = owTempCell(line);
-  const st = owState(line);
   const fam = OW_FAMILY[line.family] || line.family || '';
-  const title = [fam, line.sn ? 'SN wg CLU ' + line.sn : '', read && read.bus ? oneWireBusText(read) : '']
+  return [fam, line.sn ? 'SN wg CLU ' + line.sn : '', read && read.bus ? oneWireBusText(read) : '']
     .filter(Boolean).join(' · ');
+}
+
+// ROM cell of a line: the name in bold and, for a thermometer fed by an MQTT channel (not by a bus), a tag naming
+// that channel (operator 2026-11-16: with the bus off it looked like a sensor from nowhere).
+function owTermCell(line) {
   const name = line.rom || line.name || (line.source && line.source.topic) || line.key;
-  // A thermometer fed by an MQTT channel (not by a bus) says so next to its ROM (operator 2026-11-16: with the bus
-  // off it looked like a sensor from nowhere).
   const src = line.source || {};
   const mqtt = src.kind === 'mqtt' ? h('span', { class: 'tag ow-src', translate: 'no', text: 'MQTT: ' + (src.id || ''),
     title: src.topic ? 'temat ' + src.topic : '' }) : null;
-  const row = h('div', { class: 'tline ow' + (cal ? ' cal' : '') + (st.isNew ? ' fresh' : '') +
-    (owLineChanged(line) ? ' changed' : ''), 'data-ow': line.key },
-  h('span', { class: 'tl-term', title }, h('b', { class: 'mono', translate: 'no', text: name }), mqtt),
-  h('span', { class: 'tl-mode', title: temp.title, text: temp.text }),
-  h('span', { class: 'tl-om' }, owObjectCell(line)),
-  owStateCell(st), cal ? owCalCell(line.rom) : null, h('span', { class: 'tl-act pl-act' }, owAction(line)));
+  return h('span', { class: 'tl-term', title: owTermTitle(line) },
+    h('b', { class: 'mono', translate: 'no', text: name }), mqtt);
+}
+
+// Class list of a line's row: correction columns, a new thermometer, a pending change.
+function owLineClass(line, cal, st) {
+  return 'tline ow' + (cal ? ' cal' : '') + (st.isNew ? ' fresh' : '') + (owLineChanged(line) ? ' changed' : '');
+}
+
+// One line of the table in one fixed height: ROM (family and the SN the CLU gives it in the title) | temperature and
+// age | OM object | state | action; while the correction is on also a, b, on.
+function owLine(line, cal) {
+  const temp = owTempCell(line);
+  const st = owState(line);
+  const row = h('div', { class: owLineClass(line, cal, st), 'data-ow': line.key },
+    owTermCell(line), h('span', { class: 'tl-mode', title: temp.title, text: temp.text }),
+    h('span', { class: 'tl-om' }, owObjectCell(line)),
+    owStateCell(st), cal ? owCalCell(line.rom) : null, h('span', { class: 'tl-act pl-act' }, owAction(line)));
   return tableRow(row);
 }
 
@@ -558,7 +562,7 @@ function owDrawLines(root, lines, cal, extra) {
       text: 'Brak czujników. Podłącz je i użyj „Skanuj”.' }));
   } else {
     root.replaceChildren(h('p', { class: 'hint mq-empty' }, 'Magistrala wyłączona – ',
-      h('a', { href: '#board', text: 'włącz ją na stronie Płytka' }), '.'));
+      h('a', { href: '#board', text: 'włącz ją na stronie „Płytka”' }), '.'));
   }
 }
 
@@ -629,7 +633,7 @@ function renderOneWire() {
   const scan = $('#ow-scan');
   scan.disabled = !(lastStatus && lastStatus.onewire && lastStatus.onewire.enabled);
   // A disabled quiet button needs its reason (F04): the pointer gets it as a tooltip.
-  scan.title = scan.disabled ? 'Magistrale 1-Wire są wyłączone (Płytka).' : '';
+  scan.title = scan.disabled ? 'Magistrale 1-Wire są wyłączone – włącz je na stronie „Płytka”.' : '';
   renderOneWireBuses();
   renderOneWireLine();
   renderOwCalSwitch();
@@ -709,8 +713,6 @@ onPageStart(() => {
       renderOneWire();
     });
   }
-  const link = $('#ow-cal-link');
-  if (link) link.addEventListener('click', () => openPluginPane('ow-view'));
 });
 
 // --------------------------------------------------------------- thermometer correction
@@ -779,21 +781,33 @@ function owCalTake(id) {
   return e;
 }
 
-// Error text of a coefficient (the firmware ranges, lib onewire_model sensor_calibration.h), or ''.
-function owCalCheck(name, value) {
+// Range [lo, hi] of coefficient `name` from the API (a_min..b_max: the firmware ranges, lib onewire_model
+// sensor_calibration.h).
+function owCalRange(name) {
   const c = owCal.cfg || {};
-  const lo = name === 'a' ? c.a_min : c.b_min;
-  const hi = name === 'a' ? c.a_max : c.b_max;
+  return name === 'a' ? [c.a_min, c.a_max] : [c.b_min, c.b_max];
+}
+
+// A range bound in Polish number format (decimal comma).
+function owCalNum(v) {
+  return String(v).replace('.', ',');
+}
+
+// Error text of a coefficient (the firmware ranges of owCalRange), or ''.
+function owCalCheck(name, value) {
+  const [lo, hi] = owCalRange(name);
   if (!Number.isFinite(value) || value < lo || value > hi) {
-    return name === 'a' ? 'a musi być liczbą od 0,5 do 1,5' : 'b musi być liczbą od -10 do 10 °C';
+    return name === 'a' ? `a musi być liczbą od ${owCalNum(lo)} do ${owCalNum(hi)}`
+      : `b musi być liczbą od ${owCalNum(lo)} do ${owCalNum(hi)} °C`;
   }
   return '';
 }
 
 // Number input of coefficient `name` of row `id` (item index `i` names the API field of a save error).
 function owCalInput(id, name, value, i) {
+  const [lo, hi] = owCalRange(name);
   const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'mono',
-    min: name === 'a' ? 0.5 : -10, max: name === 'a' ? 1.5 : 10, value: String(value),
+    min: lo, max: hi, value: String(value),
     'aria-label': (name === 'a' ? 'Współczynnik a czujnika ' : 'Przesunięcie b czujnika ') + id,
     'data-field': i >= 0 ? `items[${i}].${name}` : undefined });
   input.addEventListener('input', () => {

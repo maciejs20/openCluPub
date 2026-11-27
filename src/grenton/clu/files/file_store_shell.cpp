@@ -7,6 +7,7 @@
 
 #include <cstdio>
 
+#include "clu_volume_owner.h"
 #include "core/fs/fs.h"
 #include "grenton/clu/files/store_path.h"
 
@@ -28,7 +29,7 @@ bool dir_path(char *dst, size_t cap, tftp::Volume volume, const char *dir)
 // Directory of a volume on LittleFS.
 const char *volume_dir(tftp::Volume volume)
 {
-  return volume == tftp::Volume::M ? "/m" : "/a";
+  return volume == tftp::Volume::M ? clu_volume_owner::kVolumeDirM : clu_volume_owner::kVolumeDirA;
 }
 
 // What `path` is, from stat() (core_fs::probe, no open, Z-881); Missing only when it does not exist.  An entry stat()

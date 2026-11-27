@@ -4,18 +4,13 @@
 // therm_key_press, therm_key_long, therm_key_release, therm_tick, therm_thread), page.c (key timer).
 
 #include "therm_page.h"
+#include "ms_clock.h"
 
 namespace smartpanel
 {
 
 namespace
 {
-
-// True once `at` has been reached by `now` (wrap-safe for intervals below 2^31 ms).
-bool reached(std::uint32_t now, std::uint32_t at)
-{
-  return static_cast<std::int32_t>(now - at) >= 0;
-}
 
 // Appends one request to `out` (bounded by kThermMaxRequests).
 void push(ThermOutput &out, PanelReqKind kind, std::uint8_t obj_nr, std::uint16_t feature, std::uint32_t value)
@@ -230,7 +225,7 @@ void send_single_gets(ThermPage &p, std::uint32_t now, const ThermTiming &t, The
 void thread_pass(ThermPage &p, std::uint32_t now, bool poll_allowed, ThermOutput &out)
 {
   send_changes(p, out);
-  if (poll_allowed && p.cycle_armed && reached(now, p.cycle_at))
+  if (poll_allowed && p.cycle_armed && ms_clock::reached(now, p.cycle_at))
   {
     start_cycle(p, now, out);
     return;
@@ -469,7 +464,7 @@ void therm_page_tick(ThermPage &p, std::uint32_t now, bool poll_allowed, const T
     p.btn_hold_done = true;
     on_hold(p, now, t);
   }
-  if (p.idle_armed && reached(now, p.idle_at))
+  if (p.idle_armed && ms_clock::reached(now, p.idle_at))
   {
     p.idle_armed = false;
     on_idle(p, out);

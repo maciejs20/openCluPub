@@ -39,6 +39,7 @@
 #include "modbus_runtime.h"
 #include "status_hold.h"
 #include "plugins/rs485/rs485_uart.h"
+#include "ms_clock.h"
 
 namespace plugins
 {
@@ -112,12 +113,6 @@ bool s_alloc_logged[kBuses] = {};
 uint32_t now_us()
 {
   return static_cast<uint32_t>(esp_timer_get_time());
-}
-
-// True when `a` is at or after `b` on the wrapping millisecond clock.
-bool reached(uint32_t a, uint32_t b)
-{
-  return static_cast<int32_t>(a - b) >= 0;
 }
 
 // Sets the view state of bus `i`; a busy lock leaves the old state (the next change sets it).
@@ -619,7 +614,7 @@ void step_bus(uint8_t i, Bus &b, uint32_t now_ms)
 {
   if (!b.installed)
   {
-    if (reached(now_ms, b.retry_ms))
+    if (ms_clock::reached(now_ms, b.retry_ms))
     {
       install(i, b, now_ms);
     }

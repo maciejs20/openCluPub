@@ -131,7 +131,6 @@ uint32_t s_lua_loads = 0;
 bool s_force_apply = false;
 // The saved bus lists could not be copied (copy_saved timeout): the next poll reads them again.
 bool s_buses_pending = false;
-uint8_t s_issue_count = 0;
 
 // Allocates the work memory once.  false (logged) when PSRAM and SRAM have no block.
 bool ensure_work()
@@ -493,8 +492,9 @@ BindingIssue binding_issue(const Inst &in, const char *target, PortDir dir)
 // Checks every binding of the snapshot to an instance and keeps the issues for the view; logs a count change.
 void check_bindings(const grenton::PortOutputsSnapshot *snap)
 {
-  const uint8_t before = s_issue_count;
-  s_issue_count = 0;
+  BindingIssues &issues = s_w->pub.issues;
+  const uint8_t before = issues.count();
+  issues.clear();
   for (uint8_t m = 0; snap != nullptr && m < snap->count; ++m)
   {
     const devices::OutputModule &mod = snap->modules[m];
@@ -511,21 +511,17 @@ void check_bindings(const grenton::PortOutputsSnapshot *snap)
       {
         continue;
       }
-      if (s_issue_count < cfg::kCluPlugIssueMax)
-      {
-        BindingIssueView &v = s_w->pub.issues[s_issue_count];
-        v = BindingIssueView{};
-        v.sn = mod.sn;
-        v.port = port.id;
-        std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
-        v.issue = issue;
-      }
-      s_issue_count = static_cast<uint8_t>(s_issue_count < UINT8_MAX ? s_issue_count + 1 : s_issue_count);
+      BindingIssueView v;
+      v.sn = mod.sn;
+      v.port = port.id;
+      std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
+      v.issue = issue;
+      issues.add(v);
     }
   }
-  if (s_issue_count != before)
+  if (issues.count() != before)
   {
-    LOGW(kTag, "expander bindings with an irregularity: %u", static_cast<unsigned>(s_issue_count));
+    LOGW(kTag, "expander bindings with an irregularity: %u", static_cast<unsigned>(issues.count()));
   }
 }
 
@@ -776,7 +772,6 @@ void publish_all()
     faults = static_cast<uint8_t>(faults + (b.failed ? 1 : 0));
   }
   p.fault_count = faults;
-  p.issue_count = s_issue_count;
   publish(p);
 }
 

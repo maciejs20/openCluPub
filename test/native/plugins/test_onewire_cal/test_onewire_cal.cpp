@@ -1,6 +1,6 @@
 // Purpose: host tests of the per-sensor 1-Wire thermometer correction (operator 2026-10-19) of
 // lib/plugins/onewire_model sensor_calibration.h, run on the PC: pio test -e native.  Covers the parse of the
-// provisioning file of the KC868-A8 (scripts/provision/kc868-a8/ow_calibration.json, copied here), write and read
+// provisioning file of the KC868-A8 (scripts/dev/provision/kc868-a8/ow_calibration.json, copied here), write and read
 // back, the text size of a full table, the coefficient ranges at and beyond their bounds, every parse error with its
 // API field, the lookup and the correction of a reading (pass-through equal to the plain conversions, rounding of
 // positive and negative values).

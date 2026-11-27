@@ -17,6 +17,8 @@
 
 using settings::PasswordRestore;
 using settings::Settings;
+using settings::RestoreParts;
+using settings::plan_restore_parts;
 using web_session::StoredHash;
 using web_session::StoreRead;
 
@@ -263,6 +265,65 @@ void test_backend_read_table()
   TEST_ASSERT_EQUAL(web_session::PasswordState::Set, web_session::password_state(StoreRead::Ok, size, out));
 }
 
+// Setup write over a damaged record (op. 2026-11-21): a record read as defaults after an unreadable store, whose read
+// failed while untrusted, takes the new hash and reads it back once the store counts as loaded.
+void test_setup_write_over_damaged_record()
+{
+  StoredHash out;
+  size_t size = 0;
+  Settings s = defaults();
+  TEST_ASSERT_EQUAL(StoreRead::Failed, settings::admin_hash_read(s, false, out, size));
+  const StoredHash fresh = hash_of("nowe-haslo-1!");
+  settings::set_admin_hash(s, fresh);
+  TEST_ASSERT_EQUAL(StoreRead::Ok, settings::admin_hash_read(s, true, out, size));
+  TEST_ASSERT_TRUE(same(fresh, out));
+}
+
+// Setup write after a reset admin_hash: the reset is listed, the reset hash is empty; the new hash is stored and read.
+void test_setup_write_after_reset_hash()
+{
+  StoredHash out;
+  size_t size = 0;
+  Settings s = defaults();
+  settings::ReplacedFields rep{};
+  std::strcpy(rep.names[0], "admin_hash");
+  rep.count = 1;
+  TEST_ASSERT_TRUE(settings::admin_hash_reset(rep));
+  TEST_ASSERT_EQUAL_UINT32(0, s.admin_hash.iterations);
+  const StoredHash fresh = hash_of("nowe-haslo-1!");
+  settings::set_admin_hash(s, fresh);
+  TEST_ASSERT_EQUAL(StoreRead::Ok, settings::admin_hash_read(s, true, out, size));
+  TEST_ASSERT_TRUE(same(fresh, out));
+}
+
+// Setup write over a legacy clear password whose migration waits: the legacy text is cleared, the hash is read.
+void test_setup_write_clears_legacy()
+{
+  StoredHash out;
+  size_t size = 0;
+  Settings s = defaults();
+  std::strcpy(s.legacy_admin_pass, "stare-haslo");
+  TEST_ASSERT_EQUAL(StoreRead::Failed, settings::admin_hash_read(s, true, out, size));
+  const StoredHash fresh = hash_of("nowe-haslo-1!");
+  settings::set_admin_hash(s, fresh);
+  TEST_ASSERT_EQUAL_STRING("", s.legacy_admin_pass);
+  TEST_ASSERT_EQUAL(StoreRead::Ok, settings::admin_hash_read(s, true, out, size));
+}
+
+// Healthy record: not found before the first setup; a later write replaces the stored hash.
+void test_setup_write_healthy_and_not_found()
+{
+  StoredHash out;
+  size_t size = 0;
+  Settings s = defaults();
+  TEST_ASSERT_EQUAL(StoreRead::NotFound, settings::admin_hash_read(s, true, out, size));
+  settings::set_admin_hash(s, hash_of("haslo-1!"));
+  const StoredHash second = hash_of("haslo-2!");
+  settings::set_admin_hash(s, second);
+  TEST_ASSERT_EQUAL(StoreRead::Ok, settings::admin_hash_read(s, true, out, size));
+  TEST_ASSERT_TRUE(same(second, out));
+}
+
 // Backup round-trip: backup → restore decision on a fresh store → the same hash, the old password verifies.
 void test_restore_backup_with_hash()
 {
@@ -351,6 +412,34 @@ void test_strip_password_fields()
 }
 
 // Runs the tests of this suite.
+// Parts of a backup with "plugins" and "gate_alarm_map" (a gatealarm backup, B1): each image restores what it has.
+void test_restore_parts_both_keys()
+{
+  JsonDocument d;
+  deserializeJson(d, "{\"plugins\":{\"esp32\":{}},\"gate_alarm_map\":{\"v\":1}}");
+  const JsonObjectConst b = d.as<JsonObjectConst>();
+  const RestoreParts gate = plan_restore_parts(b, true, true);
+  TEST_ASSERT_TRUE(gate.plugins);
+  TEST_ASSERT_TRUE(gate.gate_map);
+  const RestoreParts full = plan_restore_parts(b, true, false);
+  TEST_ASSERT_TRUE(full.plugins);
+  TEST_ASSERT_FALSE(full.gate_map);
+  const RestoreParts tfbus = plan_restore_parts(b, false, false);
+  TEST_ASSERT_FALSE(tfbus.plugins);
+  TEST_ASSERT_FALSE(tfbus.gate_map);
+}
+
+// Missing or null parts are not restored.
+void test_restore_parts_absent_or_null()
+{
+  JsonDocument d;
+  deserializeJson(d, "{\"plugins\":null,\"wifi_ssid\":\"x\"}");
+  const RestoreParts p = plan_restore_parts(d.as<JsonObjectConst>(), true, true);
+  TEST_ASSERT_FALSE(p.plugins);
+  TEST_ASSERT_FALSE(p.gate_map);
+}
+
+// Runs the tests.
 int main()
 {
   UNITY_BEGIN();
@@ -363,11 +452,17 @@ int main()
   RUN_TEST(test_malformed_stored_hash_replaced);
   RUN_TEST(test_hash_json_boundaries);
   RUN_TEST(test_backend_read_table);
+  RUN_TEST(test_setup_write_over_damaged_record);
+  RUN_TEST(test_setup_write_after_reset_hash);
+  RUN_TEST(test_setup_write_clears_legacy);
+  RUN_TEST(test_setup_write_healthy_and_not_found);
   RUN_TEST(test_restore_backup_with_hash);
   RUN_TEST(test_restore_old_backup_clear_password);
   RUN_TEST(test_restore_without_password_unchanged);
   RUN_TEST(test_password_field_outside_backup_refused);
   RUN_TEST(test_restore_invalid_hash_refused);
   RUN_TEST(test_strip_password_fields);
+  RUN_TEST(test_restore_parts_both_keys);
+  RUN_TEST(test_restore_parts_absent_or_null);
   return UNITY_END();
 }

@@ -5,6 +5,7 @@
 
 #include <cstring>
 
+#include "plugin_text.h"
 #include "resource_alloc.h"
 
 namespace board_model
@@ -156,12 +157,7 @@ std::size_t board_config_write(const BoardConfig &cfg, const char *board_id, con
     return 0;
   }
   // measureJson tells whether the text and its NUL fit before anything is written.
-  const std::size_t need = measureJson(scratch);
-  if (need + 1 > cap)
-  {
-    return 0;
-  }
-  return serializeJson(scratch, out, cap);
+  return plugins::serialize_fit(scratch, out, cap);
 }
 
 // Compares the modes of the first `count` functions.

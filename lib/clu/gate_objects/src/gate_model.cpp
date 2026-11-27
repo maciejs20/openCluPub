@@ -1,4 +1,5 @@
-// Purpose: pure decisions of the GATE CLU object (gate_model.h): accepted setter values and the ResetReason number.
+// Purpose: pure decisions of the GATE CLU object (gate_model.h): accepted setter values, the ResetReason number and the
+// start cause.
 
 #include "gate_model.h"
 
@@ -42,6 +43,16 @@ std::uint8_t reset_reason_value(StartCause cause)
   default:
     return 0;
   }
+}
+
+// ConfigReload after boot; on the first start Exception after a crash reset, else PowerOn.
+StartCause start_cause(bool first_after_boot, bool crash_reset)
+{
+  if (!first_after_boot)
+  {
+    return StartCause::ConfigReload;
+  }
+  return crash_reset ? StartCause::Exception : StartCause::PowerOn;
 }
 
 } // namespace gate_objects

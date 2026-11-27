@@ -1,8 +1,8 @@
-// Bad main.lua of the CLU on the panel (D-39, F-93): a start of a:\MAIN.LUA that fails quickly (Lua_Task) renames it
+// Bad main.lua of the CLU on openClu (D-39, F-93): a start of a:\MAIN.LUA that fails quickly (Lua_Task) renames it
 // to a:\BAD_M.LUA (an old one removed first) and restarts the board through the supervisor; the next start finds no
 // MAIN.LUA, its load fails with the open error and the emergency script runs, until a new MAIN.LUA arrives.  The same
 // rename and restart at the first SYSTEM.Init when a:\CONFIG.TXT is missing (lSystem_ReadConfigTxt, 5.15.24
-// N:141668-141716).  Before the CLU rule the panel's read error path (Z-881, docs/odstepstwa.md A-128): a project file
+// N:141668-141716).  Before the CLU rule openClu's read error path (Z-881, docs/odstepstwa.md A-128): a project file
 // that exists but could not be read is never renamed; emergency mode with cause read_error and one delayed retry.
 // Decisions are in lib/clu/clu_emergency and lib/core/core_fs_probe; this file does the file calls and the restart.
 // Grenton task only (Grenton files belong to that task).
@@ -30,7 +30,7 @@ fs_probe::ReadRetry s_read_retry;
 bool s_load_is_retry = false;
 std::uint32_t s_read_failures_at_load = 0;
 
-// a:\MAIN.LUA -> a:\BAD_M.LUA, then the restart; with a failed rename the panel stays in emergency mode instead (no
+// a:\MAIN.LUA -> a:\BAD_M.LUA, then the restart; with a failed rename openClu stays in emergency mode instead (no
 // restart loop: MAIN.LUA would fail the same way at the next start).  `why` names the cause in the log.
 void rename_bad_main_and_restart(const char *why)
 {

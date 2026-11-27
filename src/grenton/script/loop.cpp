@@ -1,5 +1,5 @@
 // Loop steps of the Lua engine (src/grenton/script/, built only with Lua), called by the grenton task loop through
-// grenton/engine.h: the port inputs and values to the module objects, the module-side output timing, the GATE Modbus
+// grenton/engine.h: the module objects (modules/module_io.cpp, not in a gatealarm image), the GATE Modbus
 // objects, the Vm pass with the SmartPanel page, the client reports, the saves of the object state, the counter logs
 // and the engine's part of the loop delay and wait set.  Grenton task only.
 
@@ -10,9 +10,6 @@
 
 #include <cstring>
 #include <string_view>
-
-#include "io_din8/io_din8.h"
-#include "value_io/value_io.h"
 
 #include "app/app_config.h"
 #include "bsp/board.h"
@@ -29,107 +26,6 @@ namespace grenton::internal
 namespace
 {
 constexpr const char *kTag = "clu";
-
-// Drains the port-input queue and delivers events to the Lua DIN objects (TF-Bus gate and lDinClass_Isr in
-// io_din8; the module filter of a pin ran in the ESP32 plugin, MQTT inputs have none, A-41); the state given to the
-// object goes to the port snapshot for the MQTT mirror.
-void step_drain_port_input()
-{
-  const ScriptState &s = script();
-  grenton::PortInputEvent ev;
-  while (grenton::take_port_input(ev))
-  {
-    if (task_loop::should_deliver_port_input(s.lua != nullptr, s.lua ? s.lua->opened() : false))
-    {
-      modules_objects::io_din8::apply_din_input(s.lua->state(), ev.sn, ev.port_index, ev.value, ev.edge_count);
-      grenton::internal::update_din_state(ev.sn, ev.port_index, ev.value);
-    }
-  }
-}
-
-// True while an ANALOG_DIN output ramps: the loop sleeps at most cfg::kAoutRampPassMs (I-15).  Grenton task only.
-bool s_aout_ramping = false;
-
-// Module-side timing of the outputs with ms resolution: the DOUT Switch/SwitchOff deadlines (Z-501) and the
-// ANALOG_DIN output ramps (Z-503).  Every loop pass while the VM is open.
-void step_module_outputs()
-{
-  const ScriptState &s = script();
-  if (s.lua == nullptr || !s.lua->opened())
-  {
-    return;
-  }
-  const auto now = static_cast<std::uint32_t>(millis());
-  modules_objects::io_din8::poll_outputs(s.lua->state(), now);
-  s_aout_ramping = modules_objects::value_io::poll_analog_outputs(s.lua->state(), now);
-}
-
-// Applies one value report to its Lua object; the SmartPanel sensors go through the SmartPanel hooks.
-void apply_value_report(lua_State *state, std::uint32_t sn, const devices::ValueReport &r)
-{
-  switch (r.sink)
-  {
-  case devices::ValueSink::AnalogIn:
-    modules_objects::value_io::apply_analog_input(state, sn, r.number, static_cast<std::uint32_t>(r.scaled));
-    break;
-  case devices::ValueSink::OneWire:
-    // 1-Wire readings go through apply_one_wire_report (hub model) in step_drain_port_value.
-    break;
-  case devices::ValueSink::PanelTemp:
-  case devices::ValueSink::PanelLight:
-    if constexpr (board::kFeatures.smartpanel)
-    {
-      panel_hooks::apply_sensor(state, r.sink == devices::ValueSink::PanelTemp, r.value);
-    }
-    break;
-  case devices::ValueSink::None:
-    break;
-  }
-}
-
-// Drains the value-input queue: every event updates the port's data state (a pause report only its
-// paused flag); a value reaches Lua only while the scripts are loaded (like the DIN inputs).  The reports
-// of a 1-Wire sensor go to its object together: the identity, then the records the model of its hub module makes
-// from the loss or the reading (value_io::apply_one_wire_report); other values through apply_value_report().
-void step_drain_port_value()
-{
-  const ScriptState &s = script();
-  grenton::PortValueEvent ev;
-  while (grenton::take_port_value(ev))
-  {
-    const bool deliver =
-        task_loop::should_deliver_port_input(s.lua != nullptr, s.lua ? s.lua->opened() : false);
-    devices::ValueReport report;
-    const bool has_report = take_value_report(ev, report);
-    if (!deliver || ev.pause_report)
-    {
-      continue;
-    }
-    // Only the sensor sources set these flags; a reading of a sensor port has the OneWire sink.
-    const bool one_wire = ev.has_ident || ev.lost ||
-                          (has_report && report.sink == devices::ValueSink::OneWire);
-    if (!one_wire)
-    {
-      if (has_report)
-      {
-        apply_value_report(s.lua->state(), ev.sn, report);
-      }
-      continue;
-    }
-    modules_objects::value_io::OneWireReport r;
-    r.has_ident = ev.has_ident;
-    r.hub_sn = ev.hub_sn;
-    r.sensor_sn = ev.sensor_sn;
-    r.lost = ev.lost && !ev.has_value;
-    r.has_value = has_report && report.sink == devices::ValueSink::OneWire;
-    r.hundredths = report.scaled;
-    // A sensor whose hub is not known follows the DIGITAL_IN_FM rules (the hub of every sensor is validated on
-    // the list; None only on a lock timeout).
-    r.hub_kind = sensor_hub_type(ev.sn) == devices::HubType::AnalogDin ? grenton::value_events::HubKind::AnalogDin
-                                                                       : grenton::value_events::HubKind::DigitalInFm;
-    modules_objects::value_io::apply_one_wire_report(s.lua->state(), ev.sn, r);
-  }
-}
 
 // Advances the Lua VM, polls jobs, and flushes finished req: replies.  The timer catch-up reads the clock
 // itself: a reload earlier in this loop pass stamped the timers after the pass's `now`.  A catch-up of more
@@ -167,9 +63,12 @@ void step_advance_lua(std::uint32_t now)
     {
       // After the first Lua pass (SYSTEM.Init, OnInit): the module STATUS is postponed until Lua runs.
       s.supply_report_pending = false;
-      report_fixed_supply(s.lua->state());
-      // A bound AnalogIN keeps its source value across the reload (the source reports only on change).
-      report_held_values(s.lua->state());
+      if constexpr (kModuleObjects)
+      {
+        report_fixed_supply(s.lua->state());
+        // A bound AnalogIN keeps its source value across the reload (the source reports only on change).
+        report_held_values(s.lua->state());
+      }
     }
   }
 }
@@ -227,7 +126,7 @@ void step_log_lua_slice_timeouts()
   }
 }
 
-// Logs one line per loop pass in which panel host steps (object tick, client report, internal event) ended with a
+// Logs one line per loop pass in which openClu host steps (object tick, client report, internal event) ended with a
 // Lua error, only when the counter rose; the dashboard shows the counter through publish_status().
 void step_log_lua_host_errors()
 {
@@ -251,9 +150,10 @@ namespace grenton::engine
 void step_port_io(std::uint32_t now, std::uint32_t module_sn)
 {
   using namespace internal;
-  step_drain_port_input();
-  step_module_outputs();
-  step_drain_port_value();
+  if constexpr (kModuleObjects)
+  {
+    step_module_io();
+  }
   if constexpr (board::kFeatures.smartpanel)
   {
     const ScriptState &s = script();
@@ -264,9 +164,17 @@ void step_port_io(std::uint32_t now, std::uint32_t module_sn)
 
 // GATE mode: one step of the Modbus objects and their TCP sockets (result of the transaction in flight, then the next
 // one) before Lua runs, so a waiting ReadValue / WriteValue resumes in the same pass; without scripts the Modbus TCP
-// sockets are closed.  Nothing in CLU mode.
+// sockets are closed.  In the gatealarm image one step of the GATE ALARM runtime.  Nothing in CLU mode.
 void step_gate(std::uint32_t now)
 {
+  if constexpr (kGateAlarm)
+  {
+    // GATE ALARM: the beWave mapper takes the hub messages and posts the commands before Lua reads the values.
+    // The page lists the Jablotron objects of a loaded script (none without one).
+    const internal::ScriptState &s = internal::script();
+    const bool loaded = s.lua != nullptr && s.lua->opened() && internal::runtime().scripts_loaded;
+    internal::gate_alarm_step(loaded ? s.lua->state() : nullptr, now);
+  }
   if constexpr (kGateAvailable)
   {
     using namespace internal;
@@ -369,12 +277,14 @@ void fill_loop_delay(task_loop::LoopDelayInput &in, std::uint32_t now)
   {
     return;
   }
-  in.module_due_left_ms =
-      modules_objects::io_din8::outputs_left_ms(s.lua->state(), static_cast<std::uint32_t>(millis()));
-  if (s_aout_ramping && in.module_due_left_ms > cfg::kAoutRampPassMs)
+  if constexpr (kModuleObjects)
   {
-    in.module_due_left_ms = cfg::kAoutRampPassMs;
-    in.module_due_source = task_loop::ModuleDueSource::AoutRamp;
+    in.module_due_left_ms = module_outputs_left_ms(s.lua->state(), static_cast<std::uint32_t>(millis()));
+    if (module_aout_ramping() && in.module_due_left_ms > cfg::kAoutRampPassMs)
+    {
+      in.module_due_left_ms = cfg::kAoutRampPassMs;
+      in.module_due_source = task_loop::ModuleDueSource::AoutRamp;
+    }
   }
   if constexpr (kGateAvailable)
   {

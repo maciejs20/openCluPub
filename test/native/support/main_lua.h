@@ -3,7 +3,7 @@
 // Test fixture of the CLU start (native tests only): in-memory CLU files on the volumes a: and m: behind the
 // module-file hooks of a Vm (MemFiles), and load_scripts(), which writes the production a:\MAIN.LUA
 // (main.lua of a real installation, byte for byte), USER.LUA and OM.LUA and starts
-// the project with Vm::load_main like the panel does.  Single-threaded tests; the files live until mem_files_clear().
+// the project with Vm::load_main like openClu does.  Single-threaded tests; the files live until mem_files_clear().
 
 #include "req_eval.h"
 

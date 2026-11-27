@@ -83,8 +83,8 @@ struct Features
   // Ethernet chip on SPI (W5500) instead of the RMII EMAC; operator 2026-10-23, Z-790
   bool eth_spi;
   // Firmware class facts (operator 2026-10-23, docs/tfbus-spec.md 1.3): `clu` the CLU emulation (Grenton protocol,
-  // script engine, plugins, the module tables); `tfbus_slave` the panel answers on the TF-Bus as one module; `mqtt`
-  // the MQTT plugin.
+  // script engine, plugins, the module tables); `tfbus_slave` openClu answers on the TF-Bus as one module; `mqtt`
+  // the MQTT broker session (with `clu`: the MQTT plugin; without: the notifier connection only, operator 2026-11-25).
   bool clu, tfbus_slave, mqtt;
   // The log console on the native USB-Serial-JTAG port instead of UART0 (operator 2026-10-27, Z-792): only on an
   // ESP32-S3 board without Wi-Fi that wires the USB port (rule 28; an open USB-Serial-JTAG terminal stalls Wi-Fi
@@ -97,6 +97,13 @@ struct Features
   // WebSocket push of the device status to the web page instead of polling (operator 2026-11-02: every board of class
   // full and tfbus, never lite, whose image holds none of its code; web::kWsPush, platform/src/web/ws_push.cpp).
   bool ws_push;
+  // Firmware class fact of the GATE ALARM image (docs/gate-alarm/alarm.md 9.1): the image runs the GATE ALARM object
+  // set instead of the CLU class set; off on every CLU, LITE and TF-Bus class.
+  bool gate_alarm;
+  // The fault notifier (platform/docs/contract.md §31, sms-alerts.md): on every class except LITE, whose internal RAM
+  // cannot hold its worst-case peak (about 50 KB against about 54 KB free, operator 2026-11-25); without it no
+  // notifier code, route, file, health check or page script is in the image.
+  bool notify;
 };
 static_assert(PlatformFeatures<Features>, "Features lacks a field platform code reads");
 
@@ -149,7 +156,7 @@ struct BufferLimits
   uint32_t mqtt_outbox_bytes;
   uint8_t registry_rows, registry_blocks, tcp_conns, http_clients;
   // Per operation: the largest Grenton TCP frame read at once (the CLU reads up to 64 KiB; a larger frame is dropped
-  // and counted), the largest file the panel builds (CONFIG.JSON, DIAGNOSTIC_PACK.JSON, ...), the plugin files
+  // and counted), the largest file openClu builds (CONFIG.JSON, DIAGNOSTIC_PACK.JSON, ...), the plugin files
   // (board/ESP32/1-Wire/CA, the MQTT channel file and the Modbus channel file; 0 without the modbus feature).
   uint32_t tcp_frame_bytes, generated_file_bytes;
   uint16_t cluplug_file_bytes, mqtt_file_bytes, modbus_file_bytes;
@@ -172,6 +179,11 @@ struct BufferLimits
   // path fills with the last log lines and the next boot replays; 0 = none (rule 16: 0 or
   // kLogTailMin..kLogTailMax, RTC slow memory 8 KB with about 0.5 KB in use).
   uint16_t log_tail_bytes;
+  // Fault notifier (platform/docs/contract.md §31, sms-alerts-impl.md §GUI): entries of the notification log (kept in
+  // memory and in the state file), faults listed in one generic MQTT message and messages waiting in its delivery
+  // queue (rule 31: 1..100, 1..20 and 1..16, the ranges of notify::valid()).
+  uint16_t notify_log_entries;
+  uint8_t notify_faults_max, notify_outbox;
 };
 
 // Sizes of the firmware on this board.
@@ -222,15 +234,23 @@ struct Limits
   // cluplug task samples every input pin (ESP32 channels with or without a module filter, expander ports) once per
   // period; above 0 and a multiple of the cluplug pass (rule 19 and app_config.h).
   uint8_t pin_sample_ms;
+  // Fault list (operator 2026-11-25, D8): the most instances of one fault code listed in the fault snapshot (the rest
+  // of that code only counted) and the most instances the snapshot holds in total; 1..16 and fault_instances at most
+  // fault_entries (rule 30).
+  uint8_t fault_instances;
+  uint8_t fault_entries;
 };
 
 // Firmware class of an image (operator 2026-10-23, docs/tfbus-spec.md 1.3): Full the CLU emulation with the Lua
-// engine (PSRAM boards only), Lite the CLU emulation with the static engine, Tfbus the panel as one TF-Bus module.
+// engine (PSRAM boards only), Lite the CLU emulation with the static engine, Tfbus openClu as one TF-Bus module,
+// GateAlarm the CLU_GATE_ALARM identity with the Lua engine and no TF-Bus modules (PSRAM boards only,
+// docs/gate-alarm/alarm.md 1.3, 9.1).
 enum class Firmware : uint8_t
 {
   Full,
   Lite,
   Tfbus,
+  GateAlarm,
 };
 
 // Module variant (flash, PSRAM) of a board, the partition sizes that follow from it and the firmware class its image
@@ -285,7 +305,7 @@ constexpr uint8_t kFixedNameMax = 32;
 
 // One TF-Bus module the board always carries: its catalogue type, its name (1..kFixedNameMax printable characters;
 // with a locked set the only name the module may have, Z-936) and the bindings of its ports (a port not listed
-// has no binding).  Its serial number is the one the panel gives the module in this position of the list
+// has no binding).  Its serial number is the one openClu gives the module in this position of the list
 // (grenton_devices default_sn, slot = position + 1).
 struct FixedModule
 {
@@ -334,6 +354,18 @@ enum class RtcChip : uint8_t
   None,
   Pcf85063,
   Ds3231,
+};
+
+// Sizes of the GATE ALARM identity of a board (docs/gate-alarm/alarm.md 6.2): every board spec has one block
+// (kGateAlarm); a board without a GateAlarm class sets every field 0 (gate_alarm_plan_ok()).
+struct GateAlarmPlan
+{
+  uint8_t devices;       // alarm devices (detectors, keypads) the image tracks by id
+  uint8_t zones;         // alarm zones (partitions) of the panel, 1-32
+  uint8_t scenes;        // scenes the image can trigger, at most 56
+  uint8_t stale_topics;  // MQTT state topics remembered while they are stale
+  uint8_t name_bytes;    // longest device, zone or scene name in bytes
+  uint8_t command_queue; // commands waiting for the alarm bridge
 };
 
 // Pin value of TfbusSpec for "none" (no DE line: automatic direction; no TF-Bus class: every pin).

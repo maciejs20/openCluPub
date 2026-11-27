@@ -71,6 +71,8 @@ void reset_spec()
   g_spec.features.lua = true;
   g_spec.features.psram = true;
   g_spec.features.clu = true;
+  // The fault notifier on (rule 31 checks its sizes).
+  g_spec.features.notify = true;
   g_spec.limits.lua_heap_bytes = 2u << 20;
   g_spec.limits.coroutines = 256;
   // MQTT start threshold above any low-memory floor the tests set (rule 16 needs floor + both esp-mqtt buffers).
@@ -82,6 +84,13 @@ void reset_spec()
   g_spec.limits.buffers.http_clients = 3;
   // Pin sample period of every board (rule 19, 10 ms operator 2026-10-20).
   g_spec.limits.pin_sample_ms = 10;
+  // Fault list limits within rule 30 (D8): the PSRAM board values.
+  g_spec.limits.fault_instances = 8;
+  g_spec.limits.fault_entries = 64;
+  // Notifier sizes within rule 31: the PSRAM board values.
+  g_spec.limits.buffers.notify_log_entries = 100;
+  g_spec.limits.buffers.notify_faults_max = 20;
+  g_spec.limits.buffers.notify_outbox = 16;
   g_spec.module_types = ModuleTypes{ true, true, true, true, true };
   g_spec.pins = g_pins;
   g_spec.pin_count = 3;
@@ -399,7 +408,8 @@ void test_rule16_internal_budget()
                             .generated_file_bytes = 8192, .cluplug_file_bytes = 4096, .mqtt_file_bytes = 2048,
                             .modbus_file_bytes = 0, .fixed_internal_budget = 6496, .mqtt_in_buffer_bytes = 512,
                             .mqtt_out_buffer_bytes = 512, .mqtt_start_free_bytes = 72u << 10,
-                            .http_chunk_bytes = 1024, .status_cache_bytes = 0, .log_tail_bytes = 0 };
+                            .http_chunk_bytes = 1024, .status_cache_bytes = 0, .log_tail_bytes = 0,
+                            .notify_log_entries = 1, .notify_faults_max = 1, .notify_outbox = 1 };
   TEST_ASSERT_EQUAL_UINT32(6496u, board_model::detail::fixed_internal_bytes(l));
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
   l.buffers.fixed_internal_budget = 6495;
@@ -632,7 +642,7 @@ void test_rs485can_spec()
   TEST_ASSERT_EQUAL_UINT8(21, pin_of(s, Role::Rs485De));
   TEST_ASSERT_EQUAL_UINT8(40, pin_of(s, Role::RtcInt));
   TEST_ASSERT_EQUAL_UINT8(1, free_pin_with_cap(s, kCapAin));
-  TEST_ASSERT_EQUAL_UINT8(2, s.variant_count); // n16r8 and n16r8_tfbus
+  TEST_ASSERT_EQUAL_UINT8(3, s.variant_count); // n16r8, n16r8_tfbus and n16r8_gatealarm
   TEST_ASSERT_EQUAL(static_cast<int>(PsramType::Octal), static_cast<int>(s.variants[0].psram));
   TEST_ASSERT_EQUAL_UINT32(8u << 20, s.variants[0].psram_bytes);
   TEST_ASSERT_EQUAL_UINT8(3, s.default_bus_count);
@@ -701,6 +711,26 @@ void test_rule7_board_uart_feature_and_count()
   ws.features.rs485 = true;
   ws.default_bus_count = 2;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::DefaultBusCount), static_cast<int>(validate(ws)));
+}
+
+// Rule 7: a GateAlarm class (gate_alarm, no rs485) keeps the board-UART default bus of its board unused: no rs485
+// needed; the waveshare_s3_rs485can gatealarm class passes the whole rule set.
+void test_rule7_board_uart_gate_alarm()
+{
+  DefaultBus one[1] = { { BusKind::Uart, "rs485", false, 0xFF, 0xFF, 0xFF, kDefaultBusBoardUart } };
+  BoardSpec ws = board_spec::waveshare_s3_lcd43::kSpec;
+  ws.default_buses = one;
+  ws.default_bus_count = 1;
+  ws.bus_max.uart = 0;
+  ws.features.rs485 = false;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::DefaultBusPin), static_cast<int>(validate(ws)));
+  ws.features.gate_alarm = true;
+  TEST_ASSERT_TRUE(validate(ws) != SpecError::DefaultBusPin);
+  namespace rc = board_spec::waveshare_s3_rs485can;
+  const uint8_t i = class_index(rc::kBoard, Firmware::GateAlarm);
+  TEST_ASSERT_TRUE(i < rc::kBoard.class_count);
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok),
+                    static_cast<int>(validate(resolve(rc::kBoard, rc::kBoard.classes[i]))));
 }
 
 // A board without a display may have PSRAM (rule 8 ties PSRAM to the psram feature, not to the display).
@@ -842,6 +872,105 @@ void test_rule18_http_idle_floor()
   TEST_ASSERT_EQUAL_UINT16(250, board_spec::kc868_a8::kSpec.limits.http_idle_min_permille);
   TEST_ASSERT_EQUAL_UINT16(250, board_spec::waveshare_s3_lcd43::kSpec.limits.http_idle_min_permille);
   TEST_ASSERT_EQUAL_UINT16(250, board_spec::esp32s3_devkit::kSpec.limits.http_idle_min_permille);
+}
+
+// Rule 30 (D8): fault_instances 0 and 17 fail, 1 and 16 pass; fault_instances above fault_entries fails, equal
+// passes; the board values are 8 / 64 with PSRAM and 2 / 24 on the LITE board.
+void test_rule30_fault_limits()
+{
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
+  g_spec.limits.fault_instances = 0;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FaultLimits), static_cast<int>(validate(g_spec)));
+  g_spec.limits.fault_instances = 1;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
+  g_spec.limits.fault_instances = 16;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
+  g_spec.limits.fault_instances = 17;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FaultLimits), static_cast<int>(validate(g_spec)));
+  g_spec.limits.fault_instances = 8;
+  g_spec.limits.fault_entries = 7;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FaultLimits), static_cast<int>(validate(g_spec)));
+  g_spec.limits.fault_entries = 8;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
+  TEST_ASSERT_EQUAL_UINT8(2, board_spec::kc868_a8::kSpec.limits.fault_instances);
+  TEST_ASSERT_EQUAL_UINT8(24, board_spec::kc868_a8::kSpec.limits.fault_entries);
+  TEST_ASSERT_EQUAL_UINT8(8, board_spec::waveshare_s3_lcd43::kSpec.limits.fault_instances);
+  TEST_ASSERT_EQUAL_UINT8(64, board_spec::esp32s3_devkit::kSpec.limits.fault_entries);
+}
+
+// Asserts that validate(g_spec) returns `expected`.
+void expect_spec(SpecError expected)
+{
+  TEST_ASSERT_EQUAL(static_cast<int>(expected), static_cast<int>(validate(g_spec)));
+}
+
+// Rule 31: notifier log entries 0 and 101 fail, 1 and 100 pass.
+void test_rule31_notify_log_entries()
+{
+  BufferLimits &b = g_spec.limits.buffers;
+  b.notify_log_entries = 0;
+  expect_spec(SpecError::NotifyLimits);
+  b.notify_log_entries = 1;
+  expect_spec(SpecError::Ok);
+  b.notify_log_entries = 100;
+  expect_spec(SpecError::Ok);
+  b.notify_log_entries = 101;
+  expect_spec(SpecError::NotifyLimits);
+}
+
+// Rule 31: faults per notifier message 0 and 21 fail, 1 and 20 pass.
+void test_rule31_notify_faults_max()
+{
+  BufferLimits &b = g_spec.limits.buffers;
+  b.notify_faults_max = 0;
+  expect_spec(SpecError::NotifyLimits);
+  b.notify_faults_max = 1;
+  expect_spec(SpecError::Ok);
+  b.notify_faults_max = 20;
+  expect_spec(SpecError::Ok);
+  b.notify_faults_max = 21;
+  expect_spec(SpecError::NotifyLimits);
+}
+
+// Rule 31: notifier delivery queue 0 and 17 fail, 1 and 16 pass.
+void test_rule31_notify_outbox()
+{
+  BufferLimits &b = g_spec.limits.buffers;
+  b.notify_outbox = 0;
+  expect_spec(SpecError::NotifyLimits);
+  b.notify_outbox = 1;
+  expect_spec(SpecError::Ok);
+  b.notify_outbox = 16;
+  expect_spec(SpecError::Ok);
+  b.notify_outbox = 17;
+  expect_spec(SpecError::NotifyLimits);
+}
+
+// Rule 31 without the notify feature (LITE, operator 2026-11-25): all three sizes 0 pass, any of them 1 fails; the
+// LITE board has the feature off with 0 sizes, the PSRAM boards have it on with 100 / 20 / 16.
+void test_rule31_notify_off()
+{
+  BufferLimits &b = g_spec.limits.buffers;
+  g_spec.features.notify = false;
+  expect_spec(SpecError::NotifyLimits);
+  b.notify_log_entries = 0;
+  b.notify_faults_max = 0;
+  b.notify_outbox = 0;
+  expect_spec(SpecError::Ok);
+  b.notify_log_entries = 1;
+  expect_spec(SpecError::NotifyLimits);
+  b.notify_log_entries = 0;
+  b.notify_faults_max = 1;
+  expect_spec(SpecError::NotifyLimits);
+  b.notify_faults_max = 0;
+  b.notify_outbox = 1;
+  expect_spec(SpecError::NotifyLimits);
+  TEST_ASSERT_FALSE(board_spec::kc868_a8::kSpec.features.notify);
+  TEST_ASSERT_EQUAL_UINT16(0, board_spec::kc868_a8::kSpec.limits.buffers.notify_log_entries);
+  TEST_ASSERT_TRUE(board_spec::esp32s3_devkit::kSpec.features.notify);
+  TEST_ASSERT_EQUAL_UINT16(100, board_spec::esp32s3_devkit::kSpec.limits.buffers.notify_log_entries);
+  TEST_ASSERT_EQUAL_UINT8(20, board_spec::waveshare_s3_lcd43::kSpec.limits.buffers.notify_faults_max);
+  TEST_ASSERT_EQUAL_UINT8(16, board_spec::waveshare_s3_rs485can::kSpec.limits.buffers.notify_outbox);
 }
 
 // Rule 19 (Z-752): a pin sample period of 0 fails, 1 and 255 pass; every board spec samples every 10 ms (operator
@@ -1868,19 +1997,138 @@ void test_rule25_class_features()
   c.features.tfbus_slave = false;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   c = tfbus_class();
-  c.features.mqtt = true;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c = tfbus_class();
   c.features.ethernet = true;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   c = tfbus_class();
   c.features.wifi = false;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c.firmware = static_cast<Firmware>(3);
+  c.firmware = static_cast<Firmware>(4);
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   BoardDef def = base_def();
   g_classes[0].features.clu = false;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ClassFeatures), static_cast<int>(validate_board(def)));
+}
+
+// A GateAlarm class over the test spec: lua, clu, gate_alarm; no TF-Bus module, RS-485, Modbus, 1-Wire, expander,
+// analog input, SmartPanel, display or MQTT; no module family and no fixed module.
+ClassSpec gate_alarm_class()
+{
+  ClassSpec c = static_cast<const ClassSpec &>(g_spec);
+  c.firmware = Firmware::GateAlarm;
+  c.features.lua = true;
+  c.features.clu = true;
+  c.features.gate_alarm = true;
+  c.features.tfbus_slave = false;
+  c.features.rs485 = false;
+  c.features.modbus = false;
+  c.features.onewire = false;
+  c.features.i2c_expander = false;
+  c.features.adc_value = false;
+  c.features.smartpanel = false;
+  c.features.display = false;
+  c.features.mqtt = false;
+  c.features.mqtt_tls = false;
+  c.module_types = ModuleTypes{ false, false, false, false, false };
+  c.module_set = ModuleSet{ nullptr, 0, false, false };
+  return c;
+}
+
+// Rule 25, GateAlarm class (docs/gate-alarm/alarm.md 1.3): the class passes; each required feature off, each feature
+// the class must not have on, a module family and a fixed module are refused.
+void test_rule25_gate_alarm_class()
+{
+  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(gate_alarm_class()));
+  for (bool Features::*f : { &Features::lua, &Features::clu, &Features::gate_alarm })
+  {
+    ClassSpec c = gate_alarm_class();
+    c.features.*f = false;
+    TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  }
+  for (bool Features::*f : { &Features::tfbus_slave, &Features::rs485, &Features::onewire, &Features::i2c_expander,
+                             &Features::adc_value, &Features::smartpanel, &Features::display })
+  {
+    ClassSpec c = gate_alarm_class();
+    c.features.*f = true;
+    TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  }
+  ClassSpec c = gate_alarm_class();
+  c.features.modbus = true;
+  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  for (bool ModuleTypes::*t : { &ModuleTypes::io_din8, &ModuleTypes::din_mini, &ModuleTypes::analog_din,
+                                &ModuleTypes::one_wire, &ModuleTypes::smartpanel })
+  {
+    c = gate_alarm_class();
+    c.module_types.*t = true;
+    TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  }
+  static const FixedModule kOne[] = { { "IO_MODULE_DIN_8", "IO_MODULE_DIN_8", nullptr, 0 } };
+  c = gate_alarm_class();
+  c.module_set = ModuleSet{ kOne, 1, true, false };
+  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+}
+
+// Rule 25: gate_alarm only in a GateAlarm class: a Full, Lite or Tfbus class with it is refused.
+void test_rule25_gate_alarm_only_in_its_class()
+{
+  ClassSpec c = static_cast<const ClassSpec &>(g_spec);
+  c.features.gate_alarm = true;
+  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  c.firmware = Firmware::Lite;
+  c.features.lua = false;
+  c.features.ws_push = false;
+  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  c.features.gate_alarm = false;
+  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
+  c = tfbus_class();
+  c.features.gate_alarm = true;
+  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+}
+
+// Rule 24: a GateAlarm variant needs PSRAM like Full; Lite and Tfbus do not.
+void test_rule24_gate_alarm_needs_psram()
+{
+  TEST_ASSERT_TRUE(board_model::detail::class_needs_psram(Firmware::Full));
+  TEST_ASSERT_TRUE(board_model::detail::class_needs_psram(Firmware::GateAlarm));
+  TEST_ASSERT_FALSE(board_model::detail::class_needs_psram(Firmware::Lite));
+  TEST_ASSERT_FALSE(board_model::detail::class_needs_psram(Firmware::Tfbus));
+  BoardDef def = base_def();
+  g_classes[0] = gate_alarm_class();
+  g_class_variants[0].firmware = Firmware::GateAlarm;
+  TEST_ASSERT_TRUE(board_model::detail::full_has_psram(def));
+  g_class_variants[0].psram = PsramType::None;
+  TEST_ASSERT_FALSE(board_model::detail::full_has_psram(def));
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FullWithoutPsram), static_cast<int>(validate_board(def)));
+}
+
+// GATE ALARM size block: all zero passes without the class and fails with it; with the class every size above 0,
+// zones 1-32 (at, above), scenes up to 56 (at, above).
+void test_gate_alarm_plan()
+{
+  const GateAlarmPlan zero{ 0, 0, 0, 0, 0, 0 };
+  const GateAlarmPlan good{ 128, 32, 56, 16, 96, 16 };
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(zero, false));
+  TEST_ASSERT_FALSE(gate_alarm_plan_ok(zero, true));
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(good, true));
+  TEST_ASSERT_FALSE(gate_alarm_plan_ok(good, false));
+  for (uint8_t GateAlarmPlan::*f : { &GateAlarmPlan::devices, &GateAlarmPlan::zones, &GateAlarmPlan::scenes,
+                                     &GateAlarmPlan::stale_topics, &GateAlarmPlan::name_bytes,
+                                     &GateAlarmPlan::command_queue })
+  {
+    GateAlarmPlan p = good;
+    p.*f = 0;
+    TEST_ASSERT_FALSE(gate_alarm_plan_ok(p, true));
+    p = zero;
+    p.*f = 1;
+    TEST_ASSERT_FALSE(gate_alarm_plan_ok(p, false));
+  }
+  GateAlarmPlan p = good;
+  p.zones = 1;
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(p, true));
+  p.zones = 33;
+  TEST_ASSERT_FALSE(gate_alarm_plan_ok(p, true));
+  p = good;
+  p.scenes = 57;
+  TEST_ASSERT_FALSE(gate_alarm_plan_ok(p, true));
 }
 
 // Rules 26-27: a Tfbus class needs the TF-Bus UART, TX and RX (DE may be absent) and offers the SmartPanel type only
@@ -2000,7 +2248,56 @@ void check_rs485can_tfbus_features(const Features &f)
   TEST_ASSERT_TRUE(f.wifi && !f.ethernet && !f.mqtt_tls);
   TEST_ASSERT_TRUE(!f.modbus && !f.i2c_expander && !f.adc_value && !f.onewire && !f.rs485);
   TEST_ASSERT_TRUE(!f.lua && f.psram && f.rtc && !f.eth_spi);
-  TEST_ASSERT_TRUE(!f.clu && f.tfbus_slave && !f.mqtt);
+  // MQTT broker session for the notifier only (operator 2026-11-25, Q3), no TLS.
+  TEST_ASSERT_TRUE(!f.clu && f.tfbus_slave && f.mqtt && f.notify);
+}
+
+// Gatealarm class of the three boards that offer it (docs/gate-alarm/alarm.md 1.3, 9.1): variant n16r8_gatealarm with
+// the n16r8 module facts, the class features (lua, clu, gate_alarm; no mqtt yet, no buses, modules or SmartPanel),
+// no TF-Bus module limit, no Modbus channel, no module family, no fixed module, the GATE ALARM sizes
+// 128/32/56/16/96/16; the boards without the class have an all-zero size block.
+void test_gatealarm_classes()
+{
+  const BoardDef *boards[] = { &board_spec::esp32s3_devkit::kBoard, &board_spec::kc868_a2v3::kBoard,
+                               &board_spec::waveshare_s3_rs485can::kBoard };
+  const Variant *variants[] = { &board_spec::esp32s3_devkit::kVariant_n16r8_gatealarm,
+                                &board_spec::kc868_a2v3::kVariant_n16r8_gatealarm,
+                                &board_spec::waveshare_s3_rs485can::kVariant_n16r8_gatealarm };
+  const GateAlarmPlan *plans[] = { &board_spec::esp32s3_devkit::kGateAlarm, &board_spec::kc868_a2v3::kGateAlarm,
+                                   &board_spec::waveshare_s3_rs485can::kGateAlarm };
+  for (int b = 0; b < 3; ++b)
+  {
+    const BoardDef &d = *boards[b];
+    TEST_ASSERT_EQUAL_STRING("n16r8_gatealarm", variants[b]->id);
+    TEST_ASSERT_TRUE(variants[b]->firmware == Firmware::GateAlarm);
+    const uint8_t i = class_index(d, Firmware::GateAlarm);
+    TEST_ASSERT_TRUE(i < d.class_count);
+    const ClassSpec &c = d.classes[i];
+    const Features &f = c.features;
+    TEST_ASSERT_TRUE(f.lua && f.clu && f.gate_alarm && f.psram && f.ws_push);
+    // MQTT on for the alarm gateway since stage 6 (docs/gate-alarm/alarm.md 6.4), TLS off (Z-594).
+    TEST_ASSERT_TRUE(f.mqtt);
+    TEST_ASSERT_EQUAL_INT(1536, c.limits.buffers.mqtt_in_buffer_bytes);
+    TEST_ASSERT_FALSE(f.mqtt_tls || f.rs485 || f.modbus || f.onewire || f.i2c_expander || f.adc_value);
+    TEST_ASSERT_FALSE(f.smartpanel || f.display || f.tfbus_slave);
+    TEST_ASSERT_EQUAL_UINT8(0, c.limits.tfbus_modules);
+    TEST_ASSERT_EQUAL_UINT8(0, c.limits.modbus_channels);
+    TEST_ASSERT_EQUAL_UINT32(0, c.limits.buffers.modbus_file_bytes);
+    TEST_ASSERT_EQUAL_UINT8(0, c.module_set.count);
+    TEST_ASSERT_FALSE(c.module_types.io_din8 || c.module_types.din_mini || c.module_types.analog_din ||
+                      c.module_types.one_wire || c.module_types.smartpanel);
+    const GateAlarmPlan &p = *plans[b];
+    TEST_ASSERT_EQUAL_UINT8(128, p.devices);
+    TEST_ASSERT_EQUAL_UINT8(32, p.zones);
+    TEST_ASSERT_EQUAL_UINT8(56, p.scenes);
+    TEST_ASSERT_EQUAL_UINT8(16, p.stale_topics);
+    TEST_ASSERT_EQUAL_UINT8(96, p.name_bytes);
+    TEST_ASSERT_EQUAL_UINT8(16, p.command_queue);
+  }
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(board_spec::kc868_a8::kGateAlarm, false));
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(board_spec::waveshare_s3_lcd43::kGateAlarm, false));
+  TEST_ASSERT_EQUAL_UINT8(board_spec::kc868_a8::kBoard.class_count,
+                          class_index(board_spec::kc868_a8::kBoard, Firmware::GateAlarm));
 }
 
 // RS485-CAN tfbus class (docs/tfbus-spec.md 5.7): variant n16r8_tfbus with the n16r8 module facts, the class features
@@ -2008,7 +2305,7 @@ void check_rs485can_tfbus_features(const Features &f)
 void test_rs485can_tfbus_class()
 {
   namespace rc = board_spec::waveshare_s3_rs485can;
-  TEST_ASSERT_EQUAL_UINT8(2, rc::kBoard.variant_count);
+  TEST_ASSERT_EQUAL_UINT8(3, rc::kBoard.variant_count); // with n16r8_gatealarm
   TEST_ASSERT_TRUE(rc::kVariant_n16r8.firmware == Firmware::Full);
   TEST_ASSERT_TRUE(rc::kVariant_n16r8_tfbus.firmware == Firmware::Tfbus);
   TEST_ASSERT_EQUAL_STRING("n16r8_tfbus", rc::kVariant_n16r8_tfbus.id);
@@ -2095,6 +2392,19 @@ void test_rule25_plugin_features()
   c.firmware = Firmware::Lite;
   c.features.mqtt = true;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+}
+
+// Rule 25: a broker session without the CLU emulation passes only with the notifier (operator 2026-11-25, Q3).
+void test_rule25_mqtt_without_clu_needs_notify()
+{
+  ClassSpec c = tfbus_class();
+  c.features.mqtt = true;
+  c.features.notify = true;
+  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
+  c.features.notify = false;
+  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  c.features.mqtt = false;
+  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
 }
 
 // Rule 24 per variant: only a Full variant without PSRAM is refused; a Lite variant without PSRAM next to a Full
@@ -2269,6 +2579,7 @@ int main(int, char **)
   RUN_TEST(test_devkit_default_buses_free);
   RUN_TEST(test_rule7_board_uart_default_bus);
   RUN_TEST(test_rule7_board_uart_feature_and_count);
+  RUN_TEST(test_rule7_board_uart_gate_alarm);
   RUN_TEST(test_rs485can_spec);
   RUN_TEST(test_no_display_with_psram_allowed);
   RUN_TEST(test_rule12_fixed_set_above_limit);
@@ -2289,6 +2600,11 @@ int main(int, char **)
   RUN_TEST(test_rtc_chip_names);
   RUN_TEST(test_rule18_http_idle_floor);
   RUN_TEST(test_rule19_pin_sampling);
+  RUN_TEST(test_rule30_fault_limits);
+  RUN_TEST(test_rule31_notify_log_entries);
+  RUN_TEST(test_rule31_notify_faults_max);
+  RUN_TEST(test_rule31_notify_outbox);
+  RUN_TEST(test_rule31_notify_off);
   RUN_TEST(test_rule20_file_store);
   RUN_TEST(test_every_catalogue_type_has_family);
   RUN_TEST(test_s3_new_spec_fields);
@@ -2321,6 +2637,11 @@ int main(int, char **)
   RUN_TEST(test_rule23_variant_class);
   RUN_TEST(test_rule24_full_without_psram);
   RUN_TEST(test_rule25_class_features);
+  RUN_TEST(test_gatealarm_classes);
+  RUN_TEST(test_rule25_gate_alarm_class);
+  RUN_TEST(test_rule25_gate_alarm_only_in_its_class);
+  RUN_TEST(test_rule24_gate_alarm_needs_psram);
+  RUN_TEST(test_gate_alarm_plan);
   RUN_TEST(test_rule26_27_tfbus_spec);
   RUN_TEST(test_validate_board_every_class);
   RUN_TEST(test_rule14_no_clu_sizes_zero);
@@ -2330,6 +2651,7 @@ int main(int, char **)
   RUN_TEST(test_lcd43_full_only);
   RUN_TEST(test_rule26_tfbus_line_pins);
   RUN_TEST(test_rule25_plugin_features);
+  RUN_TEST(test_rule25_mqtt_without_clu_needs_notify);
   RUN_TEST(test_rule24_per_variant);
   RUN_TEST(test_console_of_every_board);
   RUN_TEST(test_rule28_usb_console);

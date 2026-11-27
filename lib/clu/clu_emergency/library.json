@@ -5,5 +5,8 @@
   "build": {
     "srcDir": "src",
     "includeDir": "src"
+  },
+  "dependencies": {
+    "core_ms_clock": "*"
   }
 }

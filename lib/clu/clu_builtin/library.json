@@ -1,0 +1,14 @@
+{
+  "name": "clu_builtin",
+  "version": "0.1.0",
+  "description": "Built-in object classes of the CLU_ZWAVE_2 identity (clu_objects, modules_objects) registered through clu_registry ahead of the board's extras (SmartPanel); a GATE ALARM image leaves this library out. Thread safety: not thread-safe, module state of clu_registry; grenton task only.",
+  "dependencies": {
+    "clu_objects": "*",
+    "modules_objects": "*",
+    "clu_registry": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

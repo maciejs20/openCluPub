@@ -1,6 +1,7 @@
 // Pass helpers of the cluplug task: pin sample clock, pass time, binding check decision (see pin_clock.h).
 
 #include "pin_clock.h"
+#include "ms_clock.h"
 
 namespace plugins
 {
@@ -9,7 +10,7 @@ namespace plugins
 // tolerance is counted as a failed gap.
 bool pin_read_due(PinReadClock &clock, uint32_t now_ms, uint8_t period_ms, uint8_t tolerance)
 {
-  if (clock.started && static_cast<int32_t>(now_ms - clock.next_ms) < 0)
+  if (clock.started && !ms_clock::reached(now_ms, clock.next_ms))
   {
     return false;
   }

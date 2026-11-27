@@ -1,4 +1,4 @@
-// Per-object state memory of the runtime: the injected allocator pair (PSRAM first on the panel, std::calloc /
+// Per-object state memory of the runtime: the injected allocator pair (PSRAM first on openClu, std::calloc /
 // std::free in native tests) with counters of the live blocks and bytes, the text accessors of FeatureCell, and the
 // allocator pair of the fixed blocks of a Vm (object slot table, job pool; not counted as per-object state).
 // Called from the grenton task only (and the main thread of a native test), so nothing is locked.

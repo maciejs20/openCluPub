@@ -294,6 +294,68 @@ void test_accept_possible_max_zero()
   TEST_ASSERT_TRUE(modbus_tcp::accept_possible(true, 0, 0, true));
 }
 
+// port_listed: a listed port is found, an absent one (and an empty list) is not.
+void test_port_listed_found_and_absent()
+{
+  const std::uint16_t ports[] = {502, 503};
+  TEST_ASSERT_TRUE(modbus_tcp::port_listed(ports, 2, 503));
+  TEST_ASSERT_FALSE(modbus_tcp::port_listed(ports, 2, 504));
+  TEST_ASSERT_FALSE(modbus_tcp::port_listed(ports, 0, 502));
+}
+
+// listener_slot: the used entry with the same port wins over an earlier unused one.
+void test_listener_slot_prefers_same_port()
+{
+  const modbus_tcp::ListenerView l[] = {{false, 0}, {true, 502}, {true, 503}};
+  TEST_ASSERT_EQUAL_INT8(2, modbus_tcp::listener_slot(l, 3, 503));
+}
+
+// listener_slot: without that port, the first unused entry.
+void test_listener_slot_first_free()
+{
+  const modbus_tcp::ListenerView l[] = {{true, 502}, {false, 0}, {false, 0}};
+  TEST_ASSERT_EQUAL_INT8(1, modbus_tcp::listener_slot(l, 3, 600));
+}
+
+// listener_slot: all used by other ports gives -1.
+void test_listener_slot_none()
+{
+  const modbus_tcp::ListenerView l[] = {{true, 502}, {true, 503}};
+  TEST_ASSERT_EQUAL_INT8(-1, modbus_tcp::listener_slot(l, 2, 600));
+}
+
+// idle_slot: absent, closed and busy connections are skipped.
+void test_idle_slot_skips_busy_and_closed()
+{
+  const modbus_tcp::ConnView c[] = {
+      {false, false, false}, {true, false, false}, {true, true, true}, {true, true, false}};
+  TEST_ASSERT_EQUAL_INT8(3, modbus_tcp::idle_slot(c, 4));
+}
+
+// idle_slot: no idle connection gives -1.
+void test_idle_slot_none()
+{
+  const modbus_tcp::ConnView c[] = {{true, true, true}, {false, false, false}};
+  TEST_ASSERT_EQUAL_INT8(-1, modbus_tcp::idle_slot(c, 2));
+}
+
+// free_slot: the first free entry; -1 when all are taken.
+void test_free_slot_first_and_none()
+{
+  const bool some[] = {true, false, false};
+  const bool all[] = {true, true};
+  TEST_ASSERT_EQUAL_INT8(1, modbus_tcp::free_slot(some, 3));
+  TEST_ASSERT_EQUAL_INT8(-1, modbus_tcp::free_slot(all, 2));
+}
+
+// ports_over: at the budget not over, one above over.
+void test_ports_over_at_and_above_budget()
+{
+  TEST_ASSERT_FALSE(modbus_tcp::ports_over(3, 4));
+  TEST_ASSERT_FALSE(modbus_tcp::ports_over(4, 4));
+  TEST_ASSERT_TRUE(modbus_tcp::ports_over(5, 4));
+}
+
 // Runs the tests.
 int main()
 {
@@ -306,5 +368,13 @@ int main()
   RUN_TEST(test_room_for_socket);
   RUN_TEST(test_accept_possible);
   RUN_TEST(test_accept_possible_max_zero);
+  RUN_TEST(test_port_listed_found_and_absent);
+  RUN_TEST(test_listener_slot_prefers_same_port);
+  RUN_TEST(test_listener_slot_first_free);
+  RUN_TEST(test_listener_slot_none);
+  RUN_TEST(test_idle_slot_skips_busy_and_closed);
+  RUN_TEST(test_idle_slot_none);
+  RUN_TEST(test_free_slot_first_and_none);
+  RUN_TEST(test_ports_over_at_and_above_budget);
   return UNITY_END();
 }

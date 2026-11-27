@@ -285,7 +285,7 @@ Skrypt `tools/grenton-sim/fixtures/p19b.lua`, wynik w dzienniku przez `logInfo`.
 
 openClu nie mierzy napięcia magistrali. CLU sygnalizuje zero jako awarię, więc openClu podaje stałą wartość
 24,0 V (odstępstwo A-5). `cloudConn` zostaje 0, bo `CloudConnection` było false. Tekst wersji w protokole to
-`cfg::kGrentonFwVer` = `05.15.24-2635`, ze zerem z przodu, a nie wersja openClu.
+`grenton::clu_version::kFirmware` = `05.15.24-2635`, ze zerem z przodu, a nie wersja openClu.
 
 ## P-19 – wejście, wyjście i napięcie modułu IO
 

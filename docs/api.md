@@ -16,6 +16,29 @@ adres punktu dostępowego) z nagłówkiem `Host` innym niż własne nazwy openCl
 więc system po podłączeniu do punktu dostępowego sam otwiera stronę openClu. Zapytanie z sieci domowej nie jest
 przekierowywane, także gdy punkt dostępowy jeszcze działa. Poza trybem konfiguracji przekierowań nie ma.
 
+Przed startem punktu dostępowego openClu skanuje wszystkie kanały (około 1,6 s) i wybiera najmniej zajęty z kanałów
+1, 6 i 11 (domyślny 6); na płytce z PSRAM ten skan zapisuje też mapę punktów dostępowych w zasięgu (do 32), z której
+w czasie pracy punktu dostępowego odpowiada `/api/wifi/scan` – bez nowego skanu, który przerywał połączenie klienta.
+Bez mapy (płytka bez PSRAM, nieudany skan) skan w czasie pracy punktu dostępowego kończy się `failed`.
+
+### Kreator sieci (`/api/wifi/setup`, od 1.17.0)
+
+Na płytce z Wi-Fi strona otwarta przez punkt dostępowy konfiguracji (`apSetup` w `GET /api/auth`) pokazuje na
+stronie Przegląd kartę „Połącz openClu z siecią Wi-Fi”: listę sieci, nazwę, hasło i przycisk „Połącz”. openClu łączy
+się z podaną siecią przy działającym punkcie dostępowym, zapisuje ją (z trybem adresu `clu`, czyli DHCP, dopóki Object
+Manager nie nada adresu) dopiero po uzyskaniu adresu i uruchamia się w niej ponownie. Złe hasło, brak sieci, brak
+adresu i przekroczenie czasu są zgłaszane osobno; poprzednie ustawienia zostają. Obie trasy działają tylko dla zapytań,
+które przyszły przez punkt dostępowy (`403` `kreator sieci działa tylko w sieci konfiguracyjnej urządzenia`).
+
+- `POST /api/wifi/setup` 🔒 `{"ssid", "password"}`: `400` `field: ssid` (1–32 bajty, bez znaków sterujących),
+  `400` `field: password` (puste albo 8–63 znaki lub 64 cyfry szesnastkowe), `409` `próba połączenia już trwa`,
+  `409` `urządzenie jest już połączone z siecią`; po starcie `202` z ciałem jak `GET`.
+- `GET /api/wifi/setup`: `state` (`idle connecting saving restarting failed`), `reason` (`""`, `wrongPassword`,
+  `notFound`, `noAddress`, `timeout`, `saveFailed`), `stage` (`""`, `join`, `address`, `save`, `restart`),
+  `remainingMs` (czas pozostały etapu), `ssid`, `ip` (adres z DHCP próby), `bssid`, `channel` (0 = nieznany),
+  `hostname`, `apSsid` (nazwa punktu dostępowego), `restartInMs` i `restartInS` (odliczanie do restartu). Odczyt w
+  stanie `restarting` oznacza, że strona widziała wynik: restart 10 s później, najpóźniej 45 s po zapisie.
+
 Na płytce z ekranem i z `screen_mode` równym `smartpanel` ekran przechodzi na widok serwisowy:
 
 - po 60 s bez sieci (`cfg::kNoNetworkServiceViewMs`),
@@ -143,6 +166,8 @@ w `/api/status`), od której zależy rejestracja trasy. Bez niej ścieżka odpow
 | POST 🔒 | `/api/config/reset` | ustawienia fabryczne i restart | |
 | GET | `/api/wifi/scan` | sieci Wi-Fi z ostatniego skanu, jedna pozycja na SSID | Wi-Fi |
 | POST | `/api/wifi/scan[?refresh=1]` | zleca skan sieci Wi-Fi (bez sesji, z nagłówkiem CSRF); odpowiedź jak `GET` | Wi-Fi |
+| GET | `/api/wifi/setup` | stan próby kreatora sieci (tylko w sieci konfiguracyjnej, inaczej `403`); od 1.17.0 | Wi-Fi |
+| POST 🔒 | `/api/wifi/setup` | `{"ssid", "password"}` – próba połączenia kreatora sieci, `202` ze stanem jak `GET`; od 1.17.0 | Wi-Fi |
 | POST 🔒 | `/api/power` | `{"action": "screen_off" \| "wake" \| "deep_sleep"}` | |
 | POST 🔒 | `/api/reboot` | restart po wysłaniu odpowiedzi; działa także w trybie ratunkowym po serii awarii | |
 | POST 🔒 | `/api/clu/restart` | ponowne wczytanie skryptów Lua | |
@@ -176,19 +201,29 @@ w `/api/status`), od której zależy rejestracja trasy. Bez niej ścieżka odpow
 | DELETE 🔒 | `/api/coredump` | usunięcie zrzutu | |
 | GET | `/api/tfbus` | pełny stan modułu TF-Bus (moduł, UART, łącze, liczniki, opóźnienia, blokada nadawania, ostatnia ramka, anomalie) | `tfbus_slave` |
 | POST 🔒 | `/api/tfbus/reset_guard` | zdejmuje blokadę nadawania (A-119) | `tfbus_slave` |
+| GET | `/api/gate-alarm` | GATE ALARM table: connection, counters, zones, scenes, inputs, outputs, problems (from 1.20.0; section „Bramka alarmowa”) | `gate_alarm` |
+| POST 🔒 | `/api/gate-alarm/forget` | forgets a missing zone, scene or device and frees its number (from 1.20.0) | `gate_alarm` |
+| POST 🔒 | `/api/gate-alarm/hub` | confirms the beWave hub now seen (D11, from 1.20.0) | `gate_alarm` |
 | GET | `/api/ws` | WebSocket wysyłający dokument `/api/status` | `ws_push` |
 | GET | `/health/live` | `200 {"status":"ok"}`, bez logowania i bez danych w ciele | |
 | GET | `/health/ready` | `200` `ready` albo `degraded`, albo `503` `not-ready` z polem `reason` | |
+| GET | `/api/faults/catalog` | fault catalogue of this image: code, text, severity, source kind, selectable (from 1.21.0; section „Faults”) | |
+| GET | `/api/notify` | fault notifier: page facts, settings and state (from 1.23.0; section „Fault notifier”) | `notify` |
+| GET | `/api/notify/catalog` | fault codes with notification choice (from 1.23.0; section „Fault notifier”) | `notify` |
+| POST 🔒 | `/api/notify/settings` | notifier settings patch (from 1.23.0; section „Fault notifier”) | `notify` |
+| POST 🔒 | `/api/notify/test` | test notification (from 1.23.0; section „Fault notifier”) | `notify` |
 
 Trasy zależne od płytki:
 
 - trzy trasy `/api/screen*` są tylko na płytce z ekranem,
-- dwie trasy `/api/wifi/scan` są tylko na płytce z Wi-Fi,
+- dwie trasy `/api/wifi/scan` i dwie trasy `/api/wifi/setup` są tylko na płytce z Wi-Fi,
+- cztery trasy `/api/notify*` are only on boards with the `notify` feature (not LITE, from 1.23.0),
 - `/api/ota` jest tylko w wariancie z OTA, a `POST /api/ota/assets` dodatkowo wymaga funkcji `assets`,
 - `PUT /api/plugins/mqtt/ca` wymaga `mqtt_tls` (nie ma jej KC868-A8),
 - `POST /api/plugins/mqtt/listen` jest tylko w obrazach z funkcjami `clu` i `mqtt`, czyli nie w obrazie modułu
   TF-Bus,
 - dwie trasy `/api/tfbus*` są tylko w obrazie modułu TF-Bus (`tfbus_slave`),
+- the three `/api/gate-alarm*` routes exist only in the GATE ALARM image (`gate_alarm`, from 1.20.0),
 - `GET /api/ws` wymaga `ws_push` (obrazy pełne i modułu TF-Bus).
 
 Serwer ma 57 miejsc na trasy na płytce z `ws_push` i 56 na pozostałych (`cfg::kHttpMaxUriHandlers`). Kompilacja
@@ -199,7 +234,9 @@ i `src/web/routes_product.cpp`.
 
 Część pól istnieje tylko w obrazie z odpowiednią funkcją płytki (`board.features`):
 
-- pola Grentona (`clu_sn`, `clu_identity`, `clu_pass` / `clu_pass_set`) tylko z emulacją CLU (`clu`),
+- pola Grentona (`clu_sn`, `clu_identity`, `clu_pass` / `clu_pass_set`) tylko z emulacją CLU (`clu`); obraz bramki
+  alarmowej (`gate_alarm`, od 1.20.0) nie ma `clu_identity`, bo jego tożsamość jest stała (klucz pominięty w
+  odpowiedzi, a w zapisie i przywracaniu ignorowany),
 - pola MQTT (`mqtt_*`, `mqtt_pass` / `mqtt_pass_set`) tylko z `mqtt`,
 - pola modułu TF-Bus (`tfbus_module`, `tfbus_sn`, `tfbus_baud`, `tfbus_temp_c`, `tfbus_light`) tylko
   z `tfbus_slave`.
@@ -230,13 +267,15 @@ ignoruje je w `POST /api/config`, także w przywracanej kopii z innego obrazu. S
 | `deep_sleep_s` | uint | 0 albo 30–604800 – czas od wygaszenia ekranu |
 | `wake_interval_s` | uint | 0 (tylko dotyk) albo 60–604800 |
 | `cpu_clock` | string | `80` \| `160` \| `240` (domyślnie) \| `auto` (80–240 MHz zależnie od obciążenia): taktowanie procesora przy włączonym ekranie, na każdej płytce. Przy wygaszonym ekranie obowiązuje oszczędniejsze z dwóch: to ustawienie albo `auto` (`80` zostaje 80). Zmiana działa od razu, bez restartu; skrypt też ładuje się z tym taktowaniem. Inna wartość: 400 „taktowanie procesora: 80, 160, 240 albo auto” (pole `cpu_clock`) |
-| `clu_sn` | uint | zapis: 0 (z adresu MAC) albo 1–2147483647. Przy 0 `GET /api/config` zwraca numer wyliczony z MAC, żeby dało się go odczytać i zmienić |
-| `clu_pass` | string | Secret Key: dokładnie 8 znaków ASCII 0x21–0x7E albo puste. Puste przy zapisie = bez zmian. Opis pod tabelą |
+| `clu_sn` | uint | zapis: 0 (z adresu MAC) albo 1–2147483647. Przy 0 `GET /api/config` zwraca numer wyliczony z MAC, żeby dało się go odczytać i zmienić. Inna wartość: 400 „numer seryjny CLU: 0 (z MAC) albo 1-2147483647” (pole `clu_sn`). Strona wysyła 0 tylko wyborem „Z adresu MAC” (1.30.0) |
+| `clu_sn_auto` | bool | tylko w odpowiedzi `GET /api/config` (1.29.0): `true`, gdy zapisany `clu_sn` to 0 i podany numer jest wyliczony z MAC; `POST` pomija to pole |
+| `clu_sn_mac` | uint | tylko w odpowiedzi `GET /api/config` (1.30.0): numer wyliczony z MAC, zawsze (także przy własnym numerze); ta sama funkcja daje `clu_sn` przy zapisanym 0; `POST` pomija to pole |
+| `clu_pass` | string | Secret Key: dokładnie 8 znaków ASCII 0x21–0x7E albo puste. Puste przy zapisie = bez zmian. Inna długość lub znak: 400 „Secret Key: puste albo dokładnie 8 znaków drukowalnych ASCII” (pole `clu_pass`); strona sprawdza to samo przed wysłaniem. Opis pod tabelą |
 | `clu_identity` | string | `clu` (domyślnie) \| `gate-modbus`: tożsamość openClu w Object Managerze. Opis pod tabelą |
 | `screen_mode` | string | `smartpanel` (domyślnie) \| `service`: tryb ekranu. `smartpanel` = interfejs SmartPanel sterowany przez CLU, `service` = ekran serwisowy. Ignorowane w obrazach bez ekranu |
 | `smartpanel_skin` | string | wygląd SmartPanelu: `leather` (domyślnie), `dark-wood`, `carbon`, `concrete`, `titanium`, `black`, `white`. Ignorowane, gdy `screen_mode` ≠ `smartpanel` albo nie ma ekranu |
 | `mqtt_enabled` | bool | wtyczka MQTT włączona; `true` tylko z ustawionym `mqtt_url` |
-| `mqtt_url` | string | `mqtt://host:port` albo `mqtts://host:port` (port 1–65535 wymagany; host: litery, cyfry, `-`, `.`, ≤ 63 znaki); puste tylko przy wyłączonej wtyczce. Na płytce bez `mqtt_tls` (KC868-A8) `mqtts://` jest odrzucane: 400 „TLS niedostępny na tej płytce” |
+| `mqtt_url` | string | `mqtt://host:port` albo `mqtts://host:port` (port 1–65535 wymagany; host: litery, cyfry, `-`, `.`, ≤ 63 znaki); puste tylko przy wyłączonej wtyczce. Na płytce bez `mqtt_tls` (KC868-A8) `mqtts://` jest odrzucane: 400 „TLS niedostępny na tej płytce”. Strona ustawień od 1.29.0 nie oferuje TLS: przyjmuje tylko `mqtt://`, zapisany `mqtts://` pokazuje jako `mqtt://` z ostrzeżeniem, a zapis formularza wyłącza TLS; firmware nadal obsługuje `mqtts://` przez API |
 | `mqtt_user` | string | ≤ 48 drukowalnych znaków ASCII; puste = połączenie bez użytkownika i hasła |
 | `mqtt_pass` | string | sekret: GET zwraca tylko `mqtt_pass_set`; puste albo brak przy zapisie = bez zmian; ≤ 64 drukowalne znaki ASCII |
 | `mqtt_prefix` | string | wspólny przedrostek tematów luster, temperatur, stanu i domyślnych tematów kanałów. Opis pod tabelą |
@@ -246,9 +285,16 @@ ignoruje je w `POST /api/config`, także w przywracanej kopii z innego obrazu. S
 | `mqtt_mirror_inputs` | bool | „Lustro wejść”: DIN, AnalogIN i napięcie zasilania na `<prefiks>/in/<port>`; czujniki 1-Wire tylko przez `mqtt_temps_enabled`. Domyślnie false |
 | `mqtt_temps_enabled` | bool | „Lustro temperatur”: temperatury 1-Wire na `<prefiks>/temp/<rom>` jako `{"temp":21.7}`, z retain. Domyślnie false |
 | `mqtt_temps_period_s` | uint | okres wysyłania temperatur, 10–3600 (domyślnie 60). Błąd „co ile temperatury MQTT: 10-3600 s” |
-| `ow_calibration` | bool | „Korekta wskazań termometrów OW”: korekta y = a · x + b z pliku `/plugins/onewire-cal.json`, osobno dla każdego termometru 1-Wire (obiekty modułów, temperatury MQTT, strona WWW). Domyślnie false. Odstępstwo A-109 w [odstepstwa.md](odstepstwa.md). Klucz jest na każdej płytce; strona pokazuje go tylko na płytce z funkcją `onewire` |
+| `ow_calibration` | bool | „Korekta wskazań termometrów 1-Wire”: korekta y = a · x + b z pliku `/plugins/onewire-cal.json`, osobno dla każdego termometru 1-Wire (obiekty modułów, temperatury MQTT, strona WWW). Domyślnie false. Odstępstwo A-109 w [odstepstwa.md](odstepstwa.md). Klucz jest na każdej płytce; strona pokazuje go tylko na płytce z funkcją `onewire` |
 | `mqtt_timeout_s` | uint | czas „braku danych” każdego kanału wejściowego MQTT, 0–86400 (domyślnie 240, 0 = nigdy); dla wejścia powiązanego z czujnikiem 1-Wire także czas jego utraty (D-41). Błąd „czas braku danych MQTT: 0-86400 s” |
-| `mqtt_tls_verify` | string | sprawdzanie certyfikatu przy `mqtts://`: `bundle` (zestaw ESP-IDF, domyślnie), `ca` (własny CA, `PUT /api/plugins/mqtt/ca`), `none` (bez sprawdzania; ostrzeżenie na stronie Przegląd) |
+| `mqtt_tls_verify` | string | sprawdzanie certyfikatu przy `mqtts://`: `bundle` (zestaw ESP-IDF, domyślnie), `ca` (własny CA, `PUT /api/plugins/mqtt/ca`), `none` (bez sprawdzania; ostrzeżenie na stronie Przegląd). Strona ustawień nie pokazuje tego pola od 1.29.0 (bez TLS w interfejsie) |
+| `gate_alarm_pub_prefix` | string | (1.20.0, GATE ALARM image only) hub publish prefix `<P>`: empty = gateway not configured; otherwise the `mqtt_prefix` rule (at most 64 printable ASCII characters, no space, `+`, `#` or empty levels, one trailing `/` removed). Error „prefiks bramki alarmowej: do 64 znaków ASCII bez spacji, '+', '#' i pustych poziomów, albo puste” |
+| `gate_alarm_sub_prefix` | string | (1.20.0, GATE ALARM image only) hub subscribe prefix `<S>`, the same rule; commands go below it (stage 7) |
+| `gate_alarm_arm` | bool | (1.20.0, GATE ALARM image only) ArmZone allowed. Default false |
+| `gate_alarm_disarm` | bool | (1.20.0, GATE ALARM image only) DisarmZone allowed. Default false |
+| `gate_alarm_outputs` | bool | (1.20.0, GATE ALARM image only) SwitchOn/SwitchOff of device and scene outputs allowed. Default false |
+| `gate_alarm_scenes` | bool | (1.20.0, GATE ALARM image only) scenes exposed as SatelOutput; on: the gateway also subscribes `<P>/scenes/#`. Default false |
+| `gate_alarm_code` | string | (1.20.0, GATE ALARM image only) secret local code, 1–5 digits: GET returns only `gate_alarm_code_set`; empty or missing on save = unchanged, `"-"` removes it. Error „kod bramki alarmowej: 1-5 cyfr” |
 | `tfbus_module` | string | moduł TF-Bus, który udaje openClu: `smartpanel` (SMART_PANEL_FM_4) \| `io_din8` (IO_MODULE_DIN_8) \| `din_mini` (DIGITAL_INPUT_MINI_FM). Opis pod tabelą |
 | `tfbus_sn` | uint | numer seryjny udawanego modułu, 1–4294967294 („numer seryjny modułu TF-Bus: 1-4294967294”). Domyślnie dolne 32 bity adresu MAC (bajty 2–5). Zmiana uruchamia openClu ponownie |
 | `tfbus_baud` | uint | prędkość linii TF-Bus w bit/s, 9600–250000, domyślnie 115200, czyli prędkość magistrali Grentona (A-121; „prędkość TF-Bus: 9600-250000 bit/s”). Zmiana uruchamia openClu ponownie |
@@ -317,6 +363,16 @@ z nimi.
 Zmiana działa od razu, bez restartu. Strona pokazuje pole z jednym miejscem po przecinku i tylko wtedy, gdy
 `tfbus_module` to `smartpanel`.
 
+**MQTT alarm gateway (1.20.0).** The `gate_alarm_*` fields exist only in the GATE ALARM image (`board.firmware`
+`"gatealarm"`); other images neither read, check, store nor return them (G6). In the GATE ALARM image the MQTT
+channel fields `mqtt_timeout_s`, `mqtt_mirror_outputs`, `mqtt_mirror_inputs`, `mqtt_temps_enabled` and
+`mqtt_temps_period_s` do not exist (the image has no module channels); the broker fields stay and the gateway uses
+them. None of `gate_alarm_pub_prefix`, `gate_alarm_sub_prefix` and the effective `mqtt_prefix` (empty =
+`/cluBridge/<hostname>`) may be equal to another or a topic-level prefix of it (`a/b` and `a/b/c` overlap, `a/b` and
+`a/bc` do not): error „prefiksy bramki alarmowej i prefiks MQTT nie mogą się pokrywać (żaden nie może zaczynać
+drugiego)” with `field` `gate_alarm_pub_prefix` (overlap with `mqtt_prefix`) or `gate_alarm_sub_prefix`. Changes
+apply without a restart (changed bit `1 << 12`): a prefix or scenes change subscribes anew and starts a new snapshot.
+
 **startupPortal.** Pola `portal_enabled`, `portal_url` i `portal_token` oraz sekcje `portal*` w `/api/status`
 istnieją tylko w obrazie zbudowanym z flagą `-DPLATFORM_STARTUP_PORTAL=1` (rejestracja urządzenia w zewnętrznym
 rejestrze). Obrazy budowane z tego repozytorium bez zmian jej nie mają.
@@ -336,11 +392,25 @@ wysyłając jej treść na `POST /api/config`.
 |---|---|
 | `board` | treść `/plugins/board.json` |
 | `esp32` | treść `/plugins/esp32.json` |
-| `mqtt` | treść `/plugins/mqtt.json` |
-| `onewire` | treść `/plugins/onewire.json` |
+| `mqtt` | treść `/plugins/mqtt.json` (obraz z funkcją `mqtt`) |
+| `onewire` | treść `/plugins/onewire.json` (obraz z funkcją `onewire`) |
 | `buses` | `{"rs485":[…],"i2c":[…],"expanders":[…]}` w formacie `PUT /api/board/buses` |
 | `modbus` | treść `/plugins/modbus.json` (płytki z funkcjami `rs485` i `modbus`) |
-| `onewire_cal` | tablica korekty termometrów `/plugins/onewire-cal.json` (`{"type":"onewire-cal","schema":1,"items":[…]}`); obecna, gdy plik istnieje i jest poprawny, także przy wyłączonym `ow_calibration` |
+| `onewire_cal` | tablica korekty termometrów `/plugins/onewire-cal.json` (`{"type":"onewire-cal","schema":1,"items":[…]}`); obecna, gdy plik istnieje i jest poprawny, także przy wyłączonym `ow_calibration`; tylko z funkcją `onewire` |
+
+Obraz bez funkcji `mqtt` albo `onewire` (np. bramka alarmowa 1.20.0) nie zapisuje tych części w kopii, a przy
+przywracaniu je pomija.
+
+Obraz bramki alarmowej (klasa `gatealarm`, od 1.20.0, D12) nie ma części `plugins`; dodaje za to klucz główny
+`gate_alarm_map` z treścią zapisanej tabeli numerów `/gate-alarm/map.json` (format v1, `docs/gate-alarm/alarm.md`
+3.3: `v`, `hub`, `zones`, `scenes`, `devices`). Klucza nie ma, dopóki tabela nie została zapisana. Przywracanie
+w tym obrazie sprawdza go przed zapisem czegokolwiek (te same reguły co odczyt pliku, limity płytki, najwyżej
+48 KB): błąd 400 `tabela numerów alarmu w kopii jest uszkodzona lub za duża` (`field` = `gate_alarm_map`). Po
+zapisie ustawień zadanie Grenton zapisuje plik i wczytuje tabelę; odpowiedź ma wtedy `gate_alarm_map_restored: true`,
+a nieudany zapis daje 500 `ustawienia przywrócone, tabela numerów alarmu nie: <powód>` (`zapis nie zdążył – spróbuj
+ponownie`, `mostek alarmu nie działa (brak pamięci)`, `zapis pliku nieudany`). Gdy przywrócone pliki wtyczek
+zmieniły tryby funkcji płytki, openClu uruchamia się ponownie także po tym błędzie (od 1.32.3). Inne obrazy klucza nie
+zapisują i przy przywracaniu go pomijają.
 
 Treść pochodzi z zapisanej konfiguracji, a gdy pliku jeszcze nie ma, z wartości domyślnych.
 
@@ -428,6 +498,16 @@ Obraz bez emulacji CLU (`board.firmware` równe `"tfbus"`, funkcja `clu` wyłąc
 
 `board.limits` podaje wtedy limity CLU z `used` równym 0. Ustawienia są takie same w każdym obrazie.
 
+Obraz z emulacją CLU, ale bez wtyczki MQTT (`mqtt`) albo 1-Wire (`onewire`), nie ma sekcji `mqtt` ani `onewire`
+w `/api/status` i `/api/plugins/state`, kontroli `mqtt` ani `onewire` w `/health/ready`, wpisów tych wtyczek
+w `GET /api/plugins` ani tras `/api/plugins/onewire/*`; `id` `mqtt` i `onewire` dają wtedy `404 nie ma takiej
+wtyczki`.
+
+The GATE ALARM image (`board.firmware` `"gatealarm"`, 1.20.0) has the MQTT broker session for its alarm gateway but
+no MQTT channel plugin: the `mqtt` check of `/health/ready` reports the gateway's broker connection; there is no
+`mqtt` section in `/api/status` or `/api/plugins/state`, no `mqtt` entry in `GET /api/plugins`, no
+`/api/plugins/mqtt/*` route, and `id` `mqtt` gives `404 nie ma takiej wtyczki`. Its 1-Wire is absent as above.
+
 Strona Status pokazuje te pola i każdą nieprawidłowość. `lua_loaded` jest prawdą po wczytaniu `user.lua`
 i `om.lua` oraz po `SYSTEM.Init()`. Wcześniej `lua` ma wartość `bez skryptów` albo powód odrzucenia. Po wczytaniu
 `lua` może mieć dopiski, a strona Przegląd pokazuje ostrzeżenie dla każdego z nich:
@@ -509,11 +589,13 @@ i `om.lua` oraz po `SYSTEM.Init()`. Wcześniej `lua` ma wartość `bez skryptów
 | `port_input_overflow` | liczba zdarzeń wejściowych z wtyczek odrzuconych z powodu pełnej kolejki portów ([clu-plugins.md](clu-plugins.md)) |
 | `port_updates_lost` | zmiany wyjść portów (wartości DOUT/AOUT, stany DIN, bajty Inertion) utracone, bo kolejka zmian czekających na zajętą blokadę portów (`cfg::kGrentonPendingUpdatesMax`, 16) była pełna; powyżej 0 strona Przegląd ostrzega „Utracone zmiany wyjść modułów” |
 | `port_updates_deferred` | ile razy blokada portów była zajęta, a zmiany poczekały do następnego obiegu zadania emulacji (zostały wtedy zastosowane, nic nie przepadło) |
-| `identity` | czynna tożsamość w Object Managerze: `"clu"` (CLU_ZWAVE_2 z modułami TF-Bus) albo `"gate-modbus"` (CLU_GATE_MODBUS: bez listy modułów, kanały Modbus nie działają); ustawienie `clu_identity` zaczyna działać po restarcie, który wywołuje jego zmiana |
+| `identity` | czynna tożsamość w Object Managerze: `"clu"` (CLU_ZWAVE_2 z modułami TF-Bus) albo `"gate-modbus"` (CLU_GATE_MODBUS: bez listy modułów, kanały Modbus nie działają); ustawienie `clu_identity` zaczyna działać po restarcie, który wywołuje jego zmiana; `"gate-alarm"` w obrazie bramki alarmowej (CLU_GATE_ALARM, od 1.20.0; tożsamość stała, bez ustawienia `clu_identity`) |
 | `limit_overflow` | `null` albo `{"kind","max","name","count"}`: pierwszy obiekt odrzucony przy wczytaniu skryptów z powodu limitu płytki. Opis pod tabelą |
 | `pool_full` | liczba (0–255) wywołań `OBJECT:new` z ostatniego wczytania skryptów, które zwróciły `nil`, bo pula 64 obiektów klasy wirtualnej (Timer, Calendar, Scheduler, Thermostat/MultiFanACThermostat, PIDcontroller, Push, SunriseSunsetCalendar, PresenceSensor, EventScheduler, Statistics/StatisticsPulse) była pełna – tak jak w CLU (R-1, F-75) |
 | `freedraw_overflow` | `true`, gdy w pamięci graficznej FreeDraw przepełniła się lista poleceń rysowania (`kDrawCmdCapacity = 512`); strona Przegląd pokazuje ostrzeżenie |
 | `lua_req` | powód ostatniego odrzuconego `req:`; pusty, gdy ostatnie się udało |
+| `lua_stubs` | (1.22.0) objects of the loaded Lua scripts without an openClu plugin (stubs); 0 while no scripts run and on the static engine; fault `clu.stubObjects` |
+| `lua_missing_modules` | (1.22.0) module objects of the loaded Lua scripts whose module is not on the module list; 0 while no scripts run and on the static engine; fault `clu.modulesMissing` |
 | `phase` | `off`, `factory` albo `project` |
 | `sn`, `ip` | numer seryjny i adres, którymi CLU się przedstawia |
 | `ip_mode` | bieżący tryb adresu z ustawień: `clu` albo `static` (strona Przegląd pokazuje „CLU – DHCP”, „CLU – adres z OM” albo „Stały”) |
@@ -698,6 +780,95 @@ bieżącego uruchomienia obowiązuje do następnego restartu.
 **`web` = `minimal`.** Działają tylko `/api/status`, `/health/live`, `/health/ready`, `/api/logs`,
 `/api/coredump`, `/api/ota`, `/api/reboot`, `/api/auth`, `/api/setup`, `/api/login`, `/api/logout` i pliki
 strony. Pozostałe trasy API odpowiadają 404.
+
+## Faults (`/api/status` → `faults`, `faults_more`; `GET /api/faults/catalog`, from 1.21.0)
+
+The firmware evaluates every fault of the catalogue once per second in the app loop (`docs/architektura.md`,
+„Fault model (1.21.0)”) and keeps one snapshot; `/api/status`, `/health/ready` and the overview page read it.
+An instance is code + source. Both `/api/status` members are always present: empty arrays before the first
+evaluation pass or when the copy got no memory.
+
+`faults[]` – the active instances, in catalogue order, at most `fault_instances` per code and `fault_entries` in
+total (board limits, `board_spec.h`):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `code` | string | fault code `<area>.<name>` (catalogue) |
+| `source` | string | what the instance belongs to (e.g. `eth`, a task name, a limit key, a check id, the storage fault name), at most 23 characters |
+| `severity` | string | catalogue severity: `critical`, `error` or `warning` |
+| `since` | uint | uptime [s] of the first evaluation pass that saw this instance in its current occurrence |
+
+`faults_more[]` – codes with instances the limits left out: `code` (string), `count` (uint, instances of the last
+pass not listed in `faults`).
+
+Areas listed in `faults[]` from 1.21.0: `sys`, `storage`, `net`, `portal`, `display`, `board`; from 1.22.0 also
+`clu` (every code of the CLU emulation; the overview builds its CLU items only from these entries, and the screen's
+Grenton tab and the OLED service screen show the count of the `clu` and `gate` instances plus their `faults_more`
+counts), and the plugin areas `plugin`, `mqtt`, `onewire`, `rs485` and `modbus` (the overview builds its plugin
+items only from these entries; sources: the binding `<sn>:<port>`, `GPIO<n>`, expander, bus or channel id, a 1-Wire
+ROM or MQTT topic, cut to 23 bytes; `rs485.noReply` = the timeouts of the bus rose within the last 5 s,
+`rs485.txErrors` = its last error is younger than 600 s, an older error stays an information item of the page;
+`plugin.bindingInvalid` instances beyond the list are its `faults_more` count), and the areas `tfbus` (one code
+per anomaly of `tfbus.anomalies`, source `tfbus`; `not_started` is `tfbus.notStarted`, a status block without
+memory is `tfbus.statusNoMemory`) and `gate` (`gate.modbusNoRs485` source `rs485-1`, `gate.modbusServerNoMemory`
+source `clu`, `gate.floatEmergency` source the object's Lua name, the `gate.alarm*` codes source `gate_alarm` from
+the `gate_alarm` section). From 1.22.0 every area is in `faults[]` and the overview builds every fault item only
+from it; `tfbus.anomalies` and the `gate_alarm` section stay for the module card and the Alarm page.
+
+`GET /api/faults/catalog` (open read, no login): `{"catalog":[{code, text, severity, source, selectable}]}` – every
+code of this image's catalogue (board features; portal codes only in an image with the startupPortal
+registration), in catalogue order. `text` is the Polish ASCII text (at most 40 characters) the page shows as the
+item title; `source` is the source kind (`subsystem`, `device`, `channel`, ...); `selectable` is `false` for codes
+that cannot be chosen for notifications (`sys.noAdminPassword`). The full table is in `docs/architektura.md`.
+
+## Fault notifier (`/api/notify*`, `/api/status` → `notifyWarnings`, from 1.23.0)
+
+The shared espPlatform notifier (`platform/docs/contract.md` §31, `sms-alerts.md`): generic MQTT contract (topic
+`<prefix>/notify`, no recovery messages, no HTTPS channel), catalogue = the image fault catalogue above, one
+allowed-hours window per severity (from 1.26.0; four before), one recipient for every message (from 1.26.0), length budget shown. Every board except LITE (`kc868a8-n4`, feature `notify`
+off, operator 2026-11-25): there none of these routes, keys or files exists. Settings file `/notify_settings.json`,
+state file `/notify_state.json`; log size, faults per message and delivery queue are the board limits
+`notify_log_entries` (100), `notify_faults_max` (20) and `notify_outbox` (16).
+
+- `GET /api/notify` (open read): `{"page":{…},"settings":{…},` then the state members (`path`, `warnings`, `today`,
+  `queue`, `log`), shapes per §31; `503` before the first notifier pass. `page` as openClu sends it (1.26.0):
+  `{"windows":1,"budget":true,"recipientRequired":false,"logEntries":100,"channels":false,"keys":{"enabled":
+  "notifyEnabled","prefix":"notifyPrefix","name":"notifyName","dailyCap":"notifyDailyCap","segments":
+  "notifySegments","severities":"notifySeverities","codes":"notifyCodes","awaitAnswer":"notifyAwaitAnswer","recipient":"notifyRecipient"},
+  "routes":{"status":"/api/notify","catalog":"/api/notify/catalog","settings":"/api/notify/settings","test":
+  "/api/notify/test"}}` (no `check` route: no HTTPS channels). A private build (from 1.32.2) adds
+  `"mqttFormat":"notifyMqttFormat"` to `keys` and `"mqttFormats":[["generic","Ogólny (<prefix>/notify)"],["zte",
+  "zteBridge (<prefix>/sms/send)"]]` to `page`, and `notifyMqttFormat` to `settings`; a public build has none of
+  them.
+- Update from 1.24.0/1.25.0: a stored severity keeps its first window (windows 2-4 dropped), and `notifyRecipient`
+  becomes the first non-empty valid severity recipient in the order critical, error, warning; the next save writes
+  the new form.
+- `GET /api/notify/catalog` (open read): `{"catalog":[{code, text, source, severity, chosen, enabled, defaultEnabled,
+  selectable}]}` (`defaultEnabled` from 1.27.0). The settings save sends in `notifyCodes` only codes that differ from
+  their catalogue default (`{}` resets all); the route accepts a body sized for every selectable code changed.
+- `POST /api/notify/settings` (login): a patch of the keys `notifyEnabled` (bool), `notifyPrefix` (1-47 characters
+  `A-Z a-z 0-9 / _ -`, "" = `openclu`), `notifyName` (1-20, default `openClu`), `notifyDailyCap` (0-100),
+  `notifySegments` (1-5), `notifySeverities` (`critical`/`error`/`warning` objects `{enabled, window, gatherS,
+  repeatS, dailyCap}`, `window` `"HH:MM-HH:MM"`), `notifyCodes` (changed codes `{enabled, severity}`),
+  `notifyAwaitAnswer` (bool), `notifyRecipient` (string, "" or 1-32 characters `a-z 0-9 _ -`; the recipient of
+  every severity and the test, from 1.26.0), `notifyMqttFormat` (from 1.28.0, only in a private build from 1.32.2:
+  `generic` = `<prefix>/notify`, `zte` = zteBridge order `{to, text, ref}` on `<prefix>/sms/send` with the answer on
+  `<prefix>/sms/sent`, which needs a `notifyRecipient`; default `generic`, also for settings stored before 1.28.0; a
+  public build refuses the key as unknown, ignores a stored value with one log line `/notify_settings.json:
+  stored notifyMqttFormat refused, default in use` and always sends `generic`);
+  `200 {ok, message}`, `400` with `field` and a Polish `error` text, `503` file unread or lock busy, `500` write
+  failed. From 1.32.3 (espPlatform 0.52.0) a save stored while a notifier lock stayed busy answers `200` with the
+  message „Zapisano ustawienia powiadomień; zaczną działać po ponownym uruchomieniu urządzenia.”
+- `POST /api/notify/test` (login) `{}` (from 1.26.0; the message goes to `notifyRecipient`, "" allowed): `200 {"ok":true,
+  "message":"Wysłano powiadomienie: Test openClu: powiadomienia dzialaja, 14:05","id":"<log entry id>"}` queued
+  (the page follows the log entry `id`), `400` recipient, cap or not
+  configured, `409` clock not set, `503` busy. From 1.32.3 (espPlatform 0.52.0) the notifier task claims the request
+  before it queues the test: a request not claimed within 1 s (`cfg::kNotifyTestWaitMs`) is dropped with `503` and
+  never sent; a claimed one waits another second for its answer, and a new test request gets `503` until it ends.
+- `/api/status` → `notifyWarnings` (uint): number of notifier warnings now (badge of the notifications page); a
+  warning is a health warning only, never a fault: `/health/ready` adds the check `notify` (false with warnings) and
+  `notify_warnings` (the warning items), and a ready verdict becomes `degraded` with the reason
+  `notify: ostrzezenia powiadomien (<n>)`; a critical or degraded verdict keeps its reason.
 
 ## Sieć (`/api/status` → `net`)
 
@@ -1036,7 +1207,7 @@ Na DevKitC lista jest pusta. `expander`, `display` i `touch` są wysyłane obok 
 | `ota`, `fs_bytes` | wariant ma partycje OTA; rozmiar jego partycji LittleFS [B] |
 | `features` | nazwy włączonych funkcji płytki. Lista pod tabelą |
 | `tfbus_modules` | tylko obraz modułu TF-Bus: typy modułów TF-Bus, które płytka oferuje jako wartości `tfbus_module`, w kolejności `io_din8`, `din_mini`, `smartpanel` (Waveshare RS485-CAN: `["din_mini"]`) |
-| `identities` | tożsamości, które płytka może przyjąć: `["clu"]`, a na płytce z funkcjami `rs485` i `modbus` także `"gate-modbus"`; `[]` w obrazie modułu TF-Bus |
+| `identities` | tożsamości, które płytka może przyjąć: `["clu"]`, a na płytce z funkcjami `rs485` i `modbus` także `"gate-modbus"`; `[]` w obrazie modułu TF-Bus; `["gate-alarm"]` w obrazie bramki alarmowej (od 1.20.0) |
 | `module_set.fixed`, `locked`, `open` | zestaw modułów z opisu płytki. Opis pod tabelą |
 | `net.uplinks`, `net.ap_modes` | dozwolone wartości `net_uplink` i `ap_mode`: płytki z Ethernetem (KC868-A8, KC868-A2v3) mają `["eth"]` i `["service"]` (bez funkcji `wifi` tryb `service` to tryb serwisowy bez punktu dostępowego), pozostałe `["wifi"]` i `["fallback","off"]` |
 | `devices[]` | urządzenia I2C z opisu płytki `{"id","title","state"}`; `state` to stan wtyczki PCF857x (`ok`, `no_ack`, `pin_conflict`, `addr_conflict`, `off`), a na płytce bez funkcji `i2c_expander` wartość `"no_driver"` |
@@ -1046,12 +1217,17 @@ Na DevKitC lista jest pusta. `expander`, `display` i `touch` są wysyłane obok 
 **`features`.** Nazwy włączonych funkcji płytki, między innymi:
 
 - `lua` – silnik Lua, `psram` – PSRAM, `clu` – emulacja CLU (obrazy pełny i LITE), `tfbus_slave` – openClu jako
-  jeden moduł TF-Bus, `mqtt` – wtyczka MQTT,
+  jeden moduł TF-Bus, `mqtt` – sesja z brokerem MQTT (z `clu` wtyczka MQTT; w obrazie modułu TF-Bus od 1.23.0
+  tylko dla powiadomień),
+- `mqtt_channels` – nazwa pochodna, nie pole `kFeatures` (od 1.23.0): kanały MQTT, lustro i temperatury (`mqtt` z
+  `clu`, bez `gate_alarm`); strona pokazuje według niej pola kanałów w grupie MQTT ustawień,
 - `rtc` – zegar RTC na płytce (Waveshare ESP32-S3-RS485-CAN, KC868-A2v3),
 - `ethernet`, `eth_spi` – Ethernet; `eth_spi` oznacza układ W5500 na SPI zamiast RMII (KC868-A2v3),
 - `usb_console` – konsola dziennika na natywnym porcie USB zamiast UART0 (tylko KC868-A2v3),
 - `oled_service` – serwisowy wyświetlacz OLED SSD1306 (tylko KC868-A2v3),
-- `ws_push` – WebSocket stanu `GET /api/ws` (obrazy pełne i modułu TF-Bus, nigdy LITE).
+- `ws_push` – WebSocket stanu `GET /api/ws` (obrazy pełne i modułu TF-Bus, nigdy LITE),
+- `gate_alarm` – obraz klasy GATE ALARM (zestaw obiektów GATE ALARM zamiast klas CLU; od 1.20.0 żadna płytka go
+  nie ma).
 
 Konsola na porcie 24 jest na każdej płytce.
 
@@ -1134,6 +1310,7 @@ przy starcie oraz po logowaniu, ustawieniu hasła, wylogowaniu i zmianie hasła.
 |---|---|---|
 | `passwordSet` | bool | hasło administratora jest ustawione; `false` – openClu przyjmuje tylko `POST /api/setup` |
 | `loggedIn` | bool | zapytanie ma ważne ciasteczko sesji; bez hasła zawsze `false` |
+| `apSetup` | bool | tylko na płytce z Wi-Fi (od 1.17.0): `true`, gdy zapytanie przyszło przez punkt dostępowy konfiguracji, stacja Wi-Fi może być łączem, a łącze nie ma adresu albo trwa próba kreatora sieci; strona pokazuje wtedy kreator sieci |
 
 ## Serwer WWW: odrzucone odpowiedzi i obciążenie (`/api/status` → `web`)
 
@@ -1223,6 +1400,101 @@ Sprawdzenia na płytkach:
 - ESP32-S3-DevKitC-1: `psram`, `flash`, `partycje`, `rollback`, `nvs`, `ram`, `wifi`, `czas` oraz `i2c`, gdy
   płytka ma magistralę I2C.
 - KC868-A8: `flash`, `partycje`, `rollback`, `nvs`, `ram`, `i2c`, `ethernet`, `czas`.
+
+## Bramka alarmowa (`/api/gate-alarm`, `/api/status` → `gate_alarm`, from 1.20.0)
+
+Only in the GATE ALARM image (`board.firmware` `"gatealarm"`, feature `gate_alarm`; `docs/gate-alarm/alarm.md`
+3.6, 5.3). The grenton task owns the beWave table and publishes a read-only view after every change; the routes
+read that view and post the two change requests to the task (answer within 2 s, `cfg::kGateAlarmRequestWaitMs`).
+
+### `GET /api/gate-alarm`
+
+Open, no login (D10, op. 2026-11-22: arming and detector states are readable by anyone in the network). Sent in
+chunks. `503` „tabela bramki jeszcze niegotowa – spróbuj za chwilę” before the first view (start, no memory).
+No code ever appears. Shape (every list may be empty):
+
+```json
+{"state":1,"last_error":0,
+ "hub":{"name":"Hub","fw":"1.2","mac":"AA","stored":"AA","confirmed":true,"other":false},
+ "live_at":4,"snapshot_at":3,"snapshot_complete":true,"scenes_on":true,
+ "counters":{"messages":11,"coalesced":0,"oversize":2,"unknown":1,"unknown_topics":0,"over_capacity":0,
+             "sent":0,"refused":0,"dropped":0,"unconfirmed":0},
+ "controls":{"arm":true,"disarm":false,"outputs":true,"scenes":true,"code_set":true},
+ "zones":[{"nr":1,"name":"Night zo","arming":"ARMED","value":1,"unknown":false,"default":true,"missing":false,
+           "stale":["Old"]}],
+ "scenes":[{"nr":201,"name":"All off","missing":false}],
+ "inputs":[{"nr":3,"name":"Door","type":"INT_E","src":"violation","value":1,"unknown":false,"battery":90,
+            "signal":4,"temperature":21.5,"alarm_detected":0,"missing":false}],
+ "outputs":[{"nr":30,"name":"Light","type":"ASW","value":1,"unknown":false,"missing":false}],
+ "problems":[{"kind":"outside_range","of":"device","nr":300,"name":"Far","missing":false}],
+ "unsupported":["JABLOTRON_1"]}
+```
+
+| Field | Meaning |
+|---|---|
+| `state`, `last_error` | State and LastError of the Satel object (codes below) |
+| `hub.name`, `hub.fw` | name and `fw_version` of the last `<P>/system/tx` that carried them; `null` before one |
+| `hub.mac` | MAC of the last system message (the hub now seen); `hub.stored` the stored hub (D11); `null` when none |
+| `hub.confirmed` | a hub is stored and no other hub is seen; `hub.other` another hub than the stored one is seen |
+| `live_at`, `snapshot_at` | seconds since start (as `device.uptime_s`) of the last live system message of the stored hub and of the last completed snapshot; `null` before the first |
+| `snapshot_complete` | the retained snapshot after the last subscription has ended (quiet time) |
+| `scenes_on` | switch `gate_alarm_scenes`; off: no `scenes` key and Nr 201–256 are ordinary outputs |
+| `counters` | `messages` received, `coalesced` commands merged in the queue, `oversize` messages dropped before parsing, `unknown` unknown field values (once per object until a known value returns), `unknown_topics` topics or payloads outside the known kinds, `over_capacity` objects refused by a full table, `sent`, `refused`, `dropped` (State 0) and `unconfirmed` commands |
+| `controls` | the switches `gate_alarm_arm`, `_disarm`, `_outputs`, `_scenes` and whether a local code is set |
+| `zones[]` | numbered profiles: `nr` 1–32, display `name`, raw `arming` text (`null` before one), `value` (SatelZone Value, `null` before the first known value), `unknown` (the last value was unknown), `default` (`is_default`, `null` when never sent), `missing`, `stale` (other topics with the same `sn`) |
+| `scenes[]` | numbered scenes (Nr 201–256), only with `scenes_on` |
+| `inputs[]` | devices offered as SatelInput (id 1–256 with `violation` or `input_state`): `src` `violation` or `input_state`, `value`, `unknown`, `battery`, `signal`, `temperature`, `alarm_detected` (`null` when the hub never sent the field), `missing` |
+| `outputs[]` | devices offered as SatelOutput (with `on_off`, id 1–256, not a scene number while scenes are on) |
+| `problems[]` | `kind`: `outside_range` (device id above 256), `no_free_nr` (more than 32 profiles or 56 scenes; `nr` `null`), `used_by_scenes` (output id 201–256 while scenes are on), `name_too_long` (command topic over 255 bytes), `not_publishable` (`+` or `#` in the name), `no_sn` (profile or scene message without `sn`); `of` `device`, `zone` or `scene` |
+| `unsupported` | om.lua names of the Jablotron objects of the loaded script (at most 16, `cfg::kGateAlarmUnsupportedMax`; refreshed with the next view, at the latest with the next live message of the hub) |
+
+### `POST /api/gate-alarm/forget` 🔒
+
+Body `{"kind":"zone"|"scene"|"device","nr":n}`; zone 1–32, scene 201–256, device 1–65535. Session and CSRF.
+Answer `{"ok":true}`. Errors: `400` „rodzaj musi być zone, scene albo device” (`field` `kind`), `400` „numer poza
+zakresem (strefa 1–32, scena 201–256, urządzenie 1–65535)” (`field` `nr`), `404` „nie ma wpisu o tym numerze” or
+„wpis nie jest brakujący – zapomnieć można tylko brakujący” (`field` `nr`), `503` „bramka zajęta – spróbuj
+ponownie”, „bramka nie odpowiedziała na czas – sprawdź wynik za chwilę” or „bramka alarmowa nie działa (brak
+pamięci przy starcie)”.
+
+### `POST /api/gate-alarm/hub` 🔒
+
+Body `{"mac":"…"}` (1–31 characters). Session and CSRF. Confirms the hub now seen as the stored hub (D11); mapping
+resumes and State follows the next live message. Answer `{"ok":true}`. Errors: `400` „podaj adres MAC centrali
+(1–31 znaków)” (`field` `mac`), `409` „to nie jest centrala widoczna teraz” (`field` `mac`), `503` as above.
+
+### `/api/status` → `gate_alarm`
+
+Also in the WebSocket status push. `{"running":false}` while the runtime has no memory or before its first status;
+otherwise:
+
+| Field | Meaning |
+|---|---|
+| `running` | the runtime runs |
+| `state`, `last_error` | State and LastError of the Satel object |
+| `reason` | why State is 0: `mqtt_off`, `no_prefix`, `other_hub`, `broker`, `no_live_message`; `null` while State is 1 |
+| `snapshot_complete`, `hub_confirmed`, `hub_seen`, `other_hub` | snapshot and hub flags |
+| `map_damaged` | the map file was damaged at start and renamed to `/gate-alarm/map.bad`; an event of that start, set until the next restart also after a restore or a save (zone and scene numbers may have changed at that start) |
+| `map_save_failed` | the last map save failed (too large or file error); the save is tried again every 10 s (since 1.32.3) and the flag clears when the file matches the table |
+| `jablotron_in_use` | the loaded script creates Jablotron objects (stubs) |
+| `counters` | as in `GET /api/gate-alarm` |
+
+The dashboard shows one item per anomaly: State 0 with its reason, damaged map, failed save, unknown values,
+refused, dropped and unconfirmed commands, oversize messages, a full table and Jablotron stubs in use.
+
+### LastError codes
+
+| Code | Meaning | Clears when |
+|---|---|---|
+| 0 | no error | – |
+| 1 | effective code does not match the local code, or no local code (documented Satel meaning) | next accepted command |
+| 2 | broker unreachable or refused, MQTT switched off or a prefix empty | session up |
+| 3 | no live system message from the confirmed hub within 93 s, or another hub (D11) | live message |
+| 4 | command dropped while State is 0 | next command sent |
+| 5 | command refused: switch off, command queue full | next command sent |
+| 6 | Nr without a source (missing, outside range, name not publishable) | the object's source returns |
+
+Codes 2–6 are openClu's own (deviation A-88); only 0 and 1 are documented for Satel.
 
 ## Akcje emulacji CLU (`/api/clu/restart`, `/api/clu/forget`, `/api/clu/storage/release`)
 
@@ -1514,13 +1786,15 @@ Magistrale (`buses`):
  "expanders": [{"id", "name", "chip", "bus", "addr", "int"}],
  "board_bus": {"sda", "scl", "hz", "reserved": [{"first", "last", "owner"}]},
  "uart_units": [],
- "max": {"uart", "onewire", "i2c"}}
+ "max": {"uart", "onewire", "i2c", "expanders"}}
 ```
 
 `board_bus` to `null` na płytce bez własnej magistrali I2C. `uart_units` wymienia wolne jednostki UART. `max` to
 największa liczba magistral każdego rodzaju, jaką przyjmuje ten obraz: `onewire` = `bus_max.onewire` płytki
 (Waveshare 1, DevKitC 4), `uart` = `bus_max.uart` (Waveshare 2, DevKitC 2; płytki z funkcjami `rs485` i `modbus`),
-`i2c` = `bus_max.i2c_own`. Strona nie oferuje niczego ponad te liczby. Lista bez pliku pokazuje domyślne
+`i2c` = `bus_max.i2c_own`, `expanders` (liczba, od 1.20.1) = największa liczba ekspanderów, jaką przyjmuje zapis
+magistral (8 na płytkach ESP32-S3, 1 na KC868-A8). Strona nie oferuje niczego ponad te liczby. Lista bez pliku
+pokazuje domyślne
 magistrale płytki (Waveshare: `ow1` na GPIO6, wyłączona).
 
 ### `PUT /api/board/buses` 🔒
@@ -1727,7 +2001,8 @@ w polu `fields`.
   wejściowe. Strona pokazuje wtedy `pullup` wyłączone i zablokowane, a firmware zostawia takie wejście bez
   podciągania niezależnie od `pullup`.
 
-Przyjmowane wartości `id`: `esp32`, `mqtt`, `onewire`, `modbus` (płytka z RS485 i Modbus) oraz identyfikatory
+Przyjmowane wartości `id`: `esp32`, `mqtt` (obraz z `mqtt`), `onewire` (obraz z `onewire`), `modbus` (płytka z RS485
+i Modbus) oraz identyfikatory
 ekspanderów (płytka z funkcją `i2c_expander`). Każde inne `id` daje `404 nie ma takiej wtyczki`, a brak `id`
 `400 brak identyfikatora wtyczki`.
 
@@ -2462,6 +2737,10 @@ Karta RS485 w zakładce „Płytka” pokazuje `tx_frames`, `timeouts`, `crc_err
 | `temps_sensors`, `temps_period_s` | poprawne czujniki opublikowane w ostatniej rundzie temperatur i okres publikacji; oba 0 przy wyłączonych temperaturach |
 | `config`, `prefix` | stan wczytania `/plugins/mqtt.json`; obowiązujący prefiks tematów |
 
+W obrazie modułu TF-Bus (od 1.23.0) sekcja `mqtt` opisuje sesję z brokerem używaną tylko do powiadomień i ma tylko
+pola `enabled`, `level`, `settings_valid`, `running`, `connected`, `last_error`, `last_error_age_s`, `rx_total`,
+`tx_total`, `connects`, `flapping`, `events_dropped` i `prefix` (bez kanałów, lustra, temperatur i TLS).
+
 Wartości `last_error`:
 
 | Wartość | Znaczenie |
@@ -2582,6 +2861,11 @@ modułu TF-Bus. W obrazie LITE trasy nie ma (404), a strona jej nie otwiera.
 
 - `status`: `ready` (200), `degraded` (200, openClu działa w ograniczonym zakresie) albo `not-ready` (503).
 - `reason`: przyczyna pierwszego sprawdzenia o najgorszej wadze.
+- Source (from 1.21.0): the verdict is read from the fault snapshot, which the firmware evaluates once per second
+  (one pass of the fault model in the app loop, operator 2026-11-25 D1/D3); the reply copies it. Severity rule
+  unchanged: `not-ready` only for the `display` and `touch` checks, `degraded` for every other failed check; the
+  reasons, keys, order and HTTP codes are those of 1.20.1. Without the snapshot memory (allocation failed at start)
+  the reply is `degraded` with the reason „faults: stan usterek nieznany”.
 - `memory`: pola z `/api/status` → `memory` bez pól PSRAM. `tasks[]`: wiersze z `/api/status` → `tasks[]`. Oba
   są na każdej płytce.
 - `script`: obiekt z `/api/status` → `clu.script`, czyli stan projektu. Na płytce z Lua ma `loaded`, `emergency`,
@@ -2851,6 +3135,14 @@ zalogowania.”.
   `"clock": {"since_ms": 1790122, "modes": [{"mode": "APB_MIN", "mhz": 80, "ms": 1234567, "permille": 689}]}`.
   Karta „Procesor” pokazuje to w części „Taktowanie od startu”: jeden wiersz na taktowanie w MHz (tryby o tym
   samym MHz są sumowane), udział w procentach i czas.
+- `clock.locks` (od 1.32.0, espPlatform 0.50.0) – blokady zarządzania energią w kolejności ESP-IDF (najnowsza
+  pierwsza), każda `{"name", "type", "count", "taken", "held_ms", "permille"}`: nazwa blokady (do 15 znaków,
+  `lock@0x…` bez nazwy), typ `CPU_FREQ_MAX`, `APB_FREQ_MAX` albo `NO_LIGHT_SLEEP`, `count` > 0 = trzymana teraz,
+  `taken` – ile razy wzięta od startu, `held_ms` – czas trzymania od startu, `permille` – jego udział w czasie od
+  startu. Pusta tabela daje `[]`; pola nie ma, gdy tabeli blokad nie udało się odczytać (reszta `clock` zostaje), np.
+  `"locks": [{"name": "rtos0", "type": "CPU_FREQ_MAX", "count": 1, "taken": 90577, "held_ms": 95231,
+  "permille": 90}]`. Przy taktowaniu „auto” trzymana blokada `CPU_FREQ_MAX` trzyma procesor na 240 MHz. Od 1.32.1
+  strona tego pola nie pokazuje; odczyt tylko przez to API.
 - Pusty obiekt `cpu` – pierwsze okno pomiaru jeszcze trwa.
 - `{"busy": true}` jako jedyna zawartość – wynik był zablokowany (minął czas oczekiwania na blokadę). To nie jest
   zerowe obciążenie; strona zachowuje poprzednie wartości.

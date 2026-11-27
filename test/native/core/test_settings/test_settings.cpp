@@ -12,6 +12,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "clu_status.h"
+#include "grenton_devices.h"
 #include "settings_model.h"
 #include "smartpanel_skins.h"
 
@@ -557,6 +559,55 @@ void test_grenton_settings()
   Settings bare = defaults();
   TEST_ASSERT_TRUE(apply(R"({"grenton_enabled":true})", bare).ok());
   TEST_ASSERT_EQUAL_STRING("", bare.grenton_pass);
+}
+
+// Secret Key of POST /api/config at its length boundaries (op. 2026-11-26): 7 and 9 characters and a space are refused
+// with field clu_pass; exactly 8 printable characters are taken.
+void test_grenton_pass_length_boundaries()
+{
+  Settings out = defaults();
+  TEST_ASSERT_TRUE(apply(R"({"clu_pass":"Abcdefg8"})", out).ok());
+  TEST_ASSERT_EQUAL_STRING("Abcdefg8", out.grenton_pass);
+  for (const char *body : {R"({"clu_pass":"Abcdef7"})", R"({"clu_pass":"Abcdefgh9"})", R"({"clu_pass":"Abc defg"})"})
+  {
+    Settings next = out;
+    const settings::ValidationResult r = apply(body, next);
+    TEST_ASSERT_FALSE(r.ok());
+    TEST_ASSERT_EQUAL_STRING("clu_pass", r.field);
+  }
+}
+
+// CLU serial number of POST /api/config at its boundaries: 0 (derived from the MAC, „Z adresu MAC”), 1 and
+// 2147483647 are taken; 2147483648 is refused with field clu_sn.
+void test_grenton_sn_boundaries()
+{
+  Settings out = defaults();
+  TEST_ASSERT_TRUE(apply(R"({"clu_sn":0})", out).ok());
+  TEST_ASSERT_EQUAL_UINT32(0, out.grenton_sn);
+  TEST_ASSERT_TRUE(apply(R"({"clu_sn":1})", out).ok());
+  TEST_ASSERT_TRUE(apply(R"({"clu_sn":2147483647})", out).ok());
+  TEST_ASSERT_EQUAL_UINT32(2147483647u, out.grenton_sn);
+  Settings next = out;
+  const settings::ValidationResult r = apply(R"({"clu_sn":2147483648})", next);
+  assert_error(Error::GrentonSnInvalid, r);
+  TEST_ASSERT_EQUAL_STRING("clu_sn", r.field);
+}
+
+// GET /api/config serial number fields: stored 0 gives clu_sn_auto true, clu_sn and clu_sn_mac both the derived number;
+// an own number keeps clu_sn and still gets clu_sn_mac.
+void test_clu_sn_answer()
+{
+  JsonDocument derived;
+  settings::add_clu_sn_answer(derived.to<JsonObject>(), 0, 1164473660u);
+  TEST_ASSERT_TRUE(derived["clu_sn_auto"].as<bool>());
+  TEST_ASSERT_EQUAL_UINT32(1164473660u, derived["clu_sn"].as<uint32_t>());
+  TEST_ASSERT_EQUAL_UINT32(1164473660u, derived["clu_sn_mac"].as<uint32_t>());
+  JsonDocument own;
+  own["clu_sn"] = 4242;
+  settings::add_clu_sn_answer(own.as<JsonObject>(), 4242, 1164473660u);
+  TEST_ASSERT_FALSE(own["clu_sn_auto"].as<bool>());
+  TEST_ASSERT_EQUAL_UINT32(4242, own["clu_sn"].as<uint32_t>());
+  TEST_ASSERT_EQUAL_UINT32(1164473660u, own["clu_sn_mac"].as<uint32_t>());
 }
 
 // derive_grenton_pass(): same seed → same valid key, another seed → another key, empty seed → false.
@@ -1760,8 +1811,8 @@ void test_mqtt_temps_base_migration()
                                 out)
                        .ok());
   TEST_ASSERT_EQUAL_STRING("/kc868", out.mqtt_prefix);
-  TEST_ASSERT_TRUE(apply_stored(R"({"mqtt_temps_enabled":true,"mqtt_temps_base":"/home/kc868/"})", out).ok());
-  TEST_ASSERT_EQUAL_STRING("/home/kc868", out.mqtt_prefix);
+  TEST_ASSERT_TRUE(apply_stored(R"({"mqtt_temps_enabled":true,"mqtt_temps_base":"/dom/kc868/"})", out).ok());
+  TEST_ASSERT_EQUAL_STRING("/dom/kc868", out.mqtt_prefix);
   TEST_ASSERT_TRUE(
       apply_stored(R"({"mqtt_prefix":"kc868/temps","mqtt_temps_enabled":false,"mqtt_temps_base":"/kc868"})", out)
           .ok());
@@ -1952,6 +2003,62 @@ void test_field_sets_validate()
   s.grenton_sn = 0;
   TEST_ASSERT_EQUAL(static_cast<int>(settings::Error::MqttEnableNeedsUrl),
                     static_cast<int>(settings::validate(s).error));
+}
+
+// Field set of the gatealarm image: the CLU fields without the identity field (FieldSet::identity off).
+constexpr settings::FieldSet kCluNoIdentity{ true, false, false, true, false };
+
+// to_json without the identity field: clu_identity absent, the other CLU keys kept; exactly one key fewer than the
+// CLU only set.
+void test_field_set_identity_json()
+{
+  JsonDocument doc;
+  settings::to_json<kCluNoIdentity>(defaults(), doc.to<JsonObject>(), settings::Secrets::Omit);
+  TEST_ASSERT_TRUE(doc["clu_identity"].isNull());
+  TEST_ASSERT_TRUE(doc["clu_sn"].is<uint32_t>());
+  TEST_ASSERT_TRUE(doc["clu_pass_set"].is<bool>());
+  JsonDocument clu;
+  settings::to_json<kCluOnly>(defaults(), clu.to<JsonObject>(), settings::Secrets::Omit);
+  JsonDocument portal_clu;
+  constexpr settings::FieldSet kCluPortal{ true, false, false, true, true };
+  settings::to_json<kCluPortal>(defaults(), portal_clu.to<JsonObject>(), settings::Secrets::Omit);
+  TEST_ASSERT_EQUAL_size_t(portal_clu.size() - 1, doc.size());
+}
+
+// apply_json without the identity field ignores clu_identity (a valid, an invalid and a wrong-type value) and keeps
+// the stored identity, while the other CLU keys are still read and checked.
+void test_field_set_identity_ignored_on_input()
+{
+  Settings base = defaults();
+  Settings out = base;
+  JsonDocument doc;
+  deserializeJson(doc, R"({"clu_identity":"gate-modbus","clu_sn":7})");
+  TEST_ASSERT_TRUE(settings::apply_json<kCluNoIdentity>(base, doc.as<JsonObjectConst>(), out).ok());
+  TEST_ASSERT_TRUE(out.grenton_identity == settings::GrentonIdentity::Clu);
+  TEST_ASSERT_EQUAL_UINT32(7, out.grenton_sn);
+  deserializeJson(doc, R"({"clu_identity":"x"})");
+  TEST_ASSERT_TRUE(settings::apply_json<kCluNoIdentity>(base, doc.as<JsonObjectConst>(), out).ok());
+  deserializeJson(doc, R"({"clu_identity":5})");
+  TEST_ASSERT_TRUE(settings::apply_web_json<kCluNoIdentity>(base, doc.as<JsonObjectConst>(), out).ok());
+  TEST_ASSERT_TRUE(settings::apply_stored_json<kCluNoIdentity>(base, doc.as<JsonObjectConst>(), out).ok());
+  TEST_ASSERT_TRUE(out.grenton_identity == settings::GrentonIdentity::Clu);
+  deserializeJson(doc, R"({"clu_pass":"x"})");
+  TEST_ASSERT_EQUAL(static_cast<int>(settings::Error::GrentonPassInvalid),
+                    static_cast<int>(settings::apply_json<kCluNoIdentity>(base, doc.as<JsonObjectConst>(), out).error));
+}
+
+// validate without the identity field does not look at the identity value; the CLU only set refuses an invalid one;
+// the Secret Key is still checked.
+void test_field_set_identity_validate()
+{
+  Settings s = defaults();
+  s.grenton_identity = static_cast<settings::GrentonIdentity>(9);
+  TEST_ASSERT_TRUE(settings::validate<kCluNoIdentity>(s).ok());
+  TEST_ASSERT_EQUAL(static_cast<int>(settings::Error::GrentonIdentityInvalid),
+                    static_cast<int>(settings::validate<kCluOnly>(s).error));
+  s.grenton_sn = 0x80000000u;
+  TEST_ASSERT_EQUAL(static_cast<int>(settings::Error::GrentonSnInvalid),
+                    static_cast<int>(settings::validate<kCluNoIdentity>(s).error));
 }
 
 // Every key of the Grenton and MQTT groups with a value of the wrong type is refused with FieldTypeMismatch and its
@@ -2745,7 +2852,48 @@ void test_migrated_hostname_default_mqtt_prefix()
   TEST_ASSERT_EQUAL_STRING("/cluBridge/openclu", prefix);
 }
 
+// The Wi-Fi setup wizard patch: network, password and the DHCP mode "clu", nothing else; the host name and the static
+// address stay; an empty password stores an open network.
+void test_wifi_setup_patch()
+{
+  settings::Settings values = defaults();
+  std::strcpy(values.wifi_ssid, "Old");
+  std::strcpy(values.wifi_pass, "oldpass123");
+  std::strcpy(values.ip_mode, "static");
+  std::strcpy(values.ip_addr, "192.0.2.10");
+  std::strcpy(values.hostname, "dev1");
+  JsonDocument patch;
+  settings::wifi_setup_patch("Home 5", "newpass123", patch.to<JsonObject>());
+  settings::Settings out;
+  TEST_ASSERT_TRUE(settings::apply_json(values, patch.as<JsonObjectConst>(), out).ok());
+  TEST_ASSERT_EQUAL_STRING("Home 5", out.wifi_ssid);
+  TEST_ASSERT_EQUAL_STRING("newpass123", out.wifi_pass);
+  TEST_ASSERT_EQUAL_STRING("clu", out.ip_mode);
+  TEST_ASSERT_EQUAL_STRING("192.0.2.10", out.ip_addr);
+  TEST_ASSERT_EQUAL_STRING("dev1", out.hostname);
+  TEST_ASSERT_EQUAL_UINT(3, patch.as<JsonObjectConst>().size());
+  JsonDocument open_net;
+  settings::wifi_setup_patch("Cafe", "", open_net.to<JsonObject>());
+  settings::Settings open_out;
+  TEST_ASSERT_TRUE(settings::apply_json(out, open_net.as<JsonObjectConst>(), open_out).ok());
+  TEST_ASSERT_EQUAL_STRING("Cafe", open_out.wifi_ssid);
+  TEST_ASSERT_EQUAL_STRING("", open_out.wifi_pass);
+}
+
 // Runs every test of the suite.
+// The settings NTP server limit equals the CLU NTPServer limit it copies.
+void test_ntp_server_max_equals_clu_limit()
+{
+  TEST_ASSERT_EQUAL_UINT32(grenton::runtime::clu_object::kNtpServerMax, settings::kNtpServerMax);
+}
+
+// The highest clu_sn equals the device serial number maximum it copies.
+void test_clu_sn_max_equals_device_max()
+{
+  TEST_ASSERT_EQUAL_UINT32(grenton::devices::kSnMax, settings::kCluSnMax);
+}
+
+// Runs every settings model test with Unity; returns the Unity failure count.
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -2766,6 +2914,9 @@ int main(int, char **)
   RUN_TEST(test_password_fields_ignored_outside_stored);
   RUN_TEST(test_power_ranges);
   RUN_TEST(test_grenton_settings);
+  RUN_TEST(test_grenton_pass_length_boundaries);
+  RUN_TEST(test_grenton_sn_boundaries);
+  RUN_TEST(test_clu_sn_answer);
   RUN_TEST(test_grenton_pass_charset);
   RUN_TEST(test_grenton_pass_generate);
   RUN_TEST(test_grenton_pass_derive);
@@ -2858,9 +3009,13 @@ int main(int, char **)
   RUN_TEST(test_grenton_identity_values_and_round_trip);
   RUN_TEST(test_grenton_identity_per_feature_flag);
   RUN_TEST(test_copy_network_fields_only_network);
+  RUN_TEST(test_wifi_setup_patch);
   RUN_TEST(test_field_sets_json);
   RUN_TEST(test_field_sets_apply);
   RUN_TEST(test_field_sets_validate);
+  RUN_TEST(test_field_set_identity_json);
+  RUN_TEST(test_field_set_identity_ignored_on_input);
+  RUN_TEST(test_field_set_identity_validate);
   RUN_TEST(test_field_groups_type_errors);
   RUN_TEST(test_mqtt_group_checks);
   RUN_TEST(test_tfbus_defaults);
@@ -2884,5 +3039,7 @@ int main(int, char **)
   RUN_TEST(test_lenient_unknown_field_unreadable);
   RUN_TEST(test_lenient_round_trip_keeps_fields);
   RUN_TEST(test_lenient_bad_secret_key_no_save);
+  RUN_TEST(test_ntp_server_max_equals_clu_limit);
+  RUN_TEST(test_clu_sn_max_equals_device_max);
   return UNITY_END();
 }

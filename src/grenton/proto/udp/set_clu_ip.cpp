@@ -1,4 +1,4 @@
-// Handler of req_set_clu_ip (grenton task only, called by handle_frame()): OM sets the panel address.
+// Handler of req_set_clu_ip (grenton task only, called by handle_frame()): OM sets openClu's address.
 // The decision (apply in "clu" mode, reject otherwise - A-25) is grenton_ip::om_ip_logic (D-06, F-68, R17); this
 // file parses the frame like the CLU (FUN_0008e622 type 8), makes the sender the shared control target, reads the
 // network state and, like the CLU (N:144560-144610, R18), binds first: the net task binds the address while the UDP
@@ -111,7 +111,7 @@ bool start_decision(const grenton_ip::OmIpDecision &decision, std::uint32_t now)
   return true;
 }
 
-// Current address of the panel from a fresh network snapshot (station, else AP, else rt.ip).  Grenton task.
+// Current address of openClu from a fresh network snapshot (station, else AP, else rt.ip).  Grenton task.
 const char *current_address(net::Status &net_st)
 {
   net_st = net::status();
@@ -165,7 +165,7 @@ void send_reply(const char *reply_addr)
 } // namespace
 
 // Handles req_set_clu_ip: every parsed frame makes its sender the control target, also one for another serial number
-// (the CLU sets DiscoveryIP/Port before the SN check, N:144500-144560); only a frame with this panel's serial number
+// (the CLU sets DiscoveryIP/Port before the SN check, N:144500-144560); only a frame with this openClu's serial number
 // goes on.  Grenton task, from handle_frame().
 void handle_set_clu_ip(const FrameContext &ctx)
 {

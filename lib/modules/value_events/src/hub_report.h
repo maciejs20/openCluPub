@@ -1,8 +1,8 @@
 #pragma once
 
 // 1-Wire hub module model: which records a hub module sends to the CLU for one DS18B20 sensor, per hub type
-// (operator 2026-10-14, N-3/N-4).  The panel has no hub module, so the ONEW_SENSOR objects get the records this
-// model makes from the readings of the panel's bus (A-43 timing) or of an MQTT channel:
+// (operator 2026-10-14, N-3/N-4).  openClu has no hub module, so the ONEW_SENSOR objects get the records this
+// model makes from the readings of openClu's bus (A-43 timing) or of an MQTT channel:
 //   - DIGITAL_IN_FM 1.1.4 (stand-in for DIGITAL_INPUT_MINI_FM, docs/module-firmware/reference/digital-in-fm.md,
 //     onewire.c `ow_ds18b20_state` 0x3040, `ow_ds18b20_changed` 0x3058, `ow_ds18b20_force` 0x30a8): state 2 for
 //     exactly 85.00 degrees, else 1; a value record only in state 1 and when the reading moved more than 0.09

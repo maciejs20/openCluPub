@@ -893,7 +893,7 @@ function renderBanners() {
   if (esp && esp.channels_unavailable > 0) {
     items.push(h('li', { class: 'warn' }, h('div', { class: 'att-text' }, h('b', { text: 'Kanał niedostępny' }),
       h('span', { text: 'Kanały, których pin zajmuje funkcja płytki: ' + esp.channels_unavailable +
-        '. Przełącz tę funkcję na gpio w sekcji „Płytka” albo wyłącz kanał.' }))));
+        '. Przełącz tę funkcję na gpio na stronie „Płytka” albo wyłącz kanał.' }))));
   }
   var modules = (plugView.devices && plugView.devices.modules) || [];
   if (!plugView.devices) {
@@ -902,7 +902,7 @@ function renderBanners() {
       h('span', { text: 'Podpięć nie da się teraz zmienić – emulacja CLU nie odpowiada.' }))));
   } else if (!modules.length) {
     items.push(h('li', { class: 'info' }, h('div', { class: 'att-text' }, h('b', { text: 'Brak modułów' }),
-      h('span', { text: 'Dodaj moduł w zakładce Moduły – bez niego zacisku nie ma do czego podpiąć.' })),
+      h('span', { text: 'Dodaj moduł na stronie „Moduły” – bez niego zacisku nie ma do czego podpiąć.' })),
       h('button', { type: 'button', text: 'Moduły', onclick: function() { selectTab('modules'); } })));
   }
   root.replaceChildren.apply(root, items);

@@ -82,7 +82,7 @@ constexpr std::uint32_t kRampRecordMask = 0xFFFFu;
 constexpr std::uint32_t kRampPeriodDivisor = 100;
 constexpr std::uint32_t kRampFullScale = 4095;
 
-// Stores the ramp sent with TFB_REQ_SETDACRAMP: the module gets the 16-bit record `ramp / 10`, so the panel keeps
+// Stores the ramp sent with TFB_REQ_SETDACRAMP: the module gets the 16-bit record `ramp / 10`, so openClu keeps
 // that record * 10 in ms (Ramp 655360 wraps to 0).
 void send_ramp(AnalogOut &f, std::uint32_t ramp)
 {

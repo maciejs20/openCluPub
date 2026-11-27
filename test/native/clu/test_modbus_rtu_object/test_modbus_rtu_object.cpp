@@ -12,10 +12,11 @@
 
 #include "class_catalog.h"
 #include "clu_registry.h"
-#include "gate_objects.h"
+#include "gate_modbus_objects.h"
 #include "modbus_rtu/rtu_model.h"
 #include "req_eval.h"
 #include "../../support/main_lua.h"
+#include "../../support/vm_fixture.h"
 
 using grenton::runtime::Vm;
 
@@ -78,22 +79,11 @@ void use_fake()
   gate_objects::set_modbus_port(port);
 }
 
-// Loads `om` into `vm` (opened here); fails the test when the load fails.
-void load(Vm &vm, const char *om)
-{
-  TEST_ASSERT_TRUE(vm.open(nullptr, nullptr));
-  TEST_ASSERT_TRUE(test_support::load_scripts(vm, "", 0, om, std::strlen(om), nullptr, 0, nullptr));
-}
+// Opens `vm` and loads `om` (test_support::open_with of vm_fixture.h under this suite's name).
+constexpr auto &load = test_support::open_with;
 
-// Evaluates `expr` and checks the readable answer `expected`.
-void expect(Vm &vm, const char *expr, const char *expected)
-{
-  char out[128] = {};
-  const grenton::runtime::ReqReply reply = vm.eval(expr, out, sizeof out, nullptr, 0);
-  TEST_ASSERT_EQUAL_INT_MESSAGE(static_cast<int>(grenton::runtime::ReqKind::Value), static_cast<int>(reply.kind),
-                                expr);
-  TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, out, expr);
-}
+// Checks the readable answer of `expr` (test_support::expect_eval of vm_fixture.h under this suite's name).
+constexpr auto &expect = test_support::expect_eval;
 
 // Evaluates `expr` and checks that it yielded (a waiting call).
 void expect_pending(Vm &vm, const char *expr)

@@ -1,13 +1,13 @@
 #pragma once
 
-// Module list for the panel (docs/grenton.md 8.2-8.3). Pure logic: validation and JSON
+// Module list for openClu (docs/grenton.md 8.2-8.3). Pure logic: validation and JSON
 // for `/grenton/devices.json`. File I/O, HTTP and config.txt are handled by the
 // `grenton` task.
 //
 // May be called from any thread; a List or an Outputs is used by one thread at a time (the owner copies it for
 // others with copy_list / copy_outputs).  Memory on demand (operator decision 2026-10-13): a list holds an array of
 // modules grown in steps as modules are added, and every module its port rows sized by the port count of its type
-// (one row for a 1-Wire sensor), all through the allocator hook (set_allocator; PSRAM on the panel).  Limits like
+// (one row for a 1-Wire sensor), all through the allocator hook (set_allocator; PSRAM on openClu).  Limits like
 // the CLU (P-11): 48 TF-Bus modules (OM maxTfBusModules, F-02) and 160 1-Wire sensors (OWR_MODULES_COUNT, F-91).
 //
 // The catalogue (docs/grenton.md 8.4): IO_MODULE_DIN_8, SMART_PANEL_FM_4, ANALOG_DIN,
@@ -43,6 +43,16 @@ static_assert(kNameMax == board_model::kFixedNameMax, "a board module name fits 
 // target: "<plugin>/<channel>", 16+1+16 = 33 characters (docs/clu-plugins.md 4.4)
 constexpr size_t kTargetMax = 33;
 constexpr uint32_t kSnMax = 0x7fffffffu;
+
+// Default CLU serial number when the settings give none: the last four MAC bytes big-endian, masked to a positive
+// 31-bit number (kSnMax) and 0 replaced by 1.  Used by the grenton task and by GET /api/config; pure, any thread.
+constexpr uint32_t sn_from_mac(const uint8_t mac[6])
+{
+  const uint32_t sn = ((static_cast<uint32_t>(mac[2]) << 24) | (static_cast<uint32_t>(mac[3]) << 16) |
+                       (static_cast<uint32_t>(mac[4]) << 8) | mac[5]) &
+                      kSnMax;
+  return sn == 0 ? 1u : sn;
+}
 // 1-Wire sensors carry the low 32 bits of the ROM serial (TFBus_2_0_HandleOneWireDiscovery,
 // dump 0xb98a8-0xb98be); the production project has b2317c2a (2989587498), above kSnMax.
 constexpr uint32_t kSnMaxOneWire = 0xffffffffu;
@@ -180,7 +190,7 @@ struct BusModule
   bool no_supply = false; // diagnostic voltage 0.0 V (SMART_PANEL_FM_4 measures no supply, P-3)
 };
 
-// Allocator hook of the lists (malloc / free by default; PSRAM on the panel).
+// Allocator hook of the lists (malloc / free by default; PSRAM on openClu).
 using AllocFn = void *(*)(size_t bytes);
 using FreeFn = void (*)(void *ptr);
 // Installs the allocator of every later list and output allocation; nullptr restores malloc / free.  Call before
@@ -230,7 +240,7 @@ bool copy_list(const List &src, List &dst);
 // full list (kMaxModules) or no memory.
 Module *append_module(List &list, const char *type_name);
 
-// What the grenton task does with the module list under the panel identity (operator M-A 2026-10-14): the CLU
+// What the grenton task does with the module list under openClu's identity (operator M-A 2026-10-14): the CLU
 // identity reads devices.json at start (a default IO_MODULE_DIN_8 when it is missing or invalid) and saves changes
 // from the web page; the GATE identity keeps the file dormant – not read, not written, the list empty.
 struct ListPolicy
@@ -526,7 +536,7 @@ bool object_of_port(const char *type_name, uint8_t position, ObjectClass &object
 bool port_of_object(const char *type_name, ObjectClass object_class, uint8_t number, uint8_t &position);
 
 // Socket from 1, like `buildModules` in device.js. The result is in the range 1..kSnMax.
-uint32_t default_sn(uint32_t panel_sn, uint32_t slot);
+uint32_t default_sn(uint32_t clu_sn, uint32_t slot);
 
 // Returns an empty module list (no modules, rev 0).
 List make_empty();
@@ -534,14 +544,14 @@ List make_empty();
 // Appends a module with the default SN (slot = count + 1) and the type as its name.  On an error `list` stays
 // (TooMany with field "modules" or "sensors" past the CLU / board limits, TooManyModules past the board limit,
 // NoMemory, ModuleTypeNotOnBoard for a type outside `allowed`).
-ValidationResult add_module(List &list, uint32_t panel_sn, const char *type_name, TypeMask allowed = kAllTypes);
+ValidationResult add_module(List &list, uint32_t clu_sn, const char *type_name, TypeMask allowed = kAllTypes);
 
 // Checks every module of `list` (at most kMaxBusModules TF-Bus modules, field "modules", then at most
 // limits().bus_modules, TooManyModules with field "modules[i]" of the first extra one; at most limits().sensors 1-Wire
 // sensors, field "sensors"; at most limits().sensors_per_hub per hub; known type, a type in `allowed` (else
-// ModuleTypeNotOnBoard, field "modules[i]"), SN in range, not the panel SN, no duplicates, valid name and targets;
+// ModuleTypeNotOnBoard, field "modules[i]"), SN in range, not openClu's SN, no duplicates, valid name and targets;
 // last the module set rule of check_module_set()).  Returns the first error found, with its field path.
-ValidationResult validate(uint32_t panel_sn, const List &list, TypeMask allowed = kAllTypes);
+ValidationResult validate(uint32_t clu_sn, const List &list, TypeMask allowed = kAllTypes);
 
 // Rows of config.txt: the TF-Bus modules in list order, then the 1-Wire sensors in list order (the
 // order of the production CLU config.txt, F-03).  false = unknown type or a too small array; then
@@ -600,7 +610,7 @@ void fix_orphan_sensors(List &list, OrphanFix &fix);
 // (check_sensors_kept()).
 // migration: when given with `orphans` (loading from file of a board with a locked set), what the set changed in the
 // stored fixed modules (build_module_set()).
-ValidationResult apply_json(uint32_t panel_sn, const List &base, JsonObjectConst in, List &out,
+ValidationResult apply_json(uint32_t clu_sn, const List &base, JsonObjectConst in, List &out,
                             bool check_rev = true, OrphanFix *orphans = nullptr, TypeMask allowed = kAllTypes,
                             FixedMigration *migration = nullptr);
 
@@ -623,14 +633,14 @@ bool stale_rev_early(const char *schema_raw, const char *rev_raw, uint32_t list_
 
 // Module set rule of `list` (validate() applies it; nothing to check without a fixed set): the TF-Bus modules of
 // the list, in list order, are exactly the modules of module_set(), the one at position i with the type of the set and
-// the SN default_sn(panel_sn, i + 1); FixedModules with field "modules[i]" (the first wrong or extra one) or "modules"
+// the SN default_sn(clu_sn, i + 1); FixedModules with field "modules[i]" (the first wrong or extra one) or "modules"
 // (one missing).  A locked set also needs the table name (FixedModule::name, Z-936) as the module name (FixedModules,
 // "modules[i].name") and on
 // every port the target of the board table, empty for a port the table does not list (FixedBinding,
 // "modules[i].ports.<id>"); a set that is not locked needs the board target only on the ports of its locked bindings
 // (FixedBinding::locked, Z-794; same error).  An open set (ModuleSet::open, Z-794) also takes further modules after
 // the fixed ones; they are checked by validate() like the modules of a board without a fixed set.
-ValidationResult check_module_set(uint32_t panel_sn, const List &list);
+ValidationResult check_module_set(uint32_t clu_sn, const List &list);
 
 // The locked bindings of module_set() (FixedBinding::locked, Z-794) appended to `out` as {"module": n, "port": id,
 // "target": "<plugin>/<channel>"}, n = position of the fixed module in the set (= among the TF-Bus modules of the
@@ -651,18 +661,18 @@ ValidationResult check_sensors_kept(const List &base, const List &next);
 // to a hub of the set by fix_orphan_sensors() (reported in `orphans`).  Returns validate() of `out`; on an error (no
 // memory) `out` is empty.  Without a fixed set `out` is a copy of `loaded`.  `migration` (may be null): with a locked
 // set, each stored fixed module (same type and SN) whose name or port sources differ from the table (Z-936).
-ValidationResult build_module_set(uint32_t panel_sn, const List &loaded, List &out, OrphanFix &orphans,
+ValidationResult build_module_set(uint32_t clu_sn, const List &loaded, List &out, OrphanFix &orphans,
                                   TypeMask allowed = kAllTypes, FixedMigration *migration = nullptr);
 
 // The list a controller starts with when devices.json is missing or invalid: the fixed module set of the board
 // (build_module_set() of an empty list), or an empty list on a board without one (P-8, op. 2026-10-13).
-ValidationResult default_list(uint32_t panel_sn, List &out, TypeMask allowed = kAllTypes);
+ValidationResult default_list(uint32_t clu_sn, List &out, TypeMask allowed = kAllTypes);
 
 // See the declaration above set_module_set().
 struct ModuleSetHooks
 {
-  ValidationResult (*check)(uint32_t panel_sn, const List &list) = nullptr;
-  ValidationResult (*build)(uint32_t panel_sn, const List &loaded, List &out, OrphanFix &orphans,
+  ValidationResult (*check)(uint32_t clu_sn, const List &list) = nullptr;
+  ValidationResult (*build)(uint32_t clu_sn, const List &loaded, List &out, OrphanFix &orphans,
                             TypeMask allowed, FixedMigration *migration) = nullptr;
   ValidationResult (*sensors_kept)(const List &base, const List &next) = nullptr;
 };

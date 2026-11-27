@@ -1,7 +1,7 @@
 #pragma once
 
 // Log rate limit of repeated Lua runtime errors per source (Z-880): a handler that fails every 100 ms must not fill
-// the panel log.  The first error of a source is logged with its text; the same text again is only counted until
+// openClu's log.  The first error of a source is logged with its text; the same text again is only counted until
 // `repeat_ms` passed since the source's last line, then logged once more with the count; a different text is logged
 // at once unless the source had a line less than `change_gap_ms` ago (then counted like a repeat).  Counts still
 // unlogged when a source falls silent are handed out by take_due() after `repeat_ms`.  The table of sources is

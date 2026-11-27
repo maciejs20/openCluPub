@@ -64,7 +64,8 @@ test('util.js alone reports a 401 from the answer', async () => {
   let { ctx } = page(['util'], { status: 401, text: '{"error":"nie"}' });
   assert.strictEqual((await requestError(ctx, '/x', {})).message, 'nie');
   ({ ctx } = page(['util'], { status: 401, text: '' }));
-  assert.strictEqual((await requestError(ctx, '/x', {})).message, 'HTTP 401');
+  // espPlatform 0.32.0: an error answer without a message reads "urządzenie zgłosiło błąd (HTTP <n>)".
+  assert.strictEqual((await requestError(ctx, '/x', {})).message, 'urządzenie zgłosiło błąd (HTTP 401)');
 });
 
 // A state change carries exactly the CSRF header and no Authorization; the browser sends the cookie.

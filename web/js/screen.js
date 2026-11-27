@@ -11,7 +11,7 @@
 // refreshes the preview twice.  Without a login the preview stays read-only and a hint says why.
 'use strict';
 
-// Time limit of one image over a slow link (the panel itself stops sending after 15 s).
+// Time limit of one image over a slow link (the panel itself stops sending after 15 s, cfg::kScreenSendMaxMs).
 var SCREEN_TIMEOUT_MS = 20000;
 // Header of /api/screen (lib/screen_capture): magic "PSCR", version 1, format 1 = RGB565 LE, byte 10
 // the encoding (0 raw, 1 run-length code).
@@ -26,7 +26,7 @@ var SCREEN_ENC_RLE = 1;
 var SCREEN_SCALE = 2;
 // Period of the automatic refresh while the SmartPanel tab is open and visible.
 var SCREEN_AUTO_MS = 30000;
-// Time limit of the wake request (the panel waits at most 1.5 s for the woken screen).
+// Time limit of the wake request (the panel waits at most 1.5 s for the woken screen, cfg::kScreenWakeWaitMs).
 var SCREEN_WAKE_TIMEOUT_MS = 10000;
 
 // Limits of one touch gesture: the same as cfg::kScreenTouchMaxPoints and cfg::kScreenTouchMaxMs
@@ -238,7 +238,7 @@ async function saveScreen() {
       toast('Przeglądarka nie zapisała obrazu.', 'err');
       return;
     }
-    const host = (lastStatus && lastStatus.device && lastStatus.device.hostname) || 'panel';
+    const host = (lastStatus && lastStatus.device && lastStatus.device.hostname) || 'openclu';
     const url = URL.createObjectURL(blob);
     const a = h('a', { href: url, download: screenFileName(host, new Date()) });
     document.body.append(a);

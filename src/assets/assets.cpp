@@ -307,6 +307,17 @@ Status status()
   return s_status;
 }
 
+// See assets/assets.h.
+FaultView fault_view()
+{
+  const Status a = status();
+  FaultView v;
+  v.ok = a.state == asset_image::State::Ok;
+  v.unchecked = a.state == asset_image::State::NotChecked;
+  v.updating = a.state == asset_image::State::Updating;
+  return v;
+}
+
 // Lookup in the accepted image; an entry that failed its CRC is not handed out.
 bool find(const char *name, const std::uint8_t *&data, std::size_t &size)
 {

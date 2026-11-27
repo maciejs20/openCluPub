@@ -18,6 +18,7 @@
 #include "bsp/board.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
+#include "plugins/host/json_file.h"
 #include "core/psram.h"
 
 namespace plugins
@@ -58,32 +59,11 @@ board_model::BoardConfig load(const std::atomic<uint8_t> *src)
 BoardConfigState read_file(board_model::BoardConfig &out)
 {
   out = board_model::board_config_defaults();
-  if (!core_fs::is_mounted())
-  {
-    return BoardConfigState::NoFiles;
-  }
-  if (!core_fs::present(kBoardConfigPath))
-  {
-    return BoardConfigState::Missing;
-  }
-  File file = LittleFS.open(kBoardConfigPath, "r");
-  if (!file)
-  {
-    LOGE(kTag, "%s: open failed", kBoardConfigPath);
-    return BoardConfigState::ReadError;
-  }
   JsonDocument doc(psram::json());
-  const DeserializationError err = deserializeJson(doc, file);
-  file.close();
-  if (err == DeserializationError::NoMemory)
+  const BoardConfigState read = load_json_file(kBoardConfigPath, doc, kTag, "default modes");
+  if (read != BoardConfigState::Loaded)
   {
-    LOGE(kTag, "%s: no memory to parse", kBoardConfigPath);
-    return BoardConfigState::ReadError;
-  }
-  if (err)
-  {
-    LOGW(kTag, "%s: not JSON (%s), default modes", kBoardConfigPath, err.c_str());
-    return BoardConfigState::Invalid;
+    return read;
   }
   const board_model::BoardConfigResult r =
       board_model::board_config_parse(doc.as<JsonVariantConst>(), board::kSpec.id,

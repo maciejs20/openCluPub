@@ -1,6 +1,6 @@
 // Native tests of the TFTP server like RTCS TFTPSRV (lib/proto/tftp_server): requests, read and write transactions,
 // one transaction at a time with "Invalid TID" for other peers (a finished write yields to their new request, Z-888),
-// the CLU error packets, the retransmission timer and the panel store limits.  pio test -e native
+// the CLU error packets, the retransmission timer and openClu's store limits.  pio test -e native
 
 #include <unity.h>
 
@@ -39,7 +39,7 @@ public:
   struct Slot
   {
     bool used = false;
-    // A file the panel generates; since 0.2.25 a write to it is accepted like any other (Z-217).
+    // A file openClu generates; since 0.2.25 a write to it is accepted like any other (Z-217).
     bool generated = false;
     tftp::Volume volume = tftp::Volume::A;
     char name[tftp::kMaxNameLen + 1]{};
@@ -790,7 +790,7 @@ void test_linger_replaced_flag_only_on_that_call()
   TEST_ASSERT_FALSE(server.linger_replaced());
 }
 
-// Like the CLU a write to volume m: and to a file the panel generates is accepted (ACK 0) and committed (Z-217).
+// Like the CLU a write to volume m: and to a file openClu generates is accepted (ACK 0) and committed (Z-217).
 void test_write_m_volume_and_generated_file_accepted()
 {
   MemStore store;
@@ -1085,7 +1085,7 @@ void test_alloc_failure()
   assert_error(server.on_packet(in, n, kOm, 0, out, sizeof out), out, tftp::ErrorPacket::ServerFailure, kOm);
 }
 
-// Store limits of the panel and a failed append or commit -> TFTP Server Failure and the write aborted.
+// Store limits of openClu and a failed append or commit -> TFTP Server Failure and the write aborted.
 void test_write_limits_and_failures()
 {
   MemStore store;

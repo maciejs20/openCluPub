@@ -9,6 +9,7 @@
   "dependencies": {
     "clu_number": "*",
     "clu_engine_core": "*",
-    "clu_xml_tables": "*"
+    "clu_xml_tables": "*",
+    "core_ms_clock": "*"
   }
 }

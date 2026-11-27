@@ -408,7 +408,7 @@ Szczegóły faktów F-98, F-100 i F-102–F-105 są na końcu rozdziału, w punk
 **D-01. Tożsamość: `CLU_ZWAVE_2`, `fwType 3`, `fwApiVer 0x203`, `hwType 0x13`, `hwVer 1`.**
 To ten sam typ i wersja co główne CLU (F-01): OM obsługuje go w pełni standardowym plikiem XML, a analizowany
 firmware jest firmware tego typu. `FirmwareVersion` (cecha 17, `get(17)`) oraz `fwVer` w `config.json`
-i `diagnostic_pack.json` to jedna stała `cfg::kGrentonFwVer` w postaci CLU, `05.15.24-2635` (ze zerem z przodu),
+i `diagnostic_pack.json` to jedna stała `grenton::clu_version::kFirmware` (`lib/clu/clu_engine_core/src/clu_version.h`) w postaci CLU, `05.15.24-2635` (ze zerem z przodu),
 a nie wersja openClu. Powód (P-20): przed wysyłką konfiguracji OM czyta `get(17)` i odrzuca wersję z samych liczb
 mniejszą niż `4.05.30`, a widok firmware i diagnostyki pokazują ją wprost. Skutek: OM proponuje aktualizację do
 nowszej wersji z katalogu. openClu ignoruje ramki aktualizacji (D-11), a strona WWW to opisuje. Wersję openClu

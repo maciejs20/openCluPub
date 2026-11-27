@@ -20,6 +20,7 @@
 #include "core/psram.h"
 #include "core/supervisor.h"
 #include "web/api_mqtt.h"
+#include "web/plugin_json.h"
 #include "web/http_util.h"
 #include "web/routes.h"
 
@@ -128,10 +129,7 @@ esp_err_t handle_cal_put(httpd_req_t *req)
   if (written != plugins::FileWriteResult::Ok)
   {
     LOGW(kTag, "calibration not saved (%u)", static_cast<unsigned>(written));
-    const int code = written == plugins::FileWriteResult::Busy || written == plugins::FileWriteResult::Timeout
-                         ? 503
-                         : 500;
-    return send_error(req, code, file_write_error_text(written));
+    return send_write_error(req, written);
   }
   plugins::note_onewire_cal_saved();
   LOGI(kTag, "calibration saved (%u entr(ies))", static_cast<unsigned>(count));

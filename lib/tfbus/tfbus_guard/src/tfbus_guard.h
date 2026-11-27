@@ -1,6 +1,6 @@
 #pragma once
 
-// Transmit guard of the panel as one TF-Bus module (docs/tfbus-spec.md R-L3, R-L5; deviation A-119, approved by the
+// Transmit guard of openClu as one TF-Bus module (docs/tfbus-spec.md R-L3, R-L5; deviation A-119, approved by the
 // operator 2026-10-23): a pure state machine the transmit path of src/tfbus asks before every frame and tells about
 // every transmission.  It is a bus-safety addition the original modules do not have and that never acts in normal
 // use:

@@ -32,6 +32,8 @@ constexpr const char *kTag = "clu";
 // read-modify-write operations below need it on Xtensa.  Written by any task, cleared by the grenton
 // task.
 std::atomic<std::uint8_t> s_requests{0};
+// The port value queue could not be created at start (written once by start(), read by the fault pass).  SRAM.
+std::atomic<bool> s_port_queue_failed{false};
 } // namespace
 
 namespace
@@ -44,7 +46,7 @@ constexpr std::uint8_t kIdentityGate = 2;
 } // namespace
 
 // Reads grenton_identity once (first call after boot) and keeps it: the setting takes effect only after a restart.
-// Called through gate_mode() only on a board with kGateAvailable.
+// Called through gate_mode() only on a board with kGateAvailable (never in a gatealarm image).
 bool gate_mode_read()
 {
   std::uint8_t v = s_identity.load(std::memory_order_acquire);
@@ -56,9 +58,13 @@ bool gate_mode_read()
   return v == kIdentityGate;
 }
 
-// "gate-modbus" or "clu" (the settings texts).
+// "gate-alarm" in a gatealarm image, else "gate-modbus" or "clu" (the settings texts).
 const char *identity_name()
 {
+  if constexpr (kGateAlarm)
+  {
+    return settings::kIdentityGateAlarm;
+  }
   return gate_mode() ? settings::kIdentityGateModbus : settings::kIdentityClu;
 }
 
@@ -147,6 +153,7 @@ void start()
     if (rt.port_value_queue == nullptr)
     {
       LOGE(kTag, "port value queue alloc failed: no values from data sources");
+      s_port_queue_failed.store(true, std::memory_order_relaxed);
     }
   }
   // Output snapshot mutex.
@@ -165,6 +172,12 @@ void start()
   {
     LOGE(kTag, "task create failed");
   }
+}
+
+// See grenton.h.
+bool port_queue_no_memory()
+{
+  return s_port_queue_failed.load(std::memory_order_relaxed);
 }
 
 // --- Port bridge (docs/clu-plugins.md 4.5) ---

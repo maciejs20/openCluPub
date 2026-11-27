@@ -2,7 +2,7 @@
 
 // Lua-free 100 ms timer of the CLU object (class 0, on_timer of the CLU, img:0x97720-0x978b2), shared by the Lua
 // engine (clu_objects clu.cpp) and the static engine (src/grenton/lite/): in the CLU order the NTP point countdown
-// (the emulated CLU clock takes the panel's system time there, A-33), the OnTimeChange check every 11 ticks (Z-99,
+// (the emulated CLU clock takes openClu's system time there, A-33), the OnTimeChange check every 11 ticks (Z-99,
 // F-77, is_time_changed N:112349), the client and Storage poll every ClientsPollInterval, then the bus voltage
 // measurement once a second (24.0 V into the AnalogIn model, voltage_process dump:401160-401175, A-5).  The tick only
 // decides; the engine raises the events and runs the poll.  Plain data; the grenton task owns one per CLU object.
@@ -37,7 +37,7 @@ struct TimerState
   std::int64_t prev_local_ts = 0;
 };
 
-// Clock of the panel for one tick: unix time (0 while not synchronised) and uptime; `has_clock` false = no clock.
+// Clock of openClu for one tick: unix time (0 while not synchronised) and uptime; `has_clock` false = no clock.
 struct TickClock
 {
   bool has_clock = false;

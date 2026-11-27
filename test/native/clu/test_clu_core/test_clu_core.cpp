@@ -378,7 +378,7 @@ void test_storage_space()
   TEST_ASSERT_EQUAL_STRING("{}", sp::kNoKeys);
 }
 
-// SetDateTime (Z-12): the wall-clock written like unix time read in the panel zone; in UTC the same number.
+// SetDateTime (Z-12): the wall-clock written like unix time read in openClu's zone; in UTC the same number.
 void test_local_wall_to_utc()
 {
   setenv("TZ", "UTC0", 1);

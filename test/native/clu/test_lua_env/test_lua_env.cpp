@@ -1,7 +1,7 @@
 // Native tests of the CLU Lua environment (compliance section 3.4, 0.1.258): the global ff, the OBJECT table
 // functions, OBJECT.equal with the CLU's bug, require on a: then m: with the CLU's not-found text, the 16 event
 // vectors of add_event, the SYSTEM.Wait cap outside a coroutine, hook pacing and the module object of a module
-// that is not on the panel's module list (F-90, F-91, D-28 to D-31).
+// that is not on openClu's module list (F-90, F-91, D-28 to D-31).
 // Run: bash .claude/skills/openclu-coding/test.sh test_lua_env
 
 #include "clu_env.h"
@@ -358,7 +358,7 @@ void test_require_syntax_error_names_the_file()
               "1");
 }
 
-// File names of the path on the panel volumes: upper case, flat, fitting the buffer.
+// File names of the path on openClu's volumes: upper case, flat, fitting the buffer.
 void test_module_file_names()
 {
   clu_env::Volume volume = clu_env::Volume::M;
@@ -593,7 +593,7 @@ void test_plain_loop_ends_at_the_slice_and_counts()
   TEST_ASSERT_EQUAL_UINT32(1, vm.slice_timeouts());
 }
 
-// A module off the panel's list is a real object like on the CLU: Connected false, no methods, counted.
+// A module off openClu's list is a real object like on the CLU: Connected false, no methods, counted.
 void test_module_off_the_list_is_a_clu_object()
 {
   grenton::runtime::Vm vm;

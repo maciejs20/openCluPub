@@ -148,6 +148,20 @@ void test_resolve_led_color()
   TEST_ASSERT_EQUAL_HEX32(skin->led_location, smartpanel_ui::resolve_led_color(btn, true, 1, *skin));
 }
 
+// A release without a touch in progress posts nothing and leaves the machine idle.
+void test_release_without_touch()
+{
+  smartpanel_ui::TouchStateMachine sm;
+  const smartpanel_ui::TouchStateMachine::Output out = sm.handle_released(100, 100, 1000, 80, 16);
+  TEST_ASSERT_FALSE(out.send_touch_presence);
+  TEST_ASSERT_FALSE(out.send_press);
+  TEST_ASSERT_FALSE(out.send_release);
+  TEST_ASSERT_FALSE(out.send_gesture);
+  TEST_ASSERT_EQUAL_UINT8(0, out.button_nr);
+  TEST_ASSERT_EQUAL_INT(-1, out.flash_field);
+  TEST_ASSERT_FALSE(sm.is_touch_active());
+}
+
 // Abandon after a decided press: release of that button, no flash, idle; a second abandon gives nothing (R09-06).
 void test_abandon_decided_press()
 {
@@ -931,5 +945,6 @@ int main()
   RUN_TEST(test_abandon_undecided_touch);
   RUN_TEST(test_abandon_swipe);
   RUN_TEST(test_abandon_idle);
+  RUN_TEST(test_release_without_touch);
   return UNITY_END();
 }

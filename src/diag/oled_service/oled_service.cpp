@@ -22,7 +22,7 @@
 #include "core/psram.h"
 #include "core/supervisor.h"
 #include "grenton/grenton.h"
-#include "grenton/screen_input.h"
+#include "diag/faults.h"
 #include "net/net.h"
 #include "oled_service_view.h"
 #include "status_view.h"
@@ -189,8 +189,8 @@ view::Input read_input(State &s, std::uint32_t now_ms)
     in.grenton_present = true;
     in.grenton_running = s.grenton.running;
     in.grenton_phase = s.grenton.phase;
-    in.grenton_issues = static_cast<std::uint16_t>(
-        grenton_screen::issue_count(grenton::screen_input(s.grenton, s.net, nullptr)));
+    // The CLU and GATE faults of the firmware fault list (the dashboard's CLU items).
+    in.grenton_issues = faults::count_areas(faults::kGrentonAreas);
   }
   return in;
 }

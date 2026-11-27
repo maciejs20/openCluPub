@@ -6,11 +6,23 @@
 
 #include "settings_internal.h"
 #include "settings_model.h"
+#include "settings_keys.h"
 
 #include <cstring>
 
 namespace settings
 {
+
+// Adds clu_sn_auto, clu_sn_mac and (stored 0) clu_sn to `out`; see settings_model.h.  Pure, any task.
+void add_clu_sn_answer(JsonObject out, uint32_t stored, uint32_t mac_sn)
+{
+  out["clu_sn_auto"] = stored == 0;
+  out["clu_sn_mac"] = mac_sn;
+  if (stored == 0)
+  {
+    out["clu_sn"] = mac_sn;
+  }
+}
 
 using detail::read_str;
 using detail::read_u32;
@@ -23,11 +35,11 @@ namespace
 ValidationResult read_identity(JsonObjectConst in, GrentonIdentity &dst)
 {
   char text[kGrentonIdentityMax + 1] = {};
-  if (in["clu_identity"].isNull())
+  if (in[kCluIdentityKey].isNull())
   {
     return {};
   }
-  const ValidationResult r = read_str(in, "clu_identity", text);
+  const ValidationResult r = read_str(in, kCluIdentityKey, text);
   if (!r.ok())
   {
     return r;
@@ -42,57 +54,90 @@ ValidationResult read_identity(JsonObjectConst in, GrentonIdentity &dst)
   }
   else
   {
-    return {Error::GrentonIdentityInvalid, "clu_identity"};
+    return {Error::GrentonIdentityInvalid, kCluIdentityKey};
   }
   return {};
 }
 
-// Reads the CLU serial number, Secret Key (empty keeps the stored one) and identity; the first error, or none.
-// A stored or posted integration switch of firmware up to 0.3.21 is ignored: the integration is always on.
-ValidationResult read_clu(JsonObjectConst in, Settings &s)
+// Reads the CLU serial number and Secret Key (empty keeps the stored one); the first error, or none.  A stored or
+// posted integration switch of firmware up to 0.3.21 is ignored: the integration is always on.  clu_identity is not
+// read (the group without the identity field).
+ValidationResult read_clu_base(JsonObjectConst in, Settings &s)
 {
   ValidationResult r;
-  if (!(r = read_u32(in, "clu_sn", s.grenton_sn)).ok() ||
-      !(r = read_str(in, "clu_pass", s.grenton_pass, /*empty_means_unchanged=*/true)).ok() ||
-      !(r = read_identity(in, s.grenton_identity)).ok())
+  if (!(r = read_u32(in, kCluSnKey, s.grenton_sn)).ok() ||
+      !(r = read_str(in, kCluPassKey, s.grenton_pass, /*empty_means_unchanged=*/true)).ok())
   {
     return r;
   }
   return {};
 }
 
-// The CLU fields: Secret Key, serial number and identity value; the first error with its field, or none.
-ValidationResult validate_clu(const Settings &s)
+// read_clu_base() plus the identity; the first error, or none.
+ValidationResult read_clu(JsonObjectConst in, Settings &s)
+{
+  const ValidationResult r = read_clu_base(in, s);
+  return r.ok() ? read_identity(in, s.grenton_identity) : r;
+}
+
+// The CLU fields without the identity: Secret Key and serial number; the first error with its field, or none.
+ValidationResult validate_clu_base(const Settings &s)
 {
   if (!grenton_pass_ok(s.grenton_pass))
   {
-    return {Error::GrentonPassInvalid, "clu_pass"};
+    return {Error::GrentonPassInvalid, kCluPassKey};
   }
-  if (s.grenton_sn > 0x7fffffffu)
+  if (s.grenton_sn > kCluSnMax)
   {
-    return {Error::GrentonSnInvalid, "clu_sn"};
-  }
-  if (s.grenton_identity != GrentonIdentity::Clu && s.grenton_identity != GrentonIdentity::GateModbus)
-  {
-    return {Error::GrentonIdentityInvalid, "clu_identity"};
+    return {Error::GrentonSnInvalid, kCluSnKey};
   }
   return {};
 }
 
-// Writes the CLU fields; the Secret Key itself only with Secrets::Include (else its "_set" flag; a logged-in
-// GET /api/config adds the key in the web layer, WB-2).
-void clu_to_json(const Settings &s, JsonObject out, Secrets secrets)
+// validate_clu_base() plus the identity value; the first error with its field, or none.
+ValidationResult validate_clu(const Settings &s)
 {
-  out["clu_sn"] = s.grenton_sn;
-  out["clu_identity"] = identity_is_gate(s) ? kIdentityGateModbus : kIdentityClu;
+  const ValidationResult r = validate_clu_base(s);
+  if (!r.ok())
+  {
+    return r;
+  }
+  if (s.grenton_identity != GrentonIdentity::Clu && s.grenton_identity != GrentonIdentity::GateModbus)
+  {
+    return {Error::GrentonIdentityInvalid, kCluIdentityKey};
+  }
+  return {};
+}
+
+// Writes the CLU fields with (`identity`) or without clu_identity; the Secret Key itself only with Secrets::Include
+// (else its "_set" flag; a logged-in GET /api/config adds the key in the web layer, WB-2).
+void clu_fields_to_json(const Settings &s, JsonObject out, Secrets secrets, bool identity)
+{
+  out[kCluSnKey] = s.grenton_sn;
+  if (identity)
+  {
+    out[kCluIdentityKey] = identity_is_gate(s) ? kIdentityGateModbus : kIdentityClu;
+  }
   if (secrets == Secrets::Include)
   {
-    out["clu_pass"] = static_cast<const char *>(s.grenton_pass);
+    out[kCluPassKey] = static_cast<const char *>(s.grenton_pass);
   }
   else
   {
     out["clu_pass_set"] = s.grenton_pass[0] != '\0';
   }
+}
+
+// The CLU fields with clu_identity.
+void clu_to_json(const Settings &s, JsonObject out, Secrets secrets)
+{
+  clu_fields_to_json(s, out, secrets, true);
+}
+
+// The CLU fields without clu_identity.
+void clu_base_to_json(const Settings &s, JsonObject out, Secrets secrets)
+{
+  clu_fields_to_json(s, out, secrets, false);
 }
 
 } // namespace
@@ -195,7 +240,7 @@ ValidationResult validate_identity(const Settings &s, bool modbus)
 {
   if (!modbus && identity_is_gate(s))
   {
-    return {Error::GrentonIdentityUnavailable, "clu_identity"};
+    return {Error::GrentonIdentityUnavailable, kCluIdentityKey};
   }
   return {};
 }
@@ -210,6 +255,13 @@ bool identity_is_gate(const Settings &s)
 const GroupOps &clu_group()
 {
   static constexpr GroupOps kOps{ read_clu, validate_clu, clu_to_json, nullptr };
+  return kOps;
+}
+
+// The hooks of the CLU field group without clu_identity (the gatealarm image; no migration).
+const GroupOps &clu_base_group()
+{
+  static constexpr GroupOps kOps{ read_clu_base, validate_clu_base, clu_base_to_json, nullptr };
   return kOps;
 }
 

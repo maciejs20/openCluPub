@@ -14,6 +14,7 @@
 #include "io8.h"
 #include "lua_args.h"
 #include "timer_step.h"
+#include "ms_clock.h"
 
 namespace grenton::static_engine
 {
@@ -661,7 +662,7 @@ void Engine::step_waits(std::uint32_t now_ms)
   for (std::uint8_t i = 0; waits_ != nullptr && i < sizes_.waits; ++i)
   {
     Wait &w = waits_[i];
-    if (!w.used || (!w.replied && !w.dead && static_cast<std::int32_t>(now_ms - w.deadline) < 0))
+    if (!w.used || (!w.replied && !w.dead && !ms_clock::reached(now_ms, w.deadline)))
     {
       continue;
     }
@@ -682,7 +683,7 @@ void Engine::step_waits(std::uint32_t now_ms)
 // events they raised (the tick order of the Lua engine's registered ticks: CLU, IO_MODULE_DIN_8).
 void Engine::timer_steps(std::uint32_t now_ms, std::uint32_t &steps)
 {
-  if (static_cast<std::int32_t>(now_ms - tick_at_) < 0)
+  if (!ms_clock::reached(now_ms, tick_at_))
   {
     return;
   }

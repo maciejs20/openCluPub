@@ -1,7 +1,7 @@
 {
   "name": "grenton_screen",
   "version": "0.1.0",
-  "description": "Logic of the panel Grenton screens (module state). No LVGL. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "description": "Logic of the openClu Grenton screens (module state). No LVGL. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "keywords": ["grenton", "ui"],
   "build": {
     "srcDir": "src",

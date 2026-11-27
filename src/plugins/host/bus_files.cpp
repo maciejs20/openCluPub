@@ -181,11 +181,12 @@ BoardConfigState load_expanders(board_model::BusesConfig &cfg, JsonDocument &doc
   return state;
 }
 
-// GATE identity (Z-551): the first RS485 bus, the port of the GATE objects, is enabled in the loaded copy; one log line
+// GATE MODBUS identity (Z-551; never in a gatealarm image, which has no RS-485): the first RS485 bus, the port of the
+// GATE objects, is enabled in the loaded copy; one log line
 // when it was off (board defaults) or missing.  Cluplug task at start.
 void force_gate_rs485(board_model::BusesConfig &cfg)
 {
-  if (!grenton::gate_mode() || board_model::rs485_first_enabled(cfg))
+  if (!grenton::kGateAvailable || !grenton::gate_mode() || board_model::rs485_first_enabled(cfg))
   {
     return;
   }
@@ -237,6 +238,7 @@ void load_bus_files()
   if (mem == nullptr)
   {
     LOGE(kTag, "bus config copy alloc failed: the web page shows the defaults, saves are refused");
+    note_start_fault(StartFault::BoardCopyNoMemory);
     return;
   }
   s_saved = new (mem) board_model::BusesConfig();
@@ -355,7 +357,8 @@ uint16_t board_rev()
   return s_rev.load(std::memory_order_acquire);
 }
 
-// Saved lists, the 1-Wire file as the 1-Wire list, the ESP32 channels; claims ESP32 first (the existing owner).
+// Saved lists, the 1-Wire file as the 1-Wire list (with the 1-Wire plugin), the ESP32 channels; claims ESP32 first
+// (the existing owner).
 bool resource_view(ResourceView &out)
 {
   const bool buses_ok = copy_saved(out.buses);
@@ -363,8 +366,13 @@ bool resource_view(ResourceView &out)
   {
     board_model::buses_defaults(board::kSpec, out.buses);
   }
-  const bool onewire_ok = onewire_config_saved(out.onewire);
-  onewire_model::config_to_buses(out.onewire, out.buses);
+  // Without the 1-Wire plugin there is no 1-Wire file: the list keeps what the bus file holds.
+  bool onewire_ok = true;
+  if constexpr (board::kFeatures.onewire)
+  {
+    onewire_ok = onewire_config_saved(out.onewire);
+    onewire_model::config_to_buses(out.onewire, out.buses);
+  }
   out.esp32 = esp32_config_saved();
   // Only the counts: a ClaimSet{} temporary would put 1.5 KB on the caller's stack.
   out.claims.claim_count = 0;

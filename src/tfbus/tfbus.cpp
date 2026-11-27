@@ -41,7 +41,7 @@ esp_err_t hold_line()
 }
 
 // Settings listener (runs in the task that saved the settings): the module type, its serial number and the line rate
-// are taken at start, so a change of the TF-Bus group restarts the panel after the answer; a change of the sensor
+// are taken at start, so a change of the TF-Bus group restarts openClu after the answer; a change of the sensor
 // values is posted to the tfbus task, which applies it live (only atomics are set).
 void on_config(uint32_t changed)
 {
@@ -124,6 +124,7 @@ void start()
   if (!config_store::add_listener(on_config))
   {
     LOGE(kTag, "settings listener not registered: a TF-Bus settings change needs a manual restart");
+    config_store::note_listener_missing(kTag);
   }
   const esp_err_t err = hold_line();
   if (err != ESP_OK)

@@ -157,6 +157,8 @@ src/plugins/
   host/                      – zadania, przydział zasobów, pliki konfiguracji, połączenie z modułem grenton
   esp32/, mqtt/, onewire/, pcf857x/, rs485/, modbus/ – wtyczki
 src/web/api_plugins.cpp      – trasy /api/plugins*
+src/web/api_board.cpp        – trasy /api/board/*
+src/web/plugin_json.cpp      – wspólne fragmenty odpowiedzi tras wtyczek i płytki
 web/js/plugins.js            – zakładka „Źródła”
 web/js/board.js              – zakładka „Płytka”
 ```
@@ -457,6 +459,14 @@ Pełny opis pól jest w [api.md](api.md). Stan wtyczek jest też w `/api/status`
   klienta, przyczyny błędów, powiązania) i `lib/plugins/mqtt_text` (URL, tematy, prefiks, identyfikator klienta,
   ścieżka pola, tekst certyfikatu). Testy: `test_mqtt_model`, `test_mqtt_inspect`, `test_settings`.
 
+- GATE ALARM image (1.20.0, docs/gate-alarm/alarm.md 6.4): only the broker session is built
+  (`mqtt_session.cpp`, `mqtt_client.cpp`) with the alarm gateway (`mqtt_gate.cpp`); module channels, mirrors,
+  temperatures, the channel and CA files and their web API (`mqtt_plugin.cpp`, `mqtt_mirror.cpp`, `mqtt_files.cpp`,
+  `src/web/api_mqtt.cpp`, feature entry `mqtt_channels`) are not linked. The availability topic
+  `<mqtt_prefix>/status` (`online`, last will `offline`) stays. Received messages go from the client task straight
+  into the latest-state slot store (data sink of the client) instead of the event queue; the queue carries only
+  connect, disconnect and error (`cfg::kMqttGateEventQueueLen` 4). TLS is off in that image.
+
 ### 11.2 Ustawienia brokera
 
 | Ustawienie | Zakres | Domyślnie |
@@ -729,7 +739,7 @@ Czujniki wiąże się w zakładce „Źródła”, w części „Termometry”. 
 Korekta poprawia odczyt każdego termometru osobno prostą `a · t + b`. CLU takiej korekty nie ma (odstępstwo
 A-109). Opis dla użytkownika i sposób wyznaczenia współczynników są w [instrukcja.md](instrukcja.md).
 
-- Włącza ją ustawienie `ow_calibration` („Korekta wskazań termometrów OW”, domyślnie wyłączone), dostępne na
+- Włącza ją ustawienie `ow_calibration` („Korekta wskazań termometrów 1-Wire”, domyślnie wyłączone), dostępne na
   płytkach z funkcją `onewire`.
 - Tabela jest w pliku `/plugins/onewire-cal.json`:
 

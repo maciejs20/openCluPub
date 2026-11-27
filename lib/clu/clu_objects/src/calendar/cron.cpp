@@ -315,7 +315,7 @@ void civil_from_days(long long z, std::tm &t)
   t.tm_yday = static_cast<int>(days - days_from_civil(y, 1, 1));
 }
 
-// The CLU append_min: adds `n` minutes to the local wall-clock fields of `t` and normalizes them, as the panel's
+// The CLU append_min: adds `n` minutes to the local wall-clock fields of `t` and normalizes them, as openClu's
 // mktime (newlib) does with tm_isdst = -1: newlib's mktime only normalizes the broken-down fields (validate_structure)
 // and decides DST from them; it never moves the fields of a non-existent local time (spring-forward gap) – the
 // second validate_structure call in libc_a-mktime.o runs only for an explicit tm_isdst >= 0.  So one step is plain

@@ -208,14 +208,14 @@ void send_frame(const Route &route, std::string_view text)
   send_route(route, cipher, len);
 }
 
-// The panel's current address in host order (rt.ip); 0 while it has none.  Grenton task.
+// openClu's current address in host order (rt.ip); 0 while it has none.  Grenton task.
 std::uint32_t own_ip()
 {
   in_addr addr{};
   return inet_aton(runtime().ip, &addr) != 0 ? ntohl(addr.s_addr) : 0u;
 }
 
-// UDPs_SendResp / UDPs_SendReq: a req: or resp: frame to the panel's own address is neither sent nor executed.
+// UDPs_SendResp / UDPs_SendReq: a req: or resp: frame to openClu's own address is neither sent nor executed.
 // true when `route` points there (traced).  Grenton task.
 bool to_own_address(const Route &route)
 {
@@ -228,7 +228,7 @@ bool to_own_address(const Route &route)
 }
 
 // Seals the resp:/req: frame `plain` into `cipher` (`cap` bytes) and sends it on `route`, unless the route is the
-// panel's own address.  Grenton task.
+// openClu's own address.  Grenton task.
 void send_resp_bytes(const Route &route, std::span<const std::uint8_t> plain, std::uint8_t *cipher, std::size_t cap)
 {
   if (to_own_address(route))
@@ -267,7 +267,7 @@ std::uint8_t *take_frame_block(std::size_t bytes, const char *what)
   return block;
 }
 
-// "resp:<panel ip>:<session>:<result>" in a block of this answer only (Z-515: no workspace buffer), sent by
+// "resp:<openClu ip>:<session>:<result>" in a block of this answer only (Z-515: no workspace buffer), sent by
 // send_resp_bytes(); nothing when the frame does not fit or there is no block (counted).  Grenton task.
 void send_resp(const Route &route, std::uint32_t session, std::string_view result)
 {

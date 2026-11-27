@@ -12,6 +12,7 @@
 #include <new>
 
 #include "app/app_config.h"
+#include "core/file_close.h"
 #include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
@@ -209,13 +210,18 @@ bool FileStore::shell_copy_step()
 }
 
 // Ends a copy: the temporary file is renamed over the target (atomic in LittleFS, Z-158, as in the TFTP writer), the
-// reader closes and the volume sizes are counted again.  A failed rename drops the temporary file, so it does not
-// count against the store.
+// reader closes and the volume sizes are counted again.  A failed checked close (Z-920) or rename drops the temporary
+// file, so it does not count against the store.
 void FileStore::shell_copy_finish()
 {
-  shell_.copy->file.close();
+  const bool closed = core_file::close_checked(LittleFS, shell_.copy->file, shell_.copy->tmp_path);
   shell_close();
-  if (!LittleFS.rename(shell_.copy->tmp_path, shell_.copy->final_path))
+  if (!closed)
+  {
+    LOGW(kTag, "shell copy: close of %s failed", shell_.copy->tmp_path);
+    LittleFS.remove(shell_.copy->tmp_path);
+  }
+  else if (!LittleFS.rename(shell_.copy->tmp_path, shell_.copy->final_path))
   {
     LOGW(kTag, "shell copy: rename to %s failed", shell_.copy->final_path);
     LittleFS.remove(shell_.copy->tmp_path);

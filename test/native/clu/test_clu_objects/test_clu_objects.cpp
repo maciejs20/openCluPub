@@ -5,6 +5,7 @@
 
 #include "class_catalog.h"
 #include "clu/clu.h"
+#include "clu_builtin.h"
 #include "clu_registry.h"
 #include "../../support/registry.h"
 #include "io_din8/io_din8.h"
@@ -32,7 +33,7 @@ void test_registry_without_extras_has_no_panel_classes()
   {
     TEST_ASSERT_NOT_EQUAL(0, std::strcmp(grenton::runtime::module_at(i)->type_id, "03"));
   }
-  TEST_ASSERT_FALSE(clu_registry::register_all(nullptr, 1));
+  TEST_ASSERT_FALSE(clu_builtin::register_all(nullptr, 1));
   TEST_ASSERT_NULL(grenton::runtime::find_class(29));
 }
 
@@ -297,7 +298,7 @@ int main()
   modules_objects::io_din8::set_io_alloc_warn(test_warn_hook);
 
   // Built-in classes only: the SmartPanel classes come with their registration in the second test.
-  if (!clu_registry::register_all(nullptr, 0))
+  if (!clu_builtin::register_all(nullptr, 0))
   {
     return 1;
   }

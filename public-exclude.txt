@@ -29,14 +29,12 @@ docs/git-workflow.md
 docs/git-jak-pracowac.md
 # Remote acceptance suite against the operator's devices and CLU (IP allow-list of his network).
 test/remote/
-# Maintainer-only tools (operator's Mac, rule sync, local espPlatform working copy) and their self-tests.
+# Maintainer-only tools (operator's Mac, local espPlatform working copy) and their self-tests.
 scripts/flash/flash_mac.sh
-scripts/dev/sync_coding_rules.sh
 scripts/dev/platform_use.sh
 test/scripts/flash_mac/
-test/scripts/sync_coding_rules/
 test/scripts/platform_use/
 # Calibration measured on the operator's own sensors.
-scripts/provision/kc868-a8/
+scripts/dev/provision/kc868-a8/
 # Synology file system metadata.
 @eaDir/

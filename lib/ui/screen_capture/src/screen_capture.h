@@ -167,10 +167,6 @@ bool chunk_at(const ChunkPlan &plan, size_t index, size_t &offset, size_t &lengt
 // Quoted ETag of frame `seq` of the run `boot_id` ("\"0badf00d-42\"").  The boot id keeps a frame
 // number of an earlier run from matching after a restart.  false when `cap` is too small.
 bool format_etag(uint32_t boot_id, uint32_t seq, char *out, size_t cap);
-// true when the If-None-Match value `header` names `etag`: "*", one tag or a comma-separated list,
-// weak tags (W/"...") compared by their opaque part (RFC 9110 weak comparison).  nullptr or empty
-// header -> false.
-bool etag_matches(const char *header, const char *etag);
 
 // Display state of the page (lib/ui/ui_display_state), re-exported for the screen code.
 using ui_display_state::DisplayState;

@@ -48,13 +48,22 @@ void task_cluio(void *)
   // semaphore inside the RAM the session took and split the largest free block for good after the session (Z-742).
   sockets::prepare_task();
   LOGI(kTag, "cluio task started");
-  std::uint32_t mark = mem_steps::begin();
-  mqtt::init();
-  mem_steps::end("mqtt plugin", kTag, mark);
-  mark = mem_steps::begin();
-  onewire::init();
-  mem_steps::end("1-wire plugin", kTag, mark);
-  // The Modbus channels are hidden and do not run while the panel is a GATE (operator M-A 2026-10-14): the GATE's
+  std::uint32_t mark = 0;
+  // The MQTT and 1-Wire plugins exist only with their board features (a gatealarm image has neither,
+  // docs/gate-alarm/alarm.md 9.1); their headers are thin (scripts/build/features.py).
+  if constexpr (board::kFeatures.mqtt)
+  {
+    mark = mem_steps::begin();
+    mqtt::init();
+    mem_steps::end("mqtt plugin", kTag, mark);
+  }
+  if constexpr (board::kFeatures.onewire)
+  {
+    mark = mem_steps::begin();
+    onewire::init();
+    mem_steps::end("1-wire plugin", kTag, mark);
+  }
+  // The Modbus channels are hidden and do not run while openClu is a GATE (operator M-A 2026-10-14): the GATE's
   // own ModbusRTU objects use the bus.
   const bool channels = !grenton::gate_mode();
   if constexpr (kRs485)
@@ -70,8 +79,14 @@ void task_cluio(void *)
   while (true)
   {
     supervisor::feed(supervisor::Task::CluIo);
-    mqtt::step(static_cast<uint32_t>(millis()));
-    onewire::step(static_cast<uint32_t>(millis()));
+    if constexpr (board::kFeatures.mqtt)
+    {
+      mqtt::step(static_cast<uint32_t>(millis()));
+    }
+    if constexpr (board::kFeatures.onewire)
+    {
+      onewire::step(static_cast<uint32_t>(millis()));
+    }
     if constexpr (kRs485)
     {
       rs485::step(static_cast<uint32_t>(millis()));
@@ -99,6 +114,7 @@ void start_cluio()
   if (!task_start::start(spec, task_cluio, nullptr, nullptr))
   {
     LOGE(kTag, "cluio task create failed");
+    note_start_fault(StartFault::CluIoTask);
   }
 }
 

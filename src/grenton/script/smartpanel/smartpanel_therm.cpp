@@ -9,12 +9,14 @@
 
 #include "smartpanel_therm.h"
 
+#include <atomic>
 #include <cstring>
 #include <new>
 
 #include "app/app_config.h"
 #include "core/log.h"
 #include "core/psram.h"
+#include "grenton/grenton.h"
 #include "grenton/script/script.h"
 #include "panel_req_queue.h"
 #include "objects_page.h"
@@ -34,6 +36,9 @@ namespace
 constexpr const char *kTag = "clu";
 
 namespace sp = smartpanel;
+
+// The thermostat page state got no memory (written by the grenton task, read by the fault pass).  SRAM.
+std::atomic<bool> s_no_memory{false};
 
 // Lua call buffer: the longest call of a 23-character id ("CLU...:execute(0,\"THE...:set(n,600.00)\")") fits.
 constexpr std::size_t kCallBufLen = 96;
@@ -309,6 +314,7 @@ void init_therm_state()
   if (mem == nullptr)
   {
     LOGE(kTag, "therm_page allocation failed; SmartPanel thermostat page disabled");
+    s_no_memory.store(true, std::memory_order_relaxed);
     return;
   }
   s_mod = new (mem) ThermModule{};
@@ -477,3 +483,14 @@ std::uint32_t therm_requests_dropped()
 }
 
 } // namespace grenton::internal
+
+namespace grenton
+{
+
+// See grenton.h.
+bool smartpanel_therm_no_memory()
+{
+  return internal::s_no_memory.load(std::memory_order_relaxed);
+}
+
+} // namespace grenton

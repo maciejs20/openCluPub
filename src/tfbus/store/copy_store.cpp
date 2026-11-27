@@ -7,6 +7,7 @@
 
 #include "core/flash_writes.h"
 #include "core/log.h"
+#include "core/nvs_handle.h"
 #include "core/psram.h"
 
 namespace tfbus::store
@@ -34,13 +35,13 @@ std::atomic<bool> s_failed{false};
 // found" is logged and counts as not found.
 bool read_blob(std::size_t &len)
 {
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(kNamespace, NVS_READONLY, &h);
+  core_nvs::Handle h;
+  esp_err_t err = h.open(kNamespace, core_nvs::Mode::ReadOnly);
   if (err == ESP_OK)
   {
     len = s_len;
-    err = nvs_get_blob(h, kCopyKey, s_slot, &len);
-    nvs_close(h);
+    err = nvs_get_blob(h.get(), kCopyKey, s_slot, &len);
+    h.close();
   }
   if (err == ESP_ERR_NVS_INVALID_LENGTH)
   {
@@ -57,18 +58,18 @@ bool read_blob(std::size_t &len)
 // Writes the slot and commits.
 esp_err_t write_blob()
 {
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(kNamespace, NVS_READWRITE, &h);
+  core_nvs::Handle h;
+  esp_err_t err = h.open(kNamespace, core_nvs::Mode::ReadWrite);
   if (err != ESP_OK)
   {
     return err;
   }
-  err = nvs_set_blob(h, kCopyKey, s_slot, s_len);
+  err = nvs_set_blob(h.get(), kCopyKey, s_slot, s_len);
   if (err == ESP_OK)
   {
-    err = nvs_commit(h);
+    err = nvs_commit(h.get());
   }
-  nvs_close(h);
+  h.close();
   if (err == ESP_OK)
   {
     flash_writes::note("tfbus_store", s_len);

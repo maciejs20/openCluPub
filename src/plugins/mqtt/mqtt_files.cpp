@@ -25,6 +25,7 @@
 #include "bsp/board.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
+#include "plugins/host/json_file.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
 
@@ -64,32 +65,11 @@ static_assert(mqtt_model::config_text_max(kLimits, std::char_traits<char>::lengt
 BoardConfigState read_file(mqtt_model::Config &out)
 {
   mqtt_model::config_defaults(out);
-  if (!core_fs::is_mounted())
-  {
-    return BoardConfigState::NoFiles;
-  }
-  if (!core_fs::present(kMqttConfigPath))
-  {
-    return BoardConfigState::Missing;
-  }
-  File file = LittleFS.open(kMqttConfigPath, "r");
-  if (!file)
-  {
-    LOGE(kTag, "%s: open failed", kMqttConfigPath);
-    return BoardConfigState::ReadError;
-  }
   JsonDocument doc(psram::json());
-  const DeserializationError err = deserializeJson(doc, file);
-  file.close();
-  if (err == DeserializationError::NoMemory)
+  const BoardConfigState read = load_json_file(kMqttConfigPath, doc, kTag, "no channels");
+  if (read != BoardConfigState::Loaded)
   {
-    LOGE(kTag, "%s: no memory to parse", kMqttConfigPath);
-    return BoardConfigState::ReadError;
-  }
-  if (err)
-  {
-    LOGW(kTag, "%s: not JSON (%s), no channels", kMqttConfigPath, err.c_str());
-    return BoardConfigState::Invalid;
+    return read;
   }
   const mqtt_model::ConfigResult r =
       mqtt_model::parse_config(doc.as<JsonVariantConst>(), board::kSpec.id, kLimits, out);

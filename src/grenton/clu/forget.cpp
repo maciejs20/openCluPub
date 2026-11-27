@@ -1,4 +1,4 @@
-// Forgetting the project (docs/grenton.md 5.4, POST /api/grenton/forget): the panel returns to the
+// Forgetting the project (docs/grenton.md 5.4, POST /api/grenton/forget): openClu returns to the
 // factory phase as if it had never been added to an OM project.  Runs in the grenton task when the
 // web page requested it (grenton::request(Request::Forget)).
 
@@ -17,7 +17,7 @@ namespace
 {
 constexpr const char *kTag = "clu";
 
-// Clears the address OM gave the panel (om_ip_*); the "clu" address mode then works as DHCP until
+// Clears the address OM gave openClu (om_ip_*); the "clu" address mode then works as DHCP until
 // OM sends req_set_clu_ip again (D-06).  Returns false when the settings refused the change.
 bool clear_om_address()
 {

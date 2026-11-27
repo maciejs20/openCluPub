@@ -1,7 +1,7 @@
 {
   "name": "status_text",
   "version": "0.1.0",
-  "description": "Polish texts of device states for the panel screen (wake cause, reset reason). Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "description": "Polish texts of device states for the openClu screen (wake cause, reset reason). Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "build": {
     "srcDir": "src",
     "includeDir": "src"

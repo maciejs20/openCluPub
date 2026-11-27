@@ -5,6 +5,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string_view>
+
+#include "text_blank.h"
 
 namespace onewire_model
 {
@@ -39,23 +42,6 @@ bool rom_part(const char *part, std::size_t len, Rom &out)
   return true;
 }
 
-// True when every character of `text` (`len` of them) is a decimal digit and there is at least one.
-bool all_digits(const char *text, std::size_t len)
-{
-  if (len == 0)
-  {
-    return false;
-  }
-  for (std::size_t i = 0; i < len; ++i)
-  {
-    if (text[i] < '0' || text[i] > '9')
-    {
-      return false;
-    }
-  }
-  return true;
-}
-
 // Index of the candidate with `rom` among the first `n`, or -1.
 int find_rom(const Candidate *list, std::size_t n, const Rom &rom)
 {
@@ -69,11 +55,11 @@ int find_rom(const Candidate *list, std::size_t n, const Rom &rom)
   return -1;
 }
 
-IdResult sn_result(const char *text, std::size_t len, uint32_t panel_sn, SensorId &out);
+IdResult sn_result(const char *text, std::size_t len, uint32_t clu_sn, SensorId &out);
 
 // Decides a trimmed text of 16 characters: a ROM, or why not.  Sixteen decimal digits are a hex text too;
 // without a valid code they are judged as a number (zero, or too big for 32 bits).
-IdResult rom_result(const char *text, std::size_t len, uint32_t panel_sn, SensorId &out)
+IdResult rom_result(const char *text, std::size_t len, uint32_t clu_sn, SensorId &out)
 {
   char buf[kRomTextLen + 1];
   std::memcpy(buf, text, len);
@@ -85,7 +71,7 @@ IdResult rom_result(const char *text, std::size_t len, uint32_t panel_sn, Sensor
   }
   if (!rom_valid(rom))
   {
-    return all_digits(text, len) ? sn_result(text, len, panel_sn, out) : IdResult::Crc;
+    return core_text::all_digits(std::string_view(text, len)) ? sn_result(text, len, clu_sn, out) : IdResult::Crc;
   }
   if (family_of(rom) == Family::Unsupported)
   {
@@ -98,9 +84,9 @@ IdResult rom_result(const char *text, std::size_t len, uint32_t panel_sn, Sensor
 }
 
 // Decides a trimmed text of digits only (other than 16 characters): an SN, or why not.
-IdResult sn_result(const char *text, std::size_t len, uint32_t panel_sn, SensorId &out)
+IdResult sn_result(const char *text, std::size_t len, uint32_t clu_sn, SensorId &out)
 {
-  if (!all_digits(text, len))
+  if (!core_text::all_digits(std::string_view(text, len)))
   {
     return IdResult::Format;
   }
@@ -118,7 +104,7 @@ IdResult sn_result(const char *text, std::size_t len, uint32_t panel_sn, SensorI
   {
     return IdResult::SnZero;
   }
-  if (value == panel_sn)
+  if (value == clu_sn)
   {
     return IdResult::SnPanel;
   }
@@ -158,7 +144,7 @@ bool rom_in_channel(const char *topic, const char *field, Rom &out)
 }
 
 // Trims the spaces, then 16 characters are a ROM, anything else an SN.
-IdResult parse_sensor_id(const char *text, uint32_t panel_sn, SensorId &out)
+IdResult parse_sensor_id(const char *text, uint32_t clu_sn, SensorId &out)
 {
   out = SensorId{};
   if (text == nullptr)
@@ -178,7 +164,7 @@ IdResult parse_sensor_id(const char *text, uint32_t panel_sn, SensorId &out)
   {
     return IdResult::Empty;
   }
-  return len == kRomTextLen ? rom_result(text, len, panel_sn, out) : sn_result(text, len, panel_sn, out);
+  return len == kRomTextLen ? rom_result(text, len, clu_sn, out) : sn_result(text, len, clu_sn, out);
 }
 
 // The two accepted results.

@@ -1,4 +1,4 @@
-// Module list for the panel (docs/grenton.md 8.3). Pure logic only: validation, JSON serialisation and
+// Module list for openClu (docs/grenton.md 8.3). Pure logic only: validation, JSON serialisation and
 // deserialisation for /grenton/devices.json, the output state of the ports and the memory of both (module arrays
 // grown on demand, port rows sized by the type, through the allocator hook).  A list or an output state is used by
 // one thread at a time.
@@ -1529,11 +1529,11 @@ size_t held_value_reports(const Outputs &outputs, HeldValueReport *out, size_t c
 }
 
 // Computes the default serial number for slot `slot` (1-based) relative to
-// `panel_sn`, matching the algorithm in tools/grenton-sim/lib/device.js.
-uint32_t default_sn(uint32_t panel_sn, uint32_t slot)
+// `clu_sn`, matching the algorithm in tools/grenton-sim/lib/device.js.
+uint32_t default_sn(uint32_t clu_sn, uint32_t slot)
 {
-  uint32_t value = (panel_sn + slot) & kSnMax;
-  if (value == 0 || value == panel_sn)
+  uint32_t value = (clu_sn + slot) & kSnMax;
+  if (value == 0 || value == clu_sn)
   {
     value = (value + 1u) & kSnMax;
   }
@@ -1664,14 +1664,14 @@ ValidationResult check_single_panel(const List &list)
 
 // Appends a new module of `type_name` with a default SN to `list`.
 // Rolls back and returns the error if validation fails after insertion.
-ValidationResult add_module(List &list, uint32_t panel_sn, const char *type_name, TypeMask allowed)
+ValidationResult add_module(List &list, uint32_t clu_sn, const char *type_name, TypeMask allowed)
 {
   const TypeDef *type = lookup(type_name);
   if (type == nullptr)
   {
     return fail(Error::TypeUnknown, "type");
   }
-  const uint32_t sn = default_sn(panel_sn, static_cast<uint32_t>(list.count) + 1u);
+  const uint32_t sn = default_sn(clu_sn, static_cast<uint32_t>(list.count) + 1u);
   Module *module = append_module(list, type->name);
   if (module == nullptr)
   {
@@ -1684,7 +1684,7 @@ ValidationResult add_module(List &list, uint32_t panel_sn, const char *type_name
     return fail(Error::TypeUnknown, "type");
   }
   module->sn = sn;
-  const ValidationResult checked = validate(panel_sn, list, allowed);
+  const ValidationResult checked = validate(clu_sn, list, allowed);
   if (!checked.ok())
   {
     remove_last(list);
@@ -1694,9 +1694,9 @@ ValidationResult add_module(List &list, uint32_t panel_sn, const char *type_name
 
 namespace
 {
-// Checks module `i` of `list`: type known, SN in the type range and not the panel's, no earlier duplicate, name,
+// Checks module `i` of `list`: type known, SN in the type range and not openClu's, no earlier duplicate, name,
 // hub of a 1-Wire sensor and the port targets.  The first error with its field path, else ok.
-ValidationResult check_module(uint32_t panel_sn, const List &list, uint8_t i)
+ValidationResult check_module(uint32_t clu_sn, const List &list, uint8_t i)
 {
   const Module &module = list.modules[i];
   char path[sizeof ValidationResult::field];
@@ -1713,7 +1713,7 @@ ValidationResult check_module(uint32_t panel_sn, const List &list, uint8_t i)
     std::snprintf(result.type, sizeof result.type, "%s", type->name);
     return result;
   }
-  if (module.sn == panel_sn)
+  if (module.sn == clu_sn)
   {
     return fail(Error::SnIsPanel, path);
   }
@@ -1754,7 +1754,7 @@ ValidationResult check_module(uint32_t panel_sn, const List &list, uint8_t i)
 // Validates all modules in `list`: type known, SN in range, no duplicates,
 // name non-empty, targets well-formed, at most one SmartPanel, every type offered by the board (`allowed`).
 // Returns the first error found.
-ValidationResult validate(uint32_t panel_sn, const List &list, TypeMask allowed)
+ValidationResult validate(uint32_t clu_sn, const List &list, TypeMask allowed)
 {
   const ValidationResult counts = check_counts(list);
   if (!counts.ok())
@@ -1773,7 +1773,7 @@ ValidationResult validate(uint32_t panel_sn, const List &list, TypeMask allowed)
   }
   for (uint8_t i = 0; i < list.count; ++i)
   {
-    const ValidationResult one = check_module(panel_sn, list, i);
+    const ValidationResult one = check_module(clu_sn, list, i);
     if (!one.ok())
     {
       return one;
@@ -1782,7 +1782,7 @@ ValidationResult validate(uint32_t panel_sn, const List &list, TypeMask allowed)
   // The set rule through its hook (Z-802); without one (no set) nothing to check, like check_module_set() of an
   // empty set.
   const ModuleSetHooks &hooks = module_set_hooks();
-  return hooks.check != nullptr ? hooks.check(panel_sn, list) : ValidationResult{};
+  return hooks.check != nullptr ? hooks.check(clu_sn, list) : ValidationResult{};
 }
 
 namespace
@@ -2058,7 +2058,7 @@ ValidationResult read_modules(const List &base, JsonObjectConst in, List &next)
 // `check_rev` controls whether a `rev` field in `in` is validated against `base.rev`.
 // Pass check_rev=false when loading from file so the counter does not reset on restart
 // (a startup regression in 0.1.90-0.1.92, fixed in 0.1.93).
-ValidationResult apply_json(uint32_t panel_sn, const List &base, JsonObjectConst in, List &out,
+ValidationResult apply_json(uint32_t clu_sn, const List &base, JsonObjectConst in, List &out,
                             bool check_rev, OrphanFix *orphans, TypeMask allowed, FixedMigration *migration)
 {
   const ValidationResult header = check_header(base, in, check_rev);
@@ -2079,7 +2079,7 @@ ValidationResult apply_json(uint32_t panel_sn, const List &base, JsonObjectConst
     // A file of a board with a fixed module set is brought to the set (other modules dropped, sensors re-hung); the
     // rule through its hook (Z-802).
     List built;
-    const ValidationResult fixed = hooks.build(panel_sn, next, built, *orphans, allowed, migration);
+    const ValidationResult fixed = hooks.build(clu_sn, next, built, *orphans, allowed, migration);
     if (!fixed.ok())
     {
       return fixed;
@@ -2101,7 +2101,7 @@ ValidationResult apply_json(uint32_t panel_sn, const List &base, JsonObjectConst
   {
     return checked;
   }
-  const ValidationResult valid = validate(panel_sn, next, allowed);
+  const ValidationResult valid = validate(clu_sn, next, allowed);
   if (!valid.ok())
   {
     return valid;

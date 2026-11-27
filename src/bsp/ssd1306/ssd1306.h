@@ -2,8 +2,8 @@
 
 // SSD1306 128x64 OLED of a board with the `oled_service` feature (KC868-A2v3, Z-793): start sequence, full-frame
 // writes and the final off, over the board I2C bus (i2c_bus) at board::kDisplay.oled_addr.  The command bytes and the
-// page format are in lib/ui/oled_service_view.  Thin header: declarations only, built on every board; the source is
-// left out without `oled_service` (scripts/build/features.py) and every call sits under `if constexpr`.
+// page format are in lib/diag/diag_oled_service_view.  Thin header: declarations only, built on every board; the source
+// is left out without `oled_service` (scripts/build/features.py) and every call sits under `if constexpr`.
 //
 // Threads: init() from bsp::init() (setup) and from the app loop on a key wake; draw() and off() from the app loop
 // only (one owner of the panel); ok() from any task (atomic).  Every transfer is one i2c_bus transaction under the

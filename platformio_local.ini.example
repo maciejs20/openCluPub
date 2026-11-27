@@ -11,5 +11,5 @@ workspace_dir = ~/pio-build/waveshare-esp47
 
 [env:waveshare-s3-lcd43-n16r8-ota]
 ; adres panelu i hasło administratora do wgrywania przez WWW
-upload_port = 192.168.1.50
+upload_port = 192.0.2.50
 upload_flags = --password=zmien-to-haslo

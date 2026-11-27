@@ -23,8 +23,7 @@ struct Published
   bool used[kSlots] = {};
   ExpanderView inst[kSlots];
   uint8_t fault_count = 0;
-  uint8_t issue_count = 0; // all binding issues found (the list keeps the first cfg::kCluPlugIssueMax)
-  BindingIssueView issues[cfg::kCluPlugIssueMax] = {};
+  BindingIssues issues; // all binding issues found (the list keeps the first cfg::kCluPlugIssueMax)
   uint8_t bus_count = 0;
   OwnI2cView buses[board_model::kMaxI2cBuses];
 };

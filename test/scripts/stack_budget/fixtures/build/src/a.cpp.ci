@@ -1,0 +1,10 @@
+graph: { title: "src/a.cpp"
+node: { title: "task_main" label: "void task_main(void*)\nsrc/a.cpp:10:6\n80 bytes (static)" }
+node: { title: "task_main" label: "void task_main(void*)\nsrc/a.cpp:10:6\n96 bytes (static)" }
+node: { title: "src/a.cpp:helper" label: "int helper()\nsrc/a.cpp:4:12\n32 bytes (static)" }
+node: { title: "leaf" label: "leaf\nsrc/a.cpp:2:5\n48 bytes (static)" }
+node: { title: "printf" label: "printf\n/x/framework-arduinoespressif32-libs/esp32s3/qio_opi/include/stdio.h" shape : ellipse }
+edge: { sourcename: "task_main" targetname: "leaf" }
+edge: { sourcename: "task_main" targetname: "src/a.cpp:helper" }
+edge: { sourcename: "src/a.cpp:helper" targetname: "__indirect_call" }
+}

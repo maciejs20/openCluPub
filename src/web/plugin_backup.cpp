@@ -13,6 +13,7 @@
 #include "app/app_config.h"
 #include "bsp/board.h"
 #include "plugins/plugins.h"
+#include "plugin_text.h"
 #include "core/log.h"
 #include "core/psram.h"
 #include "grenton/grenton.h"
@@ -24,6 +25,14 @@ namespace
 
 constexpr const char *kTag = "api";
 
+// Logs the failed restore write of `path` and returns its Polish message (retry hint when retryable).
+const char *restore_write_error(const char *path, plugins::FileWriteResult r)
+{
+  LOGW(kTag, "restore: %s not written (%u)", path, static_cast<unsigned>(r));
+  return plugins::write_retryable(r) ? "zapis pliku wtyczki nie zdążył – spróbuj ponownie"
+                                     : "zapis pliku wtyczki nieudany";
+}
+
 // Writes `text` of `len` bytes to `path` through the cluplug task.  Returns nullptr or the message.
 const char *write(const char *path, const char *text, std::size_t len, supervisor::WdtRequestGuard &wdt)
 {
@@ -32,10 +41,7 @@ const char *write(const char *path, const char *text, std::size_t len, superviso
   {
     return nullptr;
   }
-  LOGW(kTag, "restore: %s not written (%u)", path, static_cast<unsigned>(r));
-  return r == plugins::FileWriteResult::Busy || r == plugins::FileWriteResult::Timeout
-             ? "zapis pliku wtyczki nie zdążył – spróbuj ponownie"
-             : "zapis pliku wtyczki nieudany";
+  return restore_write_error(path, r);
 }
 
 // Writes one plugin file document as member `key` of the open "plugins" object: `filled` false (an invalid saved
@@ -43,7 +49,7 @@ const char *write(const char *path, const char *text, std::size_t len, superviso
 // it out with a log entry naming `key`.
 void add_file(JsonReply &r, const char *key, const JsonDocument &file, bool filled, std::size_t cap)
 {
-  if (filled && measureJson(file) + 1 <= cap)
+  if (filled && plugins::json_fits(file, cap))
   {
     r.put_member(key, file);
   }
@@ -196,12 +202,19 @@ void plugin_backup_write(JsonReply &r)
 {
   r.open_object("plugins");
   add_board_files(r);
-  if (!add_mqtt(r))
+  // The MQTT and 1-Wire parts only with their plugins (G6: an absent feature's group is not stored as JSON).
+  if constexpr (plugins::kMqttChannels)
   {
-    r.close();
-    return;
+    if (!add_mqtt(r))
+    {
+      r.close();
+      return;
+    }
   }
-  add_onewire(r);
+  if constexpr (board::kFeatures.onewire)
+  {
+    add_onewire(r);
+  }
   const psram::Array<board_model::BusesConfig> buses = psram::make_array<board_model::BusesConfig>(1);
   if (!buses)
   {
@@ -220,7 +233,10 @@ void plugin_backup_write(JsonReply &r)
   {
     add_modbus(r);
   }
-  add_onewire_cal(r);
+  if constexpr (board::kFeatures.onewire)
+  {
+    add_onewire_cal(r);
+  }
   r.close();
 }
 
@@ -330,8 +346,9 @@ const char *buses_restore_check(JsonVariantConst buses, PluginRestore &out, char
     std::snprintf(field, field_cap, "plugins.buses.%s", r.field);
     return board_model::bus_error_text(r.error);
   }
-  // GATE identity (Z-551): a restore cannot turn the first RS485 bus off either.
-  if (grenton::gate_mode() && !board_model::rs485_first_enabled(out.buses))
+  // GATE MODBUS identity (Z-551): a restore cannot turn the first RS485 bus off either (no RS-485 in a gatealarm
+  // image).
+  if (grenton::kGateAvailable && grenton::gate_mode() && !board_model::rs485_first_enabled(out.buses))
   {
     std::snprintf(field, field_cap, "plugins.buses.rs485[0].enabled");
     return board_model::kGateRs485RequiredText;
@@ -344,7 +361,7 @@ const char *buses_restore_check(JsonVariantConst buses, PluginRestore &out, char
   {
     ow = out.onewire;
   }
-  else
+  else if constexpr (board::kFeatures.onewire)
   {
     plugins::onewire_config_saved(ow);
   }
@@ -472,45 +489,32 @@ const char *write_cal(const PluginRestore &r, char *text, supervisor::WdtRequest
   return err;
 }
 
-// Writes the restored Modbus file and hands it over; `restart` is set when the hand-over failed (the file applies
-// after a restart).  Returns nullptr or the Polish message.
-const char *write_modbus(const modbus_model::Config &config, JsonDocument &scratch, char *text,
-                         supervisor::WdtRequestGuard &wdt, bool &restart)
+// One restorable plugin file: its serialiser, path, text cap and the hand-over to the running plugin.
+template <typename Config> struct RestoreFile
 {
-  const std::size_t n =
-      modbus_model::write_config(config, board::kSpec.id, scratch, text, cfg::kModbusFileMaxBytes);
-  const char *err = n == 0 ? "zapis pliku wtyczki nieudany" : write(plugins::kModbusConfigPath, text, n, wdt);
-  if (err == nullptr && !plugins::note_modbus_config_saved(config))
-  {
-    restart = true;
-  }
-  return err;
-}
+  std::size_t (*serialize)(const Config &, const char *, JsonDocument &, char *, std::size_t);
+  const char *path;
+  std::size_t cap;
+  bool (*note)(const Config &);
+};
 
-// Writes the restored MQTT file and hands it over; `restart` is set when the hand-over failed (the file
-// applies after a restart).  Returns nullptr or the Polish message.
-const char *write_mqtt(const mqtt_model::Config &config, JsonDocument &scratch, char *text,
-                       supervisor::WdtRequestGuard &wdt, bool &restart)
-{
-  const std::size_t n =
-      mqtt_model::write_config(config, board::kSpec.id, scratch, text, cfg::kMqttFileMaxBytes);
-  const char *err = n == 0 ? "zapis pliku wtyczki nieudany" : write(plugins::kMqttConfigPath, text, n, wdt);
-  if (err == nullptr && !plugins::note_mqtt_config_saved(config))
-  {
-    restart = true;
-  }
-  return err;
-}
+constexpr RestoreFile<modbus_model::Config> kModbusFile{ modbus_model::write_config, plugins::kModbusConfigPath,
+                                                         cfg::kModbusFileMaxBytes, plugins::note_modbus_config_saved };
+constexpr RestoreFile<mqtt_model::Config> kMqttFile{ mqtt_model::write_config, plugins::kMqttConfigPath,
+                                                     cfg::kMqttFileMaxBytes, plugins::note_mqtt_config_saved };
+constexpr RestoreFile<onewire_model::Config> kOneWireFile{ onewire_model::write_config, plugins::kOneWireConfigPath,
+                                                           cfg::kCluPlugFileMaxBytes,
+                                                           plugins::note_onewire_config_saved };
 
-// Writes the restored 1-Wire file and hands it over; `restart` is set when the hand-over failed (the file
-// applies after a restart).  Returns nullptr or the Polish message.
-const char *write_onewire(const onewire_model::Config &config, JsonDocument &scratch, char *text,
-                          supervisor::WdtRequestGuard &wdt, bool &restart)
+// Writes the restored file of `config` as `file` describes and hands it over; `restart` is set when the hand-over
+// failed (the file applies after a restart).  Returns nullptr or the Polish message.
+template <typename Config>
+const char *write_restored(const RestoreFile<Config> &file, const Config &config, JsonDocument &scratch, char *text,
+                           supervisor::WdtRequestGuard &wdt, bool &restart)
 {
-  const std::size_t n =
-      onewire_model::write_config(config, board::kSpec.id, scratch, text, cfg::kCluPlugFileMaxBytes);
-  const char *err = n == 0 ? "zapis pliku wtyczki nieudany" : write(plugins::kOneWireConfigPath, text, n, wdt);
-  if (err == nullptr && !plugins::note_onewire_config_saved(config))
+  const std::size_t n = file.serialize(config, board::kSpec.id, scratch, text, file.cap);
+  const char *err = n == 0 ? "zapis pliku wtyczki nieudany" : write(file.path, text, n, wdt);
+  if (err == nullptr && !file.note(config))
   {
     restart = true;
   }
@@ -532,10 +536,7 @@ const char *write_buses(const board_model::BusesConfig &next, char *text, superv
   const plugins::FileWriteResult r = write_bus_files(saved, next, text, path, sizeof path, wdt);
   if (r != plugins::FileWriteResult::Ok)
   {
-    LOGW(kTag, "restore: %s not written (%u)", path, static_cast<unsigned>(r));
-    return r == plugins::FileWriteResult::Busy || r == plugins::FileWriteResult::Timeout
-               ? "zapis pliku wtyczki nie zdążył – spróbuj ponownie"
-               : "zapis pliku wtyczki nieudany";
+    return restore_write_error(path, r);
   }
   if (!plugins::note_buses_saved(next))
   {
@@ -550,10 +551,17 @@ const char *write_buses(const board_model::BusesConfig &next, char *text, superv
 const char *write_slow_plugins(const PluginRestore &r, JsonDocument &scratch, char *text,
                                supervisor::WdtRequestGuard &wdt, bool &restart)
 {
-  const char *err = r.mqtt_changed ? write_mqtt(r.mqtt, scratch, text, wdt, restart) : nullptr;
-  if (err == nullptr && r.onewire_changed)
+  const char *err = nullptr;
+  if constexpr (plugins::kMqttChannels)
   {
-    err = write_onewire(r.onewire, scratch, text, wdt, restart);
+    err = r.mqtt_changed ? write_restored(kMqttFile, r.mqtt, scratch, text, wdt, restart) : nullptr;
+  }
+  if constexpr (board::kFeatures.onewire)
+  {
+    if (err == nullptr && r.onewire_changed)
+    {
+      err = write_restored(kOneWireFile, r.onewire, scratch, text, wdt, restart);
+    }
   }
   if (err == nullptr && r.buses_changed)
   {
@@ -563,12 +571,15 @@ const char *write_slow_plugins(const PluginRestore &r, JsonDocument &scratch, ch
   {
     if (err == nullptr && r.modbus_changed)
     {
-      err = write_modbus(r.modbus, scratch, text, wdt, restart);
+      err = write_restored(kModbusFile, r.modbus, scratch, text, wdt, restart);
     }
   }
-  if (err == nullptr && r.cal_changed)
+  if constexpr (board::kFeatures.onewire)
   {
-    err = write_cal(r, text, wdt);
+    if (err == nullptr && r.cal_changed)
+    {
+      err = write_cal(r, text, wdt);
+    }
   }
   return err;
 }
@@ -628,14 +639,26 @@ const char *plugin_restore_check(JsonVariantConst plugins, PluginRestore &out, c
     }
     out.esp32_changed = !plugins::esp32_config_equal(plugins::esp32_config_saved(), out.esp32);
   }
-  const char *err = mqtt_restore_check(plugins["mqtt"], out, field, field_cap);
-  err = err != nullptr ? err : onewire_restore_check(plugins["onewire"], out, field, field_cap);
+  // The MQTT, 1-Wire and correction parts only with their plugins; without them those keys are ignored (G6).
+  const char *err = nullptr;
+  if constexpr (plugins::kMqttChannels)
+  {
+    err = mqtt_restore_check(plugins["mqtt"], out, field, field_cap);
+  }
+  if constexpr (board::kFeatures.onewire)
+  {
+    err = err != nullptr ? err : onewire_restore_check(plugins["onewire"], out, field, field_cap);
+  }
   err = err != nullptr ? err : buses_restore_check(plugins["buses"], out, field, field_cap);
   if constexpr (board::kFeatures.rs485 && board::kFeatures.modbus)
   {
     err = err != nullptr ? err : modbus_restore_check(plugins["modbus"], out, field, field_cap);
   }
-  return err != nullptr ? err : cal_restore_check(plugins["onewire_cal"], out, field, field_cap);
+  if constexpr (board::kFeatures.onewire)
+  {
+    err = err != nullptr ? err : cal_restore_check(plugins["onewire_cal"], out, field, field_cap);
+  }
+  return err;
 }
 
 // Unchanged files are not written.  The board modes are recorded as saved (they apply after the

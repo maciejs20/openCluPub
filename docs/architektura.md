@@ -1,7 +1,7 @@
 # Architektura firmware
 
-Dokument opisuje budowę firmware openClu 1.13.2: układ katalogów, zadania i rdzenie, komunikację między zadaniami,
-kolejność startu, mechanizmy niezawodności, pamięć oraz zasady budowania obrazów dla różnych płytek.
+Dokument opisuje budowę firmware openClu (stan na 1.20.1): układ katalogów, zadania i rdzenie, komunikację między
+zadaniami, kolejność startu, mechanizmy niezawodności, pamięć oraz zasady budowania obrazów dla różnych płytek.
 
 Kilka stałych identyfikatorów zachowało dawną nazwę produktu „panel”: przestrzeń NVS `panel_boot`, identyfikator
 produktu `panel`, ciasteczko `panelSession` i znacznik pakietu SDK `panel.<n>`.
@@ -28,48 +28,59 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 ├── lib/                      logika bez sprzętu, pogrupowana obszarami: lib/<obszar>/<biblioteka>/
 │   ├── vendor/lua/           niezmienione źródła Lua 5.3.6
 │   ├── core/                 board_spec (typy opisu płytki, walidacja, kontrole startowe, plan stosów, JSON stanu
-│   │                         płytki), settings_model (model ustawień), crash_parts (listy części do eskalacji
-│   │                         awarii), core_seq_copy (kopia z licznikiem sekwencji), core_retry_gate
+│   │                         płytki), settings_model (settings model, settings_keys.h), core_crash_parts
+│   │                         (crash escalation part lists; name kept for the espPlatform contract), core_route_count
+│   │                         (HTTP route count of the image, R-3); core_seq_copy and
+│   │                         core_retry_gate come from espPlatform since 0.39.0
 │   ├── power/                power_policy (automat Active / ScreenOff / DeepSleep)
-│   ├── net/                  net_connect_queue (sloty zleceń connect() dla zadania net)
 │   ├── ui/                   grenton_screen, status_text, screen_capture, touch_replay, frame_stats, ui_lvgl_pool,
-│   │                         ui_display_state, log_repeat, oled_service_view
-│   ├── diag/                 selftest_plan
+│   │                         ui_display_state, log_repeat
+│   ├── diag/                 diag_selftest_plan, diag_health_eval (/health/ready verdict), diag_oled_service_view
 │   ├── assets/               asset_image (partycja assets: nagłówek, tabela wpisów, CRC32)
-│   ├── clu/                  grenton_runtime (host Lua, katalog klas), clu_objects, clu_registry, object_table,
-│   │                         grenton_task_loop, clu_emergency, openclu_start, clu_number, clu_lua_compat,
-│   │                         clu_lua_stack_guard, clu_volume_owner, gate_objects (obiekty CLU_GATE_MODBUS),
+│   ├── clu/                  grenton_runtime (host Lua, katalog klas), clu_objects, clu_registry, clu_builtin
+│   │                         (klasy wbudowane CLU_ZWAVE_2), object_table,
+│   │                         grenton_task_loop, clu_emergency, clu_start, clu_number, clu_lua_compat,
+│   │                         clu_lua_stack_guard, clu_volume_owner, gate_objects (obiekt CLU i Timer GATE),
+│   │                         clu_gate_modbus_objects (Modbus classes of CLU_GATE_MODBUS),
+│   │                         clu_gate_alarm_objects (Satel and Jablotron classes of CLU_GATE_ALARM),
+│   │                         clu_gate_alarm_bridge (GATE ALARM object model to MQTT slot bridge),
+│   │                         clu_bewave_map (beWave object map of GATE ALARM),
 │   │                         clu_engine_core (wspólny rdzeń obu silników, bez Lua), clu_static_script
 │   │                         i clu_static_engine (silnik statyczny), clu_xml_tables (tabele z XML Object Managera)
 │   ├── proto/                grenton_proto (ramki, szyfrowanie, klucze, deskryptory), grenton_ip, tftp_server,
 │   │                         telnet_log (port 23), telnet_shell (polecenia portu 24), modbus_rtu (master, slave,
-│   │                         TCP), mfs_name (reguła długich nazw plików MFS)
+│   │                         TCP), proto_mfs_name (MFS long file name rule)
 │   ├── modules/              grenton_devices (devices.json), button_timing, din_module_filter, value_events,
 │   │                         module_logic (zachowanie obiektów modułów bez Lua), modules_objects (adaptery Lua)
 │   ├── smartpanel/           smartpanel_{button,page,panel,sensor,snap} (model), smartpanel_objects (klasy CLU),
 │   │                         smartpanel_oled, smartpanel_ui, smartpanel_background, smartpanel_skins
 │   ├── plugins/              plugins_model (pliki płytki i magistral, przydział zasobów, model PCF857x, wartość
-│   │                         ADC, reguła wyjść), mqtt_model, mqtt_text, onewire_model, modbus_model
+│   │                         ADC, reguła wyjść), mqtt_model, mqtt_text, onewire_model, modbus_model,
+│   │                         plugins_mqtt_slots (last received MQTT state slots of GATE ALARM)
 │   └── tfbus/                tfbus_link, tfbus_guard, tfbus_stats, tfbus_status, tfbus_handoff, tfbus_smartpanel
 ├── scripts/
 │   ├── build/                check_platform.py, platform_state.py, platform_absent.ini, project_config.py,
-│   │                         features.py, build_assets.py, check_glyphs.py, stack_budget.py i ich testy
-│   ├── gen/                  generatory: ui_fonts, clu_tables, board_docs, smartpanel_{oled_fonts,icons,skins},
-│   │                         open_panel_icons, skin_textures
-│   ├── provision/            ow_calibration.py (wgranie tabeli korekty termometrów 1-Wire przez API)
-│   ├── web/                  dane podglądu strony WWW i jej kontrole
-│   ├── dev/                  install_ccache.sh
+│   │                         features.py, build_assets.py, check_glyphs.py, stack_budget.py
+│   ├── gen/                  generators: ui_fonts, clu_tables, board_docs, smartpanel_{oled_fonts,icons,skins},
+│   │                         open_panel_icons, skin_textures, fault_catalog_doc
+│   ├── test/                 script_selftests.sh (self-tests of checkers and generators), settings_limits.py,
+│   │                         web/ (web page preview data and its checks)
+│   ├── dev/                  install_ccache.sh, platform_use.sh, cloud_session_start.sh,
+│   │                         preview_routes.py; provision/ (ow_calibration.py: 1-Wire correction table via the API)
+│   ├── flash/                flash_mac.sh (operator flashing from the Mac)
 │   └── git-hooks/            pre-commit, pre-push
 ├── tools/
+│   ├── fw-analysis/          analysis of the original module firmware (decompile_module.sh, names.tsv)
 │   ├── grenton-sim/          symulator i sonda Object Managera (Node.js)
 │   ├── psram-probe/          próba PSRAM
 │   ├── tfbus-master/         master TF-Bus do testów
-│   └── tfbus-sniff/          podsłuch i dekoder ramek TF-Bus
+│   └── tfbus-sniff/          decoder of stored TF-Bus captures and test-vector generator (name kept)
 ├── src/
 │   ├── main.cpp              tylko setup()/loop() → app
 │   ├── app/                  kolejność startu, pętla, stałe (app_config.h), listy dla platformy (platform_lists.h)
 │   ├── assets/               partycja assets: mapowanie, kontrola, czcionki (smartpanel/), zapis obrazu (update/)
-│   ├── core/                 config_store (ustawienia w NVS), board_status, file_close, uptime.h
+│   ├── core/                 config_store (ustawienia w NVS), board_status (file_close, uptime.h w espPlatform),
+│   │                         product_switch_product.h (product id of the cross-product switch)
 │   ├── bsp/                  sprzęt płytki: bsp, i2c_bus oraz po jednym sterowniku na katalog:
 │   │   │                     ch422g/, gt911/, display/, onewire_bus/, pcf85063/, ds3231/, ssd1306/
 │   │   └── boards/           board_select.h; katalog na płytkę (board_spec.h + board.ini): waveshare_s3_lcd43/,
@@ -83,15 +94,19 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 │   │   ├── proto/            udp/ (obsługa ramek), tcp/ (kanał TCP 2001, łącze QoS), telnet/, crypto/, keys/
 │   │   ├── modules/          catalog.cpp (devices.json), names/ (nazwy elementów)
 │   │   ├── script/           silnik Lua: start, load, loop, req, remote, status; clu/, modules/, shell/ (port 24),
-│   │   │                     gate/ (tożsamość GATE, Modbus RTU i TCP), smartpanel/
+│   │   │                     gate/ (GATE identity, Modbus RTU, Modbus TCP sockets), gate_alarm/ (GATE ALARM
+│   │   │                     identity and runtime), smartpanel/; the Modbus TCP sockets (gate/gate_modbus_tcp.cpp)
+│   │   │                     and the shell sendto socket (shell/shell_sendto.cpp) live here because they are Lua
+│   │   │                     glue dropped together with the Lua entry (scripts/build/features.py)
 │   │   ├── lite/             silnik statyczny (obrazy bez Lua)
-│   │   ├── smartpanel/       wejście i stan SmartPanelu po stronie emulacji
+│   │   ├── smartpanel/       SmartPanel input and state on the emulation side; smartpanel_api.h = public
+│   │   │                     SmartPanel API for ui
 │   │   └── internal/         wspólny stan obu silników (runtime.h)
 │   ├── plugins/              wtyczki: esp32/, mqtt/, onewire/, pcf857x/, rs485/, modbus/; host/ (zadania cluplug
 │   │                         i cluio, pliki wtyczek)
 │   ├── tfbus/                obraz „moduł TF-Bus”: UART, zadanie, stan; smartpanel/, store/
 │   ├── ui/                   LVGL: port, motyw, czcionki (fonts/); service/ (ekran serwisowy), smartpanel/
-│   └── diag/                 autotest (WWW i ekran), oled_service/
+│   └── diag/                 self-test (web and screen, selftest.h), oled_service/ (OLED service view)
 ├── test/
 │   ├── native/<obszar>/      testy logiki lib/ na komputerze (Unity), w układzie lib/<obszar>/
 │   ├── board/                testy sprzętowe na płytce (Unity)
@@ -168,7 +183,15 @@ modułu TF-Bus używa tylko `tfbus_hold.h`), `platform/web/js/{util,shell,log,ot
 `platform/partitions/16mb_ota*.csv`, `platform/sdk`, `platform/scripts/{build,test,flash,web}`,
 `platform/platformio_common.ini`.
 
-W produkcie zostają: `lib/core/{board_spec,crash_parts,settings_model}`, `lib/net/net_connect_queue`,
+Shared helpers of espPlatform 0.39.0 (contract section 30) replace the product copies: UTF-8 checks of MQTT texts
+(`core_text`), hex digits, digit strings and the Lua blank set (`core_text`), wrapping millisecond compares
+(`ms_clock::reached`), the NVS handle and namespace erase (`core_nvs`), the security headers of the screen preview,
+the temp-file replace of the CLU store and the GATE ALARM map (`file_replace`) and the CRC-32 of the CLU storage and
+object settings (`core_crc`). Kept in the product because they differ: IPv4 words in host order (first octet in the
+high byte) and parsers that accept leading zeros, cuts of possibly invalid UTF-8 seen by the CLU or the screen, the
+asset image CRC (table, speed), blank sets other than the ASCII one, unsigned age checks.
+
+W produkcie zostają: `lib/core/{board_spec,crash_parts,settings_model}`,
 `src/core/{config_store,board_status}.*`, `src/net/{volatile_bind,connect_requests,product_*}.*`, pliki `src/web`
 produktu oraz `scripts/build/{project_config,features,build_assets,check_glyphs,stack_budget}.py`.
 
@@ -203,16 +226,17 @@ obszarami (żaden `#include` nie podaje obszaru). Nowe biblioteki nazywa się `<
 | core | dziennik, nadzór, model ustawień i NVS, informacje o kompilacji, system plików, rejestr pamięci, opis płytki | `lib/core/`, `platform/lib/core/` |
 | power | reguły i zarządca zasilania | `lib/power/` |
 | net | łącze (Wi-Fi, Ethernet), punkt dostępowy, tryb serwisowy, SNTP, adres IP, skan sieci | `lib/net/`, `platform/lib/net/` |
-| web | serwer HTTP, API, OTA, logowanie, strona | `platform/lib/web/` |
-| ui | ekran serwisowy LVGL, motyw, czcionki, zrzut ekranu, odtwarzanie dotyku, statystyki klatek | `lib/ui/` |
-| diag | autotest | `lib/diag/` |
+| web | HTTP server, API, OTA, login, page (shared); product routes, health verdict caller, plugin JSON, board page in `src/web/` | `platform/lib/web/`, `src/web/` |
+| ui | LVGL service screen, theme, fonts, screen capture, touch replay, frame statistics, display state (`ui_display_state`), repeated-log filter (`log_repeat`), LVGL pool | `lib/ui/` |
+| diag | self-test plan, /health/ready verdict (`diag_health_eval`), OLED service view (`diag_oled_service_view`) | `lib/diag/` |
 | assets | partycja assets | `lib/assets/` |
-| clu | środowisko Lua, katalog klas, obiekty CLU, pamięć obiektów, pętla zadania, tryb awaryjny, silnik statyczny, wspólny rdzeń silników | `lib/clu/` |
+| clu | środowisko Lua, katalog klas, obiekty CLU, pamięć obiektów, pętla zadania, tryb awaryjny, silnik statyczny, wspólny rdzeń silników, zestaw klas CLU_ZWAVE_2 (`clu_builtin`), klasy Modbus GATE MODBUS (`clu_gate_modbus_objects`); GATE ALARM: see its own row | `lib/clu/` |
 | proto | ramki UDP, szyfrowanie i klucze, deskryptory, nadanie IP, TFTP, telnet 23 i 24, Modbus | `lib/proto/` |
 | modules | emulacja modułów TF-Bus i 1-Wire: lista modułów, DIN8, porty wartości, czasy przycisków | `lib/modules/` |
 | smartpanel | `SMART_PANEL_FM_4`: obiekty, model, migawka, renderer OLED, skórki, tło | `lib/smartpanel/` |
 | plugins | wtyczki: konfiguracja płytki i magistral, ESP32, MQTT, 1-Wire, PCF857x i własne I2C, RS485, kanały Modbus | `lib/plugins/` |
 | tfbus | openClu jako jeden moduł TF-Bus: ramki, reguły łącza, strażnik nadawania, statystyki, stan, model `SMART_PANEL_FM_4` | `lib/tfbus/` |
+| GATE ALARM (split) | clu = object model: `clu_gate_alarm_objects` (Satel classes, Jablotron stubs), `clu_bewave_map`, `clu_gate_alarm_bridge`; plugins = MQTT transport: `plugins_mqtt_slots` | `lib/clu/`, `lib/plugins/` |
 | vendor | niezmieniony kod obcy (Lua 5.3.6) | `lib/vendor/` |
 
 Wspólne `support/` i `fixtures/` testów natywnych leżą bezpośrednio w `test/native/`.
@@ -220,25 +244,37 @@ Wspólne `support/` i `fixtures/` testów natywnych leżą bezpośrednio w `test
 ## Warstwy i zależności
 
 ```
-           app  (kolejność startu, pętla)
+           app  (start order, loop)
             │
-   ┌────────┬────────┼─────────┬─────────┬────────┬──────────┐
-   ui      web     net      power     diag    grenton   plugins      moduły funkcjonalne
-   │        │       │         │         │        │          │
-   └────────┴───────┴────┬────┴─────────┴────────┴──────────┘
-                core  (dziennik, nadzór, config_store)           usługi wspólne
+   ┌──────┬──────┬───────┬───────┬───────┬─────────┬─────────┬───────┬────────┐
+   ui    web    net    power    diag   grenton   plugins   tfbus   assets      feature modules
+   │      │      │       │       │       │         │         │       │
+   └──────┴──────┴───────┴───┬───┴───────┴─────────┴─────────┴───────┘
+                core  (log, supervisor, config_store)            shared services
                  │
-                bsp   (board, i2c_bus, onewire_bus; ch422g, gt911, display tylko na płytce z ekranem)   sprzęt
+                bsp   (board, i2c_bus, onewire_bus; ch422g, gt911, display only on a board with a screen)   hardware
                  │
-                lib/  (czysta logika, bez Arduino/IDF)
+                lib/  (pure logic, no Arduino/IDF)
 ```
 
-Zasady:
+Rules:
 
-- zależności idą tylko w dół; `bsp` nie zna `ui`, `core` nie zna modułów funkcjonalnych,
-- wyjątki są jawne i wąskie: `power` woła `ui::set_active()` i `net::shutdown()` (wykonuje decyzję o uśpieniu),
-  `web` woła API modułów, którymi steruje,
-- logika, którą da się oddzielić od sprzętu, trafia do `lib/` i ma testy natywne.
+- dependencies go only downwards; `bsp` does not know `ui`, `core` does not know the feature modules,
+- `bsp` and `core` read tuning values `cfg::` from `app/app_config.h` (the single tuning source): `bsp`
+  in `bsp.cpp`, `i2c_bus.cpp`, `display/display.h`; `core` in `config_store.cpp` (settings lock wait); both are
+  recorded in the file headers,
+- allowed upward calls of `power` (it carries out the sleep decision): `ui::set_active()`, `ui::stop_display()`,
+  `net::shutdown()`, `plugins::shutdown()`, `net::set_power_save()`,
+- sideways calls between feature modules, only through public headers: `grenton` → `plugins`
+  (`plugins::gate_take*` in GATE ALARM, `plugins::gate_session` in GATE MODBUS), `plugins` → `grenton`
+  (`grenton::post_port_*`), `grenton` → `ui` (`ui::background_status()`), `ui` → `grenton`
+  (`grenton/smartpanel/smartpanel_api.h`), `grenton` → `power_manager::set_grenton_inhibit`, `ui` →
+  `power_manager::note_activity`, `plugins` → `power_manager::backlight_channel_update`; `web` calls the API of the
+  modules it controls,
+- each feature has one public header `<feature>.h`; allowed extra public headers: `grenton` (`screen_input.h`,
+  `engine.h`, `smartpanel/smartpanel_api.h`, `smartpanel/smartpanel_status.h`), `assets` (`assets_status.h`,
+  `assets_update.h`), `diag` (`selftest.h`, `oled_service/oled_service.h`),
+- logic that can be separated from the hardware goes to `lib/` and has native tests.
 
 ## Zegar procesora
 
@@ -273,6 +309,7 @@ Tabela dla `waveshare-s3-lcd43-n16r8`. DevKitC, RS485-CAN i KC868-A2v3 mają to 
 | `clu` | 0 z ekranem, 1 bez | 2 | 24576 B, PSRAM | emulacja CLU: UDP, TFTP, silnik Lua |
 | `cluplug` | 0 | 6 (długie prace 1) | 6144 B, PSRAM | wtyczki szybkie: piny ESP32, ADC, podświetlenie, PCF857x i własne I2C; zapis plików wtyczek |
 | `cluio` | 0 | 1 | 6144 B, PSRAM | wtyczki wolne: MQTT, 1-Wire, RS485, kanały Modbus |
+| `mqttio` | 0 | 1 | 6144 B, PSRAM | tylko obraz modułu TF-Bus (od 1.23.0): sesja z brokerem MQTT dla powiadomień (`plugins/mqtt/notify_link.cpp`), bez `connect()` na stosie (Z-878) |
 | `logcon` (w nadzorze `log`) | 0 | 1 | 4096 B, PSRAM | konsola dziennika; tylko gdy płytka ma konsolę |
 | `httpd` | 0 | 5 | 8192 B, wewnętrzny | serwer WWW, API, OTA, WebSocket |
 | `mqtt_task` | dowolny | 1 | 6144 B, wewnętrzny | klient esp-mqtt, gdy MQTT działa; bez watchdoga |
@@ -395,6 +432,17 @@ tym, jak hasło jest ustawione i łącze działa. Podłączony klient nie przed�
 Reguła: interfejsów API Wi-Fi, Ethernetu i esp_netif używa tylko zadanie `net`. Funkcje zwrotne sterowników
 ustawiają wyłącznie zmienne atomowe.
 
+### Punkt dostępowy konfiguracji i kreator sieci (1.17.0)
+
+Przed startem punktu dostępowego zadanie `net` skanuje kanały i wybiera najmniej zajęty z 1, 6 i 11
+(`cfg::kApChannelSurvey`); ten skan wypełnia mapę punktów dostępowych w PSRAM (`cfg::kApMapSize`, 0 na płytce bez
+PSRAM), z której w czasie pracy punktu dostępowego odpowiada `/api/wifi/scan`. Kreator sieci (espPlatform, trasy
+`/api/wifi/setup`, tylko na płytce z Wi-Fi) prowadzi próbę połączenia w zadaniu `net`; po udanej próbie pętla
+aplikacji (`web::wifi_setup_step()`) zleca zadaniu `httpd` zapis przez `web::wifi_setup_commit()` →
+`config_store::store_wifi_setup()` (sieć, hasło, tryb adresu `clu`, bez powiadamiania słuchaczy, bo zadanie `net`
+już używa tych danych), potem restart `wifi_setup`. Statystyka klientów punktu dostępowego co
+`cfg::kApStatsPeriodMs` trafia do dziennika.
+
 ### Ponowne łączenie Wi-Fi
 
 Automatyczne ponowne łączenie Arduino jest wyłączone (`cfg::kWifiReconnectByScan`). Po utracie łącza, nieudanej
@@ -417,6 +465,44 @@ Gdy funkcja jest włączona, zadanie `net` prowadzi harmonogram rejestracji (`po
 wymianę przekazuje zadaniu `portal` jako jedno zlecenie przez atomową fazę w SRAM (Idle → Queued → Done → Idle).
 Wynik odbiera przy następnym przebiegu migawki. Czeka tylko zadanie `portal`; zadanie `net`, Object Manager,
 port 24, MQTT, serwer WWW, emulacja CLU i ekran nie czekają na hosta portalu.
+
+### Fault notifier (1.23.0)
+
+The shared espPlatform notifier (`platform/docs/contract.md` §31) on every class except LITE (feature `notify`,
+operator 2026-11-25: its worst-case internal RAM peak, about 50 KB, does not fit the about 54 KB free; figures in
+`test/native/diag/test_notify_limits`). Files: `src/notify/notify_product.h` (product data: image catalogue from
+`src/diag/board_catalog.h`, Polish texts, keys, routes, paths, board limits), `src/notify/notify_glue.{h,cpp}`
+(`collect()` copies the fault snapshot into a heap block and converts it with `faults::to_notify()` of
+`lib/diag/diag_faults`; `zone_rule()` reads the stored time zone after a time settings change; `clock_set()`; the
+thin start and health calls), the runtime and routes in `platform/src/notify/` and `platform/src/web/api_notify.cpp`.
+`notify_glue::start()` loads the settings in `setup()` after the file system, before the plugins and the tfbus task.
+Owner task: `cluio` (core 0, priority 1; PSRAM stack on S3: no TCP `connect()` there, esp-mqtt connects in its own
+internal-stack `mqtt_task`; LittleFS writes of the state file are allowed). Both MQTT session users (`mqtt_plugin.cpp`
+on full images, `mqtt_gate.cpp` on gatealarm) call `notify_port::pass()` at the end of every step, also while MQTT is
+off (`mqtt_enabled` false: warning `mqttOff`); the pass is marked with the watchdog stage `notify_pass`.
+`src/notify/notify_port.cpp` (features.py entry `notify_mqtt`) holds the `notify::Port` over the plugin client and
+the pass: it takes a waiting answer (`notify::on_answer`), after every connect and every settings generation change
+brings the answer subscription in step (`mqtt_model::subscription_action`: subscribe, unsubscribe + subscribe or
+unsubscribe, QoS 1, before any notifier message), then calls `notify::pass(port, nullptr, mqtt_enabled, connected)`.
+MQTT client additions (`plugins/mqtt/mqtt_client`): `publish_qos1()` returns the esp-mqtt message id; the handler
+stores the id of every `MQTT_EVENT_PUBLISHED` in a PUBACK ring of `cfg::kMqttAckSlots` (8) atomic ids in internal RAM
+(`mqtt_model::AckSet`, writer client task, reader cluio, store/load only), read by `acked()`; a message on the answer
+topic is copied, before the gatealarm data sink and the event queue, into a one-message answer slot of
+`cfg::kNotifyAnswerMax` (400 B, PSRAM first, allocated in `start()`, freed in `stop()`) under a mutex the handler only
+tries (0 ticks); a full slot, a busy lock, a longer or split answer is dropped and counted (`dropped_answers()`).
+Without the feature
+directories and the libraries `notify_api`, `notify_service`, `notify_transport`, `notify_https` are left out
+(`scripts/build/features.py`, `lib_ignore`) and the page scripts are not embedded.
+
+Data flow (1.24.0): the app loop writes the fault snapshot (`src/diag/faults.h`, every `cfg::kFaultsPeriodMs`) →
+the notifier pass in the owner task calls `notify_glue::collect()` (snapshot copy → `notify::Fault` list) → the
+policy of `platform/lib/notify/notify_policy` (selection, allowed hours, gather window, repeat, daily caps, length
+budget) → the MQTT port (`notify_port.cpp`, QoS 1 on `<prefix>/notify`, optional answer on `<prefix>/notify/result`)
+→ the broker. Owner task per class: `cluio` on full and gatealarm images, `mqttio` on the TF-Bus module image (its
+own broker session for notifications only, `plugins/mqtt/notify_link.cpp`, 1.23.0). Page (1.24.0): the shared
+`js/notify_view.js` and `js/notify_page.js` of espPlatform draw section „Powiadomienia”; `web/js/notify_help.js`
+mounts it, adds the field help and the navigation badge; the overview shows `/api/status` → `notifyWarnings` as one
+attention line. LITE: none of this is in the image (no routes, files, task work or page scripts).
 
 ### Pozostałe reguły
 
@@ -544,7 +630,7 @@ potem wysyłka) → przeglądarka (rozpakowanie, PNG). Format opisuje `docs/api.
   każdej ścieżce błędu) przywraca `Idle` jeszcze przed wysyłką.
 - **Wysyłka.** Nagłówek i kod idą z migawki porcjami `cfg::kScreenSendChunkBytes` (`httpd_resp_send_chunk`, limit
   każdej porcji `cfg::kHttpSendTimeoutS`), z karmieniem watchdoga zapytania (`WdtRequestGuard`) po każdej porcji
-  i limitem całości `cfg::kScreenSendMaxMs`. Atrapa do sprawdzenia: `scripts/web/web_screen_check.py`.
+  i limitem całości `cfg::kScreenSendMaxMs`. Atrapa do sprawdzenia: `scripts/test/web/web_screen_check.py`.
 - **Blokady.** Nie ma muteksów, tylko zmienne atomowe w SRAM (compare-exchange nie działa na PSRAM). Logika
   (nagłówek, kod długości serii, plan porcji, ETag, `If-None-Match`, stan ekranu, decyzja o wstrzymaniu klatki)
   jest w `lib/ui/screen_capture` z testami natywnymi.
@@ -623,7 +709,7 @@ w `docs/stack-audit.md`.
 - **Winowajca.** Po resecie watchdoga zadań – nazwa, którą złapało przerwanie watchdoga. Po panic – zadanie
   z podsumowania zrzutu pamięci (`esp_core_dump_get_summary`, `exc_task`). Ostatnie słowo obrazu zrzutu (jego
   CRC32) jest trzymane w nagłówku RTC: ta sama suma przy następnej awarii oznacza stary zrzut i nieznane zadanie.
-- **Zadanie → część** (`lib/core/crash_parts`): `clu`, `tfbus` → Grenton; `cluplug`, `cluio`, `mqtt_task` →
+- **Zadanie → część** (`lib/core/core_crash_parts`): `clu`, `tfbus` → Grenton; `cluplug`, `cluio`, `mqtt_task` →
   wtyczki; `ui` → interfejs; `httpd` i użytkownicy `http_*` → WWW; `net`, `portal`, `tiT`, `sys_evt`, `wifi`,
   `arduino_events` → sieć; `loopTask` przed `setup_done()` → start; wszystko inne → nieznana.
 - **Nagłówek RTC** (chroniony CRC, `kVersion` 10): `crash_streak`, `crash_by[część]`, `sw_restart_streak`
@@ -656,7 +742,7 @@ w `docs/stack-audit.md`.
 
 Wspólny kod nadzoru i gniazd rozwija listy, które dostarcza produkt, każdą w całości, w
 `src/app/platform_lists.h`: zadania z priorytetem, etapy, przyczyny restartu z klasą eskalacji i usługi gniazd
-z planowanym maksimum (typy wyliczeniowe w `core/supervisor_lists.h` i `core/sockets.h`). `lib/core/crash_parts`
+z planowanym maksimum (typy wyliczeniowe w `core/supervisor_lists.h` i `core/sockets.h`). `lib/core/core_crash_parts`
 (części, tabela zadań, co można pominąć, restarty błędu produktu) jest dołączane po nazwie przez
 `crash_escalation`. Nie ma listy bazowej i listy produktu, bo numery są trzymane w pamięci RTC, a wartości bazowe
 i produktowe się przeplatają. `test_platform_lists` zawiera dosłowną tabelę numerów i nazw. `RtcDiag::crash_by`
@@ -667,7 +753,7 @@ w czasie działania. Zaczep potrzebny przed `setup()` działa, a brakujący jest
 
 - **Dane** w `src/app/app_config.h`: `cfg::kFsDirs`, `cfg::kBootMarkNvsNamespace`, `cfg::kBootMarkFsPath`,
   `cfg::kRtcDiagMagic` (różne dla produktów: przyczyna restartu w nagłówku RTC jest czytana przed sprawdzeniem
-  skrótu obrazu). `lib/core/crash_parts` wymienia też trasy minimalnego trybu WWW.
+  skrótu obrazu). `lib/core/core_crash_parts` wymienia też trasy minimalnego trybu WWW.
 - **Zaczepy czasu łączenia**: `platform/src/web/hooks.h` deklaruje `upload_progress`, `upload_finished`,
   `upload_inhibit_sleep`, `memory_extra_pool`, `memory_extra_objects`, a `src/web/product_hooks.cpp` je definiuje.
   `web::register_all_routes` (`src/web/routes_product.cpp`) rejestruje każdą trasę w kolejności produktu,
@@ -746,7 +832,8 @@ przekazują swoje `connect()` zadaniu `net`: łącze QoS (`src/grenton/proto/tcp
 przez `net::request_connect()`, śledzą je przez `net::connect_progress()`, a potem obserwują samo gniazdo.
 
 **Zlecenia `connect()` dla zadania `net`.** `src/net/connect_requests.cpp` (API w `connect_requests.h`) używa
-slotów z `lib/net/net_connect_queue` (`cfg::kNetConnectQueueMax` = 6: łącze QoS, po jednym na gniazdo klienta
+slotów z `platform/lib/net/net_connect_queue` (espPlatform 0.39.0; `cfg::kNetConnectQueueMax` = 6: łącze QoS, po jednym
+na gniazdo klienta
 Modbus TCP i jeden trzymany przez zlecenie zwolnione w trakcie łączenia). Slot to jedno słowo atomowe (generacja
 i stan: Free → Filling → Queued → Running → Started/Failed → Free; Queued → Free i Running → Abandoned przy
 zwolnieniu), statyczne w pamięci wewnętrznej. `request_connect()` budzi zadanie `net` powiadomieniem; między
@@ -763,7 +850,7 @@ odczyt-modyfikacja-zapis, które nie mogą być w PSRAM); wynik skanu sieci; ka�
 Kopia ustawień w `config_store` jest blokiem sterty: `init()` przydziela ją raz, najpierw z PSRAM, a z pamięci
 wewnętrznej tylko wtedy, gdy PSRAM nie ma bloku. Bez pamięci czytelnicy dostają ustawienia domyślne firmware,
 a zapis jest odrzucany. Pisarze zmieniają kopię pod muteksem ustawień z licznikiem sekwencji
-(`lib/core/core_seq_copy`, licznik w pamięci wewnętrznej). Czytelnik, któremu skończył się czas czekania na
+(`platform/lib/core/core_seq_copy`, licznik w pamięci wewnętrznej). Czytelnik, któremu skończył się czas czekania na
 blokadę, dostaje przez licznik ostatnią zatwierdzoną kopię, nigdy porwaną.
 
 **Dlaczego stos w PSRAM jest bezpieczny dla przeniesionych zadań:**
@@ -888,21 +975,25 @@ aplikacji, tablica partycji). Niektóre płytki mają też środowisko `-ota` (w
 
 ### Klasy obrazu
 
-Płytka może oferować klasy `full` (emulacja CLU z silnikiem Lua), `lite` (emulacja CLU z silnikiem statycznym)
-i `tfbus` (openClu jako jeden moduł TF-Bus, bez emulacji CLU). Płytka bez PSRAM oferuje tylko `lite` i `tfbus`.
+Płytka może oferować klasy `full` (emulacja CLU z silnikiem Lua), `lite` (emulacja CLU z silnikiem statycznym),
+`tfbus` (openClu jako jeden moduł TF-Bus, bez emulacji CLU) i `gatealarm` (bramka alarmowa CLU_GATE_ALARM z silnikiem
+Lua, bez modułów TF-Bus, od 1.20.0, `docs/gate-alarm/alarm.md` 9.1). Płytka bez PSRAM oferuje tylko `lite`
+i `tfbus`.
 
 Opis płytki zapisuje fakty wspólne raz (`BoardDef kBoard`: piny, funkcje, urządzenia, interfejsy sieciowe,
 magistrale, warianty, RTC, `TfbusSpec kTfbus`) i jeden `ClassSpec` na klasę w `kClasses[]` z jej
 `kFeatures_<klasa>`, `kLimits_<klasa>`, `kModuleTypes_<klasa>` i zestawem modułów. Każdy wariant `kVariant_<id>`
-podaje swoją klasę (`Firmware::Full|Lite|Tfbus`). Środowisko wybiera wariant przez `-DOPENCLU_VARIANT=<id>`,
+podaje swoją klasę (`Firmware::Full|Lite|Tfbus|GateAlarm`). Środowisko wybiera wariant przez `-DOPENCLU_VARIANT=<id>`,
 a przez to klasę: `board_select.h` znajduje `ClassSpec` dla `kVariant.firmware` i buduje `board::kSpec`.
 `board::kFeatures`, `kLimits`, `kModuleTypes` i `kModuleSet` czytają tę klasę.
 
 `validate_board()` sprawdza reguły 1–22 dla każdej klasy oraz reguły klas:
 
-- 23–27: jedna klasa na firmware wariantu; brak `full` bez PSRAM; funkcje zgodne z klasą (pełny: `lua && clu &&
-  !tfbus_slave`; LITE: `!lua && clu && !tfbus_slave`; moduł TF-Bus: `!lua && !clu && tfbus_slave && !mqtt &&
-  !ethernet && wifi`); UART, TX i RX magistrali TF-Bus; typ SmartPanel tylko z ekranem;
+- 23–27: jedna klasa na firmware wariantu; brak `full` ani `gatealarm` bez PSRAM; funkcje zgodne z klasą (pełny:
+  `lua && clu && !tfbus_slave`; LITE: `!lua && clu && !tfbus_slave`; moduł TF-Bus: `!lua && !clu && tfbus_slave &&
+  !mqtt && !ethernet && wifi`; bramka alarmowa: `lua && clu && gate_alarm`, bez `tfbus_slave`, `rs485`, `modbus`,
+  `onewire`, `i2c_expander`, `adc_value`, `smartpanel`, `display`, bez typów modułów i stałego zestawu; `gate_alarm`
+  tylko w tej klasie); UART, TX i RX magistrali TF-Bus; typ SmartPanel tylko z ekranem;
 - 28: konsola USB tylko na ESP32-S3;
 - 29: każdy moduł stałego zestawu ma nazwę.
 
@@ -910,10 +1001,51 @@ a przez to klasę: `board_select.h` znajduje `ClassSpec` dla `kVariant.firmware`
 
 Fakty klasy w `Features`: `clu` (emulacja CLU: `src/grenton/`, `src/plugins/`, ich API WWW i biblioteki; kod
 budowany zawsze woła ją pod `if constexpr (board::kFeatures.clu)` przez cienkie nagłówki `grenton.h`
-i `plugins.h`), `tfbus_slave` (`src/tfbus/`), `mqtt` (wtyczka MQTT). Nazwy środowisk klasy `tfbus` kończą się na
+i `plugins.h`), `tfbus_slave` (`src/tfbus/`), `mqtt` (sesja brokera MQTT; kanały modułów we wpisie `mqtt_channels`, bramka
+alarmowa we wpisie `gate_alarm_mqtt`). Nazwy środowisk klasy `tfbus` kończą się na
 `-tfbus` (`check_targets.py`). Jest jedno: `waveshare-s3-rs485can-n16r8-tfbus` (`DIGITAL_INPUT_MINI_FM`). Kod emulacji SmartPanelu po TF-Bus
 (`src/tfbus/smartpanel`, `lib/tfbus/tfbus_smartpanel`, `lib/tfbus/tfbus_handoff` i ich testy) zostaje dla przyszłej
 płytki TF-Bus z ekranem; żadne środowisko go nie buduje.
+
+Klasa `gatealarm` (funkcja `gate_alarm`, wpis `gate_alarm` w `scripts/build/features.py`): środowiska
+`<płytka>-n16r8-gatealarm` (DevKitC, RS485-CAN, KC868-A2v3), wariant `n16r8_gatealarm` z faktami modułu `n16r8`.
+Obraz zgłasza się jako CLU_GATE_ALARM (`grenton::kGateAlarm`, `gate_mode()` stale prawdziwe), rejestruje tylko klasy
+GATE ALARM (`src/grenton/script/gate_alarm/`, `lib/clu/clu_gate_alarm_objects`) i nie buduje klas CLU, obiektów modułów
+(`src/grenton/script/modules/`), SmartPanelu, Modbus, RS-485, 1-Wire, ekspanderów ani pomiaru ADC. Wspólne
+zachowanie obu bramek pyta `grenton::kGateBuild`, zachowanie tylko Modbus `kGateAvailable`. Rozmiary bramki są
+w bloku `GateAlarmPlan kGateAlarm` każdej specyfikacji (zera bez tej klasy, `gate_alarm_plan_ok()`). Ustawienie
+`clu_identity` nie istnieje w tym obrazie (`FieldSet::identity`).
+
+MQTT receive path of the GATE ALARM image (1.20.0, docs/gate-alarm/alarm.md 6.2, 6.4): the feature `mqtt` is on,
+TLS off. The image builds the broker session of the MQTT plugin (`src/plugins/mqtt/mqtt_session.cpp`,
+`mqtt_client.cpp`) and the alarm gateway (`mqtt_gate.cpp`, feature entry `gate_alarm_mqtt`, library
+`lib/plugins/plugins_mqtt_slots`), not the module channels (entry `mqtt_channels`). Tasks:
+- the esp-mqtt client task (`mqtt_task`) writes: its data sink copies every received message (topic up to
+  `cfg::kGateAlarmTopicMax` 172 B, payload up to `cfg::kGateAlarmPayloadMax` 1024 B, retain flag) into the slot of
+  its topic under one mutex (wait `cfg::kGateAlarmLockWaitMs`); a newer message overwrites an unread one (coalesced),
+  an oversize or split message, a new topic with every slot taken and a missed lock are counted, never parsed there;
+- the Grenton task reads: `plugins::gate_take()` takes the oldest unread slot (stage 7 parses it),
+  `gate_take_snapshot_restart()` says that the gateway subscribed anew, `gate_publish_post()` queues a command into
+  the outbox (`board::kGateAlarm.command_queue` entries);
+- the `cluio` task owns the session: settings, client life cycle, subscriptions with QoS 1 under `<P>`
+  (`system/tx`, `devices/+/tx`, `alarms/#`, `scenes/#` with scenes on), publishing of the queued commands (QoS 1,
+  no retain; dropped on a disconnect), the status topic and `gate_session()` / `mqtt_status()`.
+The slot store (at most `cfg::kGateAlarmSlots` 233 slots of about 1.2 KB, on demand), the outbox and the working
+state are in PSRAM only while MQTT is on. Settings group `gate_alarm` (`FieldSet::gate_alarm`) only in this image;
+the MQTT channel settings (`FieldSet::mqtt_channels`) not in it.
+
+GATE ALARM runtime (1.20.0, docs/gate-alarm/alarm.md 2-5, D11, D12): the Grenton task owns the beWave mapper
+(`lib/clu/clu_bewave_map`, created at the first loop pass by `src/grenton/script/gate_alarm/gate_alarm_runtime.cpp`, in
+PSRAM) and the map file `/gate-alarm/map.json` (temp file + rename, written only when its content changes, counted as
+a flash write; a leftover temp file is recovered at start, a damaged file is renamed to `map.bad`). Each loop pass,
+before Lua runs (`engine::step_gate`): session snapshot → Link input, changed settings (listener flag), web requests,
+at most `cfg::kGateAlarmSlotsPerPass` messages from the slot store, timers, commands to the outbox (a refused post
+keeps the command queued), map save, status and view. The Satel objects read the mapper through the alarm port of
+`lib/clu/clu_gate_alarm_bridge`. The client task fills the slots, the cluio task publishes. Shared state of the runtime
+(status, JSON view of up to `cfg::kGateAlarmViewMax` B, the saved map text, the request slot) is under one mutex
+(`cfg::kGateAlarmViewLockWaitMs`), never taken with another lock held; the slot store mutex of `mqtt_gate.cpp` is
+taken and released inside `plugins::gate_take` / `gate_publish_post`, never while the runtime mutex is held. The web
+side (forget, hub confirmation, map restore) posts one request and waits up to `cfg::kGateAlarmRequestWaitMs`.
 
 ### PSRAM
 
@@ -956,7 +1088,7 @@ kompilację, gdy `lib_ignore` środowiska różni się od ich bibliotek (wypisuj
 
 Funkcja `oled_service` jest tylko na KC868-A2v3 (adres `DisplayPlan::oled_addr`; `kNoDisplayLine` na pozostałych
 płytkach). Obejmuje sterownik `src/bsp/ssd1306/`, obsługę w pętli aplikacji `src/diag/oled_service/`, bibliotekę
-`lib/ui/oled_service_view` (wiersze, układ, bajty SSD1306, okno świecenia, filtr przycisku budzenia) oraz, przez
+`lib/diag/diag_oled_service_view` (wiersze, układ, bajty SSD1306, okno świecenia, filtr przycisku budzenia) oraz, przez
 `libs_any`, `smartpanel_oled` (jednobitowy bufor ramki, płótno, czcionki) i `grenton_screen` (liczba
 nieprawidłowości CLU). To nie jest funkcja `display`: nie ma LVGL ani zadania `ui`.
 
@@ -976,7 +1108,7 @@ zużywa dodatkowego gniazda lwIP.
 
 ### Obrazy
 
-`platform/scripts/build/copy_bins.py` zapisuje zestaw `bin/<lite|full|tfbus>/<env>/<wersja>/` (klasa obrazu
+`platform/scripts/build/copy_bins.py` zapisuje zestaw `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/` (klasa obrazu
 wariantu środowiska; wersja z pierwszego nagłówka `CHANGELOG.md`; układ w `bin_layout.py`): `firmware.bin`,
 `firmware.elf`, `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `assets.bin` i `assets_version` (płytki
 z assets), `partitions.csv`, `flash_args`, `FLASH_USB.txt`, `target.json` (środowisko, płytka, wariant, układ,
@@ -1011,7 +1143,8 @@ LVGL, interfejsu, SmartPanelu albo assets. `bash platform/scripts/build/build_al
 - **G4.** Publiczny nagłówek modułu opcjonalnego nie dołącza nagłówka wyłączonej biblioteki (`lvgl.h`,
   `smartpanel_*`).
 - **G5.** `lib/` nie zna płytki. Zachowanie zależne od płytki wchodzi jako parametry
-  (`clu_registry::register_all()` dostaje dodatkowe rejestracje, lista modułów – maskę dozwolonych typów).
+  (`clu_registry::register_all()` dostaje wszystkie rejestracje – zestaw CLU z `clu_builtin` albo listę GATE –
+  lista modułów – maskę dozwolonych typów).
 - **G6.** Pola ustawień i JSON API są identyczne na każdej płytce, na której istnieje ich funkcja. Grupa pól
   nieobecnej funkcji (pola CLU z `clu`, pola MQTT z `mqtt`) nie jest czytana, sprawdzana, zapisywana ani
   pokazywana, a jej kod nie jest łączony: obraz przekazuje swój `settings::FieldSet` (`config_store::kFields`)
@@ -1029,10 +1162,13 @@ LVGL, interfejsu, SmartPanelu albo assets. `bash platform/scripts/build/build_al
 
 Tabela funkcji wyłącza też wtyczki: `onewire` (`src/plugins/onewire/`, `src/bsp/onewire_bus/`, `onewire_model`),
 `i2c_expander` (`src/plugins/pcf857x/`, `src/web/api_expanders.cpp`), `rs485_modbus` (`src/plugins/rs485/`,
-`src/plugins/modbus/`, `src/web/api_modbus.cpp`, `src/grenton/script/gate/` – wymaga też `lua` – i `gate_objects`;
+`src/plugins/modbus/`, `src/web/api_modbus.cpp`, `src/grenton/script/gate/` – wymaga też `lua` – i `gate_modbus_objects`, a `gate_objects` w `libs_any`, bo dzieli
+go z obrazem GATE ALARM;
 `modbus_rtu` i `modbus_model` są budowane zawsze dla typów stale deklarowanego API), `adc_value`
 (`src/plugins/esp32/adc_cal.cpp`) i `ethernet` (sterownik układu Ethernet płytki: RMII na KC868-A8, W5500 na
-KC868-A2v3). Konsola portu 24 jest budowana na każdej płytce z Lua.
+KC868-A2v3). Konsola portu 24 jest budowana na każdej płytce z Lua. Wpis `clu_classes` (Lua włączone, `gate_alarm`
+wyłączone) buduje zestaw klas CLU_ZWAVE_2: `src/grenton/script/classes_clu.cpp`, `clu_builtin`, `modules_objects`
+i `smartpanel_objects`; obraz GATE ALARM nie ma żadnej z nich.
 
 Pojemność wynikająca z limitu płytki wewnątrz struktury biblioteki wchodzi jako flaga kompilacji z `board.ini`
 (`MQTT_MODEL_CHANNEL_CAP`, `MODBUS_MODEL_CHANNEL_CAP`, `ESP32_MODEL_CHANNEL_CAP`, `BOARD_MODEL_ONEWIRE_BUS_CAP`,
@@ -1112,7 +1248,8 @@ z `board_spec.h` i `board.ini` przy kompilacji: kod czyta tylko `board::kFeature
   (`psram::allocate()`, próg malloc, stosy zadań) ma jedną ścieżkę na płytkę pod `if constexpr`,
   z `board::kPlacement`. `MALLOC_CAP_SPIRAM` występuje tylko w `platform/src/core/psram.{h,cpp}`.
 - **Co nie jest kompilowane bez Lua.** `lib/vendor/lua`, `clu_lua_compat`, `clu_lua_stack_guard`, część Lua
-  w `grenton_runtime`, `clu_objects`, `clu_registry`, `gate_objects`, `smartpanel_objects`, adaptery Lua
+  w `grenton_runtime`, `clu_objects`, `clu_registry`, `clu_builtin`, `gate_objects`, `gate_modbus_objects`,
+  `smartpanel_objects`, adaptery Lua
   w `modules_objects`, `telnet_shell`, `src/grenton/script/`. Tylko bez Lua budowane są
   `lib/clu/clu_static_script`, `lib/clu/clu_static_engine` i `src/grenton/lite/`.
 
@@ -1223,7 +1360,8 @@ Każdy kanał wyjściowy stosuje regułę `IO_MODULE_DIN_8`: wyłączony przy st
 skryptu Lua, a każdy zapis z Lua do niego dociera. Tożsamość GATE włącza ustawienie `clu_identity` =
 `gate-modbus` (płytki z funkcją `modbus`): obiekt CLU bramki, `ModbusRTU`, slave RTU oraz `ModbusClient`
 i `ModbusServer` (Modbus TCP). Nie sprawdzono tego na prawdziwej bramce GATE. Szczegóły: `docs/clu-plugins.md`
-i `docs/gate-modbus/`.
+i `docs/gate-modbus/`. Projekt osobnego obrazu GATE ALARM zasilanego z trybu MQTT centrali beWave (decyzje
+operatora z 2026-11-22, implementacja w toku): `docs/gate-alarm/`.
 
 ## Partycja assets
 
@@ -1327,3 +1465,250 @@ bezpieczny dla obu zadań (wewnętrzna blokada z limitem czekania).
 ## Przestrzenie nazw
 
 Kod w `src/grenton/{clu,proto,modules,smartpanel}` używa przestrzeni nazw `grenton::internal`.
+
+## Fault model (1.21.0)
+
+- **Catalogue.** Every fault openClu reports has a code `<area>.<name>`, a Polish ASCII text of at most 40
+  characters, a default severity (critical, error, warning), a source kind, whether it may be selected for
+  notifications and whether it is selected by default (`docs/coding-rules/rules/sms-alerts-impl.md` §Faults and
+  severities). The one constant is `lib/diag/diag_faults/src/fault_catalog.h` (rows of the shared
+  `notify::CatalogEntry` of espPlatform), grouped by the board feature a group needs; `join()` builds the catalogue
+  of one image at compile time (portal codes only with `PLATFORM_STARTUP_PORTAL`). `GET /api/faults/catalog` serves
+  it (`docs/api.md`, „Faults”); the overview page takes every fault title from it.
+- **Evaluator and owner task.** `src/diag/faults.cpp` runs one evaluation pass per second (`cfg::kFaultsPeriodMs`)
+  in the Arduino `app` loop task: it reads the inputs of every area through the getters of the owning modules,
+  evaluates them with the pure `lib/diag/diag_faults` (`fault_eval`), and updates the instance tracker
+  (`fault_tracker`). An instance is code + source; it keeps the uptime it was first seen while it stays active.
+- **Snapshot.** The pass publishes one snapshot under a mutex (`cfg::kFaultsLockWaitMs`): the instances and the
+  `/health/ready` verdict. Readers get copies: `/api/status` (`faults`, `faults_more`), `/health/ready` and, from
+  the notification stage, the notifier.
+- **Limits.** `board::kLimits.fault_instances` instances of one code and `fault_entries` in total are listed (8 and
+  64 on boards with PSRAM, 2 and 24 on the KC868-A8); further instances are only counted per code (`faults_more`).
+- **Health rule.** `/health/ready` keeps its 1.20.1 answer: the same checks, reasons, order and status codes;
+  not-ready only for the display and touch faults, degraded for every other failed check; the firmware
+  confirmation stays a health-only flag, not a fault.
+- **Areas.** sys, storage, net, portal, display, board and (from 1.22.0) clu are evaluated in full and shown on the
+  overview from `faults`; the clu inputs are read by `src/diag/fault_read_clu.cpp` and evaluated by
+  `fault_eval_clu.cpp`, and the screen's Grenton tab and the OLED count them (`faults::count_areas`, areas clu and
+  gate). The plugin areas plugin, mqtt, onewire, rs485 and modbus (from 1.22.0) are read by
+  `src/diag/fault_read_bus.cpp` (per-instance source texts copied into the `TextPool` of the fault block's
+  `ReadHold`, the RS485 timeout rise per bus, the pin conflict list recomputed only when the board revision changes)
+  and evaluated by `fault_eval_bus.cpp`; the start failures that only the log showed before (plugin task not
+  created, plugin state or saved configuration copy without memory) are flags of `plugins::start_fault()`. The areas
+  tfbus and gate (from 1.22.0) are read by `src/diag/fault_read_gate.cpp` and evaluated by `fault_eval_gate.cpp`:
+  every TF-Bus anomaly bit of the published module status (`tfbus::anomaly_bits()`, stored at each publish) maps to
+  one code and is united with the `/health/ready` kind, plus the not-started and status-memory flags; the gate area
+  reads the GATE MODBUS bus rs485-1, the ModbusServer map and the float emergency from the held Grenton snapshot,
+  and the GATE ALARM runtime status (the last read held in `ReadHold` while the lock wait runs out). Every area is
+  now evaluated in firmware: the overview builds every fault item only from `faults`.
+- **Table.** Generated by `python3 scripts/gen/fault_catalog_doc.py` (`--check` fails on a stale table); do not edit
+  it by hand.
+
+<!-- fault-catalog begin -->
+202 codes.
+
+| code | text | severity | source | selectable | domyślnie wysyłany | needs |
+|---|---|---|---|---|---|---|
+| `sys.safeMode` | Tryb awaryjny po serii awarii | error | subsystem | yes | yes | always |
+| `sys.rescueMode` | Tryb ratunkowy, bez autorestartu | error | subsystem | yes | yes | always |
+| `sys.settingsUnreadable` | Ustawienia nieczytelne, domyslne | warning | subsystem | yes | yes | always |
+| `sys.settingsErased` | Ustawienia skasowane przy starcie | critical | subsystem | yes | yes | always |
+| `sys.nvsLow` | Malo miejsca w pamieci ustawien | warning | subsystem | yes | yes | always |
+| `sys.settingsFieldsReset` | Czesc ustawien zastapiona domyslnymi | warning | subsystem | yes | yes | always |
+| `sys.crashRestart` | Ostatni restart byl awaria | warning | subsystem | yes | yes | always |
+| `sys.coredump` | Zapisany zrzut pamieci z awarii | warning | subsystem | yes | yes | always |
+| `sys.heapLow` | Malo wolnej pamieci RAM | warning | subsystem | yes | yes | always |
+| `sys.stackLow` | Malo wolnego stosu zadania | warning | device | yes | yes | always |
+| `sys.psramLow` | Malo wolnej pamieci PSRAM | warning | subsystem | yes | yes | psram |
+| `sys.webReplyNoMemory` | Odpowiedzi WWW odrzucone, brak RAM | warning | subsystem | yes | no | always |
+| `sys.webRequestNoMemory` | Zapytania WWW odrzucone, brak RAM | warning | subsystem | yes | no | always |
+| `sys.loginLocked` | Logowanie zablokowane po 5 bledach | warning | subsystem | yes | no | always |
+| `sys.logRawIdf` | Komunikaty systemu bez formatowania | warning | subsystem | yes | no | always |
+| `sys.noAdminPassword` | Brak hasla administratora | warning | subsystem | no | yes | always |
+| `sys.settingsNoMemory` | Brak pamieci na ustawienia | error | subsystem | yes | yes | always |
+| `sys.listenerMissing` | Zmiana ustawien wymaga restartu | warning | subsystem | yes | yes | always |
+| `sys.webServerDown` | Serwer WWW nie wystartowal | critical | subsystem | yes | yes | always |
+| `sys.timeInvalid` | Brak waznego czasu (RTC ani NTP) | warning | subsystem | yes | yes | always |
+| `storage.unmounted` | Pamiec plikow niedostepna | critical | subsystem | yes | yes | always |
+| `storage.formatted` | Pamiec plikow sformatowana przy starcie | critical | subsystem | yes | yes | clu |
+| `storage.fdExhausted` | Brak wolnych deskryptorow plikow | error | subsystem | yes | no | always |
+| `net.noSocket` | Brak wolnego gniazda sieciowego | warning | channel | yes | no | always |
+| `net.ethNoPhy` | Ethernet: brak ukladu PHY | error | device | yes | yes | ethernet |
+| `net.ethUnstable` | Ethernet niestabilny, odlacz zasilanie | error | device | yes | yes | ethernet |
+| `net.ethNoLink` | Ethernet: brak kabla | error | device | yes | yes | ethernet |
+| `net.ethNoIp` | Ethernet bez adresu IP (DHCP) | warning | device | yes | yes | ethernet |
+| `net.ipConfigError` | Blad konfiguracji adresu IP | warning | subsystem | yes | yes | always |
+| `portal.rejected` | Portal odrzucil rejestracje | warning | subsystem | yes | yes | portal |
+| `portal.error` | Rejestracja w portalu nieudana | warning | subsystem | yes | yes | portal |
+| `portal.badSlug` | Nazwa openClu niezgodna z portalem | warning | subsystem | yes | yes | portal |
+| `portal.badAddress` | Adres openClu spoza sieci LAN | warning | subsystem | yes | yes | portal |
+| `display.dead` | Ekran nie dziala | critical | device | yes | yes | display |
+| `display.touchDead` | Panel dotykowy nie odpowiada | error | device | yes | yes | touch |
+| `display.uiDead` | Interfejs ekranu nie dziala | error | device | yes | yes | display |
+| `display.uiMemoryLow` | Brak pamieci na widok ekranu | warning | device | yes | yes | display |
+| `display.switchLate` | Ekran: spoznione klatki | warning | device | yes | no | display |
+| `display.assetsMissing` | Brak czcionek i skorek SmartPanela | warning | subsystem | yes | yes | assets |
+| `display.skinBgFailed` | Tlo skorki SmartPanela nie wczytane | warning | device | yes | yes | assets+display |
+| `display.spNoMemory` | Ekran SmartPanela bez pamieci | error | device | yes | yes | display+smartpanel |
+| `board.imageMismatch` | Obraz nie pasuje do plytki | error | device | yes | yes | always |
+| `board.flashLarger` | Flash wieksza niz obraz | warning | device | yes | yes | always |
+| `board.limitNearFull` | Pojemnosc plytki prawie wyczerpana | warning | device | yes | yes | always |
+| `board.i2cDead` | Magistrala I2C plytki nie dziala | error | device | yes | yes | always |
+| `board.expanderDead` | Ekspander CH422G nie odpowiada | error | device | yes | yes | always |
+| `board.rtcDead` | Zegar RTC plytki nie odpowiada | error | device | yes | yes | rtc |
+| `board.rtcInvalid` | Zegar RTC bez waznego czasu | warning | device | yes | yes | rtc |
+| `board.oledDead` | Wyswietlacz OLED nie odpowiada | error | device | yes | yes | oled_service |
+| `board.oledNoMemory` | Ekran OLED wylaczony, brak pamieci | error | device | yes | yes | oled_service |
+| `clu.notRunning` | Emulacja CLU nie dziala | critical | subsystem | yes | yes | clu |
+| `clu.noMemory` | Brak pamieci emulacji CLU | error | subsystem | yes | yes | clu |
+| `clu.noFactory` | Brak stalych fabrycznych CLU | error | subsystem | yes | yes | clu |
+| `clu.noSecretKey` | Brak Secret Key | warning | subsystem | yes | yes | clu |
+| `clu.keyDerived` | Secret Key ustawiony awaryjnie | warning | subsystem | yes | yes | clu |
+| `clu.noProjectKey` | Brak klucza projektu z OM | warning | subsystem | yes | yes | clu |
+| `clu.keyStoreFailed` | Klucz projektu niezapisany | error | subsystem | yes | yes | clu |
+| `clu.noModules` | Brak modulow w openClu | error | subsystem | yes | yes | clu |
+| `clu.devicesRejected` | Lista modulow odrzucona | error | subsystem | yes | yes | clu |
+| `clu.devicesReadError` | Lista modulow nieodczytana | error | subsystem | yes | yes | clu |
+| `clu.sensorsDropped` | Usunieto czujniki 1-Wire bez huba | warning | subsystem | yes | yes | clu |
+| `clu.bindingsDropped` | Odpieto zrodla od modulu wbudowanego | warning | subsystem | yes | yes | clu |
+| `clu.outputsStale` | Wyjscia modulow nieodswiezone | warning | subsystem | yes | yes | clu |
+| `clu.objectNoMemory` | Brak pamieci na stan obiektow | warning | subsystem | yes | yes | clu |
+| `clu.objectLimit` | Za duzo obiektow dla tej plytki | error | subsystem | yes | yes | clu |
+| `clu.notListening` | CLU nie nasluchuje (UDP/TFTP) | error | channel | yes | yes | clu |
+| `clu.tcpClosed` | Kanal TCP 2001 zamkniety | error | channel | yes | yes | clu |
+| `clu.noProject` | Zaden projekt CLU nie dziala | critical | subsystem | yes | yes | clu |
+| `clu.emergency` | CLU w trybie awaryjnym | critical | subsystem | yes | yes | clu |
+| `clu.projectReadError` | Nie odczytano plikow projektu | error | subsystem | yes | yes | clu |
+| `clu.stubObjects` | Obiekty bez wtyczki openClu | warning | subsystem | yes | yes | clu |
+| `clu.modulesMissing` | Moduly spoza listy urzadzen | warning | subsystem | yes | yes | clu |
+| `clu.liteLoadFailed` | Projekt LITE nie wystartowal | error | subsystem | yes | yes | lite |
+| `clu.liteLinesSkipped` | Linie projektu niewykonane | warning | subsystem | yes | no | lite |
+| `clu.liteTextCut` | Przyciety tekst w projekcie | warning | subsystem | yes | no | lite |
+| `clu.liteActionErrors` | Bledy akcji zdarzen projektu | warning | subsystem | yes | no | lite |
+| `clu.eventsDropped` | Odrzucone zdarzenia CLU | warning | subsystem | yes | no | clu |
+| `clu.eventLoop` | Zdarzenia projektu w petli | warning | subsystem | yes | no | clu |
+| `clu.eventNoMemory` | Zdarzenie bez pamieci Lua | warning | subsystem | yes | no | lua |
+| `clu.scriptTimeout` | Przekroczony czas skryptu | warning | subsystem | yes | no | lua |
+| `clu.luaHostError` | Blad Lua poza skryptem | warning | subsystem | yes | no | lua |
+| `clu.luaError` | Blad skryptu Lua | warning | subsystem | yes | no | lua |
+| `clu.luaNoMemory` | Brak pamieci Lua | error | subsystem | yes | no | lua |
+| `clu.luaNoPsram` | Brak PSRAM dla Lua | error | subsystem | yes | no | lua |
+| `clu.treeNames` | Niepelne nazwy z drzewa projektu | warning | subsystem | yes | yes | clu |
+| `clu.telnetDropped` | Dziennik telnet gubil wpisy | warning | channel | yes | no | clu |
+| `clu.fileNoMemory` | Brak pamieci na plik CLU | error | subsystem | yes | no | clu |
+| `clu.frameNoMemory` | Brak pamieci na ramke CLU | error | subsystem | yes | no | clu |
+| `clu.callRejected` | Odrzucone wywolanie CLU | warning | subsystem | yes | yes | clu |
+| `clu.poolFull` | Pelna pula obiektow | warning | subsystem | yes | no | clu |
+| `clu.freedrawOverflow` | Przepelnienie bufora FreeDraw | warning | subsystem | yes | no | clu |
+| `clu.clientReportDropped` | Niewyslany raport klienta | warning | subsystem | yes | no | clu |
+| `clu.thermNoScheduler` | Termostat bez harmonogramu | warning | subsystem | yes | yes | clu |
+| `clu.storageLoadFailed` | Nie wczytano Storage | error | subsystem | yes | yes | clu |
+| `clu.storageSaveFailed` | Nie zapisano Storage | error | subsystem | yes | yes | clu |
+| `clu.objectSettingsFailed` | Problem z ustawieniami obiektow | error | subsystem | yes | yes | clu |
+| `clu.framesRejected` | Odrzucone ramki CLU | warning | subsystem | yes | no | clu |
+| `clu.repliesLost` | Utracone odpowiedzi na zapytania | warning | subsystem | yes | no | clu |
+| `clu.spTouchLost` | SmartPanel: utracone dotkniecia | warning | device | yes | no | clu |
+| `clu.spKeyNoScript` | SmartPanel: przyciski bez skryptu | warning | device | yes | no | clu |
+| `clu.spKeyErrors` | SmartPanel: bledy obslugi przyciskow | warning | device | yes | no | clu |
+| `clu.spRemoteFailed` | SmartPanel: nieudane wywolania CLU | warning | device | yes | no | clu |
+| `clu.spThermIdsRefused` | SmartPanel: odrzucone id termostatow | warning | device | yes | no | clu |
+| `clu.spThermQueueFull` | SmartPanel: pelna kolejka zapytan | warning | device | yes | no | clu |
+| `clu.valuePortsNoData` | Brak danych na portach pomiarowych | warning | subsystem | yes | yes | clu |
+| `clu.remoteTooLong` | Za dlugie wywolanie innego CLU | warning | subsystem | yes | no | clu |
+| `clu.tcpDropped` | Odrzucone ramki TCP 2001 | warning | channel | yes | no | clu |
+| `clu.udpSendFailed` | Nie wyslano ramek UDP | warning | channel | yes | no | clu |
+| `clu.ipMismatch` | Adres rozny od om.lua | warning | subsystem | yes | yes | clu |
+| `clu.omIpRejected` | Odrzucony adres z Object Managera | warning | subsystem | yes | yes | clu |
+| `clu.omIpInvalid` | Bledny adres z Object Managera | warning | subsystem | yes | yes | clu |
+| `clu.omIpSaveFailed` | Blad zapisu adresu z OM | warning | subsystem | yes | yes | clu |
+| `clu.omIpUnassigned` | Nieprzypisany adres z OM | warning | subsystem | yes | yes | clu |
+| `clu.ipWaitTimeout` | Limit czasu oczekiwania na adres | warning | subsystem | yes | yes | clu |
+| `clu.ipNoLink` | Brak polaczenia po nadaniu adresu | warning | subsystem | yes | yes | clu |
+| `clu.portInputOverflow` | Kolejka wejsc portow przepelniona | warning | subsystem | yes | no | clu |
+| `clu.portUpdatesLost` | Utracone zmiany wyjsc modulow | warning | subsystem | yes | no | clu |
+| `clu.portQueueNoMemory` | Brak wartosci ze zrodel danych | error | subsystem | yes | yes | clu |
+| `clu.shellClosed` | Konsola telnet 24 zamknieta | warning | channel | yes | yes | clu |
+| `clu.spThermNoMemory` | SmartPanel: termostat bez pamieci | warning | device | yes | yes | clu |
+| `plugin.esp32Config` | Wtyczka ESP32 nie wystartowala | error | subsystem | yes | yes | clu |
+| `plugin.fileRejected` | Plik wtyczki odrzucony | warning | device | yes | yes | clu |
+| `plugin.boardDefaults` | Funkcje plytki w trybie domyslnym | warning | subsystem | yes | yes | clu |
+| `plugin.channelUnavailable` | Kanal wtyczki niedostepny | warning | subsystem | yes | yes | clu |
+| `plugin.adcCalFailed` | Kalibracja ADC nieudana | warning | subsystem | yes | yes | adc_value |
+| `plugin.bindingInvalid` | Bledne podpiecie portu | warning | channel | yes | yes | clu |
+| `plugin.rangeMismatch` | Zakres wejscia analogowego niezgodny | warning | channel | yes | yes | adc_value |
+| `plugin.samplerLate` | Pominiete probki wejsc pinow | warning | subsystem | yes | no | clu |
+| `plugin.pinConflict` | Konflikt pinu GPIO | error | device | yes | yes | clu |
+| `plugin.expanderNoMemory` | Ekspandery bez pamieci | error | subsystem | yes | yes | i2c_expander |
+| `plugin.expanderNoAck` | Ekspander nie odpowiada | error | device | yes | yes | i2c_expander |
+| `plugin.expanderOff` | Ekspander nie dziala | warning | device | yes | yes | i2c_expander |
+| `plugin.i2cBusFailed` | Magistrala I2C nie wystartowala | warning | device | yes | yes | i2c_expander |
+| `plugin.esp32NoMemory` | Wtyczka ESP32 bez pamieci | error | subsystem | yes | yes | clu |
+| `plugin.configCopyNoMemory` | Brak pamieci na kopie konfiguracji | warning | device | yes | yes | clu |
+| `plugin.taskFailed` | Zadanie wtyczek nie wystartowalo | error | device | yes | yes | clu |
+| `mqtt.settingsInvalid` | MQTT: bledne ustawienia brokera | error | subsystem | yes | yes | mqtt |
+| `mqtt.noBroker` | Brak polaczenia z brokerem MQTT | error | subsystem | yes | yes | mqtt |
+| `mqtt.flapping` | Broker MQTT rozlacza openClu | warning | subsystem | yes | yes | mqtt |
+| `mqtt.mirrorNoMemory` | Lustro MQTT nie dziala, brak RAM | error | subsystem | yes | yes | mqtt+clu |
+| `mqtt.tlsInsecure` | MQTT: certyfikat nie sprawdzany | warning | subsystem | yes | yes | mqtt_tls |
+| `mqtt.channelsConfig` | Kanaly MQTT nie dzialaja | warning | subsystem | yes | yes | mqtt+clu |
+| `mqtt.channelsNoData` | Kanaly MQTT bez danych | warning | subsystem | yes | yes | mqtt+clu |
+| `mqtt.fieldMissing` | Kanal MQTT: brak pola JSON | warning | channel | yes | yes | mqtt+clu |
+| `mqtt.decodeErrors` | Odrzucone wiadomosci MQTT | warning | subsystem | yes | yes | mqtt+clu |
+| `mqtt.messagesLost` | MQTT gubi wiadomosci | warning | subsystem | yes | yes | mqtt+clu |
+| `mqtt.bindingInvalid` | Bledne podpiecia kanalow MQTT | warning | subsystem | yes | yes | mqtt+clu |
+| `mqtt.pluginNoMemory` | MQTT wylaczone, brak pamieci | error | subsystem | yes | yes | mqtt+clu |
+| `onewire.busDead` | Magistrala 1-Wire nie dziala | error | device | yes | yes | onewire |
+| `onewire.config` | Wtyczka 1-Wire nie dziala | warning | subsystem | yes | yes | onewire |
+| `onewire.sensorLost` | Zgubione czujniki 1-Wire | warning | device | yes | yes | onewire |
+| `onewire.calFailed` | Korekta termometrow 1-Wire nie dziala | warning | subsystem | yes | yes | onewire |
+| `onewire.crcErrors` | 1-Wire: bledy CRC | warning | device | yes | no | onewire |
+| `onewire.tooMany` | 1-Wire: za duzo urzadzen | warning | device | yes | yes | onewire |
+| `onewire.duplicateRom` | 1-Wire: czujnik na dwoch magistralach | warning | device | yes | yes | onewire |
+| `onewire.bindingInvalid` | Bledne podpiecia czujnikow 1-Wire | warning | subsystem | yes | yes | onewire |
+| `onewire.pluginNoMemory` | 1-Wire wylaczone, brak pamieci | error | subsystem | yes | yes | onewire |
+| `rs485.busDead` | Magistrala RS485 nie dziala | error | device | yes | yes | rs485 |
+| `rs485.slaveMapFailed` | RS485: mapa slave niezapisana | error | device | yes | yes | rs485 |
+| `rs485.noReply` | RS485: brak odpowiedzi urzadzenia | warning | device | yes | yes | rs485 |
+| `rs485.txErrors` | RS485: bledy transmisji | warning | device | yes | yes | rs485 |
+| `modbus.config` | Kanaly Modbus nie dzialaja | warning | subsystem | yes | yes | modbus |
+| `modbus.noMemory` | Modbus: brak pamieci na kanaly | error | subsystem | yes | yes | modbus |
+| `modbus.noData` | Modbus: kanaly bez odpowiedzi | warning | subsystem | yes | yes | modbus |
+| `modbus.channelErrors` | Bledy kanalow Modbus | warning | subsystem | yes | yes | modbus |
+| `modbus.bindingInvalid` | Bledne podpiecia kanalow Modbus | warning | subsystem | yes | yes | modbus |
+| `tfbus.notStarted` | Modul TF-Bus nie wystartowal | error | device | yes | yes | tfbus |
+| `tfbus.uartFailed` | UART TF-Bus nie wystartowal | error | device | yes | yes | tfbus |
+| `tfbus.guardTripped` | TF-Bus: zabezpieczenie nadawania | error | device | yes | yes | tfbus |
+| `tfbus.noMemory` | TF-Bus: brak pamieci na model | error | device | yes | yes | tfbus |
+| `tfbus.noClu` | TF-Bus: CLU nie odpytuje modulu | warning | device | yes | yes | tfbus |
+| `tfbus.addressLost` | TF-Bus: modul stracil adres | warning | device | yes | no | tfbus |
+| `tfbus.xorRising` | TF-Bus: przybywa bledow XOR | warning | device | yes | yes | tfbus |
+| `tfbus.latencyHigh` | TF-Bus: zbyt wolna odpowiedz | warning | device | yes | yes | tfbus |
+| `tfbus.repliesLate` | TF-Bus: odpowiedzi za pozno | warning | device | yes | yes | tfbus |
+| `tfbus.staleRequests` | TF-Bus: przeterminowane zapytania | warning | device | yes | yes | tfbus |
+| `tfbus.lineErrors` | TF-Bus: bledy linii | warning | device | yes | yes | tfbus |
+| `tfbus.fifoOverflows` | TF-Bus: przepelnienie odbioru | warning | device | yes | yes | tfbus |
+| `tfbus.configMissing` | SmartPanel bez konfiguracji z CLU | warning | device | yes | yes | tfbus+smartpanel |
+| `tfbus.copyWriteFailed` | Kopia konfiguracji niezapisana | warning | device | yes | yes | tfbus+smartpanel |
+| `tfbus.inputDropped` | SmartPanel zgubil dotkniecie | warning | device | yes | no | tfbus+smartpanel |
+| `tfbus.screenNoSnapshot` | Ekran SmartPanela bez obrazu | error | device | yes | yes | tfbus+smartpanel |
+| `tfbus.uartErrors` | TF-Bus: bledy UART | warning | device | yes | yes | tfbus |
+| `tfbus.statusNoMemory` | TF-Bus: stan modulu niedostepny | warning | device | yes | yes | tfbus |
+| `gate.modbusNoRs485` | Bramka Modbus bez magistrali RS485 | error | device | yes | yes | clu+rs485 |
+| `gate.modbusServerNoMemory` | ModbusServer bez pamieci na mape | error | subsystem | yes | yes | clu |
+| `gate.floatEmergency` | Bramka awaryjna: zly typ float | warning | subsystem | yes | yes | clu |
+| `gate.alarmNotRunning` | Bramka alarmowa nie dziala | critical | subsystem | yes | yes | gate_alarm |
+| `gate.alarmMqttOff` | Bramka alarmowa: MQTT wylaczone | error | subsystem | yes | yes | gate_alarm |
+| `gate.alarmNoPrefix` | Bramka alarmowa: brak prefiksow | error | subsystem | yes | yes | gate_alarm |
+| `gate.alarmNoBroker` | Bramka alarmowa: brak brokera | critical | subsystem | yes | yes | gate_alarm |
+| `gate.alarmPanelSilent` | Bramka alarmowa: centrala milczy | critical | subsystem | yes | yes | gate_alarm |
+| `gate.alarmOtherHub` | Bramka alarmowa: inna centrala | error | subsystem | yes | yes | gate_alarm |
+| `gate.alarmMapDamaged` | Tabela bramki byla uszkodzona | error | subsystem | yes | yes | gate_alarm |
+| `gate.alarmMapSaveFailed` | Tabela bramki nie zapisuje sie | error | subsystem | yes | yes | gate_alarm |
+| `gate.alarmUnknownValues` | Nieznane wartosci z centrali | warning | subsystem | yes | no | gate_alarm |
+| `gate.alarmCmdRefused` | Odrzucone polecenia alarmu | warning | subsystem | yes | no | gate_alarm |
+| `gate.alarmCmdDropped` | Polecenia porzucone przy State 0 | warning | subsystem | yes | no | gate_alarm |
+| `gate.alarmCmdUnconfirmed` | Polecenia alarmu niepotwierdzone | warning | subsystem | yes | no | gate_alarm |
+| `gate.alarmMsgOversize` | Za dlugie wiadomosci MQTT alarmu | warning | subsystem | yes | no | gate_alarm |
+| `gate.alarmMapFull` | Pelna tabela bramki | warning | subsystem | yes | no | gate_alarm |
+| `gate.alarmJablotron` | Obiekty Jablotron nie dzialaja | warning | subsystem | yes | yes | gate_alarm |
+<!-- fault-catalog end -->

@@ -1,6 +1,6 @@
 // Remote call to another CLU, the same for both engines (UDPs_SendReq, F-33): "req:<ip>:<session>:<body>" framed by
 // the shared core (clu_engine_core remote_call.h), sealed with the current key and sent over the QoS link when the
-// CLU object's QoS allows it, else by UDP; not sent to the panel's own address.  Grenton task only.
+// CLU object's QoS allows it, else by UDP; not sent to openClu's own address.  Grenton task only.
 
 #include "grenton/internal/runtime.h"
 
@@ -40,7 +40,7 @@ void count_remote_too_long(Runtime &rt, unsigned bytes)
 } // namespace
 
 // Sends "req:<ip>:<session>:<body>" sealed with the current key to `ip`, over the QoS link when `qos` is 1 and the
-// link takes it at once, else by UDP.  A call to the panel's own address is not sent and nothing runs it; true is
+// link takes it at once, else by UDP.  A call to openClu's own address is not sent and nothing runs it; true is
 // returned like the CLU returns the session, so the caller's wait ends by session life (OnNoResponse, rule of
 // UDPs_SendReq).  False when nothing could be sent (no socket or key store, frame too long, no block for the frame).
 bool send_remote_call(std::uint32_t ip, std::uint32_t session, const char *body, std::uint8_t qos)

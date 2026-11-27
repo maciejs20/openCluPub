@@ -218,7 +218,7 @@ std::int64_t test_epoch()
 
 // CLU log a:\LOG.TXT like lLocalCluClass_AddToLog / _ClearLog / _Log (P-17): with a:\LOGS.ON at the creation of the
 // CLU object AddToLog appends the text and CRLF; ClearLog only reopens the file (content stays, NEW-1); Log reads it.
-// SetDateTime writes the panel clock.
+// SetDateTime writes openClu's clock.
 void test_clu_log_and_set_time()
 {
   grenton::runtime::Vm fresh;
@@ -450,7 +450,7 @@ bool reject_time_config(const char *, std::int64_t)
   return false;
 }
 
-// Features 22/23 go through the panel settings bridge (D-23).
+// Features 22/23 go through openClu's settings bridge (D-23).
 void test_clu_time_settings_bridge()
 {
   grenton::runtime::Vm fresh;
@@ -749,8 +749,8 @@ void test_client_destroy_and_bad_register_follow_clu()
 }
 
 // SYSTEM:mqttRegister / mqttDestroy (5.15.24 N:155595-155613): 36-character UUID, report id 1, error:8 without a
-// table, the top of the stack for another UUID length; reports of MQTT clients go to the cloud on the CLU, so the
-// panel counts them and hands none out.
+// table, the top of the stack for another UUID length; reports of MQTT clients go to the cloud on the CLU, so
+// openClu counts them and hands none out.
 void test_mqtt_register_and_destroy_follow_clu()
 {
   grenton::runtime::Vm fresh;
@@ -2297,7 +2297,7 @@ void test_client_report_longer_than_1024_is_whole()
   TEST_ASSERT_EQUAL_UINT32(0u, fresh.client_reports_too_long());
 }
 
-// Z-13: the panel bound (NUL included) – a report of exactly max-1 characters is accepted, one more
+// Z-13: openClu's bound (NUL included) – a report of exactly max-1 characters is accepted, one more
 // raises a Lua error (no answer), never error:8, and is counted.
 void test_client_report_panel_bound_is_exact()
 {

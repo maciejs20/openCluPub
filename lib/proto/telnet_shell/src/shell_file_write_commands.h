@@ -12,7 +12,7 @@ namespace telnetshell
 {
 
 // IO_ERROR of MQX, the initial error_code of Shell_format that "Error while formatting: 0x%x" prints when the
-// format fails (hypothesis Z-186: the panel has no MFS error code of its own).
+// format fails (hypothesis Z-186: openClu has no MFS error code of its own).
 constexpr std::uint32_t kFormatError = 0xffffffffu;
 
 void cmd_copy(Context &ctx, int argc, const char **argv);

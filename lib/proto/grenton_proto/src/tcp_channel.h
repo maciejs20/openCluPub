@@ -40,7 +40,7 @@ enum class Conn : std::uint8_t
 std::size_t read_size(std::size_t available);
 
 // True when a read of `n` bytes fits the board's frame limit `limit` (bytes; at most kRecvMax): its block is taken.
-// False: the panel reads the bytes and drops the frame (counted), so a board without PSRAM never takes a block for a
+// False: openClu reads the bytes and drops the frame (counted), so a board without PSRAM never takes a block for a
 // frame above its limit.
 bool frame_fits(std::size_t n, std::size_t limit);
 
@@ -52,7 +52,7 @@ std::size_t frame_length(std::size_t received);
 int free_slot(std::span<const bool> used);
 
 // True when one more TCP connection may be opened: `incoming` accepted clients and the QoS link (when it exists)
-// share the panel's `max` connections of the channel (operator 2026-10-14 N3: listener + 2 connections).
+// share openClu's `max` connections of the channel (operator 2026-10-14 N3: listener + 2 connections).
 bool connection_free(std::uint8_t incoming, bool qos_link, std::uint8_t max);
 
 // True when the TCP frames wait in their sockets: while a req_set_clu_ip waits for its bind (I-entry of 0.2.25,

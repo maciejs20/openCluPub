@@ -3,7 +3,7 @@
 // Channel file of the MQTT plugin, /plugins/mqtt.json (docs/clu-plugins.md 12.3): the common plugin
 // file fields (type "mqtt", name, schema, board; lib/plugins/plugins_model instance_file) and the channels
 // the operator adds in the web page.  The broker itself (URL, user, password, prefix, client id,
-// keepalive, TLS) is in the panel settings (lib/core/settings_model, group "MQTT").
+// keepalive, TLS) is in openClu's settings (lib/core/settings_model, group "MQTT").
 //
 // A channel is bound to a module port through the port's `target` "mqtt/<channel id>" in
 // devices.json, like every plugin channel (docs/clu-plugins.md 4.4).  The id is the binding key: a

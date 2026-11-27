@@ -3,10 +3,10 @@
 // Names of the project tree in Object Manager (docs/grenton.md F-45).  OM writes after every IO
 // object of om.lua a comment `-- NAME_IO <tree name>=<Lua symbol>` (e.g.
 // `-- NAME_IO x100000003_DIN_01=DIN1314`).  This file parses those comments into a table
-// symbol -> tree name and names the module elements of a loaded script with it, so the panel shows
+// symbol -> tree name and names the module elements of a loaded script with it, so openClu shows
 // the operator the same names as the OM tree.
 //
-// Pure logic: no I/O, no allocation (the caller gives the memory, PSRAM first on the panel), callable from
+// Pure logic: no I/O, no allocation (the caller gives the memory, PSRAM first on openClu), callable from
 // any task.  The file is parsed as a whole text (parse()) or in chunks (Collector), never needing a copy of the file.
 
 #include <cstddef>

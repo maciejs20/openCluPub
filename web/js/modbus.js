@@ -66,7 +66,7 @@ function mbLast(c) {
   return err ? { level: 'warn', text: text + ' · ' + err } : { level: 'ok', text };
 }
 
-// "Podpięty?" pill: port and module (ok), „zły typ: …” (fault) when the port does not fit, or „nie”.
+// "Podpięcie" pill: port and module (ok), „zły typ: …” (fault) when the port does not fit, or „nie”.
 function mbLinked(c) {
   const st = mbState(c.id);
   if (!st || !st.linked) return { level: 'off', text: 'nie' };

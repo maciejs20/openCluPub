@@ -1,11 +1,12 @@
 // Native tests of a Lua project with SmartPanel (PANEL) objects on a board without the SmartPanel feature: the
-// SMART_PANEL_FM_4 module is refused by devices.json, so it is never on the panel's module list, and the panel hooks
+// SMART_PANEL_FM_4 module is refused by devices.json, so it is never on openClu's module list, and the panel hooks
 // (input queue, snapshot, thermostat page, LCD wake) are not installed.  Without the PANEL classes such a project does
 // not load at all; with the class catalogue registered (and no hooks) it loads like on a CLU whose module is off the
 // bus (A-10): the module object exists with Connected = false and the PANEL objects keep working as Lua objects.
 // The tests run in order: the first one sees the catalogue without the SmartPanel classes.
 // Run: bash .claude/skills/openclu-coding/test.sh test_panel_hooks_absent
 
+#include "clu_builtin.h"
 #include "clu_registry.h"
 #include "req_eval.h"
 #include "smartpanel_objects.h"
@@ -84,7 +85,7 @@ void tearDown()
 // write fails and the project does not load - the reason the class catalogue is registered on every board.
 void test_without_panel_classes_the_project_fails()
 {
-  TEST_ASSERT_TRUE(clu_registry::register_all(nullptr, 0));
+  TEST_ASSERT_TRUE(clu_builtin::register_all(nullptr, 0));
   grenton::runtime::Vm vm;
   TEST_ASSERT_FALSE(load_project(vm));
 }
@@ -94,7 +95,7 @@ void test_without_panel_classes_the_project_fails()
 void test_catalogue_without_hooks_loads_like_module_absent()
 {
   static constexpr clu_registry::Registration kExtra[] = {smartpanel::register_plugin};
-  TEST_ASSERT_TRUE(clu_registry::register_all(kExtra, sizeof kExtra / sizeof kExtra[0]));
+  TEST_ASSERT_TRUE(clu_builtin::register_all(kExtra, sizeof kExtra / sizeof kExtra[0]));
   grenton::runtime::Vm vm;
   TEST_ASSERT_TRUE(load_project(vm));
   expect_eval(vm, "mm:get(0)", "false");

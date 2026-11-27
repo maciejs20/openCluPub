@@ -5,9 +5,13 @@
 // task unless the comment says otherwise.
 
 #include "esp32_config.h"
+#include "plugins/plugins.h"
 
 namespace plugins::host
 {
+
+// Records start failure `f` (plugins::start_fault()).  Any task (atomic).
+void note_start_fault(StartFault f);
 
 // Reads /plugins/board.json and sets the active and saved board function modes and the load
 // state.  Called once from the cluplug task, before the plugins take their pins.

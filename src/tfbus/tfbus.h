@@ -1,6 +1,6 @@
 #pragma once
 
-// The panel as one TF-Bus module (tfbus firmware class, docs/tfbus-spec.md): the public header of src/tfbus/.  The
+// openClu as one TF-Bus module (tfbus firmware class, docs/tfbus-spec.md): the public header of src/tfbus/.  The
 // TF-Bus transceiver of the board (board::kSpec.tfbus, TfbusSpec) is a receiver from the first lines of setup() on
 // (spec R-L6); start() runs the tfbus task, which installs the UART on core 1 and feeds the bus to the TF-Bus link.
 // The module transmits only when the configured type has its model in the image (internal::kModels: the SmartPanel
@@ -18,6 +18,8 @@
 
 #include <cstddef>
 #include <cstdint>
+
+#include "fault_eval.h"
 
 // The snapshot of the SmartPanel screen (lib/smartpanel/smartpanel_snap), declared only: this header stays thin.
 namespace smartpanel
@@ -60,6 +62,14 @@ bool reset_guard();
 // tripped, no snapshot for the SmartPanel screen), nullptr when none.
 // Any task.
 const char *fault();
+// The kind of the fault() reason (fault model, diag/faults); None when fault() is nullptr.  Any task.
+faults::TfbusFault fault_kind();
+// Fault model inputs (diag/faults): the anomaly bits of the published snapshot (tfbus::status kAnomaly*, the same
+// bits as "anomalies" of /api/status), 0 before the first publish; whether the module never started (a start error
+// other than the status memory); whether the task runs but its status block got no memory.  Any task.
+std::uint16_t anomaly_bits();
+bool not_started();
+bool status_no_memory();
 
 // --- SmartPanel screen (stage 1d-3, src/tfbus/smartpanel/sp_screen.cpp) -------------------------------------------
 // Only in an image with the SmartPanel model and the screen (features.py "tfbus_smartpanel" and "smartpanel_screen");

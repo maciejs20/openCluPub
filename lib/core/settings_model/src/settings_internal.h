@@ -122,5 +122,10 @@ inline ValidationResult read_bool(JsonObjectConst in, const char *key, bool &dst
   return {};
 }
 
+// Reads the MQTT topic prefix field `key` (mqtt_prefix, gate_alarm_*_prefix; 64 characters) into `dst`: a text with
+// a NUL inside gives `invalid`, one trailing '/' is collapsed, over 64 characters after that is FieldTooLong; the
+// group's check judges the rest (mqtt_text prefix_valid).  Defined in settings_mqtt.cpp.
+ValidationResult read_topic_prefix(JsonObjectConst in, const char *key, char (&dst)[kMqttPrefixMax + 1],
+                                   Error invalid);
 
 } // namespace settings::detail

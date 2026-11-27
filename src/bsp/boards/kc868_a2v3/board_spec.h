@@ -119,7 +119,19 @@ inline constexpr DefaultBus kDefaultBuses[] = {
 // values).
 inline constexpr Variant kVariant_n16r8{ "n16r8", 16u << 20, 8u << 20, PsramType::Octal, true, 5u << 20,
                                          0x5E0000, 512u << 10, 2u << 20, Firmware::Full };
-inline constexpr Variant kVariants[] = { kVariant_n16r8 };
+// The gatealarm image of the same module (docs/gate-alarm/alarm.md 1.3): the same flash, PSRAM and partitions.
+inline constexpr Variant kVariant_n16r8_gatealarm{ "n16r8_gatealarm", 16u << 20, 8u << 20, PsramType::Octal, true,
+                                                  5u << 20, 0x5E0000, 512u << 10, 2u << 20, Firmware::GateAlarm };
+static_assert(kVariant_n16r8_gatealarm.flash_bytes == kVariant_n16r8.flash_bytes &&
+                  kVariant_n16r8_gatealarm.psram_bytes == kVariant_n16r8.psram_bytes &&
+                  kVariant_n16r8_gatealarm.psram == kVariant_n16r8.psram &&
+                  kVariant_n16r8_gatealarm.ota == kVariant_n16r8.ota &&
+                  kVariant_n16r8_gatealarm.app_slot_bytes == kVariant_n16r8.app_slot_bytes &&
+                  kVariant_n16r8_gatealarm.fs_bytes == kVariant_n16r8.fs_bytes &&
+                  kVariant_n16r8_gatealarm.tftp_file_bytes == kVariant_n16r8.tftp_file_bytes &&
+                  kVariant_n16r8_gatealarm.tftp_store_bytes == kVariant_n16r8.tftp_store_bytes,
+              "kc868_a2v3: the gatealarm variant has the module facts of n16r8");
+inline constexpr Variant kVariants[] = { kVariant_n16r8, kVariant_n16r8_gatealarm };
 
 // Order: display, touch, smartpanel, assets, deep_sleep, backlight_channel; wifi, ethernet, mqtt_tls;
 // onewire, rs485, modbus, i2c_expander, adc_value; lua, psram; rtc; eth_spi;
@@ -127,13 +139,13 @@ inline constexpr Variant kVariants[] = { kVariant_n16r8 };
 // usb_console (the log on the native USB-C port: no UART0 console pins, no Wi-Fi; operator 2026-10-27, Z-792);
 // oled_service (the SSD1306 128x64 OLED on header P9 shows the service screen for 5 minutes after start; operator
 // 2026-10-23 and 2026-10-27, Z-793); ws_push (the WebSocket status push of the web page, operator 2026-11-02:
-// classes full and tfbus).
+// classes full and tfbus); gate_alarm (off: not the GATE ALARM class); notify.
 // No RGB display: the SSD1306 OLED is driven as the service screen (oled_service), not as `display`.  No Wi-Fi
 // (Ethernet only, operator 2026-10-23, Z-790).  The Lua engine with PSRAM on every variant; the DS3231 RTC (Z-791,
 // A-110); Ethernet on the W5500 (eth_spi).
 inline constexpr Features kFeatures_full{false,false,false,false,false,false,false,true,true,
                                          true,true,true,true,true,true,true,true,true,
-                                         true,false,true,true,true,true};
+                                         true,false,true,true,true,true,false,true};
 
 // Order: as in the DevKitC spec (esp32s3_devkit/board_spec.h, which explains every value).  DevKitC values (same
 // module, PSRAM and features apart from Ethernet), provisional until the first board run: the W5500 driver adds its
@@ -153,8 +165,10 @@ inline constexpr Limits kLimits_full{ 48, 0, 160, 20, 400, 2u << 20, 256, 16, 32
                                                     .mqtt_in_buffer_bytes = 1024, .mqtt_out_buffer_bytes = 1024,
                                                     .mqtt_start_free_bytes = 32u << 10,
                                                     .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
-                                                    .log_tail_bytes = 4096 },
-                                      512, 250, 10 };
+                                                    .log_tail_bytes = 4096,
+                                                    .notify_log_entries = 100, .notify_faults_max = 20,
+                                                    .notify_outbox = 16 },
+                                      512, 250, 10, 8, 64 };
 
 // Display block (Z-578): no RGB display, touch or expander on this board, those values marked absent; the SSD1306
 // service OLED at 0x3C (the board fact of Z-793; oled_service).
@@ -176,6 +190,43 @@ static_assert((kDisplay.oled_addr != kNoDisplayLine) == kFeatures_full.oled_serv
 // Module families (ModuleTypes): every catalogue type is compiled (SMART_PANEL_FM_4 is refused without a display).
 // Order: io_din8, din_mini, analog_din, one_wire, smartpanel.
 inline constexpr ModuleTypes kModuleTypes_full{true,true,true,true,true};
+
+// Gatealarm class (docs/gate-alarm/alarm.md 1.3, 7.2 G6, 9.1): the CLU_GATE_ALARM identity in the Lua engine; the
+// network, RTC, console, service screen and status push of the full class; no TF-Bus modules, SmartPanel, RS-485,
+// Modbus, 1-Wire, I2C expanders or analog inputs.  mqtt on: the alarm gateway uses the broker
+// session of the MQTT plugin with the slot receive path and no channels (6.2, 6.4); mqtt_tls off: the CA file of
+// "mqtts://" belongs to the channel file code, which the image does not link (Z-594).
+// Order: as kFeatures_full.
+inline constexpr Features kFeatures_gatealarm{false,false,false,false,false,false,false,true,false,
+                                              false,false,false,false,false,true,true,true,true,
+                                              true,false,true,true,true,true,true,true};
+
+// Limits of the gatealarm class: the full values without TF-Bus modules (0) and Modbus (channels and file 0, rule
+// 16); MQTT receive buffer 1 536 B: the longest gateway PUBLISH (topic 172 B, payload 1 024 B, 1 203 B with its
+// header, cfg::kGateAlarm*) arrives whole; the config body is the settings plus the largest map file of the backup
+// (60.5 KB: settings 4 KB + map 48 KB + board and ESP32 plugin files 4 KB each + 512 B framing, D12, M2;
+// cfg::kHttpOwnBackupBytes; read into PSRAM).  No 1-Wire: one
+// sensor and one per hub, the least the backup format takes (its thermometer
+// table is sized by the limit on every image, G6, and its correction file must fit the plugin file writer).
+inline constexpr Limits kLimits_gatealarm{ 0, 0, 1, 1, 400, 2u << 20, 256, 16, 0, 1000,
+                                           64u << 10, 16u << 10, (60u << 10) + 512u, 24u << 10, 8u << 10,
+                                           256, 16, 24u << 10, 4, 12, 10, 0, 0, 0, 0,
+                                           BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
+                                                         .registry_rows = 32, .registry_blocks = 32,
+                                                         .tcp_conns = 30, .http_clients = 6,
+                                                         .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
+                                                         .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
+                                                         .modbus_file_bytes = 0, .fixed_internal_budget = 0,
+                                                         .mqtt_in_buffer_bytes = 1536, .mqtt_out_buffer_bytes = 1024,
+                                                         .mqtt_start_free_bytes = 32u << 10,
+                                                         .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
+                                                         .log_tail_bytes = 4096,
+                                                         .notify_log_entries = 100, .notify_faults_max = 20,
+                                                         .notify_outbox = 16 },
+                                           512, 250, 10, 8, 64 };
+
+// Module families of the gatealarm class: none (no TF-Bus module).
+inline constexpr ModuleTypes kModuleTypes_gatealarm{false,false,false,false,false};
 
 // Task stacks (StackPlan, board_memory.h): the DevKitC values (same module and PSRAM), provisional until the first
 // board run.
@@ -205,12 +256,14 @@ inline constexpr FixedModule kFixedModules[] = {
     static_cast<uint8_t>(sizeof kIo8Bindings / sizeof kIo8Bindings[0]) },
 };
 
-// Firmware classes of the board (docs/architektura.md "Build targets"): the full class only.
+// Firmware classes of the board (docs/architektura.md "Build targets"): full and gatealarm.
 inline constexpr ClassSpec kClasses[] = {
   { Firmware::Full, kFeatures_full, kLimits_full, kModuleTypes_full,
     // Locked, factory inputs, open (Z-794, Z-936).
     ModuleSet{ kFixedModules, static_cast<uint8_t>(sizeof kFixedModules / sizeof kFixedModules[0]),
                true, true, true } },
+  { Firmware::GateAlarm, kFeatures_gatealarm, kLimits_gatealarm, kModuleTypes_gatealarm,
+    ModuleSet{ nullptr, 0, false, false } },
 };
 
 // The spec of this board: no board functions, no plugin devices; the board I2C chips of kI2cReserved.
@@ -240,6 +293,15 @@ inline constexpr BoardDef kBoard{
   kClasses,
   static_cast<uint8_t>(sizeof kClasses / sizeof kClasses[0]),
 };
+
+// GATE ALARM sizes of the gatealarm class (docs/gate-alarm/alarm.md 6.2 proposal): 128 devices (77 device ids seen
+// on the observed hub, with room), 32 zones (beWave arming profiles, SatelZone), 56 scenes (the scene range 201-256
+// of spec 2.5), 16 stale duplicate state topics, names up to 96 bytes (the topic limit of spec 6.2) and a command
+// queue 16 deep (spec D13).
+inline constexpr GateAlarmPlan kGateAlarm{ .devices = 128, .zones = 32, .scenes = 56, .stale_topics = 16,
+                                           .name_bytes = 96, .command_queue = 16 };
+static_assert(gate_alarm_plan_ok(kGateAlarm, class_index(kBoard, Firmware::GateAlarm) < kBoard.class_count),
+              "kc868_a2v3: GATE ALARM size block invalid");
 
 // The board with its full class (the class of its variants): the pin lookups below, the tests.
 inline constexpr BoardSpec kSpec = resolve(kBoard, kClasses[0]);

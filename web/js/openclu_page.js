@@ -22,9 +22,13 @@ setPageNames({
   },
 });
 
+// Size text of `b` bytes in whole units of `unit` ('KB' or 'MB', rounded, "12 KB"); a missing value counts as 0.
+// The memory alerts of status.js print whole units, unlike fmtBytes of util.js (one or two decimals).
+function fmtBytesWhole(b, unit) {
+  return Math.round((b || 0) / (unit === 'MB' ? 1048576 : 1024)) + ' ' + unit;
+}
+
 var WAKE_NAMES = { 'power-on/reset': 'włączenie lub reset', touch: 'dotyk ekranu', timer: 'timer', other: 'inna' };
-var INHIBIT_NAMES = [[1, 'aktualizacja'], [2, 'test ekranu'], [4, 'tryb serwisowy'], [8, 'potwierdzanie firmware'],
-  [16, 'emulacja CLU']];
 var POWER_RESULTS = {
   already: 'openClu jest już w tym stanie.',
   inhibited: 'Teraz niemożliwe – trwa operacja, która wstrzymuje usypianie.',
@@ -60,15 +64,25 @@ function withFeature(name) {
   return () => typeof boardInfo === 'undefined' || !boardInfo || hasFeature(name);
 }
 
+// shown() of a CLU section that the gatealarm image does not have (no TF-Bus modules, no plugin channels: alarm.md
+// 1.3, 6.4): the CLU emulation without the gate_alarm feature.
+function withCluSources() {
+  return () => withFeature('clu')() && !(boardInfo && hasFeature('gate_alarm'));
+}
+
 // Section table of the espPlatform shell (docs/contract.md 12.3, tabs op. 2026-11-07): four tabs, the rest under
 // "Więcej"; a class without the CLU emulation (tfbus) keeps Przegląd, Ustawienia and "Więcej".  `session` marks the
 // change pages.
 var OPENCLU_SECTIONS = [
   { id: 'status', label: 'Przegląd', icon: 'overview', place: 'tab' },
-  { id: 'modules', label: 'Moduły', icon: 'chip', place: 'tab', session: true, shown: withFeature('clu') },
-  { id: 'plugins', label: 'Źródła', icon: 'plug', place: 'tab', session: true, shown: withFeature('clu') },
+  { id: 'modules', label: 'Moduły', icon: 'chip', place: 'tab', session: true, shown: withCluSources() },
+  { id: 'plugins', label: 'Źródła', icon: 'plug', place: 'tab', session: true, shown: withCluSources() },
   { id: 'settings', label: 'Ustawienia', icon: 'gear', place: 'tab', session: true },
   { id: 'board', label: 'Płytka', icon: 'list', place: 'more', session: true, shown: withFeature('clu') },
+  // The shell allows four tab entries in the table, so the gatealarm page sits first under "Więcej".
+  { id: 'alarm', label: 'Alarm', icon: 'bell', place: 'more', session: true, shown: withFeature('gate_alarm') },
+  // The notifier page (docs/contract.md 31) exists in every image with the notify feature (not on LITE).
+  { id: 'notify', label: 'Powiadomienia', icon: 'bell', place: 'more', session: true, shown: withFeature('notify') },
   { id: 'screen', label: 'Ekran', icon: 'home', place: 'more', session: true, shown: withFeature('display') },
   // From 960 px the section is "Zasoby" (Z-935 D6, P12): it also holds the processor load (placeCpuPane).
   { id: 'memory', label: 'Pamięć', labelWide: 'Zasoby', icon: 'memory', place: 'more' },
@@ -96,9 +110,10 @@ async function leaveSection(from, to) {
 }
 
 // The shell's onShow hook: remembers section `name` for the next visit and runs its loaders (entered from `prev`).
-function showTab(name, prev) {
+function showTab(name, prev, extra) {
   try { localStorage.setItem('tab', name); } catch { /* private mode: no storage */ }
   if (CONFIG_TABS.includes(name)) openConfigTab(name, prev);
+  if (name === 'settings') applySettingsAddress(extra);
   runTabLoaders(name, prev);
 }
 
@@ -128,7 +143,7 @@ function openConfigTab(name, prev) {
 }
 
 // The loaders of page `name` (entered from `prev`): form refresh, modules, screen preview, plugins show/hide,
-// board, logs, memory and the live module port values.
+// board, logs, memory, the notifier page and the live module port values.
 function runTabLoaders(name, prev) {
   if (typeof refreshForm === 'function' && configLoaded) refreshForm();
   if (name === 'modules' && typeof loadModules === 'function') loadModules();
@@ -138,6 +153,10 @@ function runTabLoaders(name, prev) {
   if (name !== 'plugins' && typeof onPluginsHide === 'function') onPluginsHide();
   pollLogs();
   if (typeof pollMemory === 'function') pollMemory();
+  // gate_alarm.js is embedded only in the gatealarm image.
+  if (name === 'alarm' && typeof loadGateAlarm === 'function') loadGateAlarm();
+  // notify_help.js is embedded only with the notifier; it reads while its section is on show.
+  if (typeof notifyOnShow === 'function') notifyOnShow(name);
   if (typeof pollModuleValues === 'function') pollModuleValues();
 }
 

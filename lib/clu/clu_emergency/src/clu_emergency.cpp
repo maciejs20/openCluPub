@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "ms_clock.h"
+
 namespace clu_emergency
 {
 
@@ -95,7 +97,7 @@ bool Ticker::active() const
 // Fires when the armed deadline passed; the next deadline counts from `now` like _time_delay.
 bool Ticker::due(std::uint32_t now)
 {
-  if (!active_ || static_cast<std::int32_t>(now - next_) < 0)
+  if (!active_ || !ms_clock::reached(now, next_))
   {
     return false;
   }

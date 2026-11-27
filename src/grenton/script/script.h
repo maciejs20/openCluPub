@@ -131,7 +131,27 @@ void runtime_release(void *ptr);
 // Z-515).  Any task.
 bool internal_room(std::size_t bytes);
 
-// --- module objects (modules/module_reports.cpp, modules/bus_requests.cpp) ---
+// --- module objects (modules/, built with Lua outside a GATE ALARM image: scripts/build/features.py "clu_classes";
+// call only under `if constexpr (kModuleObjects)`) ---
+
+// The image has the TF-Bus module objects (IO_MODULE_DIN_8, DIGITAL_INPUT_MINI_FM, ANALOG_DIN, 1-Wire): every image
+// with Lua except the gatealarm class (docs/gate-alarm/alarm.md 1.3).
+inline constexpr bool kModuleObjects = !kGateAlarm;
+
+// The module object allocators, slot count and allocation warnings (modules/module_io.cpp).  App task, in prepare().
+void prepare_module_objects();
+// The DOUT, Inertion and AnalogOUT callbacks of the module objects into the port snapshot.  Grenton task, at start
+// before the scripts load.
+void install_module_hooks();
+// One pass of the module objects: the port-input queue to the DIN objects, the module-side output timing (DOUT
+// deadlines, AnalogOUT ramps) and the value-input queue to the value objects.  Grenton task, every loop pass.
+void step_module_io();
+// Time to the next module-side output deadline [ms] (Z-501), and whether an AnalogOUT ramps (I-15: the loop then
+// sleeps at most cfg::kAoutRampPassMs).  While the Vm is open.
+std::uint32_t module_outputs_left_ms(lua_State *state, std::uint32_t now);
+bool module_aout_ramping();
+// True when an io_din8 or value_io object got no state block (MD-1).
+bool module_objects_alloc_failed();
 
 // Fixed reports after a script load: 24.0 V on every PowerSupplyVoltage of IO_MODULE_DIN_8 and
 // DIGITAL_INPUT_MINI_FM (A-4) and on AnalogIN7 of every ANALOG_DIN whose supply input has no binding (N-8).
@@ -162,12 +182,25 @@ void step_flush_object_settings(std::uint32_t now);
 // A3-04; snapshot object_settings_failed).
 bool object_settings_failed();
 
-// --- GATE identity (gate/, built only with grenton::kGateAvailable; call only under `if constexpr`) ---
+// --- CLU identity (classes_clu.cpp, built with Lua outside a GATE ALARM image) ---
 
+// Registers the CLU_ZWAVE_2 class set (built-in classes and the SmartPanel classes); false when the catalogue refused
+// one.  App task, in prepare().
+bool register_clu_classes();
+
+// --- GATE identities (gate/ with grenton::kGateAvailable, gate_alarm/ with grenton::kGateAlarm; call only under
+// `if constexpr`) ---
+
+// True when this boot followed a crash (panic or watchdog reset); the GATE start cause of both identities
+// (start.cpp).  Any task.
+bool boot_after_crash();
 // Registers the GATE classes instead of the CLU ones; false when the catalogue refused one.  App task, in prepare().
 bool register_gate_classes();
+// Registers the GATE ALARM classes (gate_alarm/); false when the catalogue refused one.  App task, in prepare().
+bool register_gate_alarm_classes();
 // Sets the ResetReason of the GATE CLU object for the coming script start: the first start after boot (power-on or a
-// crash by the reset cause) or a reload (new configuration).  Before each load in GATE mode.
+// crash by the reset cause) or a reload (new configuration).  Before each load in GATE mode (defined by the identity
+// directory of the image: gate/ or gate_alarm/).
 void note_gate_start(bool first_after_boot);
 // Name of the first GATE ModbusRTU object whose configuration sends the GATE into emergency mode (float with DataWidth
 // 16 or 48) into `name`; false when there is none.  Right after the project load in GATE mode.
@@ -184,5 +217,9 @@ void install_gate_modbus_tcp_port();
 void gate_modbus_tcp_step(lua_State *state, std::uint32_t now_ms);
 void gate_modbus_tcp_close_all();
 void gate_modbus_tcp_add_wait_fds(fd_set &set, int &max_fd);
+// GATE ALARM runtime (gate_alarm/gate_alarm_runtime.cpp): the first call creates the mapper, loads the map file and
+// installs the alarm port; every call takes the session, the settings, the received messages, the timers, the
+// commands, the web requests and the map file save.  Grenton task, every loop pass before Lua runs.
+void gate_alarm_step(lua_State *state, std::uint32_t now_ms);
 
 } // namespace grenton::internal

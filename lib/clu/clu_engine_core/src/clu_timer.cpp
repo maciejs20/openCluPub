@@ -36,7 +36,7 @@ TickResult timer_tick(TimerState &timer, Model &model, const TickClock &clock)
   TickResult r;
   if (countdown_step(timer.ntp_ticks, kNtpPeriodTicks) && clock.has_clock)
   {
-    // ntm_set_ntp_flag: the CLU clock takes the time here; the panel takes the system time when it is valid.
+    // ntm_set_ntp_flag: the CLU clock takes the time here; openClu takes the system time when it is valid.
     clu_clock_sync_point(timer.clock_synced, clock.epoch);
   }
   if (countdown_step(timer.time_change_ticks, kTimeChangeTicks) && clock.has_clock)

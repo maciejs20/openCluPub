@@ -147,7 +147,7 @@ void test_diagnostic_pack_reply()
 
 // ---- own address ---------------------------------------------------------------------------------
 
-// A req:/resp: frame to the panel's own current address is not sent (UDPs_SendReq / UDPs_SendResp); any other
+// A req:/resp: frame to openClu's own current address is not sent (UDPs_SendReq / UDPs_SendResp); any other
 // address is.
 void test_own_address()
 {
@@ -160,7 +160,7 @@ void test_own_address()
 
 // ---- set_clu_ip ----------------------------------------------------------------------------------
 
-// Current address: station first, then AP, then the panel address.
+// Current address: station first, then AP, then openClu's address.
 void test_set_clu_ip_current_order()
 {
   TEST_ASSERT_EQUAL_STRING("10.0.0.5", set_clu_ip_current_ip(true, "10.0.0.5", true, "192.168.4.1", "1.2.3.4"));
@@ -168,7 +168,7 @@ void test_set_clu_ip_current_order()
   TEST_ASSERT_EQUAL_STRING("1.2.3.4", set_clu_ip_current_ip(false, "10.0.0.5", false, "192.168.4.1", "1.2.3.4"));
 }
 
-// An empty station or AP address falls back to the panel address; empty or 0.0.0.0 panel = none.
+// An empty station or AP address falls back to openClu's address; empty or 0.0.0.0 panel = none.
 void test_set_clu_ip_current_fallback()
 {
   TEST_ASSERT_EQUAL_STRING("1.2.3.4", set_clu_ip_current_ip(true, "", false, "", "1.2.3.4"));

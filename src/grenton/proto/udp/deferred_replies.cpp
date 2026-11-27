@@ -72,7 +72,7 @@ void flush_discovery()
   publish_status();
 }
 
-// Writes the config files, then sends resp_refresh_modules with the current panel address and session 0, sealed
+// Writes the config files, then sends resp_refresh_modules with the current openClu address and session 0, sealed
 // with the current key, as a broadcast to 255.255.255.255 and the port of the control target (FUN_000c34d4,
 // N:144996).  Grenton task, when rt.refresh_modules fires.
 void flush_refresh_modules()

@@ -1,4 +1,4 @@
-// Self-test of the panel: quick hardware and system checks for the web page and the Diagnostyka tab.  The screen
+// Self-test of openClu: quick hardware and system checks for the web page and the Diagnostyka tab.  The screen
 // checks (CH422G, GT911, LCD, LCD PSRAM load) are in selftest_screen.cpp, built only on a board with a display.
 // Which optional checks run follows the board features and network interfaces at compile time (selftest_plan, Z-750).
 
@@ -77,7 +77,7 @@ constexpr size_t kExpectedFlash = board::kVariant.flash_bytes;
 // Size of the PSRAM chip of the variant (0: none).  The PSRAM heap is smaller: the "high_perf" SDK maps code and
 // rodata into PSRAM (XIP); 6 336 KB are left on 0.1.70 (Z-04).
 constexpr size_t kExpectedPsram = board::kVariant.psram_bytes;
-// Optional checks of this board (lib/diag/selftest_plan): every item maps to a feature the board has.
+// Optional checks of this board (lib/diag/diag_selftest_plan): every item maps to a feature the board has.
 constexpr selftest_plan::Plan kPlan =
     selftest_plan::plan(board::kFeatures, kExpectedPsram, board::kSpec.netifs, board::kSpec.netif_count);
 static_assert(static_cast<uint8_t>(selftest_plan::Verdict::Fail) == static_cast<uint8_t>(Result::Fail) &&

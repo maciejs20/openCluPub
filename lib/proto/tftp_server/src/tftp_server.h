@@ -1,6 +1,6 @@
 #pragma once
 
-// TFTP server of the panel like RTCS TFTPSRV of CLU 5.15.24 (N:155935-156740, R27-R29): one transaction at a time on
+// TFTP server of openClu like RTCS TFTPSRV of CLU 5.15.24 (N:155935-156740, R27-R29): one transaction at a time on
 // the listen socket, blocks of 512 bytes, request options ignored (no OACK), the CLU retransmission timer
 // (tftp_timer.h) with at most 20 resends, and the CLU error packets (always 29 bytes, texts and codes of
 // error_text() / error_code()).  `netascii` is served like `octet` (F-19, P-08 - CRLF bytes stay).
@@ -9,7 +9,7 @@
 //  - without a transaction every datagram is a request: no NUL after the file name or the mode, or an opcode other
 //    than RRQ/WRQ -> "Illegal Operation"; a mode other than "netascii"/"octet" (case-sensitive strcmp) -> "Access
 //    Violation"; a file that cannot be opened -> "File Not Found"; a write is accepted on both volumes and for every
-//    name like the CLU (also m: and the files the panel generates, which are rewritten at their next regeneration,
+//    name like the CLU (also m: and the files openClu generates, which are rewritten at their next regeneration,
 //    Z-217); a store or memory failure -> "TFTP Server
 //    Failure"; the names may hold directories (resolve_volume_path); a write whose directory is missing is accepted
 //    and its last block answered with "TFTP Server Failure" (Z-560);
@@ -21,10 +21,10 @@
 //    ignored; write: the expected DATA is stored and ACKed, the previous one re-ACKed (timer restarted), others
 //    ignored; after the final ACK of a write the transaction stays until one timeout (a repeated last DATA is
 //    re-ACKed); in that wait an RRQ/WRQ of at least 4 bytes from another address or port closes the finished write
-//    and is handled as a new request, also when that refuses it (panel only, the CLU answers "Invalid TID":
+//    and is handled as a new request, also when that refuses it (openClu only, the CLU answers "Invalid TID":
 //    op. 2026-10-31, A-81, Z-888); when the last DATA of a read times out the transaction ends without a resend
 //    (TFTPSRV_service_timer);
-//  - limits of the panel store (`Config`): over a limit, a failed append or commit -> "TFTP Server Failure" and the
+//  - limits of openClu's store (`Config`): over a limit, a failed append or commit -> "TFTP Server Failure" and the
 //    transaction ends (the CLU fails like this over its 5 MB RAM buffer).
 //
 // Threads: one task only (the grenton task).  No sockets and no clock of its own: the caller passes the peer and the
@@ -61,7 +61,7 @@ constexpr std::size_t kErrorPacketSize = 29;
 constexpr std::size_t kErrorTextCap = kErrorPacketSize - 4;
 // TFTPSRV_service_timer: the 21st expiry of one packet ends the transaction (0x14 < count).
 constexpr std::uint8_t kMaxRetransmissions = 20;
-// Longest store path of the panel store ("DIR/NAME" without the volume prefix).
+// Longest store path of openClu's store ("DIR/NAME" without the volume prefix).
 constexpr std::size_t kMaxNameLen = 63;
 
 // The eight error packets of the CLU (init data at img:0xf63f0).
@@ -88,7 +88,7 @@ std::size_t build_error(ErrorPacket packet, std::uint8_t *out);
 bool exceeds_store_limits(std::size_t next, std::size_t store_bytes, std::size_t existing_bytes, std::size_t max_file,
                           std::size_t max_store);
 
-// The two volumes of the panel store.
+// The two volumes of openClu's store.
 enum class Volume : std::uint8_t
 {
   A = 0,
@@ -99,7 +99,7 @@ enum class Volume : std::uint8_t
 enum class PathResult : std::uint8_t
 {
   Ok,
-  // Not a name of the panel store: no "a:\" / "m:\" prefix, no file name, a character the store does not hold, or
+  // Not a name of openClu's store: no "a:\" / "m:\" prefix, no file name, a character the store does not hold, or
   // too long.
   Invalid,
   // The CLU cannot open it: a directory of the path is missing (or a file), ".." at the root, or the file name is "."

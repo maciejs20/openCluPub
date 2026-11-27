@@ -642,4 +642,35 @@ GateStep session_gate_step(const SessionGate &gate, uint32_t now_ms, bool busy)
   return busy ? GateStep::Wait : GateStep::Check;
 }
 
+// Later parts first; then a split, empty-topic or too long message is Oversize; everything else is Data.
+DataKind data_kind(int topic_len, int data_len, int total_len, int offset, std::size_t topic_max,
+                   std::size_t payload_max)
+{
+  if (offset != 0)
+  {
+    return DataKind::Continuation;
+  }
+  if (total_len != data_len || topic_len <= 0 || static_cast<std::size_t>(topic_len) > topic_max || data_len < 0 ||
+      static_cast<std::size_t>(data_len) > payload_max)
+  {
+    return DataKind::Oversize;
+  }
+  return DataKind::Data;
+}
+
+// Length first, then the connection, then the room.
+OutboxPost outbox_post_check(std::size_t topic_len, std::size_t payload_len, std::size_t topic_max,
+                             std::size_t payload_max, bool connected, std::size_t used, std::size_t cap)
+{
+  if (topic_len == 0 || topic_len > topic_max || payload_len > payload_max)
+  {
+    return OutboxPost::TooLong;
+  }
+  if (!connected)
+  {
+    return OutboxPost::NotConnected;
+  }
+  return used >= cap ? OutboxPost::Full : OutboxPost::Ok;
+}
+
 } // namespace mqtt_model

@@ -20,7 +20,7 @@ namespace board_model
 {
 
 // Name of the firmware class `fw` in /api/status board.firmware and the image directory bin/<name>/ ("full", "lite",
-// "tfbus"); "" for a value outside the enum.
+// "tfbus", "gatealarm"); "" for a value outside the enum.
 constexpr const char *firmware_name(Firmware fw)
 {
   switch (fw)
@@ -28,6 +28,7 @@ constexpr const char *firmware_name(Firmware fw)
   case Firmware::Full: return "full";
   case Firmware::Lite: return "lite";
   case Firmware::Tfbus: return "tfbus";
+  case Firmware::GateAlarm: return "gatealarm";
   }
   return "";
 }

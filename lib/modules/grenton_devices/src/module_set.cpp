@@ -123,7 +123,7 @@ uint8_t find_module(const List &list, const char *type, uint32_t sn)
 // Appends fixed module `nth` of the set to `out` with its SN; the name and targets come from `from` (a module of the
 // loaded list, unlocked set only; a locked binding of the table still wins, Z-794) or from the board table.  false
 // without memory or for a type or target the catalogue does not take (a board spec error, refused by validate()).
-bool append_fixed(uint32_t panel_sn, uint8_t nth, const Module *from, List &out)
+bool append_fixed(uint32_t clu_sn, uint8_t nth, const Module *from, List &out)
 {
   const board_model::FixedModule &fixed = s_set.modules[nth];
   Module *module = append_module(out, fixed.type);
@@ -131,7 +131,7 @@ bool append_fixed(uint32_t panel_sn, uint8_t nth, const Module *from, List &out)
   {
     return false;
   }
-  module->sn = default_sn(panel_sn, static_cast<uint32_t>(nth) + 1u);
+  module->sn = default_sn(clu_sn, static_cast<uint32_t>(nth) + 1u);
   if (from != nullptr)
   {
     std::snprintf(module->name, sizeof module->name, "%s", from->name);
@@ -167,11 +167,11 @@ bool append_fixed(uint32_t panel_sn, uint8_t nth, const Module *from, List &out)
 }
 
 // True when `module` is one of the fixed modules of the set (its type and SN at a position of the set).
-bool is_fixed_identity(uint32_t panel_sn, const Module &module)
+bool is_fixed_identity(uint32_t clu_sn, const Module &module)
 {
   for (uint8_t nth = 0; nth < s_set.count; ++nth)
   {
-    if (module.sn == default_sn(panel_sn, static_cast<uint32_t>(nth) + 1u) &&
+    if (module.sn == default_sn(clu_sn, static_cast<uint32_t>(nth) + 1u) &&
         std::strcmp(module.type, s_set.modules[nth].type) == 0)
     {
       return true;
@@ -253,18 +253,18 @@ void note_migration(uint8_t nth, const Module &stored, FixedMigration &mig)
 
 // Appends every fixed module of the set to `next` (append_fixed(); a locked set from the table, reporting what it
 // replaces in the stored module of `loaded` into `migration` when given, Z-936).  false without memory.
-bool append_fixed_modules(uint32_t panel_sn, const List &loaded, List &next, FixedMigration *migration)
+bool append_fixed_modules(uint32_t clu_sn, const List &loaded, List &next, FixedMigration *migration)
 {
   for (uint8_t nth = 0; nth < s_set.count; ++nth)
   {
-    const uint32_t sn = default_sn(panel_sn, static_cast<uint32_t>(nth) + 1u);
+    const uint32_t sn = default_sn(clu_sn, static_cast<uint32_t>(nth) + 1u);
     const uint8_t stored = find_module(loaded, s_set.modules[nth].type, sn);
     if (s_set.locked && migration != nullptr && stored < loaded.count)
     {
       note_migration(nth, loaded.modules[stored], *migration);
     }
     const uint8_t at = s_set.locked ? loaded.count : stored;
-    if (!append_fixed(panel_sn, nth, at < loaded.count ? &loaded.modules[at] : nullptr, next))
+    if (!append_fixed(clu_sn, nth, at < loaded.count ? &loaded.modules[at] : nullptr, next))
     {
       return false;
     }
@@ -303,7 +303,7 @@ const board_model::ModuleSet &module_set()
 // Walks the TF-Bus modules of `list` against the set: identity first (type, SN), then with a locked set the table name
 // and every binding, else the locked bindings only.  An open set lets further modules follow the fixed ones (validate()
 // checks them like any module).
-ValidationResult check_module_set(uint32_t panel_sn, const List &list)
+ValidationResult check_module_set(uint32_t clu_sn, const List &list)
 {
   if (s_set.count == 0)
   {
@@ -326,7 +326,7 @@ ValidationResult check_module_set(uint32_t panel_sn, const List &list)
     }
     // A module past the set, or one of another type or SN than the set has at this position.
     if (nth >= s_set.count || std::strcmp(module.type, s_set.modules[nth].type) != 0 ||
-        module.sn != default_sn(panel_sn, static_cast<uint32_t>(nth) + 1u))
+        module.sn != default_sn(clu_sn, static_cast<uint32_t>(nth) + 1u))
     {
       return refuse(Error::FixedModules, path);
     }
@@ -407,7 +407,7 @@ ValidationResult check_sensors_kept(const List &base, const List &next)
 
 // Stages: the set's modules, the loaded sensors (and, with an open set, the other loaded TF-Bus modules in their
 // order), the orphan fix, the validation.
-ValidationResult build_module_set(uint32_t panel_sn, const List &loaded, List &out, OrphanFix &orphans,
+ValidationResult build_module_set(uint32_t clu_sn, const List &loaded, List &out, OrphanFix &orphans,
                                   TypeMask allowed, FixedMigration *migration)
 {
   orphans = OrphanFix{};
@@ -423,14 +423,14 @@ ValidationResult build_module_set(uint32_t panel_sn, const List &loaded, List &o
       return refuse(Error::NoMemory, "modules");
     }
   }
-  if (!append_fixed_modules(panel_sn, loaded, next, migration))
+  if (!append_fixed_modules(clu_sn, loaded, next, migration))
   {
     return refuse(Error::NoMemory, "modules");
   }
   for (uint8_t i = 0; s_set.count > 0 && i < loaded.count; ++i)
   {
     const Module &module = loaded.modules[i];
-    const bool keep = is_sensor(module) || (s_set.open && !is_fixed_identity(panel_sn, module));
+    const bool keep = is_sensor(module) || (s_set.open && !is_fixed_identity(clu_sn, module));
     if (keep && !append_copy(module, next))
     {
       return refuse(Error::NoMemory, "modules");
@@ -438,7 +438,7 @@ ValidationResult build_module_set(uint32_t panel_sn, const List &loaded, List &o
   }
   // Sensors that hung on a dropped module (or on none) go to a hub of the set with room.
   fix_orphan_sensors(next, orphans);
-  const ValidationResult valid = validate(panel_sn, next, allowed);
+  const ValidationResult valid = validate(clu_sn, next, allowed);
   if (valid.ok())
   {
     next.rev = loaded.rev;
@@ -453,7 +453,7 @@ ValidationResult build_module_set(uint32_t panel_sn, const List &loaded, List &o
 
 // The fixed set of the board, or an empty list on a configurable board: a CLU with an empty bus reports no module
 // (P-8, op. 2026-10-13); the dashboard shows the empty list as an error.
-ValidationResult default_list(uint32_t panel_sn, List &out, TypeMask allowed)
+ValidationResult default_list(uint32_t clu_sn, List &out, TypeMask allowed)
 {
   clear_list(out);
   // Through the hook, so a board without a set does not link the build (Z-802).
@@ -462,7 +462,7 @@ ValidationResult default_list(uint32_t panel_sn, List &out, TypeMask allowed)
   {
     const List none;
     OrphanFix orphans;
-    return hooks.build(panel_sn, none, out, orphans, allowed, nullptr);
+    return hooks.build(clu_sn, none, out, orphans, allowed, nullptr);
   }
   return {};
 }

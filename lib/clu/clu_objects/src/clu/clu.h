@@ -1,6 +1,6 @@
 #pragma once
 
-// CLU plugin (class 0) public API: the panel's virtual CLU_ZWAVE_2 object.  Not a TF-Bus module.
+// CLU plugin (class 0) public API: openClu's virtual CLU_ZWAVE_2 object.  Not a TF-Bus module.
 // All functions run on the grenton task (and the main thread of a native test); the declared IP is an
 // atomic because the dashboard reads it from other tasks through clu_registry.
 

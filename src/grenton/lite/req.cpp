@@ -1,7 +1,7 @@
 // req: and resp: frames of the static engine (src/grenton/lite/, built only without Lua; engine::handle_req and
 // handle_resp, called by handle_frame() for UDP and TCP): the CLU's body rewrites (F-34), the route of the frame (no
 // executor: the fixed answer; before OnInit: dropped, F-43), the executor's answer through the req: grammar of the
-// static engine sent as resp: sealed with the current key (not to the panel's own address), a refused body or a
+// static engine sent as resp: sealed with the current key (not to openClu's own address), a refused body or a
 // failed call left unanswered (F-31, A-104) with its log and dashboard note; the resp: of a remote call to the body
 // waiting for it; the MeasurementKey and the QoS peers of the CLU object.  Grenton task only.
 

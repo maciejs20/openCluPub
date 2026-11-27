@@ -5,7 +5,7 @@
 // subtype of every state, the unit, the load and the accepted-value engine (feed) whose result decides whether a Value
 // set changes Value and raises OnValueChange.  The accumulators are kept like the CLU but only the Grenton cloud reads
 // them (not emulated, A-6 / A-21).  The context exists only while the global "statistics locked" byte is 0, which is
-// the case without a cloud session (H-7); the panel always has it.
+// the case without a cloud session (H-7); openClu always has it.
 // Pure functions; the plugin (statistics.cpp) calls them from the grenton task.
 
 #include <cstdint>

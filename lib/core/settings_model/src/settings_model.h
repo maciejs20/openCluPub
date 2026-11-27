@@ -1,6 +1,6 @@
 #pragma once
 
-// openClu settings model: default values, validation, JSON serialisation.
+// openClu's settings model: default values, validation, JSON serialisation.
 //
 // Pure logic (ArduinoJson, no Arduino/ESP-IDF) – tested on PC
 // (test/native/core/test_settings). NVS storage and multi-task access: src/core/config_store.cpp.
@@ -33,12 +33,16 @@ inline constexpr char kIpModeClu[] = "clu";
 constexpr uint16_t kSchemaVersion = 1;
 
 constexpr size_t kHostnameMax = 32;
+// An 802.11 SSID holds at most 32 bytes; cfg::kApSsidMax of the setup network repeats it (static_assert in
+// src/app/app.cpp).
 constexpr size_t kSsidMax = 32;
 constexpr size_t kWifiPassMax = 64;
 // Buffer of the clear admin password stored by firmware up to 0.10.x (legacy_admin_pass): 64 characters, the longest
 // it accepted (Z-873), so every stored one loads for the migration to a hash (Z-915).
 constexpr size_t kAdminPassMax = 64;
-// NTP server: the CLU NTPServer buffer is 100 bytes (5.15.24 N:111648, feature 22, D-23).
+// NTP server: the CLU NTPServer buffer is 100 bytes (5.15.24 N:111648, feature 22, D-23).  Source of the value:
+// grenton::runtime::clu_object::kNtpServerMax (clu_status.h); kept here so the settings model needs no CLU
+// library, and the settings test test_ntp_server_max_equals_clu_limit keeps both equal.
 constexpr size_t kNtpServerMax = 99;
 constexpr size_t kIpModeMax = 7;      // 7 chars: "static" and "clu" fit, and the 7-char mode of firmware up to 0.9.x
 constexpr size_t kIpv4Max = 15;
@@ -62,6 +66,7 @@ constexpr size_t kMqttClientIdMax = 32;
 constexpr size_t kMqttTlsVerifyMax = 6;  // "bundle" is the longest value
 constexpr uint32_t kMqttKeepaliveMinS = 10;
 constexpr uint32_t kMqttKeepaliveMaxS = 3600;
+constexpr uint32_t kMqttKeepaliveDefaultS = 60;
 // "No data" time of every MQTT input channel (D-41, operator decision 2026-10-13): default 240 s (the
 // sensor timeout of 0.1.257), 0 = never, at most one day.
 constexpr uint32_t kMqttTimeoutDefaultS = 240;
@@ -72,9 +77,17 @@ constexpr uint32_t kMqttTempsPeriodMinS = 10;
 constexpr uint32_t kMqttTempsPeriodMaxS = 3600;
 constexpr uint32_t kMqttTempsPeriodDefaultS = 60;
 
+// MQTT alarm gateway of the gatealarm image (docs/gate-alarm/alarm.md 7.2): the hub prefixes use the rule of
+// mqtt_prefix (at most 64 characters); the local command code is 1-5 digits like the Satel code range 0-99999
+// [SO:UserPassword/2]; kGateAlarmCodeRemove in a patch removes a stored code (an empty value keeps it).
+constexpr size_t kGateAlarmPrefixMax = 64;
+constexpr size_t kGateAlarmCodeMax = 5;
+inline constexpr char kGateAlarmCodeRemove[] = "-";
+
 // Granice czasów zasilania (sekundy).
 constexpr uint32_t kScreenOffMinS = 10;
 constexpr uint32_t kScreenOffMaxS = 24u * 3600u;
+constexpr uint32_t kScreenOffDefaultS = 60;
 constexpr uint32_t kDeepSleepMinS = 30;
 constexpr uint32_t kDeepSleepMaxS = 7u * 24u * 3600u;
 constexpr uint32_t kWakeIntervalMinS = 60;
@@ -83,10 +96,17 @@ constexpr uint32_t kWakeIntervalMaxS = 7u * 24u * 3600u;
 // clu_identity: "clu" (CLU_ZWAVE_2 with TF-Bus modules, default) | "gate-modbus" (CLU_GATE_MODBUS, D-01 note,
 // operator M-A 2026-10-14); "gate-modbus" is the longest (11 chars).
 constexpr size_t kGrentonIdentityMax = 11;
+// Highest CLU serial number (clu_sn, 0 = derived from the MAC): the device fact grenton::devices::kSnMax
+// (lib/modules/grenton_devices), kept here so the settings model needs no device library; the settings test
+// test_clu_sn_max_equals_device_max keeps both equal.
+constexpr uint32_t kCluSnMax = 0x7fffffffu;
 inline constexpr char kIdentityClu[] = "clu";
 inline constexpr char kIdentityGateModbus[] = "gate-modbus";
+// Identity name of the gatealarm image (/api/status grenton.identity); never a value of clu_identity, which that image
+// does not have (FieldSet::identity off).
+inline constexpr char kIdentityGateAlarm[] = "gate-alarm";
 
-// Object Manager identity of the panel (grenton_identity).
+// Object Manager identity of openClu (grenton_identity).
 enum class GrentonIdentity : uint8_t
 {
   Clu,
@@ -179,7 +199,7 @@ struct Settings
   char ntp_server[kNtpServerMax + 1] = {};
 
   // zasilanie (sekundy; 0 = funkcja wyłączona)
-  uint32_t screen_off_s = 60;
+  uint32_t screen_off_s = kScreenOffDefaultS;
   uint32_t deep_sleep_s = 0;
   bool deep_sleep_auto = false;
   uint32_t wake_interval_s = 0; // budzenie z głębokiego snu timerem
@@ -190,7 +210,7 @@ struct Settings
 
   // Grenton (docs/grenton.md 5.3): the integration is always on, like a real CLU.  sn 0 = derived from the MAC when
   // the grenton task starts.  An empty grenton_pass is replaced by a generated Secret Key at start (config_store).
-  // Identity in Object Manager; JSON text kIdentityClu / kIdentityGateModbus.  A change restarts the panel.  One byte
+  // Identity in Object Manager; JSON text kIdentityClu / kIdentityGateModbus.  A change restarts openClu.  One byte
   // in the padding before grenton_sn (the Settings copy lives on task stacks).
   GrentonIdentity grenton_identity = GrentonIdentity::Clu;
   uint32_t grenton_sn = 0;
@@ -228,7 +248,7 @@ struct Settings
   char mqtt_prefix[kMqttPrefixMax + 1] = {};
   // Client id; empty = the host name.
   char mqtt_client_id[kMqttClientIdMax + 1] = {};
-  uint32_t mqtt_keepalive_s = 60;
+  uint32_t mqtt_keepalive_s = kMqttKeepaliveDefaultS;
   // "No data" time of every MQTT input channel: no valid message for longer = "no data", and a bound
   // 1-Wire sensor is lost (D-41).  0 = never.
   uint32_t mqtt_timeout_s = kMqttTimeoutDefaultS;
@@ -249,10 +269,22 @@ struct Settings
   // with the onewire feature.
   bool ow_calibration = false;
 
+  // MQTT alarm gateway (group FieldSet::gate_alarm, only in the gatealarm image, docs/gate-alarm/alarm.md 7.2,
+  // kChangedGateAlarm, applied live): the hub publish prefix <P> and subscribe prefix <S> (empty = not configured),
+  // the command switches (all off by default), scenes as outputs, and the local code (secret: the API shows only
+  // gate_alarm_code_set, an empty value in a patch keeps it, kGateAlarmCodeRemove removes it).
+  char gate_alarm_pub_prefix[kGateAlarmPrefixMax + 1] = {};
+  char gate_alarm_sub_prefix[kGateAlarmPrefixMax + 1] = {};
+  bool gate_alarm_arm = false;
+  bool gate_alarm_disarm = false;
+  bool gate_alarm_outputs = false;
+  bool gate_alarm_scenes = false;
+  char gate_alarm_code[kGateAlarmCodeMax + 1] = {};
+
   // TF-Bus module of the tfbus image (group FieldSet::tfbus, docs/tfbus-spec.md §5.5): the imitated type, its serial
-  // number and the line rate.  All three are taken at start: a change restarts the panel.  The type defaults to the
+  // number and the line rate.  All three are taken at start: a change restarts openClu.  The type defaults to the
   // first one the board offers and the serial number to the low 32 bits of the station MAC (make_defaults() with
-  // Seed); the panel cannot know the serial numbers of the real modules on a bus, so the operator checks the SN the
+  // Seed); openClu cannot know the serial numbers of the real modules on a bus, so the operator checks the SN the
   // dashboard shows against them.
   TfbusModule tfbus_module = TfbusModule::SmartPanel;
   uint32_t tfbus_sn = kTfbusSnNone;
@@ -337,6 +369,9 @@ enum class Error : uint8_t
   PortalUrlInvalid,
   PortalTokenInvalid,
   CpuClockInvalid,
+  GateAlarmPrefixInvalid,
+  GateAlarmPrefixOverlap,
+  GateAlarmCodeInvalid,
   OutOfMemory, // last value (the message table test walks up to it)
 };
 
@@ -421,6 +456,12 @@ uint8_t fallback_net(Settings &s, const Settings &defaults, const NetChoices &ch
 // point of the crash-loop escalation (stored network settings ignored).
 void copy_network_fields(Settings &dst, const Settings &src);
 
+// The settings change of the Wi-Fi setup wizard (espPlatform 0.31.0, contract section 26) as an apply_json patch in
+// `patch`: `ssid` and `pass` as the station network (an empty `pass` = an open network) and ip_mode "clu", openClu's
+// DHCP mode (DHCP until the Object Manager sets an address, D-06; openClu has no "dhcp" mode).  Every other field
+// stays.
+void wifi_setup_patch(const char *ssid, const char *pass, JsonObject patch);
+
 // Nazwa hosta wg RFC 1123 (litery, cyfry, '-', bez '-' na brzegach).
 bool hostname_valid(const char *name);
 
@@ -439,6 +480,11 @@ bool make_grenton_pass(RandomWord random, char (&out)[8 + 1]);
 // Returns false (out = "") for an empty seed or an empty device seed.
 bool derive_grenton_pass(const uint8_t *seed, size_t len, const uint8_t *device_seed, size_t device_len,
                          char (&out)[8 + 1]);
+
+// Adds the CLU serial number fields of GET /api/config to `out` (op. 2026-11-26): `clu_sn_auto` (stored 0 = derived),
+// `clu_sn_mac` (the number derived from the MAC, always) and, while the stored value is 0, `clu_sn` set to that number
+// so the page can show it.  `stored` is the settings value, `mac_sn` the derived number.  Pure; any task.
+void add_clu_sn_answer(JsonObject out, uint32_t stored, uint32_t mac_sn);
 
 // Result of reading the stored settings at start.
 enum class StoredState : uint8_t
@@ -558,11 +604,12 @@ EffectiveIp effective_ip(const Settings &s);
 // feature exists) ---
 //
 // A field group exists in an image only with its board feature: the Grenton fields (grenton_sn, grenton_pass,
-// grenton_identity) with the CLU emulation, the MQTT fields (mqtt_*) with the MQTT plugin.  The build passes the set
-// it has as a compile-time FieldSet (src: cfg::kSettingsFields from board::kFeatures), so lib/ never sees the board,
-// and the entry points below are templates on it: a group off in the set is never read, checked or written, and its
-// code (settings_clu.cpp, settings_mqtt.cpp, mqtt_text) is not linked.  The fields stay in Settings (the NVS record
-// keeps its layout); an absent group keeps its defaults and its keys are left out of the JSON.
+// grenton_identity) with the CLU emulation (grenton_identity not in the gatealarm image), the MQTT fields (mqtt_*)
+// with the MQTT plugin.  The build passes the set it has as a compile-time FieldSet (src: cfg::kSettingsFields from
+// board::kFeatures), so lib/ never sees the board, and the entry points below are templates on it: a group off in the
+// set is never read, checked or written, and its code (settings_clu.cpp, settings_mqtt.cpp, mqtt_text) is not linked.
+// The fields stay in Settings (the NVS record keeps its layout); an absent group keeps its defaults and its keys are
+// left out of the JSON.
 
 // Which optional field groups the image has.  The TF-Bus module fields exist only in the tfbus image
 // (board::kFeatures.tfbus_slave), so they are off unless named.
@@ -574,6 +621,14 @@ struct FieldSet
   // startupPortal registration fields (portal_*): only in a build with the compile-time switch
   // PLATFORM_STARTUP_PORTAL (src: net::kStartupPortal, platform contract section 21, Z-932).
   bool portal = true;
+  // The Object Manager identity field (clu_identity), its own group inside the CLU fields (counts only with `clu`):
+  // off in the gatealarm image, whose identity is fixed (docs/gate-alarm/alarm.md 7.2 G6).
+  bool identity = true;
+  // The MQTT channel fields (mqtt_timeout_s, mirrors, temperatures), their own group inside the MQTT fields (counts
+  // only with `mqtt`): off in the gatealarm image, which has no module channels (docs/gate-alarm/alarm.md 6.4).
+  bool mqtt_channels = true;
+  // The MQTT alarm gateway fields (gate_alarm_*): only in the gatealarm image (docs/gate-alarm/alarm.md 7.2).
+  bool gate_alarm = false;
 };
 
 // The groups of the full CLU image (the tests and a build with every CLU feature): CLU, MQTT and portal, no TF-Bus
@@ -589,18 +644,23 @@ struct GroupOps
   void (*migrate)(JsonObjectConst in, Settings &s);
 };
 
-// The hooks of the CLU group (settings_clu.cpp), the MQTT group (settings_mqtt.cpp) and the TF-Bus module group
-// (settings_tfbus.cpp).
+// The hooks of the CLU group (settings_clu.cpp; clu_group() with the identity field, clu_base_group() without it), the
+// MQTT group (settings_mqtt.cpp) and the TF-Bus module group (settings_tfbus.cpp).
 const GroupOps &clu_group();
+const GroupOps &clu_base_group();
 const GroupOps &mqtt_group();
 const GroupOps &tfbus_group();
+// The hooks of the MQTT channel group (settings_mqtt.cpp, with the migration of the old temperature base topic) and
+// of the MQTT alarm gateway group (settings_gate_alarm.cpp; no migration).
+const GroupOps &mqtt_channels_group();
+const GroupOps &gate_alarm_group();
 // The hooks of the startupPortal group (settings_portal.cpp; no migration).
 const GroupOps &portal_group();
 
 // The groups of one image, in output and check order.
 struct Groups
 {
-  const GroupOps *ops[3] = {};
+  const GroupOps *ops[5] = {};
   uint8_t count = 0;
   // The portal group, kept apart so its keys keep their place in the JSON (before the secrets); null = absent.
   const GroupOps *portal = nullptr;
@@ -616,17 +676,29 @@ namespace detail
 template <FieldSet F> Groups groups_of()
 {
   Groups g;
-  if constexpr (F.clu)
+  if constexpr (F.clu && F.identity)
   {
     g.ops[g.count++] = &clu_group();
+  }
+  else if constexpr (F.clu)
+  {
+    g.ops[g.count++] = &clu_base_group();
   }
   if constexpr (F.mqtt)
   {
     g.ops[g.count++] = &mqtt_group();
   }
+  if constexpr (F.mqtt && F.mqtt_channels)
+  {
+    g.ops[g.count++] = &mqtt_channels_group();
+  }
   if constexpr (F.tfbus)
   {
     g.ops[g.count++] = &tfbus_group();
+  }
+  if constexpr (F.gate_alarm)
+  {
+    g.ops[g.count++] = &gate_alarm_group();
   }
   if constexpr (F.portal)
   {

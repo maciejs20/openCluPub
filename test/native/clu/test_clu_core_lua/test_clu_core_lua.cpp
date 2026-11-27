@@ -13,6 +13,7 @@
 #include "../../support/clu_core_vectors.h"
 #include "../../support/main_lua.h"
 #include "../../support/registry.h"
+#include "../../support/vm_fixture.h"
 
 #include <unity.h>
 
@@ -71,8 +72,7 @@ std::string readable(double number)
 void load(grenton::runtime::Vm &vm, const char *om)
 {
   TEST_ASSERT_TRUE(test_support::register_all_classes());
-  TEST_ASSERT_TRUE(vm.open(nullptr, nullptr));
-  TEST_ASSERT_TRUE(test_support::load_scripts(vm, "", 0, om, std::strlen(om), nullptr, 0, nullptr));
+  test_support::open_with(vm, om);
 }
 
 } // namespace

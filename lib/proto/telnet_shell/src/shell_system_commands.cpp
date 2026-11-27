@@ -1,7 +1,7 @@
 // System commands of the port 24 shell (see shell_system_commands.h) with the texts of the CLU 5.13.02 handlers.
 // Pure logic, tested natively with a fake data source (test_telnet_shell_cmds).
 //
-// Polish texts with diacritics: the dump keeps them as U+FFFD (the original single byte is lost); the panel sends
+// Polish texts with diacritics: the dump keeps them as U+FFFD (the original single byte is lost); openClu sends
 // the CP1250 byte of the letter (hypothesis Z-186: the CLU sources were written in CP1250).
 
 #include "shell_system_commands.h"
@@ -25,15 +25,19 @@ constexpr const char *kBar2 = " ============================== \n";
 // Block size of the CLU cipher the `testcr` length is aligned to.
 constexpr int kCipherBlock = 16;
 
+// The on/off word of msg_debug and stat_debug: true with `on` set for "on" or "off" in argv[1], false for another
+// word or none.
+bool on_off_arg(int argc, const char **argv, bool &on)
+{
+  on = argc >= 2 && std::strcmp(argv[1], "on") == 0;
+  const bool off = argc >= 2 && std::strcmp(argv[1], "off") == 0;
+  return on || off;
+}
+
 // The "%s \n" short help and the fixed full usage text shared by several handlers.
 void usage_simple(const Output &out, bool short_help, const char *name, const char *full)
 {
-  if (short_help)
-  {
-    print(out, "%s \n", name);
-    return;
-  }
-  out.put(full);
+  put_help(out, short_help, "%s \n", name, full);
 }
 
 // The success lines of a new key (Shell_setSecretKey and Shell_setSN): first the two lines Crypt_genSecretKey writes
@@ -127,8 +131,8 @@ void sendto_payload(std::uint8_t *buf, std::size_t len)
 // without an address), "Sending to %s [%ld.%ld.%ld.%ld]:\n", the buffer and a UDP socket bound to port 0 ("Error,
 // unable to allocate resources for this command" / "Error, unable to bind socket"), "\n", then for each datagram
 // "Sending  packet # %d\r" and sendto() to the (uint16) port, and "\n" at the end; the socket is closed after.
-// Operator 2026-10-16: the panel really sends, length and count within its limits (Provider::udp_open, the count bound
-// keeps the lines within kSyncOutputMax), one UDP socket at a time, opened and closed in this call.  The panel resolves
+// Operator 2026-10-16: openClu really sends, length and count within its limits (Provider::udp_open, the count bound
+// keeps the lines within kSyncOutputMax), one UDP socket at a time, opened and closed in this call.  openClu resolves
 // dotted IPv4 addresses only and prints the text as the host name (P-42).
 void cmd_sendto(Context &ctx, int argc, const char **argv)
 {
@@ -162,7 +166,7 @@ void cmd_sendto(Context &ctx, int argc, const char **argv)
   {
     return;
   }
-  // Above the panel count bound the command is refused like a failed allocation (the output stays bounded).
+  // Above openClu's count bound the command is refused like a failed allocation (the output stays bounded).
   const SendtoOpen opened =
       args.count > kSendtoCountMax ? SendtoOpen::NoResources : ctx.data->udp_open(args.length, args.count);
   if (opened != SendtoOpen::Ok)
@@ -182,7 +186,7 @@ void cmd_sendto(Context &ctx, int argc, const char **argv)
   ctx.data->udp_close();
 }
 
-// Shell_TFTPd: exactly "start" or "stop".  "start" runs TFTPSRV_init: the panel opens its TFTP server like
+// Shell_TFTPd: exactly "start" or "stop".  "start" runs TFTPSRV_init: openClu opens its TFTP server like
 // req_start_ftp (closed again by the 120 s window, F-71), or fails with RTCSERR_SERVER_ALREADY_RUNNING.  "stop" runs
 // TFTPSRV_stop, which prints "\nTFTP stop!" (no line end, 0x91144) before the handler's text, or fails with
 // RTCSERR_SERVER_NOT_RUNNING (F-102).
@@ -220,7 +224,7 @@ void cmd_tftpd(Context &ctx, int argc, const char **argv)
   ctx.out.put(start ? "TFTP Server Started.\n" : "\nTFTP stop!TFTP Server Stopped.\n");
 }
 
-// Shell_boot: the panel has no bootloader parameters to write, so IParams_Write fails: "Error!".
+// Shell_boot: openClu has no bootloader parameters to write, so IParams_Write fails: "Error!".
 void cmd_boot(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
@@ -232,7 +236,7 @@ void cmd_boot(Context &ctx, int argc, const char **argv)
   ctx.out.put("Error!\n");
 }
 
-// Shell_reset: sys_cpu_reset at once, without a text; the panel restarts.
+// Shell_reset: sys_cpu_reset at once, without a text; openClu restarts.
 void cmd_reset(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
@@ -249,20 +253,14 @@ void cmd_reset(Context &ctx, int argc, const char **argv)
 
 // Shell_mount: ramdisk_create of the RAM disk "mfs_ram:" with partition "m:" (or the names given), 6 MB.  The CLU
 // answers "created" when a disc whose names start with the given ones exists (find_disc_with_part_name, strncmp over
-// the length of the given names, dump:254001): the panel volume m: is that disc (D-05).  Other names would make a new
-// RAM disk, which the panel cannot: "not created" (I-30).
+// the length of the given names, dump:254001): openClu's volume m: is that disc (D-05).  Other names would make a new
+// RAM disk, which openClu cannot: "not created" (I-30).
 void cmd_mount(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s \n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage:\n");
-    ctx.out.put("\tmount - zamontuj dysk m:\\\n");
+    put_help(ctx.out, short_help, "%s \n", argv[0], "Usage:\n\tmount - zamontuj dysk m:\\\n");
     return;
   }
   const char *disc = argc >= 2 ? argv[1] : "mfs_ram:";
@@ -274,7 +272,7 @@ void cmd_mount(Context &ctx, int argc, const char **argv)
 
 // Shell_crypttest: the length with the NUL, the length aligned to the next full block ((n / 16 + 1) * 16, dump
 // 0xea744), then the texts.  This build never encrypts: the "decrypted" buffer is fresh _mem_alloc memory that
-// nothing writes (dump 0xea75a..0xea788, no cipher call), so the CLU prints whatever the heap held there; the panel
+// nothing writes (dump 0xea75a..0xea788, no cipher call), so the CLU prints whatever the heap held there; openClu
 // prints it as empty (length 1), docs/odstepstwa.md I-entry of 0.3.32.
 void cmd_testcr(Context &ctx, int argc, const char **argv)
 {
@@ -321,10 +319,10 @@ void cmd_set_key(Context &ctx, int argc, const char **argv)
   key_updated(ctx.out);
 }
 
-// Shell_setSN: atoi of the argument in 220000000 .. 229999999, then the new key from "%08x" of the number; the
-// panel stores both in the settings of the web page.  The CLU then copies CLU_Pwd from the address equal to the
+// Shell_setSN: atoi of the argument in 220000000 .. 229999999, then the new key from "%08x" of the number;
+// openClu stores both in the settings of the web page.  The CLU then copies CLU_Pwd from the address equal to the
 // second hex character of the text (LDRB [SP,#9] used as the memcpy source, dump 0xeaa68), 8 bytes of its vector
-// table; the panel stores the key text instead (A-13).
+// table; openClu stores the key text instead (A-13).
 void cmd_setsn(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
@@ -357,7 +355,7 @@ void cmd_setsn(Context &ctx, int argc, const char **argv)
   key_updated(ctx.out);
 }
 
-// Shell_test: the panel has no Z-Wave controller, so the home id is 0: "Z-Wave Fail".
+// Shell_test: openClu has no Z-Wave controller, so the home id is 0: "Z-Wave Fail".
 void cmd_test(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
@@ -370,7 +368,7 @@ void cmd_test(Context &ctx, int argc, const char **argv)
 }
 
 // Shell_gen_certs: the short help is printf("%s\n") without an argument (an empty line on the production CLU,
-// F-100); the panel does not regenerate certificates, so regenerate_certificates fails.
+// F-100); openClu does not regenerate certificates, so regenerate_certificates fails.
 void cmd_gen_cert(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
@@ -384,7 +382,7 @@ void cmd_gen_cert(Context &ctx, int argc, const char **argv)
 }
 
 // Shell_msg_debug: "on" and "off" switch UDPs_debug and mqtt_use_debug and print nothing; from then on every frame
-// the panel receives and sends is printed to the session (Provider::set_msg_debug, operator 2026-10-16); any other
+// openClu receives and sends is printed to the session (Provider::set_msg_debug, operator 2026-10-16); any other
 // word prints "ERROR" without a line end.  Without a word strcmp reads argv[1] == NULL (the vector table of the
 // CLU), which is neither, so "ERROR" too (hypothesis Z-186).
 void cmd_msg_debug(Context &ctx, int argc, const char **argv)
@@ -392,17 +390,11 @@ void cmd_msg_debug(Context &ctx, int argc, const char **argv)
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s [on/off]\n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage: msg_debug [on/off]\n");
+    put_help(ctx.out, short_help, "%s [on/off]\n", argv[0], "Usage: msg_debug [on/off]\n");
     return;
   }
-  const bool on = argc >= 2 && std::strcmp(argv[1], "on") == 0;
-  const bool off = argc >= 2 && std::strcmp(argv[1], "off") == 0;
-  if (!on && !off)
+  bool on = false;
+  if (!on_off_arg(argc, argv, on))
   {
     ctx.out.put("ERROR");
     return;
@@ -415,30 +407,25 @@ void cmd_msg_debug(Context &ctx, int argc, const char **argv)
 
 // `stat_debug` exists only on the production CLU (F-100; no handler in the 5.13.02 dump).  The operator's capture
 // (2026-10-13): the usage "Usage: stat_debug [on/off]", "on" and "off" print nothing, another word prints "ERROR"
-// without a line end; the short help is "%s [on/off]" of the `help` list.  Without a word the panel prints "ERROR" as
-// for another word (hypothesis Z-186, like msg_debug).  The panel has no statistics debug output to switch.
+// without a line end; the short help is "%s [on/off]" of the `help` list.  Without a word openClu prints "ERROR" as
+// for another word (hypothesis Z-186, like msg_debug).  openClu has no statistics debug output to switch.
 void cmd_stat_debug(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s [on/off]\n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage: stat_debug [on/off]\n");
+    put_help(ctx.out, short_help, "%s [on/off]\n", argv[0], "Usage: stat_debug [on/off]\n");
     return;
   }
-  const bool known = argc >= 2 && (std::strcmp(argv[1], "on") == 0 || std::strcmp(argv[1], "off") == 0);
-  if (!known)
+  bool on = false;
+  if (!on_off_arg(argc, argv, on))
   {
     ctx.out.put("ERROR");
   }
 }
 
 // Shell_killme: "soft" and "hard" print their text, "hf" none; on the CLU each ends in a watchdog reset or a fault,
-// the panel restarts once the text is sent.  Any other word, no word or a help request prints the help.
+// openClu restarts once the text is sent.  Any other word, no word or a help request prints the help.
 void cmd_killme(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;

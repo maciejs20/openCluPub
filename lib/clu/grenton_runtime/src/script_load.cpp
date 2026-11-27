@@ -20,6 +20,8 @@
 #include <ctime>
 #include <new>
 
+#include "ms_clock.h"
+
 namespace grenton::runtime
 {
 
@@ -307,7 +309,7 @@ void Vm::set_time_values(const char *ntp_server, std::uint32_t time_zone)
   time_zone_ = time_zone;
 }
 
-// Sets the function that stores NTP server / time zone changes in the panel settings.
+// Sets the function that stores NTP server / time zone changes in openClu's settings.
 void Vm::set_time_config(bool (*store)(const char *ntp_server, std::int64_t time_zone))
 {
   store_time_ = store;
@@ -1015,7 +1017,7 @@ void Vm::drop_client(int index)
 // taken with lua_next (table order, not 1..n); a text is the name of a global variable, a table is
 // {object, index} → object.get(object, index), anything else is nil.  A text goes in quotes without
 // escaping, other types as a req: answer (format_readable).  The text grows in `report_` like the CLU
-// strBuilder (Z-13); only the panel bound or no memory stops it: then false and `report_` is cleared.
+// strBuilder (Z-13); only openClu's bound or no memory stops it: then false and `report_` is cleared.
 bool Vm::report_of(lua_State *state, int table, std::uint32_t id)
 {
   report_.configure(report_alloc_, report_alloc_ud_, client_report_max_);
@@ -1055,7 +1057,7 @@ bool Vm::report_of(lua_State *state, int table, std::uint32_t id)
     return false;
   }
   // The CLU overwrites the last character with the brace: for an empty list it is "{", so the report
-  // is "clientReport:<id>:}".  The panel keeps this quirk (buildValueTable in the dump).
+  // is "clientReport:<id>:}".  openClu keeps this quirk (buildValueTable in the dump).
   report_.replace_last('}');
   return true;
 }
@@ -1077,7 +1079,7 @@ void Vm::push_report_value(lua_State *state, int item)
   lua_rawgeti(state, item, 1);
   const int object = lua_type(state, -1);
   // The CLU calls lua_getfield without a type check; on a number or a text without a metatable that
-  // would raise an error through the whole clientRegister.  The panel gives nil, as for no object.
+  // would raise an error through the whole clientRegister.  openClu gives nil, as for no object.
   const bool indexable = object == LUA_TTABLE || object == LUA_TUSERDATA;
   if (indexable && lua_getfield(state, -1, "get") == LUA_TFUNCTION)
   {
@@ -1109,7 +1111,7 @@ bool Vm::remember_client(lua_State *state, int table, const ClientKey &key)
 }
 
 // Builds the first report of a new client from the list at `list`, pushes it and stores the client.  A report over
-// the panel bound, without memory, or no memory for the client raises a Lua error (no answer to the req:).
+// openClu's bound, without memory, or no memory for the client raises a Lua error (no answer to the req:).
 bool Vm::register_client(lua_State *state, int list, const ClientKey &key)
 {
   if (!report_of(state, list, client_report_id(key)))
@@ -1148,7 +1150,7 @@ int Vm::hand_out_report(const Client &slot, ClientReport *out, int ready)
 // pass takes its due ticks from every client's life and re-reads each client's report once; the reports that
 // changed fill `out`.  A full `out` leaves the pass open and the next call goes on with the next client (the CLU
 // sends every changed report of the tick, Z-746), so the caller calls again until fewer than `cap` come back.
-// `out[i].text` points at the client's own copy, valid until the next call into the Vm.  A report over the panel
+// `out[i].text` points at the client's own copy, valid until the next call into the Vm.  A report over openClu
 // bound (or without memory) is not sent and is counted.  Returns how many were filled (at most `cap`).
 int Vm::poll_clients(ClientReport *out, int cap)
 {
@@ -1248,7 +1250,7 @@ std::uint32_t Vm::advance(std::uint32_t now_ms, void (*feed)())
   // blocks a tick so the idle task of the core runs during a large backlog.
   // The load stamps tick_at_ with the host clock, possibly after the caller read `now_ms`: a time before the
   // stamp is no backlog (unsigned now_ms - tick_at_ would wrap to about 4e9 ms, 43 million steps).
-  if (static_cast<std::int32_t>(now_ms - tick_at_) < 0)
+  if (!ms_clock::reached(now_ms, tick_at_))
   {
     return 0;
   }
@@ -1417,7 +1419,7 @@ int Vm::system_client_destroy(lua_State *state)
 
 // Lua SYSTEM:clientRegister(ip, port, id, {...}).  Returns the first report, or error:8 when the last
 // argument is not a table (the only error:8 of the CLU, buildReport has no length limit, Z-13).  A
-// report over the panel bound or without memory raises a Lua error (no answer to the req:).
+// report over openClu's bound or without memory raises a Lua error (no answer to the req:).
 int Vm::system_client_register(lua_State *state)
 {
   // SYSTEM:clientRegister(ip, port, id, {{object, feature}, ...}).  As on the CLU the arguments are

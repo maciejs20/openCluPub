@@ -51,11 +51,14 @@ Pełna tabela jest w [docs/zgodnosc.md](docs/zgodnosc.md), a świadome różnice
 | `waveshare-s3-rs485can-n16r8` | Waveshare ESP32-S3-RS485-CAN | pełny | Wi-Fi | tylko kompilacja i testy |
 | `waveshare-s3-rs485can-n16r8-tfbus` | Waveshare ESP32-S3-RS485-CAN | moduł TF-Bus `DIGITAL_INPUT_MINI_FM` | Wi-Fi | ALFA, nietestowany, tylko nasłuchuje magistrali |
 | `kc868a8-n4` | Kincony KC868-A8 (ESP32, 4 MB flash, bez PSRAM) | LITE | Ethernet (LAN8720) | tylko kompilacja i testy |
+| `esp32s3-devkit-n16r8-gatealarm`, `waveshare-s3-rs485can-n16r8-gatealarm`, `kc868-a2v3-n16r8-gatealarm` | te same płytki co wyżej | bramka alarmowa | Wi-Fi (KC868-A2v3: Ethernet) | tylko kompilacja i testy |
 
 Rodzaje obrazu:
 
 - **pełny** – emulacja CLU ze skryptami Lua,
 - **LITE** – emulacja CLU bez Lua, ekranu i SmartPanelu, ze stałym zestawem modułów, dla płytek bez PSRAM,
+- **bramka alarmowa** – CLU_GATE_ALARM ze skryptami Lua; odwzorowuje obiekty Satel na centralę alarmową beWave
+  przez broker MQTT (rozdz. 6.9 instrukcji),
 - **moduł TF-Bus** – płytka nie udaje CLU, tylko jeden moduł podłączony do magistrali TF-Bus prawdziwego CLU.
 
 **ALFA.** Komunikacja z CLU po magistrali TF-Bus zamiast przez sieć jest zaimplementowana wstępnie i nie była testowana. Autor włączy ją i dokończy, jeśli będzie zainteresowanie. Obraz jest budowany tylko dla płytki Waveshare ESP32-S3-RS485-CAN i na razie wyłącznie nasłuchuje magistrali. Kod emulacji `SMART_PANEL_FM_4` po TF-Bus jest w repozytorium, ale żadne środowisko go nie buduje.
@@ -88,7 +91,8 @@ Płytki z ESP32-S3 muszą mieć PSRAM. Szczegóły celów i limity: [docs/target
 Nie musisz kompilować. Każde wydanie ma gotowe obrazy wszystkich płytek na stronie
 [Releases](https://github.com/maciejs20/openCluPub/releases): pobierz `openclu-<wersja>-<env>.zip` swojej płytki, rozpakuj i wgraj przez USB
 poleceniem `esptool --port <port> --baud 921600 write-flash @flash_args` (wykonanym w katalogu archiwum,
-`pip install esptool`) albo w przeglądarce stroną [ESP Tool](https://espressif.github.io/esptool-js/). Działające
+`pip install esptool`; po kompilacji ze źródeł ten sam komplet zapisuje `./upload.sh --port <port>`) albo w
+przeglądarce stroną [ESP Tool](https://espressif.github.io/esptool-js/). Działające
 openClu zaktualizujesz samym `firmware.bin` w Serwis → Aktualizacja firmware. Szczegóły:
 [docs/instrukcja.md](docs/instrukcja.md), rozdz. 5.1, 5.2 i 5.8. Wymagania i kroki dalej dotyczą kompilacji ze
 źródeł.
@@ -142,9 +146,9 @@ Stałe fabryczne CLU i login konsoli telnet są w pliku `src/app/grenton_secrets
 Jeśli przeglądarka pokazuje tylko „Header fields are too long”, ma zapisane duże ciasteczka innego urządzenia,
 które wcześniej działało pod tym adresem. Usuń ciasteczka dla tego adresu albo otwórz okno prywatne.
 
-Gotowe obrazy po każdej kompilacji trafiają do `bin/<lite|full|tfbus>/<env>/<wersja>/`: `firmware.bin` do
-aktualizacji przez sieć, komplet plików z `target.json` i `FLASH_USB.txt` do wgrania przez USB oraz
-`firmware.elf` do analizy zrzutów pamięci.
+Gotowe obrazy po każdej kompilacji trafiają do `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/`: `firmware.bin` do
+aktualizacji przez sieć, komplet plików z `flash_args`, `upload.sh`, `target.json` i `FLASH_USB.txt` do wgrania przez
+USB oraz `firmware.elf` do analizy zrzutów pamięci.
 
 ## Ekran serwisowy (Waveshare)
 
@@ -168,7 +172,7 @@ WWW openClu.
 
 ## Aktualizacja przez sieć
 
-- Strona WWW: Serwis → Aktualizacja firmware → plik `bin/<lite|full|tfbus>/<env>/<wersja>/firmware.bin`.
+- Strona WWW: Serwis → Aktualizacja firmware → plik `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/firmware.bin`.
 - Skrypt: `python3 platform/scripts/flash/flash.py <env> --ota <ip>`, hasło administratora w zmiennej
   `OPENCLU_ADMIN_PASSWORD`.
 

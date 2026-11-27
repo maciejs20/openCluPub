@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "ms_clock.h"
+
 namespace grenton::task_loop
 {
 
@@ -109,7 +111,7 @@ RequestAction decide_operator_request(std::uint8_t requests, std::uint8_t forget
 // Discovery is sent when armed, the UDP socket is open and its time has come (wrap-safe difference).
 bool should_send_discovery(bool armed, int udp_fd, std::uint32_t now, std::uint32_t send_at)
 {
-  return armed && udp_fd >= 0 && static_cast<std::int32_t>(now - send_at) >= 0;
+  return armed && udp_fd >= 0 && ms_clock::reached(now, send_at);
 }
 
 // ---------- Refresh config answer -------------------------------------------------------------------
@@ -123,7 +125,7 @@ std::uint32_t refresh_config_send_at(std::uint32_t now)
 // Armed, socket open and the send time reached (signed difference: wrap-safe).
 bool should_send_refresh_config(bool armed, int udp_fd, std::uint32_t now, std::uint32_t send_at)
 {
-  return armed && udp_fd >= 0 && static_cast<std::int32_t>(now - send_at) >= 0;
+  return armed && udp_fd >= 0 && ms_clock::reached(now, send_at);
 }
 
 // The UDP receive waits while the refresh_config answer is armed or a req_set_clu_ip waits for its bind.

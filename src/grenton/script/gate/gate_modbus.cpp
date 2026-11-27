@@ -1,5 +1,5 @@
 // RS-485 line of the GATE ModbusRTU objects (lib/clu/gate_objects, class 203): the port handed to gate_objects is the
-// first enabled RS485 bus of the panel (lowest id; the GATE has one RS-485 port), its jobs go through the bounded
+// first enabled RS485 bus of openClu (lowest id; the GATE has one RS-485 port), its jobs go through the bounded
 // per-bus queue of the RS485 transport (plugins::rs485_submit, PSRAM where the board has it), the cluio task runs
 // them and the grenton task takes the results (plugins::rs485_take) in gate_modbus_step().  The slave objects (202,
 // 204) publish their register map to the transport (plugins::rs485_slave_*), which serves a master on that bus in the
@@ -12,7 +12,7 @@
 
 #include "app/app_config.h"
 #include "class_catalog.h"
-#include "gate_objects.h"
+#include "gate_modbus_objects.h"
 #include "plugins/plugins.h"
 
 namespace grenton::internal

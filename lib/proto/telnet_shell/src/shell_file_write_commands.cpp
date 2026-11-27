@@ -1,5 +1,5 @@
 // File commands of the port 24 shell that change the store (see shell_file_write_commands.h): `copy`, `del`,
-// `format`, `mkdir`, `ren` and `rmdir` with the texts of the CLU 5.13.02 handlers over the panel file store and its
+// `format`, `mkdir`, `ren` and `rmdir` with the texts of the CLU 5.13.02 handlers over openClu's file store and its
 // directories.  Pure logic, tested natively with a fake data source (test_telnet_shell_cmds).
 
 #include "shell_file_write_commands.h"
@@ -22,7 +22,7 @@ constexpr const char *kByteSizes[] = {"bytes", "kB", "MB", "GB", "TB"};
 constexpr std::size_t kByteSizeCount = sizeof kByteSizes / sizeof kByteSizes[0];
 
 // _io_get_dev_for_path + _io_get_fs_by_name: true when `path` (or, without a device part, the current device)
-// names a panel volume.
+// names an openClu volume.
 bool path_volume(const Context &ctx, const char *path, Volume &volume)
 {
   char dev[kDeviceMax + 1];

@@ -1,7 +1,9 @@
-// Purpose: GATE CLU object (class 0 of CLU_GATE_MODBUS fv578, docs/gate-modbus/modbus.md section 2): live features
+// Purpose: GATE CLU object (class 0 of CLU_GATE_MODBUS fv578, docs/gate-modbus/modbus.md section 2, and of
+// CLU_GATE_ALARM fv578, docs/gate-alarm/alarm.md 1.4: the same object without TelnetBusLogLevel and
+// ModbusMasterFrameSpace, one implementation over the table registered): live features
 // (uptime, clock, firmware, time zone, telnet level, cloud flags, ResetReason), the setters with their checks,
 // SetDateTime, OnInit at address 1 and the ClientReportInterval poll of the clients and Storage registrations.
-// Indices come from the generated fv578 table by name (D-16).  Features the panel cannot have (A-64): UseCloud and
+// Indices come from the generated fv578 table by name (D-16).  Features openClu cannot have (A-64): UseCloud and
 // CloudConnection read false, OverloadDetection is only stored.  The clock follows the CLU emulation (clu_model):
 // 1970 + uptime until it is synchronised, here by a valid system time while UseNTP is on or by SetDateTime.
 // Only from the grenton task.
@@ -17,6 +19,7 @@
 #include "clu_number.h"
 #include "clu/clu.h"
 #include "clu_model.h"
+#include "gate_alarm_tables.h"
 #include "gate_tables.h"
 
 #include <cstdint>
@@ -29,73 +32,130 @@ namespace gate_objects
 namespace
 {
 
-namespace gen = grenton::gen::clu_GATE_MODBUS_ft00000001_fv00000578_ht00000012_hv00000002;
+namespace modbus_gen = grenton::gen::clu_GATE_MODBUS_ft00000001_fv00000578_ht00000012_hv00000002;
+namespace alarm_gen = grenton::gen::clu_GATE_ALARM_ft00000002_fv00000578_ht00000012_hv00000002;
 
+using grenton::gen::XmlEvent;
+using grenton::gen::XmlFeature;
+using grenton::gen::XmlMethod;
 using grenton::runtime::FeatureCell;
 using grenton::runtime::HostClock;
 using grenton::runtime::LiveKind;
 using grenton::runtime::LiveValue;
 
-// Looks up the index of feature `name` in the fv578 table; -1 when missing.
-int feature(const char *name)
+// One generated fv578 table (GATE MODBUS or GATE ALARM, docs/gate-alarm/alarm.md 1.4).
+struct Table
 {
-  for (std::size_t i = 0; i < gen::kFeaturesCount; ++i)
+  const XmlFeature *features;
+  std::size_t feature_count;
+  const XmlMethod *methods;
+  std::size_t method_count;
+  const XmlEvent *events;
+  std::size_t event_count;
+};
+
+// Looks up the index of feature `name` in `table`; -1 when missing.
+int feature(const Table &table, const char *name)
+{
+  for (std::size_t i = 0; i < table.feature_count; ++i)
   {
-    if (std::strcmp(gen::kFeatures[i].name, name) == 0)
+    if (std::strcmp(table.features[i].name, name) == 0)
     {
-      return gen::kFeatures[i].index;
+      return table.features[i].index;
     }
   }
   return -1;
 }
 
-// Looks up the index of method `name` in the fv578 table; -1 when missing.
-int method(const char *name)
+// Looks up the index of method `name` in `table`; -1 when missing.
+int method(const Table &table, const char *name)
 {
-  for (std::size_t i = 0; i < gen::kMethodsCount; ++i)
+  for (std::size_t i = 0; i < table.method_count; ++i)
   {
-    if (std::strcmp(gen::kMethods[i].name, name) == 0)
+    if (std::strcmp(table.methods[i].name, name) == 0)
     {
-      return gen::kMethods[i].index;
+      return table.methods[i].index;
     }
   }
   return -1;
 }
 
-// Looks up the address of event `name` in the fv578 table; -1 when missing.
-int event(const char *name)
+// Looks up the address of event `name` in `table`; -1 when missing.
+int event(const Table &table, const char *name)
 {
-  for (std::size_t i = 0; i < gen::kEventsCount; ++i)
+  for (std::size_t i = 0; i < table.event_count; ++i)
   {
-    if (std::strcmp(gen::kEvents[i].name, name) == 0)
+    if (std::strcmp(table.events[i].name, name) == 0)
     {
-      return gen::kEvents[i].address;
+      return table.events[i].address;
     }
   }
   return -1;
 }
 
-const int kUptime = feature("Uptime");
-const int kReportInterval = feature("ClientReportInterval");
-const int kPrimaryDns = feature("PrimaryDNS");
-const int kSecondaryDns = feature("SecondaryDNS");
-const int kDate = feature("Date");
-const int kTime = feature("Time");
-const int kLocalTime = feature("LocalTime");
-const int kTimeZone = feature("TimeZone");
-const int kUnixTime = feature("UnixTime");
-const int kFirmware = feature("FirmwareVersion");
-const int kUseCloud = feature("UseCloud");
-const int kCloudConnection = feature("CloudConnection");
-const int kNtpTimeout = feature("NTPTimeout");
-const int kUseNtp = feature("UseNTP");
-const int kTelnetLevel = feature("TelnetLogLevel");
-const int kTelnetBusLevel = feature("TelnetBusLogLevel");
-const int kOverload = feature("OverloadDetection");
-const int kResetReason = feature("ResetReason");
-const int kFrameSpace = feature("ModbusMasterFrameSpace");
-const int kSetDateTime = method("SetDateTime");
-const int kOnInit = event("OnInit");
+// Indices of the elements the plugin serves in one table; -1 for an element the table lacks.
+struct Indexes
+{
+  int uptime = -1;
+  int report_interval = -1;
+  int primary_dns = -1;
+  int secondary_dns = -1;
+  int date = -1;
+  int time = -1;
+  int local_time = -1;
+  int time_zone = -1;
+  int unix_time = -1;
+  int firmware = -1;
+  int use_cloud = -1;
+  int cloud_connection = -1;
+  int ntp_timeout = -1;
+  int use_ntp = -1;
+  int telnet_level = -1;
+  int telnet_bus_level = -1;
+  int overload = -1;
+  int reset_reason = -1;
+  int frame_space = -1;
+  int set_date_time = -1;
+  int on_init = -1;
+};
+
+// Indices of the elements of `table`, looked up by name (D-16).
+Indexes indexes_of(const Table &table)
+{
+  Indexes ix;
+  ix.uptime = feature(table, "Uptime");
+  ix.report_interval = feature(table, "ClientReportInterval");
+  ix.primary_dns = feature(table, "PrimaryDNS");
+  ix.secondary_dns = feature(table, "SecondaryDNS");
+  ix.date = feature(table, "Date");
+  ix.time = feature(table, "Time");
+  ix.local_time = feature(table, "LocalTime");
+  ix.time_zone = feature(table, "TimeZone");
+  ix.unix_time = feature(table, "UnixTime");
+  ix.firmware = feature(table, "FirmwareVersion");
+  ix.use_cloud = feature(table, "UseCloud");
+  ix.cloud_connection = feature(table, "CloudConnection");
+  ix.ntp_timeout = feature(table, "NTPTimeout");
+  ix.use_ntp = feature(table, "UseNTP");
+  ix.telnet_level = feature(table, "TelnetLogLevel");
+  ix.telnet_bus_level = feature(table, "TelnetBusLogLevel");
+  ix.overload = feature(table, "OverloadDetection");
+  ix.reset_reason = feature(table, "ResetReason");
+  ix.frame_space = feature(table, "ModbusMasterFrameSpace");
+  ix.set_date_time = method(table, "SetDateTime");
+  ix.on_init = event(table, "OnInit");
+  return ix;
+}
+
+const Table kModbusTable{modbus_gen::kFeatures, modbus_gen::kFeaturesCount, modbus_gen::kMethods,
+                         modbus_gen::kMethodsCount,  modbus_gen::kEvents,        modbus_gen::kEventsCount};
+const Table kAlarmTable{alarm_gen::kFeatures, alarm_gen::kFeaturesCount, alarm_gen::kMethods,
+                        alarm_gen::kMethodsCount,  alarm_gen::kEvents,        alarm_gen::kEventsCount};
+const Indexes kModbusIndexes = indexes_of(kModbusTable);
+const Indexes kAlarmIndexes = indexes_of(kAlarmTable);
+// Indices and default firmware text of the registered table (register_clu or register_alarm_clu); grenton task only.
+const Indexes *s_ix = &kModbusIndexes;
+const char *s_firmware = kFirmwareVersion;
 
 // XML defaults of fv578 for the cells the host keeps (G578:features).
 constexpr const char *kPrimaryDnsDefault = "8.8.8.8";
@@ -116,13 +176,14 @@ GateState s_gate;
 // ResetReason of this start (set_start_cause before the load).  Grenton task only.
 std::uint8_t s_reset_reason = 0;
 
-// True when every element this plugin serves was found in the table.
-bool indexes_ready()
+// True when every element this plugin serves was found in `ix`; `alarm` accepts the absence of TelnetBusLogLevel
+// (24) and ModbusMasterFrameSpace (27), which the GATE ALARM table does not have (docs/gate-alarm/alarm.md 1.4).
+bool indexes_ready(const Indexes &ix, bool alarm)
 {
-  const int all[] = {kUptime,   kReportInterval, kPrimaryDns,  kSecondaryDns, kDate,          kTime,
-                     kLocalTime, kTimeZone,      kUnixTime,    kFirmware,     kUseCloud,      kCloudConnection,
-                     kNtpTimeout, kUseNtp,       kTelnetLevel, kTelnetBusLevel, kOverload,    kResetReason,
-                     kFrameSpace, kSetDateTime,  kOnInit};
+  const int all[] = {ix.uptime,    ix.report_interval, ix.primary_dns,   ix.secondary_dns, ix.date,
+                     ix.time,      ix.local_time,      ix.time_zone,     ix.unix_time,     ix.firmware,
+                     ix.use_cloud, ix.cloud_connection, ix.ntp_timeout,  ix.use_ntp,       ix.telnet_level,
+                     ix.overload,  ix.reset_reason,    ix.set_date_time, ix.on_init};
   for (const int index : all)
   {
     if (index < 0)
@@ -130,7 +191,7 @@ bool indexes_ready()
       return false;
     }
   }
-  return true;
+  return alarm || (ix.telnet_bus_level >= 0 && ix.frame_space >= 0);
 }
 
 // Seconds of the GATE clock: the system time once synchronised (valid system time with UseNTP on, or after
@@ -147,19 +208,19 @@ std::int64_t clock_now(const HostClock &clock)
 // the rest start at 0.
 void seed(FeatureCell &cell, int index)
 {
-  if (index == kPrimaryDns)
+  if (index == s_ix->primary_dns)
   {
     cell.set_text(kPrimaryDnsDefault);
   }
-  else if (index == kSecondaryDns)
+  else if (index == s_ix->secondary_dns)
   {
     cell.set_text(kSecondaryDnsDefault);
   }
-  else if (index == kNtpTimeout)
+  else if (index == s_ix->ntp_timeout)
   {
     cell.number = kNtpTimeoutDefaultMs;
   }
-  else if (index == kUseNtp)
+  else if (index == s_ix->use_ntp)
   {
     cell.number = kUseNtpDefault;
   }
@@ -169,16 +230,17 @@ void seed(FeatureCell &cell, int index)
 // UnixTime (UTC).  false for other indices or without any clock.
 bool read_clock(int index, const HostClock &clock, LiveValue &out)
 {
-  if ((index != kDate && index != kTime && index != kLocalTime && index != kUnixTime) ||
+  if ((index != s_ix->date && index != s_ix->time && index != s_ix->local_time && index != s_ix->unix_time) ||
       (clock.uptime_s == nullptr && clock.epoch == nullptr))
   {
     return false;
   }
   const std::int64_t epoch = clock_now(clock);
-  if (index == kUnixTime || index == kLocalTime)
+  if (index == s_ix->unix_time || index == s_ix->local_time)
   {
     out.kind = LiveKind::Int;
-    out.integer = index == kUnixTime ? epoch : epoch + clu_objects::clu::zone_offset(static_cast<std::time_t>(epoch));
+    out.integer =
+        index == s_ix->unix_time ? epoch : epoch + clu_objects::clu::zone_offset(static_cast<std::time_t>(epoch));
     return true;
   }
   const std::time_t when = static_cast<std::time_t>(epoch);
@@ -189,7 +251,7 @@ bool read_clock(int index, const HostClock &clock, LiveValue &out)
     return true;
   }
   out.kind = LiveKind::Text;
-  if (index == kDate)
+  if (index == s_ix->date)
   {
     std::snprintf(out.text, sizeof out.text, "%04d-%02d-%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
   }
@@ -205,44 +267,44 @@ bool read_clock(int index, const HostClock &clock, LiveValue &out)
 void read(int index, const HostClock &clock, LiveValue &out)
 {
   out = {};
-  if (index == kUptime)
+  if (index == s_ix->uptime)
   {
     out.kind = LiveKind::Int;
     out.integer = clock.uptime_s != nullptr ? static_cast<std::int64_t>(clock.uptime_s()) : 0;
   }
-  else if (index == kReportInterval)
+  else if (index == s_ix->report_interval)
   {
     out.kind = LiveKind::Int;
     out.integer = s_gate.poll.interval_ms;
   }
-  else if (index == kFirmware)
+  else if (index == s_ix->firmware)
   {
     out.kind = LiveKind::Text;
     const bool given = clock.firmware != nullptr && clock.firmware[0] != '\0';
-    std::snprintf(out.text, sizeof out.text, "%s", given ? clock.firmware : kFirmwareVersion);
+    std::snprintf(out.text, sizeof out.text, "%s", given ? clock.firmware : s_firmware);
   }
-  else if (index == kTimeZone)
+  else if (index == s_ix->time_zone)
   {
     out.kind = LiveKind::Int;
     out.integer = clock.time_zone;
   }
-  else if (index == kUseCloud || index == kCloudConnection)
+  else if (index == s_ix->use_cloud || index == s_ix->cloud_connection)
   {
-    // A-64: no cloud client on the panel.
+    // A-64: no cloud client on openClu.
     out.kind = LiveKind::Bool;
     out.flag = false;
   }
-  else if (index == kTelnetLevel)
+  else if (index == s_ix->telnet_level)
   {
     out.kind = LiveKind::Int;
     out.integer = clock.telnet_level;
   }
-  else if (index == kUseNtp)
+  else if (index == s_ix->use_ntp)
   {
     out.kind = LiveKind::Bool;
     out.flag = s_gate.use_ntp;
   }
-  else if (index == kResetReason)
+  else if (index == s_ix->reset_reason)
   {
     out.kind = LiveKind::Int;
     out.integer = s_reset_reason;
@@ -263,14 +325,14 @@ bool lua_flag(lua_State *state)
   return luaL_checknumber(state, 3) != 0;
 }
 
-// Setters with a check: ClientReportInterval, TimeZone (into the panel settings like the CLU), TelnetLogLevel,
+// Setters with a check: ClientReportInterval, TimeZone (into openClu's settings like the CLU), TelnetLogLevel,
 // TelnetBusLogLevel and ModbusMasterFrameSpace take values of their XML range and change nothing otherwise (Z-550);
 // UseNTP is stored and drives the clock; UseCloud is accepted and stays off (A-64).  Each pushes nil.  -1 for
 // the indices the host writes (DNS, NTPTimeout, OverloadDetection).
 int write(lua_State *state, int index)
 {
   const int slot = grenton::runtime::self_slot(state);
-  if (index == kReportInterval)
+  if (index == s_ix->report_interval)
   {
     const double ms = static_cast<double>(luaL_checknumber(state, 3));
     if (report_interval_accepts(ms))
@@ -279,7 +341,7 @@ int write(lua_State *state, int index)
       s_gate.poll.countdown_ms = s_gate.poll.interval_ms;
     }
   }
-  else if (index == kTimeZone)
+  else if (index == s_ix->time_zone)
   {
     const lua_Integer zone = luaL_checkinteger(state, 3);
     if (time_zone_accepts(static_cast<std::int64_t>(zone)))
@@ -287,24 +349,24 @@ int write(lua_State *state, int index)
       grenton::runtime::store_time_config(state, nullptr, static_cast<std::int64_t>(zone));
     }
   }
-  else if (index == kTelnetLevel || index == kTelnetBusLevel || index == kFrameSpace)
+  else if (index == s_ix->telnet_level || index == s_ix->telnet_bus_level || index == s_ix->frame_space)
   {
     const auto value = static_cast<std::int64_t>(luaL_checkinteger(state, 3));
-    if (index == kTelnetLevel && log_level_accepts(value))
+    if (index == s_ix->telnet_level && log_level_accepts(value))
     {
       grenton::runtime::set_telnet_level(state, static_cast<std::int8_t>(value));
     }
-    else if ((index == kTelnetBusLevel && log_level_accepts(value)) ||
-             (index == kFrameSpace && frame_space_accepts(value)))
+    else if ((index == s_ix->telnet_bus_level && log_level_accepts(value)) ||
+             (index == s_ix->frame_space && frame_space_accepts(value)))
     {
       grenton::runtime::write_int_feature(state, slot, index, value);
     }
   }
-  else if (index == kUseNtp)
+  else if (index == s_ix->use_ntp)
   {
     s_gate.use_ntp = lua_flag(state);
   }
-  else if (index == kUseCloud)
+  else if (index == s_ix->use_cloud)
   {
     lua_flag(state);
   }
@@ -317,11 +379,11 @@ int write(lua_State *state, int index)
 }
 
 // ClassPlugin::execute: SetDateTime takes the local wall clock written like unix time (as the CLU, Z-12) and sets
-// the panel clock to its UTC; the clock counts as synchronised from then on.  Other numbers do nothing.  Pushes nil.
+// openClu's clock to its UTC; the clock counts as synchronised from then on.  Other numbers do nothing.  Pushes nil.
 int execute(lua_State *state)
 {
   const int number = static_cast<int>(luaL_checkinteger(state, 2));
-  if (number == kSetDateTime)
+  if (number == s_ix->set_date_time)
   {
     if (grenton::runtime::apply_local_wall_time(state, luaL_checknumber(state, 3)))
     {
@@ -358,6 +420,33 @@ void reset()
   s_gate = {};
 }
 
+// Registers class 0 with `features` and the indices `ix` (default firmware text `firmware`), OnInit at its XML
+// address, its tick and its reset.  false when an element is missing or the catalogue refused it.
+bool register_table(const XmlFeature *features, std::size_t feature_count, const Indexes &ix, bool alarm,
+                    const char *firmware)
+{
+  if (!indexes_ready(ix, alarm))
+  {
+    return false;
+  }
+  s_ix = &ix;
+  s_firmware = firmware;
+  const grenton::runtime::ClassPlugin plugin{
+      .class_id = 0,
+      .name = "GATE",
+      .features = features,
+      .feature_count = feature_count,
+      .seed = &seed,
+      .read = &read,
+      .write_results = &write,
+      .execute = &execute,
+      .construct = &construct,
+      .on_init_event = ix.on_init,
+  };
+  return grenton::runtime::register_class(plugin) && grenton::runtime::register_tick(&tick) &&
+         grenton::runtime::register_reset(&reset);
+}
+
 } // namespace
 
 // Stores the ResetReason value of `cause` for the coming start.
@@ -366,27 +455,16 @@ void set_start_cause(StartCause cause)
   s_reset_reason = reset_reason_value(cause);
 }
 
-// Registers class 0 with the fv578 table, OnInit at its XML address, its tick and its reset.
+// Registers class 0 with the GATE MODBUS fv578 table.
 bool register_clu()
 {
-  if (!indexes_ready())
-  {
-    return false;
-  }
-  const grenton::runtime::ClassPlugin plugin{
-      .class_id = 0,
-      .name = "GATE",
-      .features = gen::kFeatures,
-      .feature_count = gen::kFeaturesCount,
-      .seed = &seed,
-      .read = &read,
-      .write_results = &write,
-      .execute = &execute,
-      .construct = &construct,
-      .on_init_event = kOnInit,
-  };
-  return grenton::runtime::register_class(plugin) && grenton::runtime::register_tick(&tick) &&
-         grenton::runtime::register_reset(&reset);
+  return register_table(modbus_gen::kFeatures, modbus_gen::kFeaturesCount, kModbusIndexes, false, kFirmwareVersion);
+}
+
+// Registers class 0 with the GATE ALARM fv578 table (no TelnetBusLogLevel, no ModbusMasterFrameSpace).
+bool register_alarm_clu()
+{
+  return register_table(alarm_gen::kFeatures, alarm_gen::kFeaturesCount, kAlarmIndexes, true, kAlarmFirmwareVersion);
 }
 
 } // namespace gate_objects

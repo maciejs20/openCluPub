@@ -140,6 +140,10 @@ static void fill_failure_counters(const Runtime &rt, Snapshot &next)
   next.key_derived = rt.key_derived;
   next.key_seed_volatile = rt.key_seed_volatile;
   next.req_queue_full = rt.req_queue_full;
+  // The load counts only while the scripts run (not after a failed reload into the emergency script).
+  const bool loaded = rt.scripts_loaded && !rt.emergency_mode;
+  next.lua_stubs = loaded ? rt.lua_stubs : 0;
+  next.lua_missing_modules = loaded ? rt.lua_missing_modules : 0;
 }
 
 // Module list diagnostics of the snapshot (MD-1): devices.json not used, skipped outputs refresh, dropped 1-Wire
@@ -207,7 +211,7 @@ void publish_status()
   next.ip_mismatch_reason = static_cast<uint8_t>(rt.pending_ip.mismatch());
   std::snprintf(next.om_req_ip, sizeof next.om_req_ip, "%.*s",
                 static_cast<int>(sizeof next.om_req_ip) - 1, rt.om_req_ip);
-  // Address mode from the settings (shown on the panel), refreshed only after a settings change.
+  // Address mode from the settings (shown on openClu), refreshed only after a settings change.
   refresh_ip_settings();
   std::snprintf(next.ip_mode, sizeof next.ip_mode, "%s", s_ip_mode);
   std::snprintf(next.om_ip_addr, sizeof next.om_ip_addr, "%s", s_om_ip_addr);

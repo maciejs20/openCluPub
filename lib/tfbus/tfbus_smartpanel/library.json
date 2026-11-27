@@ -4,9 +4,10 @@
   "description": "SMART_PANEL_FM_4 7.0.6 module model of the panel as a TF-Bus module: status blocks A/B/C, the type-only requests 0x11-0x31, pages, keys, LEDs, display power, free draw, thermostat page glue, sensors, NO CLU, DistributedLogic, the 452-byte flash copy codec and the SmartPanelSnap fill. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "dependencies": {
     "tfbus_link": "*",
-    "smart_panel_snap": "*",
+    "smartpanel_snap": "*",
     "smartpanel_panel": "*",
-    "smartpanel_page": "*"
+    "smartpanel_page": "*",
+    "core_ms_clock": "*"
   },
   "build": {
     "srcDir": "src",

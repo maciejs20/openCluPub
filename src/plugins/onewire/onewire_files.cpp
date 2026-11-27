@@ -18,6 +18,7 @@
 #include "bsp/board.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
+#include "plugins/host/json_file.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
 #include "plugins/host/host_internal.h"
@@ -65,34 +66,16 @@ onewire_model::BoardView board_view(const board_model::BoardConfig &active)
 BoardConfigState read_file(onewire_model::Config &out)
 {
   onewire_model::config_defaults(out);
-  if (!core_fs::is_mounted())
-  {
-    return BoardConfigState::NoFiles;
-  }
-  if (!core_fs::present(kOneWireConfigPath))
+  JsonDocument doc(psram::json());
+  const BoardConfigState read = load_json_file(kOneWireConfigPath, doc, kTag, "plugin off");
+  if (read == BoardConfigState::Missing)
   {
     // No file: the factory 1-Wire buses of the board spec (board::kSpec), off.
     onewire_model::config_from_spec(board::kSpec, out);
-    return BoardConfigState::Missing;
   }
-  File file = LittleFS.open(kOneWireConfigPath, "r");
-  if (!file)
+  if (read != BoardConfigState::Loaded)
   {
-    LOGE(kTag, "%s: open failed", kOneWireConfigPath);
-    return BoardConfigState::ReadError;
-  }
-  JsonDocument doc(psram::json());
-  const DeserializationError err = deserializeJson(doc, file);
-  file.close();
-  if (err == DeserializationError::NoMemory)
-  {
-    LOGE(kTag, "%s: no memory to parse", kOneWireConfigPath);
-    return BoardConfigState::ReadError;
-  }
-  if (err)
-  {
-    LOGW(kTag, "%s: not JSON (%s), plugin off", kOneWireConfigPath, err.c_str());
-    return BoardConfigState::Invalid;
+    return read;
   }
   onewire_model::Config parsed;
   const onewire_model::ConfigResult r =

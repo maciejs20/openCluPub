@@ -19,6 +19,7 @@
 #include "class_catalog.h"
 #include "xml_tables.h"
 #include "convert.h"
+#include "feature_tables.h"
 
 namespace modules_objects::value_io::detail
 {
@@ -44,19 +45,8 @@ constexpr int kSwitch = 7;
 constexpr int kSwitchOn = 8;
 constexpr int kSwitchOff = 9;
 
-// AnalogOUT: XML kFw0Obj0Features + 6 StatisticState, 7 Load.
-constexpr grenton::gen::XmlFeature kAoutFeatures[] = {
-    {0, "Value", "num", "V", "0-10", true, true},
-    {1, "ScaledValue", "num", "-", "0-100000", true, false},
-    {2, "Scale", "num", "-", "0-10000", true, true},
-    {3, "Ramp", "num", "ms", "0-15000", true, true},
-    {4, "MinValue", "num", "V", "0-10", true, true},
-    {5, "MaxValue", "num", "V", "0-10", true, true},
-    {6, "StatisticState", "num", "number", nullptr, true, true},
-    {7, "Load", "num", "W", nullptr, true, true},
-};
-static_assert(grenton::gen::module_2_0_ANALOG_DIN_fv01_02::kFw0Obj0FeaturesCount == 6,
-              "AnalogOUT XML table changed: update kAoutFeatures");
+// AnalogOUT feature table: module_logic feature_tables.h (checked against the XML by test_feature_tables).
+using module_logic::tables::kAoutFeatures;
 
 // Moves the simulated module output up to `now_ms` (module ramp, ms time) and reports it to the value channel
 // when it changed.
@@ -217,7 +207,7 @@ constexpr grenton::runtime::ClassPlugin kAnalogOut{
     .class_id = 13,
     .name = "AnalogOUT",
     .features = kAoutFeatures,
-    .feature_count = sizeof kAoutFeatures / sizeof kAoutFeatures[0],
+    .feature_count = module_logic::tables::kAoutFeatureCount,
     .seed = &seed_aout,
     .write = &write_aout,
     .push = &push_aout,

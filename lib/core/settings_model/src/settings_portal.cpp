@@ -7,6 +7,8 @@
 
 #include <cstring>
 
+#include "settings_keys.h"
+
 namespace settings
 {
 
@@ -20,9 +22,9 @@ namespace
 ValidationResult read_portal(JsonObjectConst in, Settings &s)
 {
   ValidationResult r;
-  if (!(r = read_bool(in, "portal_enabled", s.portal_enabled)).ok() ||
-      !(r = read_str(in, "portal_url", s.portal_url)).ok() ||
-      !(r = read_str(in, "portal_token", s.portal_token, /*empty_means_unchanged=*/true)).ok())
+  if (!(r = read_bool(in, kPortalEnabledKey, s.portal_enabled)).ok() ||
+      !(r = read_str(in, kPortalUrlKey, s.portal_url)).ok() ||
+      !(r = read_str(in, kPortalTokenKey, s.portal_token, /*empty_means_unchanged=*/true)).ok())
   {
     return r;
   }
@@ -38,11 +40,11 @@ ValidationResult validate_portal(const Settings &s)
 {
   if (!portal_reg::url_setting_valid(s.portal_url))
   {
-    return {Error::PortalUrlInvalid, "portal_url"};
+    return {Error::PortalUrlInvalid, kPortalUrlKey};
   }
   if (!portal_reg::token_setting_valid(s.portal_token))
   {
-    return {Error::PortalTokenInvalid, "portal_token"};
+    return {Error::PortalTokenInvalid, kPortalTokenKey};
   }
   return {};
 }
@@ -50,11 +52,11 @@ ValidationResult validate_portal(const Settings &s)
 // Writes the portal fields; the token itself only for NVS and the backup.
 void portal_to_json(const Settings &s, JsonObject out, Secrets secrets)
 {
-  out["portal_enabled"] = s.portal_enabled;
-  out["portal_url"] = static_cast<const char *>(s.portal_url);
+  out[kPortalEnabledKey] = s.portal_enabled;
+  out[kPortalUrlKey] = static_cast<const char *>(s.portal_url);
   if (secrets == Secrets::Include)
   {
-    out["portal_token"] = static_cast<const char *>(s.portal_token);
+    out[kPortalTokenKey] = static_cast<const char *>(s.portal_token);
   }
   else
   {

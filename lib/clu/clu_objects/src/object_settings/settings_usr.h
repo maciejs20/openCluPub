@@ -11,7 +11,7 @@
 // MD5 comes from an injected hook (the ROM MD5 on the board), so the library has no hardware.
 // Threads: grenton task only (plugins at their updates, the host at the start and for the flush).
 // Invariants: records are kept in insertion order "newest first" like list_add of the CLU; a record's length is the
-// set_size of its type when the panel created it; records of types the panel does not use stay and are written back.
+// set_size of its type when openClu created it; records of types openClu does not use stay and are written back.
 
 #include <cstddef>
 #include <cstdint>

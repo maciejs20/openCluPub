@@ -2,7 +2,7 @@
 
 // TF-Bus link facts shared by the framers, the builders and the link rules of lib/tfbus/tfbus_link
 // (docs/tfbus-spec.md §2, §3): frame bytes, request codes, buffer sizes and the request tables of the three module
-// flavors the panel imitates, each with the payload length the original module reads for the code.
+// flavors openClu imitates, each with the payload length the original module reads for the code.
 //
 // Sources (docs/module-firmware/, docs/smartpanel-firmware/ analyses; function names and addresses as in the module
 // code): IO_MODULE_DIN_8 2.0.2 (IO8) `ReqTable__payload_len` 0x452E, `g_known_req_len` (TF2 §2.1),

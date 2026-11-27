@@ -12,7 +12,7 @@
 //   - checkAlive() answers the id of main.lua (F-39); without one no answer (undefined global = runtime error, F-31);
 //   - clientRegister drops a client with the same address and id first, then answers error:8 without a table, else
 //     "clientReport:<id>:{v1,v2,...}" (text values in quotes without escaping, the last ',' or the '{' of an empty
-//     list overwritten by '}'; F-34, P-10b); a report whose length + 1 exceeds `report_max` (the panel bound
+//     list overwritten by '}'; F-34, P-10b); a report whose length + 1 exceeds `report_max` (openClu's bound
 //     `client_report_bytes`) or a client that cannot be kept gets no answer (a Lua error in the Lua engine);
 //   - clientDestroy drops the client and answers its id argument (F-34: `return 1` without a push);
 //   - getVar("<name>") and the bare name answer the user variable, nil for a name without a value (the OM helper

@@ -41,7 +41,7 @@ MEMORY_H = os.path.join("lib", "core", "board_spec", "src", "board_memory.h")
 # class and every variant has the only class of its board.
 VARIANT_CLASS_ENUM = "Firmware"
 # Firmware classes, in the order of the bin/<class>/ directories (bin_layout.py).
-FIRMWARE_CLASSES = ("lite", "full", "tfbus")
+FIRMWARE_CLASSES = ("lite", "full", "tfbus", "gatealarm")
 # Boolean blocks of a class of a spec: struct name -> initializer name prefix
 # (`inline constexpr <struct> <prefix>_<class>{<bools>};`, one per firmware class of the board).
 BOOL_BLOCKS = {"Features": "kFeatures", "ModuleTypes": "kModuleTypes"}
@@ -66,9 +66,11 @@ SPEC_BLOCKS = {
     "Limits": ("kLimits_", TYPES_H, False),
     "StackPlan": ("kStacks", MEMORY_H, True),
     "DisplayPlan": ("kDisplay", TYPES_H, True),
+    "GateAlarmPlan": ("kGateAlarm", TYPES_H, True),
 }
-# Firmware classes that need PSRAM on their variant (check_targets.py; operator 2026-10-23).
-PSRAM_CLASSES = ("full",)
+# Firmware classes that need PSRAM on their variant (check_targets.py; operator 2026-10-23; gatealarm runs the Lua
+# engine, docs/gate-alarm/alarm.md 1.3).
+PSRAM_CLASSES = ("full", "gatealarm")
 # Firmware class with a name ending of its own and a kTfbus block (docs/tfbus-spec.md 1.3); None: the product has none.
 TFBUS_CLASS = "tfbus"
 
@@ -135,9 +137,13 @@ SNIFF_ENTRY = None
 SNIFF_WEB_DIR = "sniff"
 # Page scripts embedded only with a board feature: path relative to web/ -> feature name (board_features flags).
 # The screen preview script only with a display (Z-796); the WebSocket status push (platform js/push.js and its panel
-# glue js/status_push.js) only with ws_push (operator 2026-11-02).
+# glue js/status_push.js) only with ws_push (operator 2026-11-02); the "Alarm" page only with gate_alarm; the
+# "Powiadomienia" page (platform scripts and the openClu glue js/notify_help.js) only with notify (no LITE notifier,
+# op. 2026-11-25).
 WEB_FEATURE_FILES = {"js/mqtt.js": "mqtt", "js/modbus.js": "modbus", "js/screen.js": "display", "js/push.js": "ws_push",
-                     "js/status_push.js": "ws_push"}
+                     "js/status_push.js": "ws_push", "js/gate_alarm.js": "gate_alarm",
+                     "js/notify_texts.js": "notify", "js/notify_view.js": "notify", "js/notify_page.js": "notify",
+                     "js/notify_help.js": "notify"}
 # Scenario directories of the preview server (platform/scripts/web/web_preview.py).
 PREVIEW_FIXTURES_DIR = "test/web/fixtures"
 # Admin password the mock of the preview server accepts in a scenario with auth.enabled; no device has it.
@@ -155,6 +161,8 @@ JSON_OS_SOURCES = frozenset(
         "src/web/api_mqtt.cpp",
         "src/web/api_onewire.cpp",
         "src/web/api_plugins.cpp",
+        "src/web/api_board.cpp",
+        "src/web/plugin_json.cpp",
         "src/web/api_rs485.cpp",
         "src/web/api_status.cpp",
         "platform/src/web/api_system.cpp",
@@ -184,7 +192,7 @@ def asset_builder():
 
 def preview_product():
     """The module with the product's routes and fixture tables of the preview server."""
-    web_dir = os.path.join(PROJECT_DIR, "scripts", "web")
+    web_dir = os.path.join(PROJECT_DIR, "scripts", "dev")
     if web_dir not in sys.path:
         sys.path.insert(0, web_dir)
     import preview_routes
@@ -223,10 +231,13 @@ SYMBOL_RULES = (
     # The CLU emulation (Features::clu, off in the tfbus class): no function, data, function-local static, vtable or
     # typeinfo of the grenton::, plugins::, modbus_model:: and onewire_model:: namespaces (Itanium mangling _ZN, _ZZN,
     # _ZTVN, _ZTIN, optionally const, with the namespace as the first name), and none of the CLU statics of always-built
-    # files (web api_status.cpp s_grenton_last, app.cpp s_start).  mqtt_model:: is not listed: mqtt_text (settings,
-    # every image until 2026-10-23) is covered by the MQTT rule below.
+    # files (web api_status.cpp s_grenton_last, app.cpp s_start).  Not CLU code: the broker session, the esp-mqtt client
+    # and the notifier link of plugins/mqtt/ (plugins::mqtt::, ::mqtt_session::, ::notify_link::, plugins::mqtt_status),
+    # which the tfbus image links for the notifier (operator 2026-11-25).  mqtt_model:: is not listed: mqtt_text
+    # (settings, every image until 2026-10-23) is covered by the MQTT rule below.
     ("clu", "CLU emulation",
-     re.compile(r"^_Z(N|ZN|TVN|TIN)K?\d+(grenton|plugins|modbus_model|onewire_model)"
+     re.compile(r"^_Z(N|ZN|TVN|TIN)K?\d+(grenton|plugins(?!(4mqtt|12mqtt_session|11mqtt_status|11notify_link)[^a-z_])"
+                r"|modbus_model|onewire_model)"
                 r"|s_grenton_last|3app12_GLOBAL__N_17s_startE")),
     # The MQTT plugin and its settings fields (Features::mqtt; settings_mqtt.cpp with mqtt_text): no symbol of the
     # mqtt_model:: namespace (operator 2026-10-23: the settings code of an absent feature is cut too), and none of the

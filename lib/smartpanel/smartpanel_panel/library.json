@@ -7,6 +7,7 @@
     "includeDir": "src"
   },
   "dependencies": {
-    "clu_number": "*"
+    "clu_number": "*",
+    "core_ms_clock": "*"
   }
 }

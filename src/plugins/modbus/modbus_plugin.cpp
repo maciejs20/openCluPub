@@ -128,8 +128,7 @@ struct Work
   uint32_t lua_loads = 0;          // grenton load counter seen last (a fast reload keeps lua_loaded true)
   uint32_t last_seq = 0xFFFFFFFFu;
   uint32_t errors = 0;
-  uint8_t issue_count = 0;
-  BindingIssueView issues[cfg::kCluPlugIssueMax];
+  BindingIssues issues;
   modbus_model::Candidate cand[cfg::kModbusMaxChannels];
   modbus_rtu::Job job;             // request being built (about 270 B: not on the cluio stack)
   modbus_rtu::Result result;       // result being handled
@@ -137,8 +136,7 @@ struct Work
   ModbusStatus view;
   ModbusChannelView views[cfg::kModbusMaxChannels];
   uint8_t view_count = 0;
-  uint8_t view_issue_count = 0;
-  BindingIssueView view_issues[cfg::kCluPlugIssueMax];
+  BindingIssues view_issues;
 };
 
 Work *s_w = nullptr;
@@ -404,8 +402,8 @@ void bind_channel(uint8_t i)
 // Logged when the count changes.
 void check_bindings()
 {
-  const uint8_t before = s_w->issue_count;
-  s_w->issue_count = 0;
+  const uint8_t before = s_w->issues.count();
+  s_w->issues.clear();
   for (uint8_t m = 0; m < s_snap->count; ++m)
   {
     const devices::OutputModule &mod = s_snap->modules[m];
@@ -424,23 +422,17 @@ void check_bindings()
       {
         continue;
       }
-      if (s_w->issue_count < cfg::kCluPlugIssueMax)
-      {
-        BindingIssueView &v = s_w->issues[s_w->issue_count];
-        v.sn = mod.sn;
-        v.port = port.id;
-        std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
-        v.issue = issue;
-      }
-      if (s_w->issue_count < UINT8_MAX)
-      {
-        ++s_w->issue_count;
-      }
+      BindingIssueView v;
+      v.sn = mod.sn;
+      v.port = port.id;
+      std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
+      v.issue = issue;
+      s_w->issues.add(v);
     }
   }
-  if (s_w->issue_count != before)
+  if (s_w->issues.count() != before)
   {
-    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issue_count));
+    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issues.count()));
   }
 }
 
@@ -813,7 +805,7 @@ void publish_view(uint32_t now_ms)
 {
   ModbusStatus st;
   st.channels = s_w->cfg.count;
-  st.binding_issues = s_w->issue_count;
+  st.binding_issues = s_w->issues.count();
   st.errors = s_w->errors;
   st.config = modbus_config_state();
   for (uint8_t i = 0; i < s_w->cfg.count; ++i)
@@ -836,11 +828,7 @@ void publish_view(uint32_t now_ms)
   {
     fill_view(i, now_ms, s_w->views[i]);
   }
-  s_w->view_issue_count = s_w->issue_count;
-  for (uint8_t i = 0; i < s_w->issue_count && i < cfg::kCluPlugIssueMax; ++i)
-  {
-    s_w->view_issues[i] = s_w->issues[i];
-  }
+  s_w->view_issues = s_w->issues;
 }
 
 // Lua state read from the grenton status: loaded flag and load counter (Snapshot::lua_loads).
@@ -970,7 +958,7 @@ size_t modbus_binding_issue_count()
     return 0;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kModbusViewLockWaitMs));
-  return lock.locked() && s_w != nullptr ? s_w->view_issue_count : 0;
+  return lock.locked() && s_w != nullptr ? s_w->view_issues.count() : 0;
 }
 
 // Copy of one kept binding issue.
@@ -981,11 +969,11 @@ bool modbus_binding_issue_at(size_t index, BindingIssueView &out)
     return false;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kModbusViewLockWaitMs));
-  if (!lock.locked() || s_w == nullptr || index >= s_w->view_issue_count || index >= cfg::kCluPlugIssueMax)
+  if (!lock.locked() || s_w == nullptr || index >= s_w->view_issues.kept())
   {
     return false;
   }
-  out = s_w->view_issues[index];
+  out = s_w->view_issues.at(index);
   return true;
 }
 

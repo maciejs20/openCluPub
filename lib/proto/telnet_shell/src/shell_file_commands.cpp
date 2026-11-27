@@ -1,5 +1,5 @@
 // Read-only file commands of the port 24 shell (see shell_file_commands.h): `cd`, `dir`, `read` and `hexdump` with
-// the texts of the CLU 5.13.02 handlers over the panel file store and its directories.  Pure logic, tested natively
+// the texts of the CLU 5.13.02 handlers over openClu's file store and its directories.  Pure logic, tested natively
 // with a fake data source (test_telnet_shell_cmds).
 
 #include "shell_file_commands.h"
@@ -77,7 +77,7 @@ void change_dir(Context &ctx, const char *arg)
 }
 
 // Line format of _io_mfs_dir_open (dump:456706): the type starts at 1 (unix) and the letters 'u', 'm' and 'f'
-// set 1, 2 (MS-DOS) and 3 (names only).  The attribute letters (shell_volume.h) choose the label entry; the panel
+// set 1, 2 (MS-DOS) and 3 (names only).  The attribute letters (shell_volume.h) choose the label entry; openClu
 // files carry no attributes and are listed for every search except the volume-only one.
 std::uint8_t dir_format(const char *mode)
 {
@@ -148,13 +148,13 @@ bool dir_target(const char *base, const char *spec, Job &job)
 }
 
 // True when entry `name` matches the `dir` pattern: the 8.3 key only after a trailing separator, else the wildcard
-// match of the panel.
+// match of openClu.
 bool dir_name_match(const Job &job, const char *name)
 {
   return job.short83 ? match_83(job.pattern, name) : wildcard_match(job.pattern, name);
 }
 
-// One line of _io_mfs_dir_read (dump:456807) for an entry of the panel: the FAT date and time of the entry's last
+// One line of _io_mfs_dir_read (dump:456807) for an entry of openClu: the FAT date and time of the entry's last
 // write (fat_stamp: 00-00-1980 00:00:00 when unknown); the MS-DOS attribute letters are printed in the order
 // R H S V D A (the _io_sprintf arguments of 0xe88aa..0xe8930: bit 0 R first, bit 5 A last; real CLU 2026-10-18:
 // "      A NAME" for a file): A for a file (archive, set by every write), D for a directory, V for the volume label
@@ -421,7 +421,7 @@ void cmd_dir(Context &ctx, int argc, const char **argv)
 
 // One `dir` step: in a subdirectory first its "." and ".." entries (MFS_Create_subdir 0x925fc writes them as the
 // first two entries), then the store entries.  A file is listed for every search except the volume-only one (the
-// panel files carry no attributes); a directory (attribute 0x10) when MFS_Attribute_match accepts it.
+// openClu files carry no attributes); a directory (attribute 0x10) when MFS_Attribute_match accepts it.
 void dir_step(Context &ctx)
 {
   Job &job = ctx.job;

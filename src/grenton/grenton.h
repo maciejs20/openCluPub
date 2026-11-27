@@ -16,6 +16,8 @@
 //   devices_value(), devices_module(), queue_devices_doc(), devices_result() – httpd task
 //   find_element_name() – any task
 //   gate_mode(), identity_name() – any task
+//   gate_alarm_forget(), gate_alarm_confirm_hub(), gate_alarm_restore_map() – httpd task (wait for the grenton task)
+//   gate_alarm_status(), gate_alarm_view_copy(), gate_alarm_map_json(), gate_alarm_restore_check() – any task
 //   project_stored()     – any task
 //
 // Dependency exception (CLAUDE.md §1): the grenton task calls power_manager (power_manager.h only):
@@ -49,7 +51,7 @@ using PortOutputsSnapshot = devices::Outputs;
 
 // Why the Lua VM runs the CLU emergency script: none, a load error of the project, (GATE identity) a ModbusRTU
 // object with DataType float and DataWidth 16 or 48, which sends the GATE into emergency mode (M:6304), or a stored
-// project file that existed but could not be read (Z-881, panel addition A-128: no rename, one retry).
+// project file that existed but could not be read (Z-881, openClu addition A-128: no rename, one retry).
 enum class EmergencyCause : uint8_t
 {
   None = 0,
@@ -155,7 +157,7 @@ struct Snapshot
   // Lua machine was opened (Vm part) and since start (frame part).
   std::uint32_t client_reports_dropped = 0;
   // Changed reports of MQTT clients (SYSTEM:mqttRegister) since the Lua machine was opened: the CLU publishes them to
-  // the Grenton cloud, which the panel does not emulate (A-21), so they go nowhere.
+  // the Grenton cloud, which openClu does not emulate (A-21), so they go nowhere.
   std::uint32_t client_reports_cloud = 0;
   // SmartPanel touch inputs lost because the input queue was full (Z-155), since start.  A release the
   // ui task posts again later is not counted.
@@ -220,6 +222,11 @@ struct Snapshot
   // grenton.key_derived, key_seed_volatile).
   bool key_derived = false;
   bool key_seed_volatile = false;
+  // Objects without an openClu plugin (stubs) and module objects whose module is not on the module list, of the
+  // loaded Lua scripts (0 while none are loaded, and on the static engine); /api/status clu.lua_stubs,
+  // lua_missing_modules and the fault model read the numbers instead of the "lua" text.
+  std::uint16_t lua_stubs = 0;
+  std::uint16_t lua_missing_modules = 0;
 };
 
 void start();
@@ -246,19 +253,35 @@ Usage usage();
 
 // The board can take the CLU_GATE_MODBUS identity: the GATE classes are built only with RS485 and Modbus
 // (scripts/build/features.py "rs485_modbus") and the Lua engine, which runs them (its directory src/grenton/script/).
+// Modbus-only GATE behaviour (RS-485 forced on, the Modbus step, the TCP register map, the emergency float objects)
+// asks this switch.
 inline constexpr bool kGateAvailable = board::kFeatures.rs485 && board::kFeatures.modbus && board::kFeatures.lua;
 
-// True when the panel runs as CLU_GATE_MODBUS (D-01 note, operator M-A 2026-10-14): the grenton_identity setting
-// read at the first call after boot and kept (a change of the setting restarts the panel).  In this mode there is
-// no TF-Bus module list (devices.json stays on flash, unread), no module classes and the Modbus channels of the
-// plugin do not run.  Any task.  Constant false on a board without kGateAvailable, so the GATE branches of its callers
-// are not built there (op. 2026-10-23).
+// The image is the gatealarm firmware class: it always runs the CLU_GATE_ALARM identity (docs/gate-alarm/alarm.md
+// 1.3, 9.1; features.py "gate_alarm").
+inline constexpr bool kGateAlarm = board::kFeatures.gate_alarm;
+
+// The image can run a GATE identity (GATE MODBUS by the setting, or the gatealarm class): the shared GATE behaviour
+// (no module list, the GATE firmware texts and type numbers, the GATE start cause, the catalogue policy, the screen)
+// asks this switch.
+inline constexpr bool kGateBuild = kGateAvailable || kGateAlarm;
+
+// True when openClu runs a GATE identity: constant true in a gatealarm image; with kGateAvailable CLU_GATE_MODBUS
+// (D-01 note, operator M-A 2026-10-14) by the grenton_identity setting read at the first call after boot and kept (a
+// change of the setting restarts openClu).  In this mode there is no TF-Bus module list (devices.json stays on
+// flash, unread), no module classes and the Modbus channels of the plugin do not run.  Any task.  Constant false on
+// a board without kGateBuild, so the GATE branches of its callers are not built there (op. 2026-10-23).
 // The identity read and kept by grenton.cpp (call through gate_mode()).  Any task.
 bool gate_mode_read();
-// GATE identity of this boot: gate_mode_read() on a board with kGateAvailable, else false.  Any task.
+// GATE identity of this boot: true in a gatealarm image, gate_mode_read() on a board with kGateAvailable, else false.
+// Any task.
 inline bool gate_mode()
 {
-  if constexpr (kGateAvailable)
+  if constexpr (kGateAlarm)
+  {
+    return true;
+  }
+  else if constexpr (kGateAvailable)
   {
     return gate_mode_read();
   }
@@ -267,15 +290,96 @@ inline bool gate_mode()
     return false;
   }
 }
-// Active identity name for /api/status: "clu" or "gate-modbus".  Any task.
+// Active identity name for /api/status: "clu", "gate-modbus" or "gate-alarm" (the gatealarm image).  Any task.
 const char *identity_name();
 // GATE identity (0.3.15): true when the last register map of the ModbusServer objects could not be built (no memory;
 // their requests stay unanswered until a build succeeds).  Defined only where kGateAvailable; any task (atomic).
 bool gate_tcp_map_failed();
+// True when start() could not create the port value queue (no memory): values of the data sources (MQTT, 1-Wire,
+// Modbus) never reach the module objects this boot (fault clu.portQueueNoMemory).  Any task (atomic).
+bool port_queue_no_memory();
+// True when the SmartPanel thermostat page state could not be allocated (no memory; the page stays off this boot,
+// fault clu.spThermNoMemory).  Defined only with the `smartpanel` feature: call under `if constexpr`.  Any task
+// (atomic).
+bool smartpanel_therm_no_memory();
 
 // Module types this board offers (SMART_PANEL_FM_4 only with the SmartPanel feature): the mask the device list is
 // validated with and the type list of /api/grenton/devices follows.  Any task; constant.
 devices::TypeMask module_types();
+
+// --- GATE ALARM runtime (gatealarm image, script/gate_alarm/gate_alarm_runtime.cpp, docs/gate-alarm/alarm.md 3.3,
+// 3.4, 5.1, D11, D12): the grenton task owns the beWave mapper and /gate-alarm/map.json.  Defined only in the
+// gatealarm image: call only under `if constexpr (kGateAlarm)`. ---
+
+// Table kind of a forget request.
+enum class GateAlarmKind : std::uint8_t
+{
+  Device,
+  Zone,
+  Scene,
+};
+
+// Answer of a GATE ALARM request.
+enum class GateAlarmAnswer : std::uint8_t
+{
+  Ok = 0,
+  NotFound,    // forget: no entry with that number
+  NotMissing,  // forget: the entry is present (only missing entries are forgotten)
+  NotSeen,     // confirm_hub: the MAC is not the hub now seen
+  WriteFailed, // restore: the map file could not be written
+  Busy,        // another request is pending or the lock wait ran out
+  Timeout,     // the grenton task did not answer within cfg::kGateAlarmRequestWaitMs (it still performs it)
+  Absent,      // the mapper is not running (no memory at start)
+};
+
+// Forgets the missing entry `nr` (device id, zone or scene Nr) and frees its number.  httpd task (waits).
+GateAlarmAnswer gate_alarm_forget(GateAlarmKind kind, std::uint16_t nr);
+// Confirms `mac` as the hub (D11).  httpd task (waits).
+GateAlarmAnswer gate_alarm_confirm_hub(const char *mac);
+// Checks the "gate_alarm_map" object of a backup (bewave_map load_json with the board limits) and writes its
+// normalised text into `out` (`cap` bytes, at least cfg::kGateAlarmMapFileMax + 1); false when it is damaged or too
+// large.  Any task (pure).
+bool gate_alarm_restore_check(JsonVariantConst map, char *out, std::size_t cap, std::size_t &len);
+// Has the grenton task write the checked map text of `len` bytes and reload the table from it.  httpd task (waits).
+GateAlarmAnswer gate_alarm_restore_map(const char *text, std::size_t len);
+// Parses the last saved map (the content of /gate-alarm/map.json) into `out`; false when none is saved yet, the
+// mapper is not running or the lock wait ran out.  Any task.
+bool gate_alarm_map_json(JsonDocument &out);
+
+// Status of the GATE ALARM runtime for /api/status.
+struct GateAlarmStatus
+{
+  bool running = false;           // the mapper exists (false: no memory at start, Satel objects read State 0)
+  std::uint8_t state = 0;         // Satel State
+  std::uint8_t last_error = 0;    // Satel LastError (docs/gate-alarm/alarm.md 5.3)
+  bool snapshot_complete = false; // the retained snapshot ended (quiet time passed)
+  bool hub_confirmed = false;     // a hub is stored and no other hub is seen
+  bool map_damaged = false;       // the map file was damaged at start and renamed to /gate-alarm/map.bad
+  bool map_save_failed = false;   // the last map save failed (too large or file error)
+  bool jablotron_in_use = false;  // the project creates Jablotron objects (stubs)
+  bool other_hub = false;         // another hub than the stored one is seen (D11)
+  bool hub_seen = false;          // a system message with a MAC arrived since start
+  std::uint8_t reason = 0;        // bewave_map::StateReason of State 0 (0 = none)
+  std::uint32_t messages = 0;
+  std::uint32_t unknown = 0;
+  std::uint32_t oversize = 0;
+  std::uint32_t over_capacity = 0;
+  std::uint32_t unknown_values = 0; // unknown field values (once per object until a known value returns)
+  std::uint32_t sent = 0;
+  std::uint32_t coalesced = 0;
+  std::uint32_t refused = 0;
+  std::uint32_t dropped = 0;
+  std::uint32_t unconfirmed = 0;
+};
+// Copies the status; false when the lock wait ran out (`out` unchanged).  Any task.
+bool gate_alarm_status(GateAlarmStatus &out);
+// JSON text of GateAlarmStatus::reason (bewave_map::state_reason_text: "mqtt_off", "no_prefix", "other_hub",
+// "broker", "no_live_message"); nullptr for 0 (State 1).  Any task (pure).
+const char *gate_alarm_reason_text(std::uint8_t reason);
+// Copies the JSON view of the table (bewave_map::view_json) into a block of its current length + 1 (psram::allocate,
+// freed with psram::release; M1: never the cfg::kGateAlarmViewMax worst case per request); `len` its length.
+// nullptr when none is published yet, without memory or when the lock wait ran out.  Any task.
+char *gate_alarm_view_copy(std::size_t &len);
 
 // Operator actions of the web page (docs/grenton.md 5.4).  request() only records the action (any
 // task, never waits); the grenton task performs it in its next loop and the result shows in status().

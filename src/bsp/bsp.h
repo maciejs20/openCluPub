@@ -1,12 +1,15 @@
 #pragma once
 
-// Uruchomienie sprzętu płytki we właściwej kolejności i jego stan zbiorczy.
-// Awaria pojedynczego elementu nie zatrzymuje startu: panel bez ekranu nadal
-// udostępnia WWW i OTA (stan widoczny w /api/status i /health/ready).
+// Start of the board hardware in the right order and its combined state.
+// A failed part does not stop the start: openClu without a screen still
+// serves the web page and OTA (state in /api/status and /health/ready).
 //
-// Skan I2C: migawka wynikowa dostępna przez i2c_scan_snapshot().
-// Ponowny skan: request_i2c_scan() (atomik). Wykonuje pętla aplikacji.
-// Wołać z dowolnego zadania; migawka pod muteksem.
+// I2C scan: result snapshot via i2c_scan_snapshot().
+// New scan: request_i2c_scan() (atomic), run by the app loop.
+// Callable from any task; the snapshot is under a mutex.
+//
+// Layer exception: bsp reads tuning values cfg:: from app/app_config.h (single tuning source, core section 1;
+// used in bsp.cpp, i2c_bus.cpp and display/display.h).
 
 #include "i2c_bus.h"
 

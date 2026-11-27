@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "text_blank.h"
+
 namespace grenton::proto
 {
 namespace
@@ -19,8 +21,8 @@ struct TypeName
   bool ignored;
 };
 
-// Type names the panel knows (a subset of the 38 names of the CLU table DAT_0008e880); `ignored` marks the
-// known types the panel does not answer (A-21, D-11); req_diagnostic_pack is answered on a TCP connection only
+// Type names openClu knows (a subset of the 38 names of the CLU table DAT_0008e880); `ignored` marks the
+// known types openClu does not answer (A-21, D-11); req_diagnostic_pack is answered on a TCP connection only
 // (0.2.25), so its handler drops it over UDP. req_reload_scripts is ignored: OM sends it instead of
 // req_reset (P-13).
 constexpr TypeName kTypes[] = {
@@ -93,24 +95,6 @@ void copy_fixed(std::span<const uint8_t> raw, size_t at, uint8_t *dest, size_t n
   }
 }
 
-// Value of a hex digit, or -1.
-int hex_digit(char ch)
-{
-  if (ch >= '0' && ch <= '9')
-  {
-    return ch - '0';
-  }
-  if (ch >= 'a' && ch <= 'f')
-  {
-    return ch - 'a' + 10;
-  }
-  if (ch >= 'A' && ch <= 'F')
-  {
-    return ch - 'A' + 10;
-  }
-  return -1;
-}
-
 // Skips the spaces and tabs MQX `_io_scanline` skips before a number.
 std::string_view skip_blanks(std::string_view text)
 {
@@ -134,9 +118,9 @@ std::optional<uint32_t> scan_hex(std::string_view &text, size_t width)
   }
   uint32_t value = 0;
   size_t digits = 0;
-  while (used < text.size() && used < width && hex_digit(text[used]) >= 0)
+  while (used < text.size() && used < width && core_text::hex_value(text[used]) >= 0)
   {
-    value = (value << 4) | static_cast<uint32_t>(hex_digit(text[used]));
+    value = (value << 4) | static_cast<uint32_t>(core_text::hex_value(text[used]));
     ++used;
     ++digits;
   }
@@ -406,7 +390,7 @@ std::optional<SetCluIpRequest> parse_set_clu_ip(std::string_view text)
     return std::nullopt;
   }
   SetCluIpRequest out;
-  // The CLU does not check the result of this sscanf (I-18: an unread number is 0 on the panel).
+  // The CLU does not check the result of this sscanf (I-18: an unread number is 0 on openClu).
   std::string_view sn_text = *rest;
   out.sn = scan_hex(sn_text, SIZE_MAX).value_or(0);
   rest = after_separators(*rest, 1);

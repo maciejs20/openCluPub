@@ -7,6 +7,8 @@
 #include <cstring>
 #include <limits>
 
+#include "text_blank.h"
+
 namespace grenton::static_script
 {
 namespace
@@ -36,24 +38,6 @@ bool is_name_char(char c)
   return is_name_start(c) || is_digit(c);
 }
 
-// Value of a hex digit, or -1.
-int hex_value(char c)
-{
-  if (is_digit(c))
-  {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f')
-  {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F')
-  {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
-
 // The byte of a one-character escape (\a \b \f \n \r \t \v \\ \" \'), or -1.
 int simple_escape(char c)
 {
@@ -80,8 +64,8 @@ int decode_escape(const char *line, std::uint16_t len, std::uint16_t &r)
     {
       return -1;
     }
-    const int hi = hex_value(line[r + 1]);
-    const int lo = hex_value(line[r + 2]);
+    const int hi = core_text::hex_value(line[r + 1]);
+    const int lo = core_text::hex_value(line[r + 2]);
     r = static_cast<std::uint16_t>(r + 3);
     return hi < 0 || lo < 0 ? -1 : hi * 16 + lo;
   }
@@ -226,7 +210,7 @@ bool parse_hex(std::string_view digits, std::uint64_t &out)
   std::uint64_t v = 0;
   for (const char c : digits)
   {
-    const int d = hex_value(c);
+    const int d = core_text::hex_value(c);
     if (d < 0)
     {
       return false;

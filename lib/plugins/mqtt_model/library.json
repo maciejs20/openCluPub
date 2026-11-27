@@ -1,7 +1,7 @@
 {
   "name": "mqtt_model",
   "version": "0.0.1",
-  "description": "MQTT plugin logic without hardware: texts, channels, payloads, timeouts Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "description": "MQTT plugin logic without hardware: texts, channels, payloads, timeouts Thread safety: no module state, any task; AckSet (mqtt_notify.h) has one writer and any readers over atomic slots; every other object is used by one task at a time (its owner).",
   "build": {
     "srcFilter": ["+<*>"]
   }

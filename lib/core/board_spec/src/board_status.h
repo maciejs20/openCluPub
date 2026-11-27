@@ -20,7 +20,7 @@ namespace board_model
 {
 
 // Number of Features fields (the length of feature_names() for a board with every feature).
-constexpr size_t kFeatureCount = 24;
+constexpr size_t kFeatureCount = 26;
 
 // Writes the snake-case names of the true fields of `features`, in declaration order, into `out` (at most `cap`);
 // returns how many.

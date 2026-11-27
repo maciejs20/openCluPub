@@ -5,7 +5,7 @@
 // local time, timestamps, IsDayNow, offsets, minutes to the next event), events OnStart, OnStop, OnSunrise, OnSunset,
 // OnSunriseSunsetChange, OnDay, OnNight from the 1000 ms object timer; the pool of 64 (the 65th OBJECT:new(39) is
 // nil, A-entry of 2026-10-14, H-1).  Time is the CLU RTC: UTC hours and minutes with the local date (H-4); local
-// conversions use the panel time zone like the CLU tz_time.  No persistence.
+// conversions use openClu's time zone like the CLU tz_time.  No persistence.
 // Grenton task only.  Invariants: memory per calendar taken at OBJECT:new and freed at the next script load.
 
 #include <cstddef>
@@ -25,7 +25,7 @@ bool register_plugin();
 // carry into the next month).
 std::int64_t clu_mktime(const std::tm &tm);
 
-// tz_time of the CLU: the fields of `tm`, read as UTC, converted to the local time of the panel zone.  false when
+// tz_time of the CLU: the fields of `tm`, read as UTC, converted to the local time of openClu's zone.  false when
 // the conversion fails (then `tm` is unchanged).
 bool clu_tz_time(std::tm &tm);
 

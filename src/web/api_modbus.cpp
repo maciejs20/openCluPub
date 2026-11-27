@@ -18,6 +18,7 @@
 #include "core/supervisor.h"
 #include "plugins/plugins.h"
 #include "web/api_mqtt.h"
+#include "web/plugin_json.h"
 #include "web/http_util.h"
 
 namespace web
@@ -27,15 +28,6 @@ namespace
 
 constexpr const char *kTag = "api_modbus";
 constexpr char kTitle[] = "Modbus – rejestry urządzeń RS485";
-
-// Sends the answer of a failed file write (503 while busy or late, 500 otherwise).
-esp_err_t send_write_error(httpd_req_t *req, plugins::FileWriteResult written)
-{
-  const int code = written == plugins::FileWriteResult::Busy || written == plugins::FileWriteResult::Timeout
-                       ? 503
-                       : 500;
-  return send_error(req, code, file_write_error_text(written));
-}
 
 // Answers 400 for the result `r` with the channel as `field`.
 esp_err_t send_config_error(httpd_req_t *req, const modbus_model::ConfigResult &r)
@@ -233,19 +225,7 @@ void fill_modbus_state(JsonObject out)
   const std::size_t issues = plugins::modbus_binding_issue_count();
   out["binding_issue_count"] = static_cast<int>(issues);
   JsonArray list = out["binding_issues"].to<JsonArray>();
-  for (std::size_t i = 0; i < issues; ++i)
-  {
-    plugins::BindingIssueView v;
-    if (!plugins::modbus_binding_issue_at(i, v))
-    {
-      break;
-    }
-    JsonObject o = list.add<JsonObject>();
-    o["sn"] = v.sn;
-    o["port"] = static_cast<const char *>(v.port != nullptr ? v.port : "");
-    o["target"] = static_cast<const char *>(v.target);
-    o["issue"] = plugins::binding_issue_name(v.issue);
-  }
+  write_issue_list(list, issues, plugins::modbus_binding_issue_at);
 }
 
 // Every field of ModbusStatus under its API name (docs/api.md).

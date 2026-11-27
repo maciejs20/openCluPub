@@ -6,6 +6,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string_view>
+
+#include "utf8.h"
 
 namespace mqtt_model
 {
@@ -190,7 +193,7 @@ MessageCopy copy_message(const char *data, std::size_t len, char *out, std::size
   std::size_t pos = 0;
   while (in < len && data != nullptr)
   {
-    std::size_t n = p[in] == 0 ? 0 : utf8_char_len(p + in, len - in);
+    std::size_t n = p[in] == 0 ? 0 : core_text::utf8_char_len(std::string_view(data + in, len - in), 0);
     const std::size_t out_n = n == 0 ? 1 : n;
     if (pos + out_n + 1 > cap)
     {

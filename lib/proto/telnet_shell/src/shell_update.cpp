@@ -7,28 +7,12 @@
 #include <cstdio>
 #include <cstring>
 
+#include "text_blank.h"
+
 namespace telnetshell
 {
 namespace
 {
-
-// Value of one hex digit, or -1.
-int hex_value(char c)
-{
-  if (c >= '0' && c <= '9')
-  {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f')
-  {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F')
-  {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
 
 // strtoul of the `width` characters at `raw + at` (the 9-byte zeroed buffer of tfbus_check_file).
 std::uint32_t field(const std::uint8_t (&raw)[kUpdateHeaderLen], std::size_t at, std::size_t width)
@@ -77,12 +61,12 @@ std::uint32_t strtoul16(const char *text)
     negative = *p == '-';
     ++p;
   }
-  if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X') && hex_value(p[2]) >= 0)
+  if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X') && core_text::hex_value(p[2]) >= 0)
   {
     p += 2;
   }
   std::uint32_t value = 0;
-  for (int d = hex_value(*p); d >= 0; d = hex_value(*++p))
+  for (int d = core_text::hex_value(*p); d >= 0; d = core_text::hex_value(*++p))
   {
     value = value * 16u + static_cast<std::uint32_t>(d);
   }

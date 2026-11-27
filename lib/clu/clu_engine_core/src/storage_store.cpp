@@ -9,6 +9,8 @@
 #include <cstring>
 #include <new>
 
+#include "crc32.h"
+
 #include "storage_space.h"
 
 namespace grenton::runtime::storage_store
@@ -152,19 +154,11 @@ void put_u16(std::uint8_t *out, std::size_t v)
   out[1] = static_cast<std::uint8_t>(v >> 8);
 }
 
-// CRC-32 (poly 0xEDB88320, init and final 0xFFFFFFFF) continued over `n` more bytes; 0 starts a new sum.
+// CRC-32 (poly 0xEDB88320, init and final 0xFFFFFFFF) continued over `n` more bytes; 0 starts a new sum
+// (espPlatform core_crc).
 std::uint32_t crc_update(std::uint32_t crc, const std::uint8_t *data, std::size_t n)
 {
-  crc ^= 0xFFFFFFFFu;
-  for (std::size_t i = 0; i < n; ++i)
-  {
-    crc ^= data[i];
-    for (int bit = 0; bit < 8; ++bit)
-    {
-      crc = (crc & 1u) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
-    }
-  }
-  return crc ^ 0xFFFFFFFFu;
+  return core_crc::crc32(crc, data, n);
 }
 
 // Writes `n` bytes and folds them into the CRC; false on a short write.

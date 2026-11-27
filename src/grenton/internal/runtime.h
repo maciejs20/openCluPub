@@ -231,11 +231,11 @@ struct Runtime
   // MAC of the active interface reported in discovery, CONFIG.JSON and CONFIG.TXT (Z-869, op. 2026-10-28); refreshed
   // from net::status() every loop pass.  Grenton task only.
   std::uint8_t report_mac[6] = {};
-  // Address announced in UDP frames and shown on the panel.
+  // Address announced in UDP frames and shown on openClu.
   // Synchronised with pending_ip.ip() after every note_ip_from_net() call.
   // "0.0.0.0" until the first connection.
   char ip[16] = "0.0.0.0";
-  // Result of the last req_set_clu_ip (shown on the panel)
+  // Result of the last req_set_clu_ip (shown on openClu)
   grenton_ip::OmIpResult om_ip_result = grenton_ip::OmIpResult::Applied;
   bool om_ip_result_set = false; // false = no req_set_clu_ip yet
   char om_req_ip[16] = {};       // address from the last req_set_clu_ip (F-68)
@@ -276,6 +276,10 @@ struct Runtime
   // seed could not be stored so it differs per boot (dashboard key_derived, key_seed_volatile).  Grenton task only.
   bool key_derived = false;
   bool key_seed_volatile = false;
+  // Stubs and module objects off the module list of the last successful Lua load (Vm::stub_count,
+  // Vm::missing_modules), for the snapshot fields lua_stubs and lua_missing_modules.  Grenton task only.
+  std::uint16_t lua_stubs = 0;
+  std::uint16_t lua_missing_modules = 0;
   // The user Storage file could not be read at start (Z-864, audit A3-03), and its saves wait because it could not be
   // kept aside as /user-storage.bad either (the next save would replace the only copy).  Grenton task only.
   bool storage_load_failed = false;
@@ -307,7 +311,7 @@ void listen_config();
 void apply_config();
 // Passes the current network address to the pending-IP state machine and copies the announced address.  Grenton task.
 void note_ip_from_net();
-// Compares the address from OBJECT:new(0, ip, ...) with the panel address and logs a change of result (D-06).
+// Compares the address from OBJECT:new(0, ip, ...) with openClu's address and logs a change of result (D-06).
 // Only from the grenton task: after loading scripts and after every note_ip_from_net().
 void check_clu_ip();
 
@@ -380,16 +384,16 @@ bool send_to(int fd, const sockaddr_in &to, const std::uint8_t *data, std::size_
 bool send_route(const Route &route, const std::uint8_t *data, std::size_t len);
 // Seals `text` with the current key and IV and sends it on `route` (UDPs_WrapCryptedSend).  Grenton task.
 void send_frame(const Route &route, std::string_view text);
-// The panel's current address (rt.ip) in host order, 0 without one.  Grenton task.
+// openClu's current address (rt.ip) in host order, 0 without one.  Grenton task.
 std::uint32_t own_ip();
-// True when `route` is the panel's own address: a req:/resp: frame there is not sent.  Grenton task.
+// True when `route` is openClu's own address: a req:/resp: frame there is not sent.  Grenton task.
 bool to_own_address(const Route &route);
 // Seals a req:/resp: frame and sends it on `route` unless that is the own address.  Grenton task.
 void send_resp_bytes(const Route &route, std::span<const std::uint8_t> plain, std::uint8_t *cipher, std::size_t cap);
 // Builds "resp:<ip>:<session>:<result>" and sends it like send_resp_bytes().  Grenton task.
 void send_resp(const Route &route, std::uint32_t session, std::string_view result);
 // Remote call to another CLU of either engine (proto/udp/remote_send.cpp, UDPs_SendReq): "req:<ip>:<session>:<body>"
-// sealed and sent to `ip` over the QoS link when `qos` is 1, else by UDP; true also for the panel's own address (not
+// sealed and sent to `ip` over the QoS link when `qos` is 1, else by UDP; true also for openClu's own address (not
 // sent); false when nothing was sent (counted when too long).  Grenton task.
 bool send_remote_call(std::uint32_t ip, std::uint32_t session, const char *body, std::uint8_t qos);
 // Publishes the project engine report and the anomaly list of the last load for the dashboard
@@ -397,14 +401,14 @@ bool send_remote_call(std::uint32_t ip, std::uint32_t session, const char *body,
 // The list is read through `entry(ctx, i, out)` for i < count (no copy of the list on the caller's stack).
 void publish_script_report(const ScriptReport &report, std::size_t count,
                            void (*entry)(const void *ctx, std::size_t i, ScriptAnomaly &out), const void *ctx);
-// CLU object host functions of both engines (clu/clu_host.cpp): NTPServer / TimeZone into the panel settings
+// CLU object host functions of both engines (clu/clu_host.cpp): NTPServer / TimeZone into openClu's settings
 // (nullptr / a negative zone: unchanged; true when accepted, D-23), the a:\LOGS.ON check and the append of one entry
 // with CRLF to a:\LOG.TXT (false past the store limits, like a full CLU disk).  Grenton task.
 bool store_time_config(const char *ntp_server, std::int64_t time_zone);
 bool clu_log_enabled();
 bool clu_log_append(const char *text, std::size_t n);
 // One client report of either engine as a "resp" frame with session 0 to ip:port (proto/udp/client_reports.cpp);
-// nothing for a bad address or the panel's own address, counted without memory for the frame.  Grenton task.
+// nothing for a bad address or openClu's own address, counted without memory for the frame.  Grenton task.
 void send_client_report(const char *ip, std::uint16_t port, std::string_view text);
 // The module list has module `sn` with hardware type `hw` (low byte; 0 = any type) (modules/catalog.cpp).  Grenton
 // task.
@@ -443,7 +447,7 @@ void step_config_json(std::uint32_t now);
 // Sends the due resp_refresh_modules (F-09b) as a broadcast to the port of control_peer.  Grenton task, when
 // rt.refresh_modules fires.
 void flush_refresh_modules();
-// Sends the armed resp_refresh_config with the panel address of the moment (the CLU reads it after its delay) and
+// Sends the armed resp_refresh_config with openClu's address of the moment (the CLU reads it after its delay) and
 // disarms it.  Grenton task, when it is due.
 void flush_refresh_config();
 // Follows the net bind of an applied req_set_clu_ip (set_clu_ip.cpp): saves the settings after the bind and answers
@@ -466,7 +470,7 @@ bool drain_socket(tftp::Server &server, int fd, bool tftp_sock);
 void task(void *);
 // Millisecond clock of the engine and the telnet log (millis(), wraps after ~49 days).  Any task.
 std::uint32_t host_now_ms();
-// Unix time of the panel, or 0 while the clock is not synchronised.  Any task.
+// Unix time of openClu, or 0 while the clock is not synchronised.  Any task.
 std::int64_t panel_epoch();
 // Records the cause of the emergency script for the snapshot (LoadError for every failed start).  Grenton task.
 void note_emergency_cause(EmergencyCause cause);
@@ -475,7 +479,14 @@ EmergencyCause emergency_cause();
 // FirmwareVersion text of the GATE identity (gate_objects::kFirmwareVersion; src/grenton/script/gate/, defined only
 // where grenton::kGateAvailable: call only under `if constexpr`).  Any task.
 const char *gate_firmware_text();
-// Firmware version the panel reports as the CLU feature FirmwareVersion (Object Manager): the CLU text, or the GATE
+// FirmwareVersion text of the GATE ALARM identity (gate_objects::kAlarmFirmwareVersion; src/grenton/script/gate_alarm/,
+// defined only where grenton::kGateAlarm: call only under `if constexpr`).  Any task.
+const char *gate_alarm_firmware_text();
+// Object Manager type numbers of the running identity (config.txt first line, fwType, fwApiVer, hwType, hwVer):
+// proto::kGateAlarmType in a gatealarm image, proto::kGateModbusType in GATE MODBUS mode, else proto::kCluType.
+// Any task.
+proto::TypeIdentity gate_type();
+// Firmware version openClu reports as the CLU feature FirmwareVersion (Object Manager): the CLU text, or the GATE
 // text in GATE mode.  Any task.
 const char *firmware_text();
 // fwVer of CONFIG.JSON, DIAGNOSTIC_PACK.JSON and `diagnostic_pack`: the CLU's JSON form (createJsonBody), or the GATE
@@ -512,7 +523,7 @@ void step_read_retry(std::uint32_t now);
 bool config_txt_opens(void *);
 void bad_main_at_init(void *);
 // a:\WATCHDOG.LOG (src/grenton/clu/files/watchdog_log.cpp, D-40): appends the line of a task watchdog expiry
-// of the previous run once.  `clock_set` = the panel clock is set in this run.  Grenton task, every loop.
+// of the previous run once.  `clock_set` = openClu's clock is set in this run.  Grenton task, every loop.
 void step_watchdog_log(bool clock_set);
 // Operator actions recorded by grenton::request() (bits of Request), cleared by the call.  Grenton task.
 std::uint8_t take_requests();

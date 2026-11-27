@@ -138,7 +138,7 @@ void test_event_sequence()
   TEST_ASSERT_EQUAL_INT8(1, s.daytime);
 }
 
-// clu_mktime is the zone-free mktime with carries; clu_tz_time converts with the panel zone (UTC in the tests).
+// clu_mktime is the zone-free mktime with carries; clu_tz_time converts with openClu's zone (UTC in the tests).
 void test_clu_mktime()
 {
   std::tm tm{};

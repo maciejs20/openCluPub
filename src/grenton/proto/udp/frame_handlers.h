@@ -32,7 +32,7 @@ struct FrameContext
   std::size_t sub_cap;
 };
 
-// req_refresh_config: arms the answer with the panel address and session 0, sent 1500 ms later (session_frames.cpp).
+// req_refresh_config: arms the answer with openClu's address and session 0, sent 1500 ms later (session_frames.cpp).
 void handle_refresh_config(const FrameContext &ctx);
 // req_diagnostic_refresh: answers SUCCESS for the session (session_frames.cpp).
 void handle_diagnostic_refresh(const FrameContext &ctx);

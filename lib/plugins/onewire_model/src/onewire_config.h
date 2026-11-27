@@ -134,6 +134,10 @@ int find_bus(const Config &cfg, const char *id);
 // True when an ESP32 channel on `gpio` is not "off" (both plugins would use the pin).  kNoPin: false.
 bool pin_conflict(const plugins::Esp32Config &esp, uint8_t gpio);
 
+// Index of the LAST channel of `esp` that sits on a pin a 1-Wire bus owns (`pin_in_use`) and is not "off" (the web
+// answer names that channel); -1 when none.
+int last_bus_pin_conflict(const plugins::Esp32Config &esp, bool (*pin_in_use)(uint8_t gpio));
+
 // Index of the first enabled bus of `cfg` whose pin is an ESP32 channel that is not "off"; -1 when none.
 int conflict_bus(const plugins::Esp32Config &esp, const Config &cfg);
 

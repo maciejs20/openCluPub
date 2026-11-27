@@ -30,6 +30,7 @@
 #include "grenton/grenton.h"
 #include "hub_sensors.h"
 #include "web/api_mqtt.h"
+#include "web/plugin_json.h"
 #include "web/http_util.h"
 #include "web/json_reply.h"
 #include "web/routes.h"
@@ -219,10 +220,7 @@ esp_err_t onewire_config_put(httpd_req_t *req)
   if (written != plugins::FileWriteResult::Ok)
   {
     LOGW(kTag, "onewire config not saved (%u)", static_cast<unsigned>(written));
-    const int code = written == plugins::FileWriteResult::Busy || written == plugins::FileWriteResult::Timeout
-                         ? 503
-                         : 500;
-    return send_error(req, code, file_write_error_text(written));
+    return send_write_error(req, written);
   }
   if (!plugins::note_onewire_config_saved(next))
   {
@@ -405,7 +403,7 @@ esp_err_t handle_sensors_get(httpd_req_t *req)
 }
 
 // GET /api/plugins/onewire/check?id=<text>: a typed ROM (CRC, thermometer family) or SN (1..4294967295,
-// not the panel SN) -> the SN, the ROM and the generated device name; 400 with the Polish reason
+// not openClu's SN) -> the SN, the ROM and the generated device name; 400 with the Polish reason
 // (field "id").  Whether the SN is taken is checked by the page against the list it edits and again by
 // PUT /api/clu/devices.
 esp_err_t handle_check_get(httpd_req_t *req)
@@ -466,7 +464,7 @@ void onewire_type_entry(JsonObject type)
   type["max_instances"] = 1;
   type["instances"] = 1;
   type["can_add"] = false;
-  type["reason"] = "wtyczka wbudowana, włączana w zakładce Wtyczki";
+  type["reason"] = "wtyczka wbudowana, magistrale włączasz na stronie „Płytka”";
 }
 
 // "onewire": the buses, the sensors of the view (with their bus) one element at a time, and the binding issues.
@@ -522,19 +520,7 @@ void fill_onewire_state(JsonReply &r)
   const std::size_t issues = plugins::onewire_binding_issue_count();
   out["binding_issue_count"] = static_cast<int>(issues);
   JsonArray list = out["binding_issues"].to<JsonArray>();
-  for (std::size_t i = 0; i < issues; ++i)
-  {
-    plugins::BindingIssueView v;
-    if (!plugins::onewire_binding_issue_at(i, v))
-    {
-      break;
-    }
-    JsonObject o = list.add<JsonObject>();
-    o["sn"] = v.sn;
-    o["port"] = static_cast<const char *>(v.port != nullptr ? v.port : "");
-    o["target"] = static_cast<const char *>(v.target);
-    o["issue"] = plugins::binding_issue_name(v.issue);
-  }
+  write_issue_list(list, issues, plugins::onewire_binding_issue_at);
   r.put();
   r.close();
 }

@@ -4,7 +4,7 @@
 // MBAP header (transaction id, protocol 0, length, unit id), the request ADU of a master, the parse of its response
 // and the serve of a request by a SlaveMap.  The PDU code is the RTU one: the ADU body (unit id + PDU) is the RTU frame
 // without its CRC, so the conversions add or drop the CRC in place.  Also the IPv4 `ip[:port]` text of the GATE
-// ModbusClient SocketAddress and the socket budget decision of the panel.  Pure logic, no hardware; no state, any
+// ModbusClient SocketAddress and the socket budget decision of openClu.  Pure logic, no hardware; no state, any
 // thread.
 //
 // Invariants: an ADU is at most kMaxAdu bytes; buffers handed to parse_response() and serve() have kCrcRoom bytes
@@ -81,5 +81,35 @@ Room room_for_socket(std::uint8_t used, std::uint8_t max, bool idle_client);
 // Full.  A listener goes into the wait set only then, so a client left in the backlog cannot wake select() in a
 // loop (R05-06).
 bool accept_possible(bool record_free, std::uint8_t used, std::uint8_t max, bool idle_client);
+
+// What the pool decisions below need of a listener entry: in use and its port.
+struct ListenerView
+{
+  bool used;
+  std::uint16_t port;
+};
+
+// What the pool decisions below need of a client connection: record present, socket open, transaction in flight.
+struct ConnView
+{
+  bool present;
+  bool open;
+  bool busy;
+};
+
+// True when port `p` is among the `n` ports at `ports`.
+bool port_listed(const std::uint16_t *ports, std::size_t n, std::uint16_t p);
+
+// Listener entry for `port`: the used entry with that port first, else the first unused one; -1 when neither exists.
+std::int8_t listener_slot(const ListenerView *listeners, std::size_t n, std::uint16_t port);
+
+// Index of the first present, open client connection without a transaction in flight, or -1 when there is none.
+std::int8_t idle_slot(const ConnView *conns, std::size_t n);
+
+// Index of the first entry not taken, or -1 when all `n` are taken.
+std::int8_t free_slot(const bool *taken, std::size_t n);
+
+// True when `n` wanted server ports exceed the socket `budget` (the ports past it are refused).
+bool ports_over(std::size_t n, std::size_t budget);
 
 } // namespace modbus_tcp

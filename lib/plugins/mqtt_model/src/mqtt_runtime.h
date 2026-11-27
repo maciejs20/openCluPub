@@ -3,11 +3,12 @@
 // Run-time decisions of the MQTT plugin (docs/clu-plugins.md 12.5-12.7), kept free of the client
 // library so they run in a native test:
 //   - messages per second (and per minute) in each direction (RateMeter),
-//   - repeated connections in a short time (FlapMeter: the broker keeps dropping the panel),
+//   - repeated connections in a short time (FlapMeter: the broker keeps dropping openClu),
 //   - "no data" of an input channel after its timeout (InputState), and the pause of a channel,
 //   - the loss and return of a 1-Wire sensor fed by an input channel (sensor_tick, sensor_pause),
 //   - when an output channel publishes and the payload text, plain or JSON (OutputState, format_*),
 //   - what the client should do next (client_action),
+//   - whether a queued gateway command is sent or dropped after a reconnection (outbox_take),
 //   - the cause of a client error (classify_error),
 //   - the longest MQTT frames and whether a session may start in the free RAM (session_memory, SessionGate),
 //   - which module ports a channel may be bound to (port_role, type_fits, binding_issue) and which port
@@ -53,8 +54,8 @@ uint32_t rate_value(RateMeter &m, uint32_t now_ms);
 // Most connections a FlapMeter remembers.
 constexpr std::size_t kFlapMax = 8;
 
-// Times of the last connections (a ring), to see a broker that keeps dropping the panel (e.g. a second
-// client with the same client id takes the session over and the panel takes it back a few seconds later).
+// Times of the last connections (a ring), to see a broker that keeps dropping openClu (e.g. a second
+// client with the same client id takes the session over and openClu takes it back a few seconds later).
 struct FlapMeter
 {
   uint32_t at_ms[kFlapMax] = {};
@@ -288,6 +289,53 @@ constexpr std::size_t connect_frame_max(std::size_t client_id_max, std::size_t w
   const std::size_t body = 10u + (2u + client_id_max) + (2u + will_topic_max) + (2u + will_msg_len) +
                            (2u + user_max) + (2u + pass_max);
   return 1u + remaining_length_bytes(body) + body;
+}
+
+// What a received esp-mqtt data event is (data_kind).
+enum class DataKind : uint8_t
+{
+  Data = 0,     // the first and only part of a message whose topic and payload fit the limits: copy it
+  Oversize,     // a longer topic or payload, an empty topic, or a message the client split into parts: drop, count
+  Continuation, // a later part of a split message: ignore (its first part already counted it as Oversize)
+};
+
+// Decides a data event of esp-mqtt (MQTT_EVENT_DATA): `topic_len` and `data_len` of this part, `total_len` of the
+// whole message, `offset` of this part in it (current_data_offset).  A message is fragmented when total_len differs
+// from data_len; the limits are the caller's (the plugin 96/256 B, the alarm gateway 172/1024 B).
+DataKind data_kind(int topic_len, int data_len, int total_len, int offset, std::size_t topic_max,
+                   std::size_t payload_max);
+
+// Result of a command post to the alarm gateway's outbox (outbox_post_check).
+enum class OutboxPost : uint8_t
+{
+  Ok = 0,
+  TooLong,      // empty or too long topic, or too long payload
+  NotConnected, // the broker is not connected: a command is never kept for later
+  Full,         // every outbox entry is taken
+};
+
+// Decides a command post: topic 1..`topic_max` bytes, payload at most `payload_max` bytes, broker connected, `used`
+// of `cap` entries taken.
+OutboxPost outbox_post_check(std::size_t topic_len, std::size_t payload_len, std::size_t topic_max,
+                             std::size_t payload_max, bool connected, std::size_t used, std::size_t cap);
+
+// What the gateway does with the oldest queued command (R-6).
+enum class OutboxTake : uint8_t
+{
+  None = 0, // nothing queued
+  Drop,     // queued under an earlier connection: never sent on a later one
+  Send,     // queued under the current connection: publish it
+};
+
+// Decides the oldest of `count` queued commands, posted under connection generation `entry_gen`, while the current
+// generation is `gen` (raised at every disconnection).
+constexpr OutboxTake outbox_take(std::size_t count, uint32_t entry_gen, uint32_t gen)
+{
+  if (count == 0)
+  {
+    return OutboxTake::None;
+  }
+  return entry_gen == gen ? OutboxTake::Send : OutboxTake::Drop;
 }
 
 // Result of the memory check before an MQTT session starts.

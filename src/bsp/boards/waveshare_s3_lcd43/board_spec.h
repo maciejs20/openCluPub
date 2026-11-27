@@ -145,17 +145,20 @@ inline constexpr Variant kVariants[] = { kVariant_n16r8 };
 // RTC chip on this board); eth_spi (no Ethernet);
 // clu, tfbus_slave, mqtt (the CLU emulation with MQTT, no TF-Bus module);
 // usb_console (off: the log console is UART0 or none); oled_service (off: no SSD1306 service OLED, Z-793);
-// ws_push (the WebSocket status push of the web page, operator 2026-11-02).
+// ws_push (the WebSocket status push of the web page, operator 2026-11-02); gate_alarm (off: not the GATE ALARM
+// class); notify (the fault notifier).
 inline constexpr Features kFeatures_full{true,true,true,true,true,true,true,false,true,
                                          true,true,true,true,true,true,true,false,false,
-                                         true,false,true,false,false,true};
+                                         true,false,true,false,false,true,false,true};
 
 // Order: tfbus_modules, smartpanels, sensors, sensors_per_hub, object_slots, lua_heap_bytes, coroutines,
 // mqtt_channels, modbus_channels, log_slots, devices_json_bytes, client_report_bytes, http_config_body_bytes,
 // heap_min_free_internal, heap_min_block_internal, mqtt_last_payload_bytes, mqtt_listen_topics,
 // script_reserve_internal, req_answer_slots, esp32_channels, pcf_instances, script_line_bytes,
 // static_anomalies, static_waits, static_text_max, buffers,
-// stack_min_free, http_idle_min_permille, pin_sample_ms.
+// stack_min_free, http_idle_min_permille, pin_sample_ms, fault_instances, fault_entries.
+// Fault list 8 per code / 64 in total (D8, operator 2026-11-25): the snapshot is in PSRAM; 8 covers the per-device
+// codes of one kind (buses, expanders, tasks) on these boards.
 // Pin sampling (operator 2026-10-19, Z-752; 10 ms operator 2026-10-20, Z-770): the cluplug task samples every input
 // pin every 10 ms.
 // Web server idle floor 250 per mille (Z-726, the same on every board): back-to-back clients pause httpd until a
@@ -190,8 +193,10 @@ inline constexpr Limits kLimits_full{ 48, 1, 160, 20, 400, 2u << 20, 256, 16, 32
                                                     .mqtt_in_buffer_bytes = 1024, .mqtt_out_buffer_bytes = 1024,
                                                     .mqtt_start_free_bytes = 32u << 10,
                                                     .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
-                                                    .log_tail_bytes = 4096 },
-                                      512, 250, 10 };
+                                                    .log_tail_bytes = 4096,
+                                                    .notify_log_entries = 100, .notify_faults_max = 20,
+                                                    .notify_outbox = 16 },
+                                      512, 250, 10, 8, 64 };
 
 // Display block (Z-578): ST7262 RGB panel 800x480, GT911 touch, CH422G expander (Waveshare schematic and examples).
 // Bounce lines 20 (2 x 32 KB SRAM): board test 2026-10-14, 10 lines made the image jump under web load (Z-200);
@@ -270,6 +275,12 @@ inline constexpr BoardDef kBoard{
   kClasses,
   static_cast<uint8_t>(sizeof kClasses / sizeof kClasses[0]),
 };
+
+// GATE ALARM sizes (docs/gate-alarm/alarm.md 6.2): no GateAlarm class on this board, every size 0.
+inline constexpr GateAlarmPlan kGateAlarm{ .devices = 0, .zones = 0, .scenes = 0, .stale_topics = 0, .name_bytes = 0,
+                                           .command_queue = 0 };
+static_assert(gate_alarm_plan_ok(kGateAlarm, class_index(kBoard, Firmware::GateAlarm) < kBoard.class_count),
+              "waveshare_s3_lcd43: GATE ALARM size block invalid");
 
 // The board with its full class (the class of its variants): the pin lookups below, the tests.
 inline constexpr BoardSpec kSpec = resolve(kBoard, kClasses[0]);

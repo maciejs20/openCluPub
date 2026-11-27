@@ -200,7 +200,7 @@ RecvStep recv_step(long n);
 using TakeQueued = bool (*)(void *ctx);
 
 // The CLU handles req_reset by a reboot in its UDP receive task (UDPs_NewMessage_unsafe type 5), so a frame queued
-// meanwhile is lost and never answered.  The panel reloads instead (A-1) and, after the reload and before resp_reset,
+// meanwhile is lost and never answered.  openClu reloads instead (A-1) and, after the reload and before resp_reset,
 // drops what is queued: `take` until it reports nothing or `max` frames were dropped (bounded, so a flood cannot hold
 // the task).  Returns the count dropped; frames after it are handled normally (F-43 gate).
 unsigned drop_queued(TakeQueued take, void *ctx, unsigned max);
@@ -261,7 +261,7 @@ enum class ReadyIssue : std::uint8_t
   KeyStore,
 };
 
-// The issue of `in`.  NoProject: nothing runs although a project was uploaded or a load failed; a panel in the factory
+// The issue of `in`.  NoProject: nothing runs although a project was uploaded or a load failed; openClu in the factory
 // phase with no failed load has no project to run and is no fault.  Never critical: the caller reports Degraded.
 ReadyIssue ready_issue(const ReadyInput &in);
 

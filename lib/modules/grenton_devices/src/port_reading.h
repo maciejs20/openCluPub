@@ -1,6 +1,6 @@
 #pragma once
 
-// Current value of every port of a module as the emulated module holds it, for the panel's diagnostic view
+// Current value of every port of a module as the emulated module holds it, for openClu's diagnostic view
 // (GET /api/grenton/ports, docs/api.md) and the MQTT port mirror (lib/plugins/mqtt_model).  Part of
 // lib/modules/grenton_devices; pure logic over the output state (devices::Outputs), no I/O.
 //

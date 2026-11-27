@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # State of the shared tree platform/ (a git submodule of espPlatform, Z-927): the checks of check_platform.py, the first
-# pre script of a build; tested by scripts/build/test_platform_state.py. Python stdlib only and no import of a platform
+# pre script of a build; tested by test/scripts/platform_state. Python stdlib only and no import of a platform
 # script at load, because it must work when platform/ is empty.
 #
 # Rules: an empty or uninitialized platform/ stops every build (git itself reports it as clean); a firmware build

@@ -1,9 +1,0 @@
-{
-  "name": "openclu_start",
-  "version": "0.1.0",
-  "description": "Start sequence decisions of Grenton, plugins and MQTT, pure logic without shared state, callable from any task. Tests: test_openclu_start.",
-  "build": {
-    "srcDir": "src",
-    "includeDir": "src"
-  }
-}

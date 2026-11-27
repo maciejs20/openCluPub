@@ -42,6 +42,7 @@
 #include "tfbus_stats.h"
 #include "tfbus_watch.h"
 #include "core/uptime.h"
+#include "ms_clock.h"
 
 namespace tfbus::internal
 {
@@ -539,7 +540,7 @@ void housekeeping(Rt &rt)
   {
     sp_host::screen_publish(now);
   }
-  if (static_cast<int32_t>(now - rt.next_publish_ms) >= 0)
+  if (ms_clock::reached(now, rt.next_publish_ms))
   {
     rt.next_publish_ms = now + cfg::kTfbusPublishMs;
     publish_status(rt, now);

@@ -5,6 +5,7 @@
 #include "esp32_config.h"
 
 #include "board_config.h"
+#include "plugin_text.h"
 
 #include <cstdio>
 #include <cstring>
@@ -183,6 +184,23 @@ Esp32Mode esp32_mode(const Esp32Channel &ch)
 {
   const int32_t m = ch.v[kEspFieldMode];
   return (m >= 0 && m <= static_cast<int32_t>(Esp32Mode::Ain)) ? static_cast<Esp32Mode>(m) : Esp32Mode::Off;
+}
+
+// First Ain channel, only when the board lacks analog inputs.
+int first_analog_channel(const Esp32Config &cfg, bool has_adc)
+{
+  if (has_adc)
+  {
+    return -1;
+  }
+  for (uint8_t i = 0; i < cfg.count; ++i)
+  {
+    if (esp32_mode(cfg.ch[i]) == Esp32Mode::Ain)
+    {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // Din -> DigitalIn, Dout -> DigitalOut, Ain -> ValueIn (threshold) or AnalogValue (voltage).
@@ -499,11 +517,7 @@ uint8_t esp32_migrate_debounce(Esp32Config &cfg)
 // Type, name, schema, board, the 0 debounce default and the channels.
 void esp32_config_fill(const Esp32Config &cfg, const char *board_id, JsonDocument &scratch)
 {
-  scratch.clear();
-  scratch["type"] = kEsp32PluginId;
-  scratch["name"] = static_cast<const char *>(cfg.name);
-  scratch["schema"] = kEsp32Schema;
-  scratch["board"] = board_id;
+  write_file_header(scratch, kEsp32PluginId, cfg.name, kEsp32Schema, board_id);
   scratch["debounce_default_ms"] = 0;
   esp32_channels_to_json(cfg, scratch["channels"].to<JsonObject>());
 }
@@ -517,12 +531,7 @@ std::size_t esp32_config_write(const Esp32Config &cfg, const char *board_id, Jso
     return 0;
   }
   esp32_config_fill(cfg, board_id, scratch);
-  const std::size_t need = measureJson(scratch);
-  if (need + 1 > cap)
-  {
-    return 0;
-  }
-  return serializeJson(scratch, out, cap);
+  return serialize_fit(scratch, out, cap);
 }
 
 // One object per channel with its visible options.

@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <cstring>
 
+#include "crc32.h"
+#include "ms_clock.h"
+
 namespace clu_objects::object_settings
 {
 namespace
@@ -16,8 +19,6 @@ namespace
 
 // Name of the record blocks on the memory page.
 constexpr const char *kBlockName = "settings_usr";
-// CRC-32 polynomial (reflected) of crc_32_buf (table dump 0x1bca4).
-constexpr std::uint32_t kCrcPoly = 0xEDB88320u;
 
 // One record in RAM (struct l_module_settings): list links, type, CRC, id, length and the data after it.
 struct Record
@@ -270,19 +271,10 @@ std::uint32_t data_size(std::uint8_t type)
   }
 }
 
-// Bitwise CRC-32 (the same values as the table of crc_32_buf).
+// CRC-32 of crc_32_buf (table dump 0x1bca4) through the shared espPlatform one (same polynomial, init, final value).
 std::uint32_t crc32(const std::uint8_t *data, std::size_t n)
 {
-  std::uint32_t crc = 0xFFFFFFFFu;
-  for (std::size_t i = 0; i < n; ++i)
-  {
-    crc ^= data[i];
-    for (int bit = 0; bit < 8; ++bit)
-    {
-      crc = (crc & 1u) != 0 ? (crc >> 1) ^ kCrcPoly : crc >> 1;
-    }
-  }
-  return crc ^ 0xFFFFFFFFu;
+  return core_crc::crc32(0, data, n);
 }
 
 // Header bytes: next, prev, type with three zero pad bytes, crc, id, len.
@@ -506,7 +498,7 @@ void FlushTimer::start(std::uint32_t now_ms)
 // True when a try is due (wrap-safe).
 bool FlushTimer::due(std::uint32_t now_ms) const
 {
-  return started_ && static_cast<std::int32_t>(now_ms - next_ms_) >= 0;
+  return started_ && ms_clock::reached(now_ms, next_ms_);
 }
 
 // After a try: success waits for the next series; a failure retries 1 s later, after the fourth the series ends

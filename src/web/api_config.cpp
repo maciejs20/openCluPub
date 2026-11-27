@@ -7,7 +7,9 @@
 //                            refused (the change goes through POST /api/password).  Its "plugins" part restores the
 //                            plugin files (left out by an image without the CLU emulation, which has no plugins).
 // GET  /api/config/backup  – backup with secrets (the admin password only as its hash) and the plugin files
-//                            (download; the plugin files only with the CLU emulation), login required
+//                            (download; the plugin files only with the CLU emulation), login required; the gatealarm
+//                            image adds "gate_alarm_map" (the saved GATE ALARM number table, D12), which only that
+//                            image restores (other images ignore the key)
 // POST /api/config/reset   - factory settings + restart, login required
 // GET  /api/wifi/scan      - last scan result (one entry per SSID) for the Wi-Fi form
 // POST /api/wifi/scan      - starts a scan; everyday operation (no session, CSRF check)
@@ -26,6 +28,8 @@
 #include "web/routes.h"
 #include "core/psram.h"
 #include "web/plugin_backup.h"
+#include "grenton/grenton.h"
+#include "grenton_devices.h"
 
 #include <new>
 
@@ -46,10 +50,7 @@ uint32_t sn_from_sta_mac()
 {
   uint8_t mac[6] = {};
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  uint32_t sn = (static_cast<uint32_t>(mac[2]) << 24) | (static_cast<uint32_t>(mac[3]) << 16) |
-                (static_cast<uint32_t>(mac[4]) << 8) | mac[5];
-  sn &= 0x7fffffffu;
-  return sn == 0 ? 1u : sn;
+  return grenton::devices::sn_from_mac(mac);
 }
 
 // GET /api/config: settings without secrets; the default SN when none is set; the board's POST body limit.
@@ -66,9 +67,11 @@ esp_err_t handle_get(httpd_req_t *req)
   }
   // A board fact, not a setting: the page checks a backup against it before a restore (POST ignores unknown keys).
   doc["limits"]["config_body"] = static_cast<uint32_t>(cfg::kHttpMaxConfigBody);
-  if (config_store::kFields.clu && cfg.grenton_sn == 0)
+  // A stored 0 means "derive from the MAC": the page reads the mode from clu_sn_auto and shows clu_sn_mac in
+  // „Z adresu MAC” mode (op. 2026-11-26).
+  if (config_store::kFields.clu)
   {
-    doc["clu_sn"] = sn_from_sta_mac();
+    settings::add_clu_sn_answer(doc.as<JsonObject>(), cfg.grenton_sn, sn_from_sta_mac());
   }
   return send_json(req, 200, doc);
 }
@@ -111,11 +114,45 @@ const char *restore_password(httpd_req_t *req, const settings::PasswordRestorePl
   return replace_password_hash(req, hash) ? nullptr : "hasło z kopii nie zostało zapisane";
 }
 
+// Backup key of the GATE ALARM number table (gatealarm image, D12).
+constexpr const char *kGateMapKey = "gate_alarm_map";
+
+// Polish reason of a failed map restore; nullptr for Ok.
+const char *gate_map_restore_error(grenton::GateAlarmAnswer a)
+{
+  switch (a)
+  {
+  case grenton::GateAlarmAnswer::Ok:
+    return nullptr;
+  case grenton::GateAlarmAnswer::Busy:
+  case grenton::GateAlarmAnswer::Timeout:
+    return "zapis nie zdążył – spróbuj ponownie";
+  case grenton::GateAlarmAnswer::Absent:
+    return "mostek alarmu nie działa (brak pamięci)";
+  default:
+    break;
+  }
+  return "zapis pliku nieudany";
+}
+
+// Schedules the restart a plugin restore asked for (`restart`), after the answer was sent; both the success and the
+// gate-map error answer end here, so a written board file always takes effect (R-4).  httpd task.
+void restart_after_restore(bool restart)
+{
+  if (restart)
+  {
+    supervisor::restart_later(supervisor::RestartReason::BoardFunction, cfg::kRestartDelayAfterResponseMs);
+  }
+}
+
 // Stores the settings of `in` and, with `restore` (a checked plugin part of a backup, CLU emulation only), writes the
-// plugin files after them, and the password of a backup (`password`, None for a form save); answers the request.  A
-// change of the board function modes restarts the panel (RestartReason::BoardFunction) after the answer.  httpd task.
+// plugin files after them, and the password of a backup (`password`, None for a form save); with `gate_map` (the
+// checked map text of a gatealarm backup) has the grenton task write the map after them; answers the request.  A
+// change of the board function modes restarts openClu (RestartReason::BoardFunction) after the answer, also when the
+// map restore then fails.  httpd task.
 esp_err_t post_settings(httpd_req_t *req, const JsonDocument &in, const PluginRestore *restore,
-                        const settings::PasswordRestorePlan &password)
+                        const settings::PasswordRestorePlan &password, const char *gate_map = nullptr,
+                        std::size_t gate_map_len = 0)
 {
   const config_store::UpdateResult r = config_store::update_web(in.as<JsonObjectConst>());
   esp_err_t refused = ESP_OK;
@@ -154,37 +191,118 @@ esp_err_t post_settings(httpd_req_t *req, const JsonDocument &in, const PluginRe
       out["restart_required"] = restart;
     }
   }
-  const esp_err_t sent = send_json(req, 200, out);
-  if (restart)
+  if constexpr (grenton::kGateAlarm)
   {
-    supervisor::restart_later(supervisor::RestartReason::BoardFunction, cfg::kRestartDelayAfterResponseMs);
+    if (gate_map != nullptr)
+    {
+      supervisor::WdtRequestGuard wdt("http_gate_map"); // up to cfg::kGateAlarmRequestWaitMs (I3)
+      const char *err = gate_map_restore_error(grenton::gate_alarm_restore_map(gate_map, gate_map_len));
+      if (err != nullptr)
+      {
+        char text[128] = {};
+        std::snprintf(text, sizeof text, "ustawienia przywrócone, tabela numerów alarmu nie: %s", err);
+        const esp_err_t sent = send_error(req, 500, text, kGateMapKey);
+        restart_after_restore(restart);
+        return sent;
+      }
+      out["gate_alarm_map_restored"] = true;
+    }
   }
+  const esp_err_t sent = send_json(req, 200, out);
+  restart_after_restore(restart);
   return sent;
 }
 
-// A backup restore with its "plugins" part (CLU emulation only): the part (about 400 B, PSRAM) is checked before
-// anything is stored (a file of another board rejects the whole restore), then post_settings() stores the settings and
-// writes the plugin files.  httpd task.
-esp_err_t post_with_plugins(httpd_req_t *req, const JsonDocument &in, const settings::PasswordRestorePlan &password)
+// Checks the "plugins" part of a backup into `restore` (about 400 B, PSRAM; a file of another board rejects the whole
+// restore).  Returns ESP_OK with `sent` false when it passed; otherwise the refusal was sent.  httpd task.
+esp_err_t check_plugins(httpd_req_t *req, const JsonDocument &in, PluginRestore &restore, bool &sent)
 {
-  psram::Array<PluginRestore> restore = psram::make_array<PluginRestore>(1);
-  if (!restore)
+  sent = false;
+  // plugin_backup.cpp is built only with the CLU emulation (plan_restore_parts never asks for plugins without it).
+  if constexpr (board::kFeatures.clu)
   {
-    return send_error(req, 500, "brak pamięci");
+    char field[64] = {};
+    const char *err = plugin_restore_check(in["plugins"], restore, field, sizeof field);
+    sent = err != nullptr;
+    return sent ? send_error(req, 400, err, field) : ESP_OK;
   }
-  new (&restore[0]) PluginRestore();
-  char field[64] = {};
-  const char *err = plugin_restore_check(in["plugins"], restore[0], field, sizeof field);
-  if (err != nullptr)
+  else
   {
-    return send_error(req, 400, err, field);
+    static_cast<void>(req);
+    static_cast<void>(in);
+    static_cast<void>(restore);
+    return ESP_OK;
   }
-  return post_settings(req, in, &restore[0], password);
+}
+
+// Checks the "gate_alarm_map" of a gatealarm backup (bewave_map load_json, board limits) into `text`
+// (cfg::kGateAlarmMapFileMax + 1 B); `len` its length.  Returns ESP_OK with `sent` false when it passed; otherwise the
+// refusal was sent.  httpd task.
+esp_err_t check_gate_map(httpd_req_t *req, const JsonDocument &in, char *text, std::size_t &len, bool &sent)
+{
+  sent = false;
+  if constexpr (grenton::kGateAlarm)
+  {
+    if (!grenton::gate_alarm_restore_check(in[kGateMapKey], text, cfg::kGateAlarmMapFileMax + 1, len))
+    {
+      sent = true;
+      return send_error(req, 400, "tabela numerów alarmu w kopii jest uszkodzona lub za duża", kGateMapKey);
+    }
+  }
+  else
+  {
+    static_cast<void>(in);
+    static_cast<void>(text);
+    len = 0;
+  }
+  return ESP_OK;
+}
+
+// A backup restore with its optional parts (settings::plan_restore_parts, B1): "plugins" (CLU emulation) and
+// "gate_alarm_map" (gatealarm image, whose backup carries both) are each checked before anything is stored, then
+// post_settings() stores the settings, writes the plugin files and has the grenton task write the map.  httpd task.
+esp_err_t post_with_parts(httpd_req_t *req, const JsonDocument &in, const settings::PasswordRestorePlan &password,
+                          const settings::RestoreParts &parts)
+{
+  psram::Array<PluginRestore> restore;
+  psram::Array<char> map;
+  std::size_t map_len = 0;
+  bool sent = false;
+  if (parts.plugins)
+  {
+    restore = psram::make_array<PluginRestore>(1);
+    if (!restore)
+    {
+      return send_error(req, 500, "brak pamięci");
+    }
+    new (&restore[0]) PluginRestore();
+    const esp_err_t r = check_plugins(req, in, restore[0], sent);
+    if (sent)
+    {
+      return r;
+    }
+  }
+  if (parts.gate_map)
+  {
+    map = psram::make_array<char>(cfg::kGateAlarmMapFileMax + 1);
+    if (!map)
+    {
+      return send_error(req, 500, "brak pamięci");
+    }
+    const esp_err_t r = check_gate_map(req, in, map.get(), map_len, sent);
+    if (sent)
+    {
+      return r;
+    }
+  }
+  return post_settings(req, in, parts.plugins ? &restore[0] : nullptr, password,
+                       parts.gate_map ? map.get() : nullptr, map_len);
 }
 
 // POST /api/config (auth): partial settings change or a backup restore.  The "plugins" part of a backup is restored
-// only by an image with the CLU emulation (post_with_plugins); an image without it has no plugins and leaves that
-// part out (the settings are restored as on every board, G6).
+// only by an image with the CLU emulation; an image without it has no plugins and leaves that part out (the settings
+// are restored as on every board, G6).  "gate_alarm_map" is restored only by the gatealarm image, also together
+// with "plugins" (post_with_parts, B1); other images ignore it.
 esp_err_t handle_post(httpd_req_t *req)
 {
   if (!require_auth(req))
@@ -217,12 +335,11 @@ esp_err_t handle_post(httpd_req_t *req)
   settings::strip_password_fields(in.as<JsonObject>());
   // A backup of firmware up to 0.9.x carries the settings names renamed in 0.10.0 (op. 2026-11-05).
   settings::rename_legacy_names(in.as<JsonObject>());
-  if constexpr (board::kFeatures.clu)
+  const settings::RestoreParts parts =
+      settings::plan_restore_parts(in.as<JsonObjectConst>(), board::kFeatures.clu, grenton::kGateAlarm);
+  if (parts.plugins || parts.gate_map)
   {
-    if (!in["plugins"].isNull())
-    {
-      return post_with_plugins(req, in, plan);
-    }
+    return post_with_parts(req, in, plan, parts);
   }
   return post_settings(req, in, nullptr, plan);
 }
@@ -239,6 +356,23 @@ esp_err_t handle_post(httpd_req_t *req)
   r.put();
 }
 
+// The saved GATE ALARM map as member "gate_alarm_map" (gatealarm image); left out while no map is saved yet.
+[[gnu::noinline]] void put_backup_gate_map(JsonReply &r)
+{
+  if constexpr (grenton::kGateAlarm)
+  {
+    JsonDocument map(psram::json());
+    if (grenton::gate_alarm_map_json(map))
+    {
+      r.put_member(kGateMapKey, map);
+    }
+    else
+    {
+      LOGW(kTag, "backup: no saved alarm map");
+    }
+  }
+}
+
 // GET /api/config/backup (auth): settings with secrets plus the plugin files, as a download, streamed in sections
 // (Z-743).
 esp_err_t handle_backup(httpd_req_t *req)
@@ -251,6 +385,10 @@ esp_err_t handle_backup(httpd_req_t *req)
   httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"openclu-config.json\"");
   JsonReply r(req, 200);
   put_backup_settings(r);
+  if constexpr (grenton::kGateAlarm)
+  {
+    put_backup_gate_map(r);
+  }
   // The plugin files only with the CLU emulation (its plugin host).
   if constexpr (board::kFeatures.clu)
   {

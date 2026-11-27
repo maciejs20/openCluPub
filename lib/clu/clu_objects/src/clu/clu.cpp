@@ -1,7 +1,7 @@
 // CLU object plugin (class 0): Lua features (read), setters with their results, methods (execute),
-// construction (lLocalCluClass_Init) and the 100 ms timer of the panel's virtual CLU_ZWAVE_2 object.
+// construction (lLocalCluClass_Init) and the 100 ms timer of openClu's virtual CLU_ZWAVE_2 object.
 // The timer does what the CLU on_timer does (5.15.24 img:0x97720-0x978b2): the NTP point countdown, which
-// switches the emulated CLU clock to the panel's system time (the panel's own SNTP runs apart, A-33),
+// switches the emulated CLU clock to openClu's system time (openClu's own SNTP runs apart, A-33),
 // the OnTimeChange check every 11 ticks (Z-99, F-77, is_time_changed N:112349) and the client/Storage
 // poll every ClientsPollInterval; besides it feeds the bus voltage 24.0 V once a second into the
 // AnalogIn model (voltage_process dump:401160-401175, A-5).  The decisions are in clu_model.cpp and the model
@@ -172,7 +172,7 @@ int write_model(lua_State *state, int index)
 
 // ClassPlugin::write_results override.  TelnetLogLevel/Dev (31/32): levels 0..4 taken, nil.  NTPServer
 // (22, N:111648): a text of 100 characters or more changes nothing and returns no value at all; a
-// shorter one goes to the panel settings (D-23), nil.  TimeZone (23, lLocalCluClass_SetTimeZone
+// shorter one goes to openClu's settings (D-23), nil.  TimeZone (23, lLocalCluClass_SetTimeZone
 // dump:275219): a number outside timezone_lut changes nothing, nil.  The model features: write_model.
 // Returns the number of results, -1 for indices the host handles.
 [[maybe_unused]] int write(lua_State *state, int index)

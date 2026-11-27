@@ -3,9 +3,12 @@
 // MQTT plugin (docs/clu-plugins.md 12): internal interface between the cluio task and the plugin
 // parts.  Not API for the rest of the firmware (outside the module only plugins/plugins.h).
 //
-//   mqtt_plugin.cpp – the plugin step: settings, client life cycle, events, inputs, outputs, view
-//   mqtt_files.cpp  – /plugins/mqtt.json and /plugins/mqtt-ca.pem: load, saved copy, hand-off
-//   mqtt_client.cpp – the esp-mqtt client
+//   mqtt_plugin.cpp  – the channel plugin step: channel file, events, bindings, inputs, outputs, view (full and LITE
+//                      images)
+//   mqtt_gate.cpp    – the alarm gateway step of the gatealarm image: session and slot store, no channels
+//   mqtt_session.cpp – the broker session both build on: settings, client life cycle, status topic, counters
+//   mqtt_files.cpp   – /plugins/mqtt.json and /plugins/mqtt-ca.pem: load, saved copy, hand-off
+//   mqtt_client.cpp  – the esp-mqtt client
 //
 // Threads: init() and step() from the cluio task only; the files functions say who calls them.
 
@@ -24,7 +27,7 @@ namespace plugins::mqtt
 // (operator 2026-10-13).  Called once at the start of the cluio task.
 void init();
 
-// One step of the plugin (see mqtt_plugin.cpp).  Called from every cluio loop.
+// One step of the plugin (see mqtt_plugin.cpp; mqtt_gate.cpp in the gatealarm image).  Called from every cluio loop.
 void step(uint32_t now_ms);
 
 // --- Files (mqtt_files.cpp) ---

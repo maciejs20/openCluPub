@@ -1,0 +1,249 @@
+{
+  "device": {
+    "uptime_s": 10
+  },
+  "rs485": [
+    {
+      "id": "rs485-1",
+      "state": "driver_error"
+    }
+  ],
+  "tfbus": {
+    "uart": "up",
+    "anomalies": [
+      "no_clu"
+    ]
+  },
+  "gate_alarm": {
+    "running": true,
+    "state": 0,
+    "reason": "broker",
+    "counters": {
+      "unknown": 1,
+      "refused": 2,
+      "dropped": 3,
+      "unconfirmed": 4,
+      "oversize": 5,
+      "over_capacity": 6
+    }
+  },
+  "faults": [
+    {
+      "code": "tfbus.notStarted",
+      "source": "tfbus",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "tfbus.uartFailed",
+      "source": "tfbus",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "tfbus.guardTripped",
+      "source": "tfbus",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "tfbus.noMemory",
+      "source": "tfbus",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "tfbus.noClu",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.addressLost",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.xorRising",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.latencyHigh",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.repliesLate",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.staleRequests",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.lineErrors",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.fifoOverflows",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.configMissing",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.copyWriteFailed",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.inputDropped",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.screenNoSnapshot",
+      "source": "tfbus",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "tfbus.uartErrors",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "tfbus.statusNoMemory",
+      "source": "tfbus",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.modbusNoRs485",
+      "source": "rs485-1",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.modbusServerNoMemory",
+      "source": "clu",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.floatEmergency",
+      "source": "MB_TEMP",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmNotRunning",
+      "source": "gate_alarm",
+      "severity": "critical",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmMqttOff",
+      "source": "gate_alarm",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmNoPrefix",
+      "source": "gate_alarm",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmNoBroker",
+      "source": "gate_alarm",
+      "severity": "critical",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmPanelSilent",
+      "source": "gate_alarm",
+      "severity": "critical",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmOtherHub",
+      "source": "gate_alarm",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmMapDamaged",
+      "source": "gate_alarm",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmMapSaveFailed",
+      "source": "gate_alarm",
+      "severity": "error",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmUnknownValues",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmCmdRefused",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmCmdDropped",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmCmdUnconfirmed",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmMsgOversize",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmMapFull",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    },
+    {
+      "code": "gate.alarmJablotron",
+      "source": "gate_alarm",
+      "severity": "warning",
+      "since": 5
+    }
+  ],
+  "faults_more": []
+}

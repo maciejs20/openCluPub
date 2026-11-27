@@ -83,8 +83,19 @@ uint32_t portal_changes(const Settings &a, const Settings &b)
   return differs ? static_cast<uint32_t>(kChangedPortal) : 0u;
 }
 
+// Changed bit of the MQTT alarm gateway fields (gatealarm image).
+uint32_t gate_alarm_changes(const Settings &a, const Settings &b)
+{
+  const bool differs = std::strcmp(a.gate_alarm_pub_prefix, b.gate_alarm_pub_prefix) != 0 ||
+                       std::strcmp(a.gate_alarm_sub_prefix, b.gate_alarm_sub_prefix) != 0 ||
+                       a.gate_alarm_arm != b.gate_alarm_arm || a.gate_alarm_disarm != b.gate_alarm_disarm ||
+                       a.gate_alarm_outputs != b.gate_alarm_outputs || a.gate_alarm_scenes != b.gate_alarm_scenes ||
+                       std::strcmp(a.gate_alarm_code, b.gate_alarm_code) != 0;
+  return differs ? static_cast<uint32_t>(kChangedGateAlarm) : 0u;
+}
+
 // Changed bits of the groups other than network and address: time, power, auth, Grenton, screen, MQTT, 1-Wire,
-// TF-Bus module, TF-Bus sensor values, startupPortal.
+// TF-Bus module, TF-Bus sensor values, startupPortal, MQTT alarm gateway.
 uint32_t diff_other_groups(const Settings &a, const Settings &b)
 {
   uint32_t changed = 0;
@@ -120,7 +131,7 @@ uint32_t diff_other_groups(const Settings &a, const Settings &b)
   {
     changed |= kChangedOneWire;
   }
-  return changed | tfbus_changes(a, b) | portal_changes(a, b);
+  return changed | tfbus_changes(a, b) | portal_changes(a, b) | gate_alarm_changes(a, b);
 }
 
 } // namespace

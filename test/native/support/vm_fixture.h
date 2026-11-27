@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <string>
 
@@ -40,7 +41,7 @@ inline grenton::runtime::Vm &fixture_vm()
   return vm;
 }
 
-// Registers every class, opens the Vm with the uptime clock and UTC as the panel zone; false on failure.
+// Registers every class, opens the Vm with the uptime clock and UTC as openClu's zone; false on failure.
 inline bool fixture_open()
 {
   setenv("TZ", "UTC0", 1);
@@ -51,6 +52,24 @@ inline bool fixture_open()
   }
   fixture_vm().set_runtime(nullptr, fixture_uptime_hook, nullptr);
   return true;
+}
+
+// Opens `vm` and loads `om` as om.lua with an empty user.lua (the suites with their own Vm); the test fails when
+// either step fails.
+inline void open_with(grenton::runtime::Vm &vm, const char *om)
+{
+  TEST_ASSERT_TRUE(vm.open(nullptr, nullptr));
+  TEST_ASSERT_TRUE(load_scripts(vm, "", 0, om, std::strlen(om), nullptr, 0, nullptr));
+}
+
+// Evaluates `expr` in `vm` and checks the readable answer `expected` (both messages name `expr`).
+inline void expect_eval(grenton::runtime::Vm &vm, const char *expr, const char *expected)
+{
+  char out[128] = {};
+  const grenton::runtime::ReqReply reply = vm.eval(expr, out, sizeof out, nullptr, 0);
+  TEST_ASSERT_EQUAL_INT_MESSAGE(static_cast<int>(grenton::runtime::ReqKind::Value), static_cast<int>(reply.kind),
+                                expr);
+  TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, out, expr);
 }
 
 // Loads `om` as om.lua (the test fails on a load error) and arms the plugin ticks at time 0.

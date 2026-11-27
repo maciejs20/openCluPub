@@ -4,9 +4,7 @@
    literal.  Status reads like the LEDs on a DIN-rail module: calm when healthy, the fault leads.  Shared parts of
    the openClu pages first, then the parts of single sections (product patterns: .interface-design/system.md). */
 
-.num, .mono { font-variant-numeric: tabular-nums; }
-.mono { font-family: var(--mono); font-size: 0.92em; letter-spacing: 0; }
-[hidden] { display: none !important; }
+.mono { font-family: var(--mono); font-size: 0.92em; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 /* Page file that could not be loaded after every try (index.html loader): a fault strip above the page. */
 .load-fail {
   margin: 0;
@@ -16,7 +14,8 @@
   box-shadow: inset 4px 0 0 var(--led-fault);
   font-weight: 550;
 }
-fieldset.pane:focus { outline: none; box-shadow: none; }
+fieldset.pane:focus,
+fieldset.group:focus { outline: none; box-shadow: none; }
 fieldset.pane:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 /* Section legend: the small tracked label printed on a panel (like the legend of a switchboard). */
@@ -26,7 +25,7 @@ fieldset.pane:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   font-size: var(--fs-legend);
   font-weight: 650;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
+  text-transform: var(--th-case, uppercase);
 }
 
 button.link {
@@ -74,7 +73,8 @@ button.link:disabled { color: var(--ink-4); text-decoration: none; }
   height: var(--control-h);
   transform: translateY(-50%);
 }
-.hint { margin: var(--s2) 0 0; color: var(--ink-3); font-size: var(--fs-small); }
+.hint,
+.mfixed-rest { margin: var(--s2) 0 0; color: var(--ink-3); font-size: var(--fs-small); }
 .field-err { margin: var(--s2) 0 0; color: var(--fault-ink); font-size: var(--fs-small); font-weight: 550; }
 
 /* Field widths matched to the value (system.md "Field widths"): the control is as wide as what it
@@ -180,6 +180,10 @@ label.check {
   gap: var(--s2) var(--s4);
 }
 .states li span { color: var(--ink-3); }
+/* Folded ok chips of an overview state group (op. 2026-11-21): a quiet chevron row under the summary line. */
+.states-more { margin-top: var(--s1); }
+.states-more > summary { font-size: var(--fs-small); color: var(--ink-3); }
+.states-more > .states { margin-top: var(--s1); }
 .states li.bad span { color: inherit; }
 .states li.warn { padding: 0 var(--s2); background: var(--warn-wash); color: var(--warn-ink); font-weight: 600; }
 .states li.warn::before { background: var(--led-warn); }
@@ -213,7 +217,8 @@ label.check {
 /* MAC rows of the „Sieć” group: the rows join the group's grid; one tap selects the whole address. */
 .macs { display: contents; }
 .mac { -webkit-user-select: all; user-select: all; overflow-wrap: anywhere; }
-.uplink-fixed { margin: 0; color: var(--ink-2); }
+.uplink-fixed,
+.ota-none { margin: 0; color: var(--ink-2); }
 
 /* ------------------------------------------------------------------ panels, rows, lists */
 
@@ -312,8 +317,9 @@ details > summary:hover { color: var(--signal); }
 /* A titled part inside a pane (the „Projekt LITE” block of the Grenton pane): space above its legend. */
 .pane-sub { margin-top: var(--s4); }
 
-/* Result list (self-test, plugin files, locked pins). */
-.results { list-style: none; margin: var(--s3) 0 0; padding: 0; }
+/* Result list (self-test, plugin files, locked pins) and the I2C device list. */
+.results,
+.i2c { list-style: none; margin: var(--s3) 0 0; padding: 0; }
 .results li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -336,10 +342,8 @@ details > summary:hover { color: var(--signal); }
 .results .fail .st { color: var(--on-fault); background: var(--led-fault); }
 .results .detail { color: var(--ink-3); font-size: var(--fs-small); overflow-wrap: anywhere; }
 
-.mark { width: 30px; height: 21px; flex: none; }
-.mark rect:first-child { fill: var(--ink); }
-.mark-screen { fill: var(--ink-3); transition: fill 0.4s; }
-.mark.lit .mark-screen { fill: var(--led-warn); }
+.brand-logo { flex: none; width: 42px; height: 42px; }
+@media (max-width: 559px) { .brand-logo { width: 32px; height: 32px; } }
 .brand-name { font-weight: 650; letter-spacing: -0.01em; }
 /* Host and connection line in .head-extra (espPlatform 0.10.1): beside the title from 560 px, the second header row
    below; it shrinks before the pills. */
@@ -400,7 +404,7 @@ details > summary:hover { color: var(--signal); }
   height: 24px;
   padding: 0 10px;
   border: 1px solid var(--rule);
-  border-radius: calc(24px / 2);
+  border-radius: var(--r-tag, 999px);
   color: var(--ink-2);
   font-size: var(--fs-small);
   font-weight: 550;
@@ -409,7 +413,8 @@ details > summary:hover { color: var(--signal); }
 }
 .pill .led { width: 7px; height: 7px; background: var(--led-ok); box-shadow: none; }
 .pill[data-level="off"] .led { background: var(--ink-4); }
-.pill[data-level="warn"] { border-color: transparent; background: var(--warn-wash); color: var(--warn-ink);
+.pill[data-level="warn"],
+.mq-btn[aria-pressed="true"] { border-color: transparent; background: var(--warn-wash); color: var(--warn-ink);
   font-weight: 600; }
 .pill[data-level="warn"] .led { background: var(--led-warn); }
 .pill[data-level="err"] { border-color: transparent; background: var(--led-fault); color: var(--on-fault);
@@ -428,7 +433,8 @@ details > summary:hover { color: var(--signal); }
 /* State first, the alert groups under it.  The screen preview moved to the "SmartPanel" page. */
 .ov { display: grid; gap: var(--gap); margin-bottom: var(--gap); }
 @media (min-width: 760px) { .ov { gap: var(--s4); margin-bottom: var(--s4); } }
-.ov-attention { display: grid; gap: var(--s3); }
+.ov-attention,
+.term-fields { display: grid; gap: var(--s3); }
 .ov-attention .legend { margin-bottom: var(--s2); }
 
 /* State block, the focal point: the LED edge and the headline carry the overall level. */
@@ -529,7 +535,8 @@ details > summary:hover { color: var(--signal); }
   margin-top: var(--s3);
 }
 .device-meta { flex: 1 1 140px; min-width: 0; color: var(--ink-3); font-size: var(--fs-small); }
-.device-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.device-actions,
+.dz-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
 /* Detail panels: Grenton first and wide.  Below 1000 px the two stack wrappers vanish and the panels follow the
    DOM order in one grid (no "order": the Tab order must match the visual order, WCAG 2.4.3).  From 1000 px
@@ -574,7 +581,8 @@ details > summary:hover { color: var(--signal); }
 .bars.b1 i:nth-child(-n+1) { background: var(--led-fault); }
 
 .meter-block { margin-bottom: var(--s3); }
-.cores { display: grid; gap: 0 var(--s5); }
+.cores,
+.tasks { display: grid; gap: 0 var(--s5); }
 @media (min-width: 680px) { .cores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .meter-head {
   display: flex;
@@ -589,7 +597,6 @@ details > summary:hover { color: var(--signal); }
 
 /* Task list: as many columns as fit a name and its "rdzeń 1, 97,3%" on one line (the value never
    wraps), one column on a phone. */
-.tasks { display: grid; gap: 0 var(--s5); }
 @media (min-width: 680px) { .tasks { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); } }
 .task {
   display: flex;
@@ -610,12 +617,13 @@ details > summary:hover { color: var(--signal); }
    sticky row of group chips.  The column is at most 880 px wide: a label column and a control column of
    one width per group (--ctl-w) read as a form, not as a stretched page. */
 .settings { display: grid; gap: var(--gap); max-width: 880px; }
-#cfg-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
+#cfg-form,
+.tab-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 
-/* Chip rows: the settings group outline (.toc) and the quick navigation of a page (.jump).  Chips wrap
-   (no hidden overflow); a count follows the name in tabular figures. */
-.toc, .jump { display: flex; flex-wrap: wrap; gap: 6px; }
-.toc a, .jump a {
+/* Chip row of a page's quick navigation (.jump): chips wrap (no hidden overflow); a count follows the name in
+   tabular figures. */
+.jump { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--gap); }
+.jump a {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -633,40 +641,29 @@ details > summary:hover { color: var(--signal); }
 }
 /* Touch: the chip keeps its look; a transparent layer gives it the 44 px target. */
 @media (pointer: coarse) {
-  .toc a::before, .jump a::before { content: ""; position: absolute; inset: -8px 0; }
+  .jump a::before { content: ""; position: absolute; inset: -8px 0; }
 }
-.toc a:hover, .jump a:hover { color: var(--ink); border-color: var(--ink-3); }
-.toc a:focus-visible, .jump a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.toc a[aria-current="true"] { color: var(--ink); border-color: var(--signal); background: var(--signal-wash);
-  font-weight: 650; }
+.jump a:hover { color: var(--ink); border-color: var(--ink-3); }
+.jump a:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .jump .cnt { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .jump .cnt:empty { display: none; }
-.jump { margin-bottom: var(--gap); }
-/* The settings outline stays in view under the header while the groups scroll; edge to edge of the section's
-   16 px side padding (the same on every width since the shared shell, 0.13.0); below the real header height, which
-   the shell keeps in --shell-head-h (two rows on a phone with the header extras, espPlatform 0.10.2). */
-.toc {
-  position: sticky;
-  top: var(--shell-head-h);
-  z-index: 15;
-  margin: 0 calc(-1 * var(--s4));
-  padding: var(--s2) var(--s4);
-  background: color-mix(in srgb, var(--plate) 92%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-}
-/* A group with unsaved changes: a signal dot after its name. */
-.toc a[data-changed]::after {
+/* Settings sub-tabs (settings_tabs.js): the platform's .chips row (scrolls sideways on a phone, wraps from 960 px);
+   only the active group is shown, the others stay in the form (one save).  A group with unsaved changes has a
+   dot after its tab name. */
+fieldset.group[data-tab-off] { display: none; }
+.settings-tabs button[data-changed]::after {
   content: "";
   width: 6px;
   height: 6px;
+  margin-left: 6px;
   border-radius: 50%;
   background: var(--signal);
 }
+.settings-tabs button[data-changed][aria-selected="true"]::after { background: var(--on-signal); }
 
-/* Group: one housing; head = title with the change count badge, one-line description, then the rows. */
+/* Group: one housing; head = title with the change count badge, an optional one-line description, then the rows;
+   every block after the floated legend clears it (the first one may be hidden). */
 fieldset.group { display: block; padding-top: var(--s3); padding-bottom: var(--s1); }
-fieldset.group:focus { outline: none; box-shadow: none; }
 fieldset.group:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 fieldset.group > legend {
   float: left;
@@ -680,14 +677,14 @@ fieldset.group > legend {
   font-weight: 650;
   letter-spacing: -0.01em;
 }
-fieldset.group > legend + * { clear: both; }
+fieldset.group > legend ~ * { clear: both; }
 .gdesc { margin: 2px 0 var(--s2); color: var(--ink-3); font-size: var(--fs-small); }
 .gbadge, .count {
   display: inline-flex;
   align-items: center;
   min-height: 20px;
   padding: 0 7px;
-  border-radius: calc(20px / 2);
+  border-radius: var(--r-tag, 999px);
   background: var(--signal-wash);
   color: var(--signal);
   font-size: var(--fs-legend);
@@ -721,7 +718,10 @@ fieldset.group > legend + * { clear: both; }
 .sl > label, .sl > .lbl { display: inline; margin: 0; color: var(--ink); font-size: var(--fs-body); font-weight: 600; }
 .sl > .tag { margin-left: 6px; vertical-align: 1px; }
 .sl > .hint { margin: 1px 0 0; }
-.sl > .more { margin: var(--s1) 0 0; padding: 6px var(--s2); border-left: 2px solid var(--rule-strong);
+/* A setting row's long help, and a pane foot's behind its "i" button (0.5.54): one quiet left rule. */
+.sl > .more,
+.plug-foot + .more,
+.notify-more { margin: var(--s1) 0 0; padding: 6px var(--s2); border-left: 2px solid var(--rule-strong);
   color: var(--ink-2); font-size: var(--fs-small); }
 .sc { min-width: 0; }
 .sc > .switch { justify-content: flex-end; min-height: var(--control-h); }
@@ -748,7 +748,13 @@ button.info {
   font: italic 650 12px/1 Georgia, serif;
   vertical-align: 1px;
 }
-button.info[aria-expanded="true"] { border-color: var(--signal); background: var(--signal-wash); color: var(--signal); }
+button.info[aria-expanded="true"],
+.pin-filter [aria-pressed="true"] { border-color: var(--signal); background: var(--signal-wash);
+  color: var(--signal); }
+/* The notifier page's help (js/notify_help.js) sits inside labels, headings and table heads: its text is a block
+   under them in body weight. */
+.notify-more { display: block; font-weight: 400; text-transform: none; letter-spacing: normal; white-space: normal; }
+.notify-more[hidden] { display: none; }
 @media (pointer: coarse) { button.info::after { content: ""; position: absolute; inset: -12px; } }
 
 /* Segmented control (IP mode): native radios under drawn segments; arrow keys move between them. */
@@ -820,7 +826,6 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 
 /* Page with its head (h1, hint, action on the right) and a list of housings below ("Moduły"). */
 /* Pages whose sections sit directly in the tab (Płytka, F11) take the class on the tab itself. */
-.tab-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .tab-body > .jump { margin: 0; }
 .tab-body > .page-head { margin-bottom: 0; }
 .load-msg.info { color: var(--ink-3); }
@@ -847,6 +852,9 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .mrow > summary:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .mrow-name { font-weight: 650; overflow-wrap: anywhere; }
 .mrow > summary > .badge { margin-left: auto; }
+/* „Edytuj nazwę i numer” on the header bar of a user module (op. 2026-11-26). */
+.mrow > summary > .medit-btn { font-size: var(--fs-small); }
+@media (pointer: coarse) { .mrow > summary > .medit-btn { min-height: 44px; } }
 .mrow[open] > summary { background: var(--rule-soft); }
 .mrow-body { display: grid; gap: var(--s3); padding: var(--s3) var(--pad) var(--pad); }
 .mfields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--s3); }
@@ -877,15 +885,9 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .mfixed p { flex: 1 1 100%; margin: 0; }
 .mfixed p:last-of-type { flex: 1 1 20rem; }
 .mfixed .mfixed-h { color: var(--ink); font-weight: 600; }
-.mfixed-add { margin-left: auto; }
 .mfixed-tag { display: inline-flex; align-items: center; gap: var(--s1); }
-.mfixed-rest { margin: var(--s2) 0 0; color: var(--ink-3); font-size: var(--fs-small); }
 .conn-fixed { margin-top: var(--s3); color: var(--ink-3); font-size: var(--fs-small); }
-@media (pointer: coarse) { .mfixed-add { min-height: 44px; } }
-@media (max-width: 559px) { .mfixed-add { width: 100%; margin-left: 0; } }
 .mfacts { margin: 0; color: var(--ink-3); font-size: var(--fs-small); }
-.mfacts > span + span::before { content: " · "; }
-.mfacts .pval { min-width: 0; }
 
 /* Live value of a port (modvalues.js, 0.5.13): right after the port id, the first thing read on the row.  DIN / DOUT
    as a badge – on: green LED, ink 600; off: grey LED, ink-2 – so weight and LED differ, not only colour; numbers
@@ -904,7 +906,7 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .ptbl th, .ptbl td { padding: 6px var(--s3) 6px 0; border-top: 1px solid var(--rule-soft); text-align: left;
   vertical-align: middle; white-space: nowrap; font-weight: 400; }
 .ptbl thead th { padding-top: var(--s1); border-top: 0; color: var(--ink-3); font-size: var(--fs-legend);
-  font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+  font-weight: 650; letter-spacing: 0.06em; text-transform: var(--th-case, uppercase); }
 .ptbl tbody th b { font-weight: 650; }
 .ptbl tbody th .prow-range { margin-left: var(--s2); }
 .ptbl .link { min-height: 0; font-size: var(--fs-small); }
@@ -922,7 +924,9 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .pline:last-child { border-bottom: 0; }
 .pline > * { min-width: 0; white-space: nowrap; }
 .pline.cols { display: none; height: 24px; grid-template-rows: auto; color: var(--ink-3); }
-.pline.cols > * { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.pline.cols > *,
+.tline.cols > * { font-size: var(--fs-legend); font-weight: 650;
+  letter-spacing: .06em; text-transform: var(--th-case, uppercase); }
 .pline.changed { background: var(--signal-wash); }
 .pl-port { grid-area: port; font-weight: 650; }
 .pl-dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%;
@@ -934,7 +938,8 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .pl-src { grid-area: src; display: flex; align-items: center; gap: 6px; }
 .pl-src-name { overflow: hidden; min-height: 0; padding: 0; font-weight: 550; text-overflow: ellipsis; }
 .pl-gp { color: var(--ink-3); font: 12px/1 var(--mono); }
-.pl-act { grid-area: act; justify-self: end; }
+.pl-act,
+.tl-act { grid-area: act; justify-self: end; }
 .pl-act .link { position: relative; min-height: 0; }
 .pl-act .link::after { content: ""; position: absolute; inset: 50% -8px auto; height: 44px;
   transform: translateY(-50%); }
@@ -951,7 +956,7 @@ button.info[aria-expanded="true"] { border-color: var(--signal); background: var
 .pfree-wrap { display: grid; gap: var(--s1); }
 .pfree { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pfree .legend { margin: 0 var(--s1) 0 0; color: var(--ink-3); font-size: var(--fs-legend); font-weight: 650;
-  letter-spacing: .06em; text-transform: uppercase; }
+  letter-spacing: .06em; text-transform: var(--th-case, uppercase); }
 button.chip { position: relative; min-height: 28px; height: 28px; padding: 0 10px;
   border: 1px dashed var(--rule-strong); border-radius: var(--r-chip); background: transparent;
   font-size: var(--fs-small);
@@ -989,7 +994,9 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .conn-opt.taken .t { font-weight: 550; }
 .conn-opt small { color: var(--ink-3); font: 400 12px/1.3 var(--mono); }
 .conn-opt .why { grid-column: 2 / -1; color: var(--ink-3); font-size: var(--fs-small); }
-.conn-opt .why.warn { color: var(--warn-ink); font-weight: 600; }
+.conn-opt .why.warn,
+.tl-st.warn .tl-val,
+.i2c li.warn .i2c-owner { color: var(--warn-ink); font-weight: 600; }
 .conn-note { margin: var(--s3) 0 0; padding-left: var(--s2); border-left: 2px solid var(--signal); color: var(--ink-2);
   font-size: 13px; }
 .conn-foot { flex-wrap: wrap; gap: var(--s2); }
@@ -1012,7 +1019,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .tline > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tline.changed { background: var(--signal-wash); }
 .tline.cols { display: none; height: 24px; grid-template-rows: auto; color: var(--ink-3); }
-.tline.cols > * { font-size: var(--fs-legend); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 .tline.grp { display: flex; height: 32px; gap: var(--s2); background: var(--rule-soft); font-size: var(--fs-small); }
 .tline.grp .badge { margin-left: auto; overflow: visible; }
 .tline.skel { background: var(--rule-soft); }
@@ -1025,8 +1031,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .tl-obj { color: var(--ink-2); font: 500 12px/1.3 var(--mono); }
 .tl-st { grid-area: st; justify-self: end; font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .tl-st .led { margin-right: 6px; }
-.tl-st.warn .tl-val { color: var(--warn-ink); font-weight: 600; }
-.tl-act { grid-area: act; justify-self: end; }
 .tline .pl-act { overflow: visible; }
 .tl-st.pl-act .link { position: relative; min-height: 0; }
 .term-free { margin-top: var(--s2); }
@@ -1034,7 +1038,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .term-free > summary { gap: var(--s2); font-size: var(--fs-small); white-space: nowrap; }
 .term-free .tag { flex: none; }
 .term-free .hint { overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
-.term-fields { display: grid; gap: var(--s3); }
 .mq-link-c { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-width: 0; }
 .mq-link { min-width: 0; }
 .mq-bind .link { position: relative; min-height: 0; }
@@ -1096,9 +1099,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .mq-topics li.off span { color: var(--ink-4); }
 
 .plug-foot { margin-top: var(--s3); }
-/* Long help of a pane foot behind its "i" button (0.5.54): the same quiet left rule as a setting row's. */
-.plug-foot + .more { margin: var(--s1) 0 0; padding: 6px var(--s2); border-left: 2px solid var(--rule-strong);
-  color: var(--ink-2); font-size: var(--fs-small); }
 /* Terminal row reached by the „Źródło” link of „Moduły”: marked while it holds the focus.  :focus, not
    :focus-visible – the jump follows a click and the row is focusable only for it (applyPlugJump). */
 .tline:focus { outline: none; box-shadow: var(--focus-ring); border-radius: 2px; }
@@ -1112,7 +1112,8 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
    (LED dot + text) cut with an ellipsis; the full text stays in the title.  Controls are 36 px with a
    fine pointer, 44 px for touch, like the ESP32 table. */
 .mq-group { container-type: inline-size; margin-top: var(--s4); }
-.mq-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.mq-head,
+.i2c-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .mq-head .legend { margin: 0; }
 .mq-count { margin-left: var(--s1); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .mq-cols { display: none; }
@@ -1134,7 +1135,8 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .mq-c { min-width: 0; }
 .mq-c > input, .mq-c > select { width: 100%; }
 .mq-note { margin: 2px 0 0; overflow-wrap: anywhere; }
-.mq-note.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mq-note.mono,
+.mq-leaf > .mq-t-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mq-note:empty { display: none; }
 .mq-pill { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 24px; }
 .mq-pill::before { display: inline-block; margin-right: 6px; vertical-align: 0; }
@@ -1144,8 +1146,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
   .mq-row .mq-note.mono { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 }
 .mq-btn { min-height: var(--control-h); padding: 0 var(--s2); font-size: var(--fs-small); }
-.mq-btn[aria-pressed="true"] { border-color: transparent; background: var(--warn-wash); color: var(--warn-ink);
-  font-weight: 600; }
 .mq-row.paused .mq-name > input { color: var(--ink-3); }
 @container (min-width: 640px) {
   .mq-cols, .mq-row { column-gap: var(--s2); }
@@ -1157,7 +1157,7 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) minmax(0, 1.1fr) 9.5rem minmax(0, 1.3fr) 7.5rem;
   }
   .mq-cols { display: grid; padding: var(--s2) 0 var(--s1); color: var(--ink-3); font-size: var(--fs-legend);
-    font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+    font-weight: 650; letter-spacing: 0.06em; text-transform: var(--th-case, uppercase); }
   /* One row per channel: the cells in DOM order on the column tracks of the captions. */
   .mq-row { display: grid; align-items: start; row-gap: 0; padding: var(--s1) 0; }
   .mq-row > .mq-c { order: 0; width: auto; }
@@ -1188,7 +1188,6 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .mq-t-val { margin-left: var(--s1); color: var(--ink-3); font: 12.5px/1.4 var(--mono); }
 .mq-leaf { display: inline-flex; align-items: baseline; max-width: 100%; min-height: 32px; padding: 0 var(--s2);
   font-size: var(--fs-small); text-align: left; }
-.mq-leaf > .mq-t-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mq-leaf[aria-pressed="true"] { border-color: var(--led-ok); font-weight: 600; }
 .mq-raw { margin: 0; max-width: 100%; padding: var(--s1) var(--s2); background: var(--well);
   border-radius: var(--r-control);
@@ -1249,7 +1248,10 @@ dialog.mq-pick { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh 
 .ow-hub { container-type: inline-size; border-top: 1px solid var(--rule-soft); padding-top: var(--s2); }
 .ow-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); }
 .ow-head .legend { margin: 0; }
-.ow-room { color: var(--ink-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.ow-room,
+.i2c .i2c-count,
+.rs-stats,
+.cap-foot { color: var(--ink-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .ow-head > button { margin-left: auto; }
 .ow-cols { display: none; }
 .ow-rows { border-top: 1px solid var(--rule-soft); margin-top: var(--s1); }
@@ -1270,7 +1272,7 @@ dialog.mq-pick { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh 
   .ow-cols, .ow-row { display: grid; column-gap: var(--s2);
     grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 0.9fr) minmax(0, 1.2fr) 6.5rem; }
   .ow-cols { padding: var(--s2) 0 var(--s1); color: var(--ink-3); font-size: var(--fs-legend); font-weight: 650;
-    letter-spacing: 0.06em; text-transform: uppercase; }
+    letter-spacing: 0.06em; text-transform: var(--th-case, uppercase); }
   /* Read-only table of a locked board: no action column. */
   .ow-hub.ro :is(.ow-cols, .ow-row) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 0.9fr)
     minmax(0, 1.2fr); }
@@ -1292,11 +1294,8 @@ dialog.mq-pick { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh 
   font-size: var(--fs-small); font-weight: 550; }
 
 /* I2C scan: one row per range of addresses of one chip: address (mono), owner, count. */
-.i2c { list-style: none; margin: var(--s3) 0 0; padding: 0; }
 .i2c li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline;
   padding: var(--s2) 0; border-top: 1px solid var(--rule-soft); }
-.i2c .i2c-count { color: var(--ink-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
-.i2c li.warn .i2c-owner { color: var(--warn-ink); font-weight: 600; }
 
 
 /* Buses ("Płytka"): one card per bus in one form, the page save bar saves them all.  A disabled bus
@@ -1322,7 +1321,6 @@ dialog.mq-pick { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh 
 .rs-fact { color: var(--ink-2); font-size: var(--fs-small); }
 .rs .more { margin: var(--s2) 0; padding: 6px var(--s2); border-left: 2px solid var(--rule-strong);
   color: var(--ink-2); font-size: var(--fs-small); }
-.rs-stats { color: var(--ink-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .bus-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2);
   padding-top: var(--s2); border-top: 1px solid var(--rule-soft); color: var(--ink-3); font-size: var(--fs-small); }
 html[data-auth="admin"] .ro-only { display: none; }
@@ -1341,8 +1339,9 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
   color: var(--ink);
   text-decoration: none; }
 .term b { font: 650 15px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
-.term span span:not(.sr-only), .term a span:not(.sr-only) { display: -webkit-box; overflow: hidden; font-size: 11px;
-  line-height: 1.3; letter-spacing: 0.04em; text-transform: uppercase; overflow-wrap: anywhere;
+.term span span:not(.sr-only), .term a span:not(.sr-only) { display: -webkit-box; overflow: hidden;
+  font-size: var(--fs-legend);
+  line-height: 1.3; letter-spacing: 0.04em; text-transform: var(--th-case, uppercase); overflow-wrap: anywhere;
   -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .term[data-state="used"] > * { border-color: var(--signal); background: var(--signal-wash); }
 .term[data-state="reserved"] > * { border: 1px dashed var(--rule-strong); background: var(--plate);
@@ -1363,13 +1362,12 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
 .strip-key [data-state="warn"]::before { border-color: var(--led-warn); }
 .strip-key [data-state="conflict"]::before { border-color: var(--led-fault); background: var(--led-fault); }
 .pin-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s3); }
-.pin-filter button { min-height: 32px; padding: 0 var(--s3); border-radius: 999px; font-size: var(--fs-small); }
+.pin-filter button { min-height: 32px; padding: 0 var(--s3); border-radius: var(--r-chip); font-size: var(--fs-small); }
 /* Touch (F12): the 32 px chip keeps its look; a transparent layer makes the target 44 px. */
 @media (pointer: coarse) {
   .pin-filter button { position: relative; }
   .pin-filter button::before { content: ""; position: absolute; inset: -6px 0; }
 }
-.pin-filter [aria-pressed="true"] { border-color: var(--signal); background: var(--signal-wash); color: var(--signal); }
 .tbl-wrap { overflow-x: auto; }
 .pin-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
 .pin-tbl caption { padding-bottom: var(--s2); color: var(--ink-2); font-weight: 650; text-align: left; }
@@ -1413,7 +1411,6 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
 .dz-text { flex: 1 1 20rem; min-width: 0; }
 .dz-text h3 { margin: 0; font-size: var(--fs-body); font-weight: 650; }
 .dz-text p { margin: var(--s1) 0 0; color: var(--ink-3); font-size: var(--fs-small); }
-.dz-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 
 
 
@@ -1421,7 +1418,7 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
 
 /* ------------------------------------------------------------------ board ("Płytka", 0.2.36)
    Rating plate: a housing with a 4 px LED edge like the state block (ok green, warn amber, error red with
-   the fault wash), legend "PŁYTKA", the board name as title, a fault row per failed boot check above the
+   the fault wash), the board name as title (no legend, op. 2026-11-21), a fault row per failed boot check above the
    facts, facts in two columns from 760 px and quiet feature chips. */
 .plate {
   margin-bottom: var(--gap);
@@ -1490,7 +1487,6 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
 .cap-row meter, .cap-foot, .cap-note { grid-column: 1 / -1; }
 /* A limit a fixed module set fills by design: a quiet note where the meter would be. */
 .cap-note { color: var(--ink-3); font-size: var(--fs-small); }
-.cap-foot { color: var(--ink-3); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .cap-foot:empty { display: none; }
 .cap-row[data-level="warn"] .cap-foot b { color: var(--warn-ink); }
 .cap-row[data-level="full"] .cap-foot b { color: var(--fault-ink); }
@@ -1540,7 +1536,6 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
 .more-link:hover { text-decoration: underline; }
 /* A quiet fact ("PSRAM: brak (płytka)"). */
 .facts dd.dim { color: var(--ink-3); }
-.ota-none { margin: 0; color: var(--ink-2); }
 
 /* I2C card of "Płytka" (0.2.44): board bus facts with its devices, own buses and expanders as hairline rows; each
    row is a head line (LED, mono id, name, badge, switch or link) and a wrapping line of short fields. */
@@ -1551,7 +1546,6 @@ html[data-auth="setup"] section[data-section], html[data-auth="setup"] .head-ext
   border-top: 1px solid var(--rule-soft); font-size: var(--fs-small); }
 .i2c-devs .badge { margin-left: auto; }
 .i2c-group { margin-top: var(--s4); }
-.i2c-group-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .i2c-group-head .legend { margin: 0; }
 .i2c-row { padding: var(--s2) 0; border-top: 1px solid var(--rule-soft); }
 .i2c-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-height: 36px; }
@@ -1589,3 +1583,29 @@ body.set-locked [data-set="free"], body:not(.set-locked) [data-set="locked"] { d
     grid-template-rows: min-content min-content 1fr auto; }
   .mem-page > #ov-cpu { grid-area: cpu; }
 }
+
+/* Calm look (espPlatform 0.36.0, <html data-look="calm">, same look as espCluBridge, op. 2026-11-21): flat surfaces
+   without glow or blur; the state bar of the overview and the plates only for a warning, a fault or waiting. */
+:root[data-look="calm"] .led.err { box-shadow: none; }
+/* The outline blur already follows --head-blur (0 in the calm look); the calm look only makes its fill opaque. */
+:root[data-look="calm"] .ov-state, :root[data-look="calm"] .plate { box-shadow: var(--card-shadow); }
+:root[data-look="calm"] .ov-state[data-level="warn"], :root[data-look="calm"] .plate[data-level="warn"] {
+  box-shadow: inset 3px 0 0 var(--led-warn); }
+:root[data-look="calm"] .ov-state[data-level="err"], :root[data-look="calm"] .plate[data-level="err"] {
+  box-shadow: inset 3px 0 0 var(--led-fault); }
+:root[data-look="calm"] .ov-state[data-level="wait"], :root[data-look="calm"] .plate[data-level="wait"] {
+  box-shadow: inset 3px 0 0 var(--ink-4); }
+
+/* ------------------------------------------------------------------ Alarm (gatealarm image) */
+
+/* "brakuje" with its "Zapomnij" in the last column; the filter above the input and output tables. */
+.ga-miss { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.ga-filter { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); color: var(--ink-3);
+  font-size: var(--fs-small); }
+.ga-filter input { flex: 1; max-width: 24rem; }
+.ga-tbl td, .ga-tbl th { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#ga-devices h3 { margin: var(--s4) 0 var(--s2); font-weight: 650; }
+/* CLU serial number from the MAC (clu_sn.js): the derived number as plain text under the choice. */
+.sn-mac { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); margin: var(--s2) 0 0; }
+.sn-mac output { color: var(--ink); font-size: var(--fs-body); font-weight: 650; }
+.sn-mac .hint { margin: 0; }

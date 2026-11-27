@@ -112,14 +112,43 @@ FEATURES = {
         # modbus_rtu and modbus_model (types only, nothing referenced: no code or RAM) are built on every board: the
         # RS485 and Modbus API of plugins/plugins.h uses their types, and its callers keep the calls under
         # `if constexpr` (docs/architektura.md G3), like smartpanel_skins above.
-        "libs": ["gate_objects"],
+        # gate_modbus_objects: the Modbus classes of the GATE MODBUS identity; gate_objects (GATE CLU object and GATE
+        # Timer) is shared with the GATE ALARM identity, so it sits in libs_any.
+        "libs": ["clu_gate_modbus_objects"],
+        "libs_any": ["gate_objects"],
         "headers": ["src/plugins/rs485/rs485_plugin.h", "src/plugins/modbus/modbus_plugin.h"],
+        "planned": set(),
+    },
+    "notify": {
+        # The fault notifier (platform/docs/contract.md §31): the product header and glue (src/notify/), the shared
+        # runtime and routes of espPlatform and the notifier libraries; off on LITE (operator 2026-11-25: its RAM peak
+        # does not fit).  notify_policy stays on every board: the fault catalogue (lib/diag/diag_faults) uses its
+        # CatalogEntry type.  notify_https (the HTTPS channels) builds on the other three; openClu never includes it (no
+        # notify/notify_https_product.h), so it is listed only to keep it out of LITE as well.  notify_handoff (the
+        # request handoff of the notifier runtime, espPlatform 0.52.0) goes with the runtime.
+        "requires": ["notify"],
+        "dirs": ["src/notify/", "platform/src/notify/", "platform/src/web/api_notify.cpp"],
+        "libs": ["notify_api", "notify_handoff", "notify_https", "notify_service", "notify_transport"],
+        # Thin header (declarations only): health, status and the start order call it under `if constexpr`.
+        "headers": ["src/notify/notify_glue.h", "src/notify/notify_port.h"],
+        "planned": set(),
+    },
+    "gate_alarm": {
+        # The GATE ALARM identity (docs/gate-alarm/alarm.md 9.1): its Lua glue (src/grenton/script/gate_alarm/) and the
+        # Satel and Jablotron classes with the alarm port (gate_alarm_objects) run in the Lua engine of the gatealarm
+        # class.  gate_objects (GATE CLU object and GATE Timer) is shared with the GATE MODBUS identity (rs485_modbus).
+        "requires": ["lua", "gate_alarm"],
+        "dirs": ["src/grenton/script/gate_alarm/", "src/web/api_gate_alarm.cpp"],
+        "libs": ["clu_gate_alarm_objects", "clu_gate_alarm_bridge", "clu_bewave_map"],
+        "libs_any": ["gate_objects"],
         "planned": set(),
     },
     "i2c_expander": {
         "requires": ["i2c_expander"],
         "dirs": ["src/plugins/pcf857x/", "src/web/api_expanders.cpp"],
         "libs": [],
+        # Thin header (declarations only): the plugin host and the ESP32 plugin call it under `if constexpr`.
+        "headers": ["src/plugins/pcf857x/pcf857x_plugin.h"],
         "planned": set(),
     },
     "adc_value": {
@@ -134,8 +163,12 @@ FEATURES = {
         "requires": ["onewire"],
         # onewire_model stays on every board (built where included): the plugin API of plugins/plugins.h and the
         # backup of web/plugin_backup.h use its types in every image, like modbus_model (clu entry).
-        "dirs": ["src/plugins/onewire/", "src/bsp/onewire_bus/"],
+        "dirs": ["src/plugins/onewire/", "src/bsp/onewire_bus/", "src/web/api_onewire.cpp",
+                 "src/web/api_onewire_cal.cpp"],
         "libs": [],
+        # Thin headers (declarations only): the plugin host, the cluio task and the web API call them under
+        # `if constexpr`.
+        "headers": ["src/plugins/onewire/onewire_plugin.h", "src/web/api_onewire.h"],
         "planned": set(),
     },
     "rtc": {
@@ -182,20 +215,30 @@ FEATURES = {
         # issue count of grenton_screen (smartpanel_snap with the page and panel types it includes); the linker keeps
         # only the functions the screen calls.
         "dirs": ["src/bsp/ssd1306/", "src/diag/oled_service/"],
-        "libs": ["oled_service_view"],
+        "libs": ["diag_oled_service_view"],
         "libs_any": ["smartpanel_oled", "smartpanel_snap", "grenton_screen", "smartpanel_page", "smartpanel_panel"],
         "headers": ["src/bsp/ssd1306/ssd1306.h", "src/diag/oled_service/oled_service.h"],
         "planned": set(),
     },
     "lua": {
         "requires": ["lua"],
-        # The Lua engine of the CLU: the Lua sources, the object classes of the virtual and module objects bound to
-        # Lua and their registry, the Lua runtime of the Grenton task and the port 24 console with its Lua commands.
-        # The Lua glue of src/grenton/ is src/grenton/script/, reached from the rest of the module only through
-        # src/grenton/engine.h (LITE stage 5).
+        # The Lua engine of the CLU: the Lua sources, the shared object classes bound to Lua and their registry, the
+        # Lua runtime of the Grenton task and the port 24 console with its Lua commands.  The class sets of an
+        # identity are their own entries (clu_classes, rs485_modbus).  The Lua glue of src/grenton/ is
+        # src/grenton/script/, reached from the rest of the module only through src/grenton/engine.h (LITE stage 5).
         "dirs": ["src/grenton/script/"],
-        "libs": ["lua", "clu_lua_compat", "clu_lua_stack_guard", "grenton_runtime", "clu_objects", "gate_objects",
-                 "smartpanel_objects", "modules_objects", "telnet_shell", "clu_registry"],
+        "libs": ["lua", "clu_lua_compat", "clu_lua_stack_guard", "grenton_runtime", "clu_objects", "telnet_shell",
+                 "clu_registry"],
+        "planned": set(),
+    },
+    "clu_classes": {
+        "requires": ["lua"],
+        "requires_off": ["gate_alarm"],
+        # The CLU_ZWAVE_2 class set: the built-in virtual and module classes and the SmartPanel classes; a GATE ALARM
+        # image has none of them (docs/gate-alarm/alarm.md 1.3).
+        # The module object glue (src/grenton/script/modules/) drives the modules_objects classes.
+        "dirs": ["src/grenton/script/classes_clu.cpp", "src/grenton/script/modules/"],
+        "libs": ["clu_builtin", "modules_objects", "smartpanel_objects"],
         "planned": set(),
     },
     "tfbus_rx_unused": {
@@ -233,8 +276,16 @@ FEATURES = {
         # settings identical on every image, G6), din_module_filter (the module models of the tfbus class, stage 2).
         # button_timing and the SmartPanel class libraries are included only by CLU code (and the smartpanel entry,
         # which needs lua and so clu): left out with it, except the ones the tfbus SmartPanel model shares (libs_any).
-        "dirs": ["src/grenton/", "src/plugins/", "src/web/api_grenton.cpp", "src/web/api_script.cpp",
-                 "src/web/api_plugins.cpp", "src/web/api_rs485.cpp", "src/web/api_modbus.cpp",
+        # src/plugins/ by its parts: the broker session and the esp-mqtt client (mqtt_session, mqtt_client) belong to
+        # the mqtt entry alone, so the tfbus image builds them for the notifier (operator 2026-11-25, Q3).
+        "dirs": ["src/grenton/", "src/plugins/plugins.h", "src/plugins/registry.cpp", "src/plugins/registry.h",
+                 "src/plugins/esp32/", "src/plugins/host/", "src/plugins/modbus/", "src/plugins/onewire/",
+                 "src/plugins/pcf857x/", "src/plugins/rs485/", "src/plugins/mqtt/mqtt_plugin.cpp",
+                 "src/plugins/mqtt/mqtt_mirror.cpp", "src/plugins/mqtt/mqtt_mirror.h",
+                 "src/plugins/mqtt/mqtt_files.cpp", "src/plugins/mqtt/mqtt_gate.cpp",
+                 "src/web/api_grenton.cpp", "src/web/api_script.cpp",
+                 "src/web/api_plugins.cpp", "src/web/api_board.cpp", "src/web/plugin_json.cpp",
+                 "src/web/api_rs485.cpp", "src/web/api_modbus.cpp",
                  "src/web/api_onewire.cpp", "src/web/api_onewire_cal.cpp", "src/web/api_expanders.cpp",
                  "src/web/api_mqtt.cpp", "src/web/plugin_backup.cpp", "src/app/board_limits.cpp",
                  "src/ui/service/grenton_status.cpp"],
@@ -242,9 +293,9 @@ FEATURES = {
         "libs": ["button_timing", "clu_emergency", "clu_engine_core", "clu_lua_compat",
                  "clu_lua_stack_guard",
                  "clu_objects", "clu_registry", "clu_static_engine", "clu_static_script", "clu_volume_owner",
-                 "clu_xml_tables", "gate_objects", "grenton_runtime",
+                 "clu_xml_tables", "grenton_runtime",
                  "object_table", "grenton_ip", "grenton_proto", "telnet_log", "telnet_shell", "tftp_server",
-                 "mfs_name", "module_logic", "modules_objects", "value_events",
+                 "proto_mfs_name", "module_logic", "modules_objects", "value_events",
                  "smartpanel_objects", "smartpanel_button", "smartpanel_sensor", "lua"],
         # The SmartPanel class libraries the module model of the tfbus image uses too (tfbus_smartpanel entry):
         # built with the CLU or with that model.
@@ -255,10 +306,52 @@ FEATURES = {
     },
     "mqtt": {
         "requires": ["mqtt"],
-        # The MQTT plugin (client, mirror, channel file); inside the clu entry too, so off in the tfbus class.  Its
-        # model mqtt_model stays: the plugin API of plugins/plugins.h uses its types (see the clu entry).
-        "dirs": ["src/plugins/mqtt/", "src/web/api_mqtt.cpp"],
+        # The MQTT broker session and the esp-mqtt client every MQTT image uses (mqtt_session.cpp, mqtt_client.cpp),
+        # also the tfbus image, whose session serves only the notifier (notify_link entry, operator 2026-11-25).  The
+        # module channels are the mqtt_channels entry, the alarm gateway of the gatealarm image the gate_alarm_mqtt
+        # entry.  Its model mqtt_model stays: the plugin API of plugins/plugins.h uses its types (see the clu entry).
+        "dirs": ["src/plugins/mqtt/"],
         "libs": [],
+        # Thin headers (declarations only): the cluio task and the web API call them under `if constexpr`.
+        "headers": ["src/plugins/mqtt/mqtt_plugin.h", "src/web/api_mqtt.h"],
+        "planned": set(),
+    },
+    "mqtt_channels": {
+        # The module channels of the MQTT plugin (docs/clu-plugins.md 12): the channel step, the port mirror and
+        # temperatures, the channel and CA files and their web API.  The gatealarm image has no modules, so none of it
+        # (docs/gate-alarm/alarm.md 6.4), nor the tfbus image (no CLU emulation).
+        "requires": ["mqtt", "clu"],
+        "requires_off": ["gate_alarm"],
+        "dirs": ["src/plugins/mqtt/mqtt_plugin.cpp", "src/plugins/mqtt/mqtt_mirror.cpp",
+                 "src/plugins/mqtt/mqtt_files.cpp", "src/web/api_mqtt.cpp"],
+        "libs": [],
+        "planned": set(),
+    },
+    "gate_alarm_mqtt": {
+        # The MQTT alarm gateway of the gatealarm image (docs/gate-alarm/alarm.md 6.2): its step on the broker session
+        # and the latest-state slot store (mqtt_slots).
+        "requires": ["gate_alarm", "mqtt", "clu"],
+        "dirs": ["src/plugins/mqtt/mqtt_gate.cpp"],
+        "libs": ["plugins_mqtt_slots"],
+        "planned": set(),
+    },
+    "notify_mqtt": {
+        # The notifier's MQTT port and owner pass (src/notify/notify_port.cpp) over the esp-mqtt client of the mqtt
+        # entry; its users (mqtt_plugin.cpp, mqtt_gate.cpp) call it under `if constexpr (board::kFeatures.notify)`.
+        "requires": ["notify", "mqtt"],
+        "dirs": ["src/notify/notify_port.cpp"],
+        "libs": [],
+        "planned": set(),
+    },
+    "notify_link": {
+        # The broker session user of an image without the CLU emulation (the tfbus image, operator 2026-11-25, Q3):
+        # the session without channels or gateway, its mqttio task (cfg::kTaskMqttIo) and the notifier pass; its
+        # caller (the start order) calls it under `if constexpr (cfg::kTaskMqttIoBuilt)`.
+        "requires": ["notify", "mqtt"],
+        "requires_off": ["clu"],
+        "dirs": ["src/plugins/mqtt/notify_link.cpp"],
+        "libs": [],
+        "headers": ["src/plugins/mqtt/notify_link.h"],
         "planned": set(),
     },
     "tfbus_slave": {

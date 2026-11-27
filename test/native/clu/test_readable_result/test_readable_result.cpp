@@ -76,7 +76,7 @@ void test_integral_floats_like_clu()
   expect_expr("math.tointeger(2^53) + 1", "9007199254740992");
 }
 
-// Z-588: NaN fails the integral test and goes through "%.2f" (the CLU and the panel print "nan"; the host's sign of
+// Z-588: NaN fails the integral test and goes through "%.2f" (the CLU and openClu print "nan"; the host's sign of
 // 0/0 may add a minus, so the text is compared with "%.2f" of the same value).
 void test_nan_uses_two_decimals_path()
 {

@@ -464,6 +464,27 @@ sprawdzono odbiór; nadawania nie sprawdzono.
 | stan „brak CLU”, restart po powrocie CLU, Rozproszona Logika | specyfikacja SmartPanel | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_link_state.cpp`), `lib/tfbus/tfbus_link` | restart jako reset protokołu (A-113); stan „brak CLU” widać na stronie Przegląd |
 | kopia konfiguracji we flash (452 B) | zachowanie modułu | częściowe | `lib/tfbus/tfbus_smartpanel` (`sp_flash_copy.cpp`), `src/tfbus/store/` | przechowywana w NVS z tą samą zawartością i regułą zapisu (A-118) |
 
+### 3.10 GATE ALARM image (1.20.0)
+
+The `gatealarm` image presents itself to OM as `CLU_GATE_ALARM` and maps the Satel family onto a beWave hub over
+MQTT ([gate-alarm/alarm.md](gate-alarm/alarm.md)). Its elements are counted separately, outside the coefficient
+table: 1 full, 6 partial, 4 stubs = (1 + 0.5 × 6) / 11 = 36 %. Nothing of it was checked with OM or a hub yet
+(open questions remain).
+
+| Element | Oryginał | openClu: status | Gdzie | Uwagi |
+|---|---|---|---|---|
+| Identity `CLU_GATE_ALARM` (fwType 2, fwApiVer 0x578, 1.4.2-2346) | XML GATE ALARM | częściowe | `src/grenton/script/gate_alarm/gate_alarm_identity.cpp` | discovery values from the spec; not checked against a real gateway |
+| GATE CLU object (class 0) | XML GATE | częściowe | `lib/clu/gate_objects/src/gate_clu.cpp` | shared with GATE MODBUS (A-64) |
+| `Timer` v2 (class 6) | XML GATE | pełne | `lib/clu/gate_objects/src/gate_timer.cpp` | shared with GATE MODBUS |
+| `Satel` (class 103) | XML Satel | częściowe | `lib/clu/clu_gate_alarm_objects/src/satel_classes.cpp`, `lib/clu/clu_bewave_map` | State and LastError from the beWave hub; codes 2–6 are openClu's own (A-88) |
+| `SatelZone` (class 100) | XML Satel | częściowe | `lib/clu/clu_gate_alarm_objects/src/satel_classes.cpp` | a beWave arming profile; no bypass arming, no exit time |
+| `SatelInput` (class 101) | XML Satel | częściowe | `lib/clu/clu_gate_alarm_objects/src/satel_classes.cpp` | a device input (`violation` or `input_state`) |
+| `SatelOutput` (class 102) | XML Satel | częściowe | `lib/clu/clu_gate_alarm_objects/src/satel_classes.cpp` | a device output, or a scene for Nr 201–256 with scenes on |
+| `Jablotron` (class 150) | XML Jablotron | zaślepka | `lib/clu/clu_gate_alarm_objects/src/jablotron_stubs.cpp` | XML defaults, no effect; listed as „not supported” on the page |
+| `JablotronSection` (class 151) | XML Jablotron | zaślepka | `lib/clu/clu_gate_alarm_objects/src/jablotron_stubs.cpp` | as above |
+| `JablotronOutput` (class 152) | XML Jablotron | zaślepka | `lib/clu/clu_gate_alarm_objects/src/jablotron_stubs.cpp` | as above |
+| `JablotronDevice` (class 153) | XML Jablotron | zaślepka | `lib/clu/clu_gate_alarm_objects/src/jablotron_stubs.cpp` | as above |
+
 ## 4. Największe braki
 
 W kolejności ważności dla instalacji autora:

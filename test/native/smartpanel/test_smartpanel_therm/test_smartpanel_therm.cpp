@@ -771,7 +771,7 @@ void test_queue_remote_timing_leaves_room_for_set()
   TEST_ASSERT_EQUAL_INT(13, silent.max_busy);
 }
 
-// The former 5000 ms panel limit with a silent remote CLU fills the 15 slots and drops the set (0.2.0 log).
+// The former 5000 ms openClu's limit with a silent remote CLU fills the 15 slots and drops the set (0.2.0 log).
 void test_queue_5000_ms_calls_fill_ring()
 {
   const RingSim sim = simulate_ring(5000u, "error");

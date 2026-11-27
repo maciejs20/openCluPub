@@ -28,7 +28,7 @@ namespace tfbus::internal
 inline constexpr settings::TfbusChoices kModels{
     .io_din8 = false, .din_mini = false, .smartpanel = board::kSpec.tfbus.module_types.smartpanel};
 
-// What the task takes from the settings at start (a change restarts the panel).
+// What the task takes from the settings at start (a change restarts openClu).
 struct Params
 {
   settings::TfbusModule module = settings::TfbusModule::SmartPanel;

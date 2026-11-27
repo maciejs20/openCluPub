@@ -29,7 +29,7 @@ using grenton::devices::ValueKind;
 namespace
 {
 
-constexpr uint32_t kPanelSn = 100000002;
+constexpr uint32_t kCluSn = 100000002;
 
 // Output state of the refresh tests (reset by every test that uses it).
 grenton::devices::Outputs s_outputs;
@@ -46,7 +46,7 @@ grenton::devices::ValidationResult apply(const char *json, List &out)
 {
   JsonDocument doc;
   TEST_ASSERT_TRUE_MESSAGE(deserializeJson(doc, json) == DeserializationError::Ok, json);
-  return grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out,
+  return grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out,
                                       false);
 }
 
@@ -234,10 +234,10 @@ void test_type_change_refused()
   JsonDocument doc;
   deserializeJson(doc, "{\"modules\":[{\"type\":\"DIGITAL_INPUT_MINI_FM\",\"sn\":5,\"name\":\"D\"}]}");
   expect_error(Error::TypeChanged, "modules[0].type",
-               grenton::devices::apply_json(kPanelSn, base, doc.as<JsonObjectConst>(), out, true));
+               grenton::devices::apply_json(kCluSn, base, doc.as<JsonObjectConst>(), out, true));
   deserializeJson(doc, "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"D\"},"
                        "{\"type\":\"DIGITAL_INPUT_MINI_FM\",\"sn\":6,\"name\":\"M\"}]}");
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, base, doc.as<JsonObjectConst>(), out, true).ok());
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, base, doc.as<JsonObjectConst>(), out, true).ok());
 }
 
 // Loading with an OrphanFix (operator 2026-10-13): a sensor without a hub goes to the first hub with room, a
@@ -253,7 +253,7 @@ void test_orphan_sensors_fixed_on_load()
                        "{\"type\":\"DIGITAL_INPUT_MINI_FM\",\"sn\":1000,\"name\":\"M\"},"
                        "{\"type\":\"ANALOG_DIN\",\"sn\":2000,\"name\":\"A\"},"
                        "{\"type\":\"ONE_WIRE\",\"sn\":7,\"name\":\"S\",\"hub\":99}]}");
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(),
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(),
                                                 doc.as<JsonObjectConst>(), list, false, &fix)
                        .ok());
   TEST_ASSERT_EQUAL_UINT8(5, list.count);
@@ -265,7 +265,7 @@ void test_orphan_sensors_fixed_on_load()
   // No hub module at all: the sensor is removed, the module after it moves down.
   deserializeJson(doc, "{\"modules\":[{\"type\":\"ONE_WIRE\",\"sn\":7,\"name\":\"S\"},"
                        "{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"D\"}]}");
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(),
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(),
                                                 doc.as<JsonObjectConst>(), list, false, &fix)
                        .ok());
   TEST_ASSERT_EQUAL_UINT8(1, list.count);
@@ -277,7 +277,7 @@ void test_orphan_sensors_fixed_on_load()
   json.insert(json.size() - 2, ",{\"type\":\"ANALOG_DIN\",\"sn\":3000,\"name\":\"A\"},"
                                "{\"type\":\"ONE_WIRE\",\"sn\":8,\"name\":\"X\"}");
   deserializeJson(doc, json);
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(),
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(),
                                                 doc.as<JsonObjectConst>(), list, false, &fix)
                        .ok());
   TEST_ASSERT_EQUAL_UINT32(3000u, list.modules[list.count - 1].hub);

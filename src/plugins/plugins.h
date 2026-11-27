@@ -28,6 +28,7 @@
 #include "esp32_config.h"
 #include "grenton_devices.h"
 #include "instance_file.h"
+#include "issue_list.h"
 #include "mqtt_config.h"
 #include "mqtt_payload.h"
 #include "modbus_bus.h"
@@ -43,6 +44,7 @@
 #include "plugin_health.h"
 #include "target_parse.h"
 #include "app/app_config.h"
+#include "bsp/board.h"
 #include "core/supervisor.h"
 
 namespace plugins
@@ -84,6 +86,9 @@ struct BindingIssueView
   uint8_t port_v = 0;
   uint16_t channel_mv = 0;
 };
+
+// Binding issues of one plugin check: the first cfg::kCluPlugIssueMax kept, all counted (saturating at 255).
+using BindingIssues = IssueList<BindingIssueView, cfg::kCluPlugIssueMax>;
 
 // A file of the plugin directory that is not a working plugin (docs/clu-plugins.md 4.7).
 struct PluginFileIssue
@@ -156,6 +161,22 @@ size_t adc_error_channel_count();
 size_t plugin_file_issue_count();
 bool plugin_file_issue_at(size_t index, PluginFileIssue &out);
 
+// Start failures of the plugins that are faults of the fault model (O0 §1 plugin, D9): working state or saved
+// configuration copy without memory, plugin task not created.  Each stays set for the run.
+enum class StartFault : uint8_t
+{
+  Esp32NoMemory,      // ESP32 plugin state or outputs snapshot (plugin.esp32NoMemory)
+  BoardCopyNoMemory,  // saved bus configuration copy (plugin.configCopyNoMemory "board")
+  Esp32CopyNoMemory,  // saved ESP32 configuration copy ("esp32")
+  ModbusCopyNoMemory, // saved Modbus configuration copy ("modbus")
+  CluPlugTask,        // cluplug task not created (plugin.taskFailed "cluplug")
+  CluIoTask,          // cluio task not created ("cluio")
+  Count,
+};
+
+// True when start failure `f` happened in this run.  Any task (atomic).
+bool start_fault(StartFault f);
+
 // Health of the plugins for the dashboard and /health/ready (plugin_health.h).  Any task; reads a
 // copy of the grenton status for the input queue overflow.
 PluginHealth health();
@@ -181,6 +202,13 @@ enum class FileWriteResult : uint8_t
   NotFound,    // read_file(): the file does not exist
   ReadFailed,  // read_file(): LittleFS refused the read
 };
+
+// True for a write result worth retrying at once: a previous write still running (Busy) or the wait ran out
+// (Timeout).  Any task.
+inline constexpr bool write_retryable(FileWriteResult r)
+{
+  return r == FileWriteResult::Busy || r == FileWriteResult::Timeout;
+}
 
 // Hands `len` bytes for `path` to the cluplug task, which writes them atomically (.tmp, then
 // rename), and waits for the result, feeding `wdt`.  Called from an HTTP handler only, after the
@@ -283,6 +311,7 @@ struct MqttStatus
   uint16_t temps_sensors = 0;     // valid 1-Wire sensors of the last kc868 temperature round (0 while off)
   uint16_t temps_period_s = 0;    // period of the temperature rounds (0 while off)
   BoardConfigState config = BoardConfigState::Missing; // load state of /plugins/mqtt.json
+  bool no_memory = false;         // switched on, but the working state got no memory: MQTT off (idle status)
   char prefix[cfg::kMqttTopicMax + 1] = {}; // topic prefix in effect
 };
 
@@ -360,8 +389,69 @@ struct MqttListenTopicView
   uint32_t count = 0;
 };
 
-// Status of the plugin.  Any task; before the cluio task runs: disabled defaults.
+// Status of the plugin.  Any task; before the cluio task runs: disabled defaults.  In the gatealarm image the status
+// of the alarm gateway's broker session (no channels, mirrors or temperatures).
 MqttStatus mqtt_status();
+
+// The MQTT image parts (compile-time, G3): the module channels with their mirrors, temperatures, channel file and web
+// API in the full and LITE images; the alarm gateway of the gatealarm image instead (docs/gate-alarm/alarm.md 6.4);
+// neither in the tfbus image, whose broker session serves only the notifier (operator 2026-11-25, no CLU emulation).
+// Callers of the channel functions above check kMqttChannels, callers of the gateway functions below kMqttGate.
+inline constexpr bool kMqttChannels = board::kFeatures.mqtt && board::kFeatures.clu && !board::kFeatures.gate_alarm;
+inline constexpr bool kMqttGate = board::kFeatures.mqtt && board::kFeatures.gate_alarm;
+
+// --- MQTT alarm gateway (gatealarm image, plugins/mqtt/mqtt_gate.cpp, docs/gate-alarm/alarm.md 6.2) ---
+
+// One message taken from the latest-state slot store: the topic, the payload (not NUL-terminated, may be empty: a
+// removed retained message) and its retain flag.  About 1.2 KB: the caller keeps it off the stack (PSRAM).
+struct GateSlot
+{
+  char topic[cfg::kGateAlarmTopicMax + 1] = {};
+  char payload[cfg::kGateAlarmPayloadMax] = {};
+  uint16_t len = 0;
+  bool retained = false;
+};
+
+// Session snapshot of the gateway for the Grenton side and the dashboard.
+struct GateSession
+{
+  bool enabled = false;      // MQTT switched on in the settings
+  bool configured = false;   // gate_alarm_pub_prefix set (subscriptions possible)
+  bool connected = false;    // broker connected
+  bool subscribed = false;   // every filter of the current prefix subscribed with this connection
+  mqtt_model::LastError error = mqtt_model::LastError::None; // last broker session error
+  uint32_t oversize = 0;     // messages over cfg::kGateAlarmPayloadMax / kGateAlarmTopicMax or split by the client
+  uint32_t full = 0;         // messages of a new topic with every slot taken
+  uint32_t coalesced = 0;    // unread slot overwritten by a newer message of its topic (not lost)
+  uint32_t lock_drops = 0;   // messages dropped because the slot store lock was busy
+  uint32_t snapshot_restarts = 0; // subscriptions made anew (connection, prefix or scenes change)
+  uint32_t outbox_drops = 0; // commands refused (outbox full, too long, not connected) or not sent
+  uint16_t slots = 0;        // slots in use
+};
+
+// Takes the oldest unread slot into `out`; false when none waits or the gateway is off.  Grenton task (stage 7).
+bool gate_take(GateSlot &out);
+
+// True once after the gateway subscribed anew (connection, prefix or scenes change): the hub sends its retained
+// snapshot again and the mapper starts a new snapshot.  Grenton task (stage 7).
+bool gate_take_snapshot_restart();
+
+// Queues a command for the hub: `topic` (at most cfg::kGateAlarmTopicMax) and `payload` (at most
+// cfg::kGateAlarmCommandMax), published by the cluio task with QoS 1 without retain.  false when the outbox
+// (board::kGateAlarm.command_queue entries) is full, a text is too long or the broker is not connected (counted in
+// outbox_drops).  Grenton task (stage 7).
+// Answer of gate_publish_post (I2): Retry for a full outbox or a broker not connected, Refused for a text too long for
+// the gateway (it never fits, so it must not block the queue).
+enum class GatePost : std::uint8_t
+{
+  Ok,
+  Retry,
+  Refused,
+};
+GatePost gate_publish_post(const char *topic, const char *payload);
+
+// Copy of the gateway's session snapshot; the disabled defaults while MQTT is off or the lock is busy.  Any task.
+GateSession gate_session();
 
 // Channels of the configuration in effect.  Any task.  mqtt_channel_at() is false out of range or when
 // the view is busy for longer than cfg::kMqttViewLockWaitMs.
@@ -446,6 +536,7 @@ struct OneWireStatus
   uint16_t binding_issues = 0;
   uint16_t duplicate_roms = 0;   // sum of the buses' duplicate_roms
   BoardConfigState config = BoardConfigState::Missing; // load state of /plugins/onewire.json
+  bool no_memory = false;        // a bus is on, but the working state got no memory: 1-Wire off (idle status)
   uint8_t bus_count = 0;         // entries of `buses`: every bus of the configuration in effect
   OneWireBusStatus buses[onewire_model::kBusMax];
 };
@@ -495,6 +586,18 @@ BoardConfigState onewire_config_state();
 // True when an enabled 1-Wire bus of the configuration in effect takes `gpio`: the ESP32 plugin does not use
 // it.  Any task.
 bool onewire_pin_taken(uint8_t gpio);
+// onewire_pin_taken() on a board with the 1-Wire plugin; false without it (no bus takes a pin).  Any task.
+inline bool onewire_pin_in_use(uint8_t gpio)
+{
+  if constexpr (board::kFeatures.onewire)
+  {
+    return onewire_pin_taken(gpio);
+  }
+  else
+  {
+    return false;
+  }
+}
 
 // Records the configuration just written to /plugins/onewire.json (after write_file() returned Ok); the
 // cluio task applies it in its next loop.  false = not handed over (it applies after a restart).

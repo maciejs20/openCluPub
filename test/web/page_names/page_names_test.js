@@ -66,6 +66,5 @@ test('the section switch and the section table are in the product script', () =>
   const ctx = page(['util', 'openclu_page']);
   assert.strictEqual(typeof ctx.selectTab, 'function');
   assert.strictEqual(typeof ctx.moduleSetLocked, 'function');
-  assert.strictEqual(vm.runInContext('OPENCLU_SECTIONS.length', ctx), 8);
-  assert.strictEqual(vm.runInContext('INHIBIT_NAMES.length', ctx), 5);
+  assert.strictEqual(vm.runInContext('OPENCLU_SECTIONS.length', ctx), 10);
 });

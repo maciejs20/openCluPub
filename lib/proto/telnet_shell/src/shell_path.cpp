@@ -1,5 +1,5 @@
 // Path rules of the port 24 shell file commands (see shell_path.h): device split, relative-to-absolute path, the
-// panel volumes, store paths, wildcard matching and the 8.3 column of `dir`.  Pure logic, tested natively
+// openClu volumes, store paths, wildcard matching and the 8.3 column of `dir`.  Pure logic, tested natively
 // (test_telnet_shell_cmds).
 
 #include "shell_path.h"
@@ -166,7 +166,7 @@ bool split_device(const char *path, char *device, std::size_t cap, const char *&
   }
   n += 1;
   rest = path + n;
-  // A device name longer than the buffer keeps its first characters: it never names a volume of the panel.
+  // A device name longer than the buffer keeps its first characters: it never names a volume of openClu.
   if (n > cap - 1)
   {
     n = cap - 1;
@@ -200,7 +200,7 @@ bool rel_to_abs(const char *cur_dir, const char *rel, char *out, std::size_t cap
   return push_all(out, len, cap, rel);
 }
 
-// The two volumes of the panel store.
+// The two volumes of openClu's store.
 bool volume_of(const char *device, Volume &volume)
 {
   if (std::strcmp(device, "a:") == 0)
@@ -435,7 +435,7 @@ bool rename_target_ok(const char *from, const char *to)
   return same_parent || std::strcmp(from_name, to_name) == 0;
 }
 
-// Names of ??ipcfg_states (dump 0x83cdc) for the states the panel reports.
+// Names of ??ipcfg_states (dump 0x83cdc) for the states openClu reports.
 const char *bind_name(BindState state)
 {
   switch (state)

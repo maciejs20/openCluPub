@@ -7,6 +7,7 @@
 
 #include <Arduino.h>
 
+#include <algorithm>
 #include <cstdio>
 
 #include "clu_registry.h"
@@ -133,6 +134,8 @@ void after_scripts_started(runtime::Vm &vm)
   rt.scripts_loaded = true;
   note_scripts_loaded();
   std::snprintf(rt.lua_note, sizeof rt.lua_note, "%s", vm.load_diag());
+  rt.lua_stubs = static_cast<std::uint16_t>(std::clamp(vm.stub_count(), 0, 0xFFFF));
+  rt.lua_missing_modules = static_cast<std::uint16_t>(std::clamp(vm.missing_modules(), 0, 0xFFFF));
   LOGI(kTag, "lua scripts loaded, stubs %d, modules off the list %d, pool full %d", vm.stub_count(),
        vm.missing_modules(), vm.pool_full());
   // Objects past the board's object slots got nil (once per load; the dashboard shows limit_overflow).
@@ -142,7 +145,7 @@ void after_scripts_started(runtime::Vm &vm)
     LOGW(kTag, "object slots full (%d): %d objects refused, first %s", over.max, over.count, over.name);
   }
   publish_names_from_om(vm);
-  // The address of OBJECT:new(0, ip, ...) is compared now and after every panel address change (D-06).
+  // The address of OBJECT:new(0, ip, ...) is compared now and after every openClu address change (D-06).
   u32_to_ip(clu_registry::declared_clu_ip_u32(), rt.clu_ip, sizeof rt.clu_ip);
   check_clu_ip();
   // SmartPanel snapshot from the freshly loaded scripts and the PANEL display state set to the LCD state
@@ -155,7 +158,7 @@ void after_scripts_started(runtime::Vm &vm)
 
 // GATE identity, right after the project load: a Modbus object (ModbusRTU, slave, client or server) with DataType
 // float and DataWidth 16 or 48 is a configuration error that sends the GATE into emergency mode (manual M:6304,
-// Z-552), so the panel starts the emergency script with that cause and the object's name on the dashboard.  True when
+// Z-552), so openClu starts the emergency script with that cause and the object's name on the dashboard.  True when
 // it did.  Grenton task only.
 bool gate_config_forces_emergency(runtime::Vm &vm)
 {
@@ -293,7 +296,7 @@ bool reload()
     return false;
   }
   supervisor::mark(supervisor::Task::Grenton, supervisor::Stage::GrentonLuaLoad);
-  if constexpr (kGateAvailable)
+  if constexpr (kGateBuild)
   {
     if (gate_mode())
     {

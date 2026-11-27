@@ -84,6 +84,10 @@ void print(const Output &out, const char *fmt, ...) __attribute__((format(printf
 // is "short".
 bool help_request(int argc, const char **argv, bool &short_help);
 
+// The common help shape of the commands: the short help prints `short_fmt` with `name` (the "help" listing), the
+// full help writes the fixed `usage` text unchanged.  The texts stay with their commands (CLU-exact).
+void put_help(const Output &out, bool short_help, const char *short_fmt, const char *name, const char *usage);
+
 // Shell_parse_uint_32 / Shell_parse_number (dump:268650): decimal digits up to the end of the word, wrapping modulo
 // 2^32; an empty word gives 0.  False for any other character.
 bool parse_uint32(const char *arg, std::uint32_t &out);

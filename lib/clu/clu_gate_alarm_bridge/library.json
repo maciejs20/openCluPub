@@ -1,0 +1,13 @@
+{
+  "name": "clu_gate_alarm_bridge",
+  "version": "0.1.0",
+  "description": "GATE ALARM alarm port over the beWave mapper (docs/gate-alarm/alarm.md 2, 4.1, 5): installs the AlarmPort of the Satel objects (clu_gate_alarm_objects) so that State, LastError, the change counters, the zone, input and output values and the commands come from one bewave_map::Mapper. Thread safety: not thread-safe, module state (the installed mapper); grenton task only.",
+  "dependencies": {
+    "clu_bewave_map": "*",
+    "clu_gate_alarm_objects": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

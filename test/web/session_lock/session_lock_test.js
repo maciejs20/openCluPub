@@ -73,7 +73,7 @@ function page(features) {
     loadConfig: () => Promise.resolve(), settingsUnsaved: () => false, pollLogs() {}, lastStatus: null,
     configLoaded: null,
   });
-  for (const name of ['util', 'shell', 'auth', 'openclu_page']) vm.runInContext(script(name), ctx);
+  for (const name of ['util', 'shell', 'auth', 'openclu_page', 'settings_tabs']) vm.runInContext(script(name), ctx);
   return { ctx, doc, save, scan, calls };
 }
 
@@ -95,6 +95,13 @@ test('a full board shows Przegląd, Moduły, Źródła, Ustawienia and Więcej',
   assert.deepStrictEqual(tabBar(p), ['Przegląd', 'Moduły', 'Źródła', 'Ustawienia', 'Więcej']);
 });
 
+// The gatealarm image (CLU emulation without modules and plugin channels) has no Moduły and Źródła tabs.
+test('a gatealarm board shows Przegląd, Ustawienia and Więcej', async () => {
+  const p = page(['clu', 'gate_alarm']);
+  await startViewer(p);
+  assert.deepStrictEqual(tabBar(p), ['Przegląd', 'Ustawienia', 'Więcej']);
+});
+
 // A class without the CLU emulation (tfbus) keeps Przegląd, Ustawienia and "Więcej".
 test('a tfbus board shows Przegląd, Ustawienia and Więcej', async () => {
   const p = page(['wifi']);
@@ -102,13 +109,14 @@ test('a tfbus board shows Przegląd, Ustawienia and Więcej', async () => {
   assert.deepStrictEqual(tabBar(p), ['Przegląd', 'Ustawienia', 'Więcej']);
 });
 
-// The section table: eight sections, four tabs, the change pages marked as session pages.
+// The section table: ten sections, four tabs, the change pages marked as session pages.
 test('the section table holds the decided sections', () => {
   const p = page(null);
   const rows = JSON.parse(vm.runInContext(
     'JSON.stringify(OPENCLU_SECTIONS.map(s => [s.id, s.label, s.place, !!s.session].join(":")))', p.ctx));
   assert.deepStrictEqual(rows, ['status:Przegląd:tab:false', 'modules:Moduły:tab:true', 'plugins:Źródła:tab:true',
-    'settings:Ustawienia:tab:true', 'board:Płytka:more:true', 'screen:Ekran:more:true',
+    'settings:Ustawienia:tab:true', 'board:Płytka:more:true', 'alarm:Alarm:more:true', 'notify:Powiadomienia:more:true',
+    'screen:Ekran:more:true',
     'memory:Pamięć:more:false', 'system:Serwis:more:true']);
 });
 

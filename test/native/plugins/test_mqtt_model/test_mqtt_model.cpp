@@ -76,6 +76,103 @@ ConfigResult parse(const char *json)
 
 // --- Topics and names ---
 
+// Checks: data_kind at the alarm gateway limits (payload 1024/1025 B, topic 172/173 B), a fragmented message, a later
+// part, an empty topic and a negative length.
+void test_data_kind()
+{
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Data), static_cast<int>(data_kind(172, 1024, 1024, 0, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Oversize),
+                    static_cast<int>(data_kind(172, 1025, 1025, 0, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Oversize),
+                    static_cast<int>(data_kind(173, 10, 10, 0, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Oversize),
+                    static_cast<int>(data_kind(20, 500, 1500, 0, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Continuation),
+                    static_cast<int>(data_kind(0, 500, 1500, 500, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Oversize), static_cast<int>(data_kind(0, 1, 1, 0, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Oversize), static_cast<int>(data_kind(5, -1, -1, 0, 172, 1024)));
+  TEST_ASSERT_EQUAL(static_cast<int>(DataKind::Data), static_cast<int>(data_kind(5, 0, 0, 0, 172, 1024)));
+}
+
+// Checks: the alarm gateway filters under <P>, their count with and without scenes, an empty prefix and a buffer one
+// byte too small.
+void test_gate_filters()
+{
+  char out[32];
+  TEST_ASSERT_EQUAL_size_t(3u, gate_filter_count(false));
+  TEST_ASSERT_EQUAL_size_t(4u, gate_filter_count(true));
+  TEST_ASSERT_TRUE(gate_filter(out, sizeof out, "hub", GateFilter::System));
+  TEST_ASSERT_EQUAL_STRING("hub/system/tx", out);
+  TEST_ASSERT_TRUE(gate_filter(out, sizeof out, "hub", GateFilter::Devices));
+  TEST_ASSERT_EQUAL_STRING("hub/devices/+/tx", out);
+  TEST_ASSERT_TRUE(gate_filter(out, sizeof out, "hub", GateFilter::Alarms));
+  TEST_ASSERT_EQUAL_STRING("hub/alarms/#", out);
+  TEST_ASSERT_TRUE(gate_filter(out, sizeof out, "/a/b", GateFilter::Scenes));
+  TEST_ASSERT_EQUAL_STRING("/a/b/scenes/#", out);
+  TEST_ASSERT_FALSE(gate_filter(out, sizeof out, "", GateFilter::System));
+  TEST_ASSERT_EQUAL_STRING("", out);
+  TEST_ASSERT_TRUE(gate_filter(out, 14, "hub", GateFilter::System));
+  TEST_ASSERT_FALSE(gate_filter(out, 13, "hub", GateFilter::System));
+  TEST_ASSERT_EQUAL_STRING("", out);
+}
+
+// Checks: gate_subscription_changed on the prefix text, the scenes switch and null texts.
+void test_gate_subscription_changed()
+{
+  TEST_ASSERT_FALSE(gate_subscription_changed("hub", false, "hub", false));
+  TEST_ASSERT_TRUE(gate_subscription_changed("hub", false, "hub2", false));
+  TEST_ASSERT_TRUE(gate_subscription_changed("hub", false, "hub", true));
+  TEST_ASSERT_TRUE(gate_subscription_changed("", false, "hub", false));
+  TEST_ASSERT_FALSE(gate_subscription_changed(nullptr, true, "", true));
+}
+
+// R-6: nothing queued; a command of the current connection is sent; one of an earlier connection (also across the
+// generation counter's wrap) is dropped.
+void test_outbox_take()
+{
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(OutboxTake::None), static_cast<int>(outbox_take(0, 3, 3)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(OutboxTake::Send), static_cast<int>(outbox_take(1, 3, 3)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(OutboxTake::Drop), static_cast<int>(outbox_take(1, 2, 3)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(OutboxTake::Drop), static_cast<int>(outbox_take(16, 0xFFFFFFFFu, 0)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(OutboxTake::Send), static_cast<int>(outbox_take(16, 0, 0)));
+}
+
+// Checks: outbox_post_check at the topic (172/173) and payload (128/129) limits, an empty topic, not connected, and
+// the room (15 and 16 of 16 taken).
+void test_outbox_post_check()
+{
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::Ok),
+                    static_cast<int>(outbox_post_check(172, 128, 172, 128, true, 15, 16)));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::TooLong),
+                    static_cast<int>(outbox_post_check(173, 1, 172, 128, true, 0, 16)));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::TooLong),
+                    static_cast<int>(outbox_post_check(10, 129, 172, 128, true, 0, 16)));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::TooLong),
+                    static_cast<int>(outbox_post_check(0, 1, 172, 128, true, 0, 16)));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::NotConnected),
+                    static_cast<int>(outbox_post_check(10, 1, 172, 128, false, 0, 16)));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::Full),
+                    static_cast<int>(outbox_post_check(10, 1, 172, 128, true, 16, 16)));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutboxPost::Ok),
+                    static_cast<int>(outbox_post_check(10, 0, 172, 128, true, 0, 16)));
+}
+
+// Checks: prefixes_overlap: equal prefixes and topic-level prefixes overlap, a longer last level does not, empty never.
+void test_prefixes_overlap()
+{
+  TEST_ASSERT_TRUE(prefixes_overlap("a/b", "a/b"));
+  TEST_ASSERT_TRUE(prefixes_overlap("a/b", "a/b/c"));
+  TEST_ASSERT_TRUE(prefixes_overlap("a/b/c", "a/b"));
+  TEST_ASSERT_TRUE(prefixes_overlap("/x", "/x/y"));
+  TEST_ASSERT_FALSE(prefixes_overlap("a/b", "a/bc"));
+  TEST_ASSERT_FALSE(prefixes_overlap("a/bc", "a/b"));
+  TEST_ASSERT_FALSE(prefixes_overlap("a/b", "x/b"));
+  TEST_ASSERT_FALSE(prefixes_overlap("", "a"));
+  TEST_ASSERT_FALSE(prefixes_overlap("a", ""));
+  TEST_ASSERT_FALSE(prefixes_overlap(nullptr, "a"));
+  TEST_ASSERT_FALSE(prefixes_overlap("a", nullptr));
+}
+
 // Checks: the settings prefix rule (prefix_valid): a leading '/' is allowed since 0.5.8 (operator 2026-10-19), every
 // empty level after it, a trailing '/', "/" alone, wildcards, spaces and non-ASCII are refused.
 void test_prefix_rules()
@@ -1795,11 +1892,32 @@ void test_config_fill_matches_write()
   TEST_ASSERT_EQUAL_UINT(0, write_config(g_cfg, kBoard, scratch, text, 0));
 }
 
+// Checks: the text and topic builders refuse a null or zero-size output buffer and leave a given buffer untouched.
+void test_text_builders_no_buffer()
+{
+  char buf[4] = {'a', 'b', 'c', '\0'};
+  TEST_ASSERT_EQUAL_STRING("", topic_error_text(TopicError::Empty, 10, nullptr, 8));
+  TEST_ASSERT_EQUAL_STRING("", topic_error_text(TopicError::Empty, 10, buf, 0));
+  TEST_ASSERT_FALSE(effective_prefix(nullptr, 8, "/p", "h"));
+  TEST_ASSERT_FALSE(effective_prefix(buf, 0, "/p", "h"));
+  TEST_ASSERT_FALSE(port_topic(nullptr, 8, "/p", 1, "DOU1", true));
+  TEST_ASSERT_FALSE(port_topic(buf, 0, "/p", 1, "DOU1", true));
+  TEST_ASSERT_FALSE(status_topic(nullptr, 8, "/p"));
+  TEST_ASSERT_FALSE(status_topic(buf, 0, "/p"));
+  TEST_ASSERT_EQUAL_STRING("abc", buf);
+}
+
 // Test runner.
 int main(int, char **)
 {
   UNITY_BEGIN();
   RUN_TEST(test_board_mqtt_file_limits);
+  RUN_TEST(test_data_kind);
+  RUN_TEST(test_gate_filters);
+  RUN_TEST(test_gate_subscription_changed);
+  RUN_TEST(test_outbox_post_check);
+  RUN_TEST(test_outbox_take);
+  RUN_TEST(test_prefixes_overlap);
   RUN_TEST(test_prefix_rules);
   RUN_TEST(test_prefix_normalize);
   RUN_TEST(test_topic_accepts_mqtt_311_topics);
@@ -1879,5 +1997,6 @@ int main(int, char **)
   RUN_TEST(test_session_gate);
   RUN_TEST(test_session_gate_step);
   RUN_TEST(test_target_in_any_plugin);
+  RUN_TEST(test_text_builders_no_buffer);
   return UNITY_END();
 }

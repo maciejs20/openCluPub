@@ -193,7 +193,7 @@ int Vm::open_protected(lua_State *state)
 // Throws the current state away and opens a fresh one, ready for a new script.
 // Plugin reset callbacks run first: object slot numbers of the old script point at other
 // objects (or none) in the new one, so any plugin state keyed by slot must be dropped.  The host clock at this
-// moment is the panel's boot of the start (A-1): OnInit becomes due 100 ms later.
+// moment is openClu's boot of the start (A-1): OnInit becomes due 100 ms later.
 bool Vm::recycle()
 {
   const lua_Alloc alloc = alloc_;
@@ -251,7 +251,7 @@ void Vm::close()
   }
 }
 
-// Sets the panel bound of one client report (NUL included).
+// Sets openClu's bound of one client report (NUL included).
 void Vm::set_client_report_max(std::size_t bytes)
 {
   client_report_max_ = bytes;

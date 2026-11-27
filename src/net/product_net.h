@@ -1,7 +1,7 @@
 #pragma once
 
 // Product part of the Wi-Fi code of the net module (Z-927): which secret protects the configuration AP (none: the AP is
-// always open, op. 2026-11-02), whether the panel is set up (the AP stays on until then), the Wi-Fi mode left when
+// always open, op. 2026-11-02), whether openClu is set up (the AP stays on until then), the Wi-Fi mode left when
 // neither the station nor the AP runs, and the fixed startupPortal name the discovery asks first and the
 // startupPortal tile description.  Inline data, no code
 // of its own.  Another product supplies this header under
@@ -26,7 +26,7 @@ inline constexpr wifi_mode_t kWifiModeUnused = WIFI_OFF;
 inline constexpr std::size_t kApSecretBytes = 1;
 
 // Text the AP passphrase is made from.  openClu: always empty, so the configuration AP is open (op. 2026-11-02); it
-// stays on only until the panel is set up (admin_set()).
+// stays on only until openClu is set up (admin_set()).
 inline const char *ap_secret(const settings::Settings &)
 {
   return "";

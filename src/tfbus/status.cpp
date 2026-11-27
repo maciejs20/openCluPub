@@ -39,6 +39,8 @@ std::atomic<bool> s_guard_reset{false};
 // Latest guard and UART state for reset_guard() and fault() without a copy.
 std::atomic<bool> s_tripped{false};
 std::atomic<uint8_t> s_uart{static_cast<uint8_t>(status::UartState::Starting)};
+// Anomaly bits of the last published snapshot (fault model input).  Writer: tfbus task; readers: any.  SRAM.
+std::atomic<uint16_t> s_anomalies{0};
 // Why no snapshot was ever published (status::StartError; Z-864, audit A6-02): set once, first cause wins.  SRAM.
 std::atomic<uint8_t> s_start_error{static_cast<uint8_t>(status::StartError::None)};
 
@@ -123,6 +125,7 @@ void publish(const status::Snapshot &s)
   s_seq.store(next, std::memory_order_release);
   s_tripped.store(s.tripped, std::memory_order_relaxed);
   s_uart.store(static_cast<uint8_t>(s.uart), std::memory_order_relaxed);
+  s_anomalies.store(status::anomalies(s, limits()), std::memory_order_relaxed);
 }
 
 // First cause wins (compare-exchange on the SRAM atomic).
@@ -226,6 +229,56 @@ const char *fault()
     }
   }
   return nullptr;
+}
+
+// See tfbus/tfbus.h: the bits stored by the last publish (anomalies() is pure on the snapshot, so they equal the bits
+// of /api/status without copying the snapshot onto the caller's stack).
+std::uint16_t anomaly_bits()
+{
+  return s_anomalies.load(std::memory_order_relaxed);
+}
+
+// See tfbus/tfbus.h.
+bool not_started()
+{
+  const status::StartError e = start_error();
+  return e != status::StartError::None && e != status::StartError::StatusNoMemory;
+}
+
+// See tfbus/tfbus.h.
+bool status_no_memory()
+{
+  return start_error() == status::StartError::StatusNoMemory;
+}
+
+// See tfbus/tfbus.h: the kind of the fault() reason, checked in the same order.
+faults::TfbusFault fault_kind()
+{
+  if (start_error() != status::StartError::None)
+  {
+    return faults::TfbusFault::NotStarted;
+  }
+  const uint8_t uart = s_uart.load(std::memory_order_relaxed);
+  if (uart == static_cast<uint8_t>(status::UartState::Failed))
+  {
+    return faults::TfbusFault::UartFailed;
+  }
+  if (uart == static_cast<uint8_t>(status::UartState::NoMemory))
+  {
+    return faults::TfbusFault::NoMemory;
+  }
+  if (s_tripped.load(std::memory_order_relaxed))
+  {
+    return faults::TfbusFault::GuardTripped;
+  }
+  if constexpr (internal::kModels.smartpanel && board::kFeatures.smartpanel)
+  {
+    if (sp_host::screen_no_snapshot(static_cast<uint32_t>(esp_timer_get_time() / uptime::kUsPerMs)))
+    {
+      return faults::TfbusFault::ScreenNoSnapshot;
+    }
+  }
+  return faults::TfbusFault::None;
 }
 
 } // namespace tfbus

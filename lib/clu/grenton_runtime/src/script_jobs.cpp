@@ -20,6 +20,8 @@
 #include <span>
 #include <type_traits>
 
+#include "ms_clock.h"
+
 namespace grenton::runtime
 {
 namespace
@@ -697,7 +699,7 @@ bool Vm::job_due(int index, std::uint32_t now_ms) const
   {
     return false;
   }
-  const bool waiting = static_cast<std::int32_t>(now_ms - job.ready_at) < 0;
+  const bool waiting = !ms_clock::reached(now_ms, job.ready_at);
   if (job.park == 2 && waiting)
   {
     return false;
@@ -1023,7 +1025,7 @@ void Vm::restart_pace()
   pace_last_ = clock_ms_ != nullptr ? clock_ms_() : (now_ms_ != nullptr ? now_ms_() : 0);
 }
 
-// Module objects of the last load whose module is not on the panel's module list.
+// Module objects of the last load whose module is not on openClu's module list.
 int Vm::missing_modules() const
 {
   return missing_modules_;
@@ -1252,7 +1254,7 @@ bool ask_module(lua_State *state, std::uint32_t sn, std::uint32_t hw)
   return vm->module_known_(sn, hw, vm->module_ud_);
 }
 
-// Counts one module object of the running load whose module is not on the panel's module list.
+// Counts one module object of the running load whose module is not on openClu's module list.
 void note_missing_module(lua_State *state)
 {
   if (Vm *vm = vm_of(state))

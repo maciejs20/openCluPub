@@ -2,8 +2,9 @@
 
 // Purpose: the feature tables of the module element classes as the CLU has them, shared by both engines (the Lua
 // adapters of modules_objects register them as class tables, the static engine of src/grenton/lite/ sizes and types
-// its feature cells from them): the OM interface XML features (lib/clu/clu_xml_tables) plus the hidden class
-// features of the CLU property tables that the XML lacks.  Data only (constexpr, in flash); any task.
+// its feature cells from them): the OM interface XML features (lib/clu/clu_xml_tables; the native test
+// test_feature_tables compares every copied row with it) plus the hidden class features of the CLU property tables
+// that the XML lacks.  Data only (constexpr, in flash); any task.
 
 #include "module_2_0_ANALOG_DIN_fv01_02.h"
 #include "module_2_0_DIGITAL_INPUT_MINI_FM_fv01_02.h"
@@ -66,6 +67,20 @@ inline constexpr grenton::gen::XmlFeature kAinFeatures[] = {
 };
 inline constexpr std::size_t kAinFeatureCount = sizeof kAinFeatures / sizeof kAinFeatures[0];
 static_assert(xml_ana::kFw0Obj1FeaturesCount == 7, "AnalogIN XML table changed: update kAinFeatures");
+
+// ANALOG_DIN AnalogOUT (class 13): XML kFw0Obj0Features plus the hidden 6 StatisticState, 7 Load.
+inline constexpr grenton::gen::XmlFeature kAoutFeatures[] = {
+    {0, "Value", "num", "V", "0-10", true, true},
+    {1, "ScaledValue", "num", "-", "0-100000", true, false},
+    {2, "Scale", "num", "-", "0-10000", true, true},
+    {3, "Ramp", "num", "ms", "0-15000", true, true},
+    {4, "MinValue", "num", "V", "0-10", true, true},
+    {5, "MaxValue", "num", "V", "0-10", true, true},
+    {6, "StatisticState", "num", "number", nullptr, true, true},
+    {7, "Load", "num", "W", nullptr, true, true},
+};
+inline constexpr std::size_t kAoutFeatureCount = sizeof kAoutFeatures / sizeof kAoutFeatures[0];
+static_assert(xml_ana::kFw0Obj0FeaturesCount == 6, "AnalogOUT XML table changed: update kAoutFeatures");
 
 // IO_MODULE_DIN_8 PowerSupplyVoltage (class 12): XML kFw0Obj2Features plus 2 Scale, 4 RawValue, 7 StatisticState,
 // 8 Load.

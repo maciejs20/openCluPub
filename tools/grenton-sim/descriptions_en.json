@@ -1,4 +1,35 @@
 {
+  "clu_GATE_ALARM_ft00000002_fv00000578_ht00000012_hv00000002": {
+    "kEvents": {
+      "OnInit": "Fires once after the gateway has started"
+    },
+    "kFeatures": {
+      "ClientReportInterval": "Period of feature change reports",
+      "CloudConnection": "Current state of the cloud link",
+      "Date": "Current calendar date",
+      "FirmwareVersion": "Gateway firmware version string",
+      "LocalTime": "Current local time as a timestamp",
+      "NTPTimeout": "How long to wait for the time server",
+      "OverloadDetection": "Whether processor overload lights the red LED",
+      "PrimaryDNS": "First DNS server",
+      "ResetReason": "Why the gateway started last time",
+      "SecondaryDNS": "Second DNS server",
+      "TelnetLogLevel": "Detail level of the telnet log",
+      "Time": "Current time of day",
+      "TimeZone": "Time zone number from a fixed list",
+      "UnixTime": "Seconds since 1970 in UTC",
+      "Uptime": "Seconds since the last start",
+      "UseCloud": "Whether to connect to the vendor cloud",
+      "UseNTP": "Whether the clock follows a time server"
+    },
+    "kMethods": {
+      "SetClientReportInterval": "Changes the report period",
+      "SetDateTime": "Sets the clock from a local timestamp",
+      "SetPrimaryDNS": "Changes the first DNS server",
+      "SetSecondaryDNS": "Changes the second DNS server",
+      "SetTelnetLogLevel": "Changes the telnet log level"
+    }
+  },
   "clu_GATE_MODBUS_ft00000001_fv00000578_ht00000012_hv00000002": {
     "kEvents": {
       "OnInit": "Fires once after the gateway has started"
@@ -468,6 +499,67 @@
       "Stop": "Stops counting"
     }
   },
+  "object_jablotron_device_v1": {
+    "kFeatures": {
+      "Value": "Device state reported by the panel",
+      "Nr": "Number of the device in the panel"
+    },
+    "kMethods": {
+      "SetNr": "Chooses another device"
+    },
+    "kEvents": {
+      "OnChange": "Value has changed",
+      "OnSwitchOn": "Value went from 0 to 1",
+      "OnSwitchOff": "Value went from 1 to 0"
+    }
+  },
+  "object_jablotron_output_v1": {
+    "kFeatures": {
+      "State": "Output state reported by the panel",
+      "Nr": "Number of the output in the panel",
+      "AccessCode": "Code for the output, * uses the default code"
+    },
+    "kMethods": {
+      "SetNr": "Chooses another output",
+      "SetAccessCode": "Changes the code",
+      "SwitchOn": "Asks the panel to turn the output on",
+      "SwitchOff": "Asks the panel to turn the output off"
+    },
+    "kEvents": {
+      "OnChange": "Value has changed",
+      "OnSwitchOn": "Value went from 0 to 1",
+      "OnSwitchOff": "Value went from 1 to 0"
+    }
+  },
+  "object_jablotron_section_v1": {
+    "kFeatures": {
+      "State": "Section state reported by the panel",
+      "Nr": "Number of the section in the panel",
+      "AccessCode": "Code for the section, * uses the default code"
+    },
+    "kMethods": {
+      "SetNr": "Chooses another section",
+      "SetAccessCode": "Changes the code",
+      "Arm": "Asks the panel to arm the section",
+      "ArmPartially": "Asks the panel to arm the section partly",
+      "Disarm": "Asks the panel to disarm the section"
+    },
+    "kEvents": {
+      "OnStateChange": "Section state has changed",
+      "OnArm": "Section became armed",
+      "OnDisarm": "Section became disarmed"
+    }
+  },
+  "object_jablotron_v1": {
+    "kFeatures": {
+      "AdminCode": "Code used when an object has none of its own",
+      "UpdatePeriod": "Period of state polling"
+    },
+    "kMethods": {
+      "SetAdminCode": "Changes the default code",
+      "SetUpdatePeriod": "Changes the polling period"
+    }
+  },
   "object_modbus_client_v1": {
     "kEvents": {
       "OnError": "Transfer failed",
@@ -887,6 +979,81 @@
       "SetInterval": "Changes the minimum gap",
       "SetMessage": "Appends text to the pending body",
       "SetTitle": "Appends text to the pending title"
+    }
+  },
+  "object_satel_input_v1": {
+    "kFeatures": {
+      "Value": "Input state: 1 active, 0 idle, -1 unknown",
+      "Nr": "Number of the input in the panel"
+    },
+    "kMethods": {
+      "SetNr": "Chooses another input"
+    },
+    "kEvents": {
+      "OnChange": "Value has changed",
+      "OnSwitchOn": "Value went from 0 to 1",
+      "OnSwitchOff": "Value went from 1 to 0"
+    }
+  },
+  "object_satel_output_v1": {
+    "kFeatures": {
+      "Value": "Output state: 1 on, 0 off, -1 unknown",
+      "Nr": "Number of the output in the panel",
+      "UserPassword": "Code for switching, _ uses the default code"
+    },
+    "kMethods": {
+      "SetNr": "Chooses another output",
+      "SetUserPassword": "Changes the code",
+      "SwitchOn": "Asks the panel to turn the output on",
+      "SwitchOff": "Asks the panel to turn the output off"
+    },
+    "kEvents": {
+      "OnChange": "Value has changed",
+      "OnSwitchOn": "Value went from 0 to 1",
+      "OnSwitchOff": "Value went from 1 to 0"
+    }
+  },
+  "object_satel_v1": {
+    "kFeatures": {
+      "State": "Link to the alarm panel: 0 down, 1 up",
+      "LastError": "Code of the most recent link error",
+      "IP": "Address of the alarm panel",
+      "Port": "TCP port of the alarm panel",
+      "AdminPassword": "Code used when an object has none of its own",
+      "UpdateTime": "Period of state polling",
+      "EncryptionEnabled": "Whether the link is encrypted",
+      "EncryptionKey": "Key of the encrypted link"
+    },
+    "kMethods": {
+      "SetUpdateTime": "Changes the polling period",
+      "SetIP": "Changes the panel address",
+      "SetPort": "Changes the panel port",
+      "SetAdminPassword": "Changes the default code",
+      "SetEncryptionEnabled": "Turns link encryption on or off",
+      "SetEncryptionKey": "Changes the link key"
+    },
+    "kEvents": {
+      "OnConnected": "Link to the panel came up",
+      "OnDisconnected": "Link to the panel went down",
+      "OnError": "A new link error was reported"
+    }
+  },
+  "object_satel_zone_v1": {
+    "kFeatures": {
+      "Value": "Zone state: 1 armed, 0 disarmed, -1 unknown",
+      "Nr": "Number of the zone in the panel",
+      "UserPassword": "Code for arming, _ uses the default code"
+    },
+    "kMethods": {
+      "SetNr": "Chooses another zone",
+      "SetUserPassword": "Changes the code",
+      "ArmZone": "Asks the panel to arm the zone",
+      "DisarmZone": "Asks the panel to disarm the zone"
+    },
+    "kEvents": {
+      "OnChange": "Zone state has changed",
+      "OnArm": "Zone became armed",
+      "OnDisarm": "Zone became disarmed"
     }
   },
   "object_scheduler_v1": {

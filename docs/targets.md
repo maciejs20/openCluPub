@@ -23,7 +23,9 @@ Rodzaj obrazu wynika z pola `Firmware` wariantu płytki:
 
 - **pełny** (`full`) – emulacja CLU ze skryptami Lua,
 - **LITE** (`lite`) – emulacja CLU z silnikiem statycznym zamiast Lua,
-- **moduł TF-Bus** (`tfbus`) – płytka jest jednym modułem na magistrali TF-Bus prawdziwego CLU.
+- **moduł TF-Bus** (`tfbus`) – płytka jest jednym modułem na magistrali TF-Bus prawdziwego CLU,
+- **bramka alarmowa** (`gatealarm`, od 1.20.0) – emulacja CLU_GATE_ALARM ze skryptami Lua, bez modułów TF-Bus
+  ([gate-alarm/alarm.md](gate-alarm/alarm.md)).
 
 Rozmiar obrazu to plik `firmware.bin` wersji 1.9.0. Zajętość liczona jest względem jednego slotu aplikacji.
 
@@ -31,10 +33,13 @@ Rozmiar obrazu to plik `firmware.bin` wersji 1.9.0. Zajętość liczona jest wzg
 |---|---|---|---|---|---|---|---|---|
 | `waveshare-s3-lcd43-n16r8` (domyślne; także `-ota`, `-test`) | pełny | Waveshare ESP32-S3-Touch-LCD-4.3 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota_assets.csv` | 3 217 609 B | 61,4 % z 5 MB |
 | `esp32s3-devkit-n16r8` | pełny | ESP32-S3-DevKitC-1 N16R8 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 656 213 B | 50,7 % z 5 MB |
+| `esp32s3-devkit-n16r8-gatealarm` | bramka alarmowa | ESP32-S3-DevKitC-1 N16R8 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 141 221 B (1.20.0) | 40,8 % z 5 MB |
 | `waveshare-s3-rs485can-n16r8` (także `-ota`) | pełny | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 662 429 B | 50,8 % z 5 MB |
+| `waveshare-s3-rs485can-n16r8-gatealarm` | bramka alarmowa | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 147 221 B (1.20.0) | 41,0 % z 5 MB |
 | `waveshare-s3-rs485can-n16r8-tfbus` | moduł TF-Bus | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 1 566 345 B | 29,9 % z 5 MB |
-| `kc868-a2v3-n16r8` (także `-ota`) | pełny | Kincony KC868-A2v3 | ESP32-S3-WROOM-1 N16R8 | 16 MB / 8 MB | Ethernet W5500 (SPI), DHCP, bez Wi-Fi | `16mb_ota.csv` | 2 417 121 B | 46,1 % z 5 MB |
-| `kc868a8-n4` | LITE | Kincony KC868-A8 V1.4 | ESP32-WROOM-32 | 4 MB / brak | Ethernet LAN8720 (RMII), DHCP, bez Wi-Fi | `4mb_ota.csv` | 1 736 094 B | 88,3 % z 1 920 KB |
+| `kc868-a2v3-n16r8` (także `-ota`) | pełny | Kincony KC868-A2v3 | ESP32-S3-WROOM-1 N16R8 | 16 MB / 8 MB | Ethernet W5500 (SPI), DHCP, bez Wi-Fi | `16mb_ota.csv` | 2 441 833 B | 46,6 % z 5 MB |
+| `kc868-a2v3-n16r8-gatealarm` | bramka alarmowa | Kincony KC868-A2v3 | ESP32-S3-WROOM-1 N16R8 | 16 MB / 8 MB | Ethernet W5500 (SPI), DHCP, bez Wi-Fi | `16mb_ota.csv` | 1 811 209 B (1.20.0) | 34,5 % z 5 MB |
+| `kc868a8-n4` | LITE | Kincony KC868-A8 V1.4 | ESP32-WROOM-32 | 4 MB / brak | Ethernet LAN8720 (RMII), DHCP, bez Wi-Fi | `4mb_ota.csv` | 1 754 750 B | 89,3 % z 1 920 KB |
 
 Uwagi do tabeli:
 
@@ -47,7 +52,7 @@ Uwagi do tabeli:
 - Każdy cel ma aktualizację przez sieć (OTA). Środowiska `-ota` i `-test` nie są budowane przez `build_all.sh`.
 - Poza tabelą są środowiska `native` i `native_cov` do testów na komputerze.
 
-Obrazy trafiają wyłącznie do `bin/<lite|full|tfbus>/<env>/<wersja>/`.
+Obrazy trafiają wyłącznie do `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/`.
 
 ## 2. Funkcje i limity płytek
 
@@ -116,6 +121,16 @@ każdy wolny pin, razem z przekaźnikami na GPIO39/40. Po przekroczeniu limitu s
 `mqtt`, `mqtt_tls`, `onewire`, `rs485`, `modbus`, `i2c_expander` i `adc_value`. Nie jest wkompilowany żaden typ
 modułu CLU. Limity różnią się od obrazu pełnego: sterta Lua 0, korutyny 0, kanały Modbus 0, treść
 `POST /api/config` najwyżej 24 KB.
+
+**Obraz bramki alarmowej** (`-gatealarm`, od 1.20.0; DevKitC, RS485-CAN, KC868-A2v3). Object Manager widzi
+CLU_GATE_ALARM: skrypty Lua, funkcje użytkownika, GATE Timer, obiekty Satel i atrapy Jablotron. Włączone są
+`clu`, `lua`, `psram`, `gate_alarm`, `ws_push` oraz sieć, zegar RTC, konsola USB i ekran serwisowy jak w obrazie
+pełnym tej płytki. Wyłączone są `mqtt`, `mqtt_tls`, `onewire`, `rs485`, `modbus`, `i2c_expander`, `adc_value`,
+`smartpanel` i `display`; nie jest wkompilowany żaden typ modułu ani klasy CLU_ZWAVE_2. MQTT włączy następny etap,
+do tego czasu obiekty Satel pokazują brak połączenia. Limity różnią się od obrazu pełnego: moduły TF-Bus 0, czujniki
+1-Wire 1 / 1 (rozmiar tablicy korekty w kopii ustawień), kanały Modbus 0, treść `POST /api/config` najwyżej 24 KB.
+Rozmiary bramki (`kGateAlarm`): 128 urządzeń, 32 strefy, 56 scen, 16 nieaktualnych tematów, nazwy do 96 B,
+kolejka 16 poleceń.
 
 **Stosy zadań** (`kStacks` w specyfikacji płytki). Funkcja `validate_stacks()` sprawdza, że każdy stos ma co
 najmniej 3 KB, że rezerwa stosu C dla Lua mieści się poniżej stosu zadania `clu` i że stosy w PSRAM są tylko
@@ -478,12 +493,13 @@ Kompilacja jest sprawdzona na Linuksie. Wgrywać można z każdego komputera, kt
 | wszystkie cele | `bash platform/scripts/build/build_all.sh` |
 | jeden cel | `pio run -e <env>`, np. `pio run -e esp32s3-devkit-n16r8` |
 
-- Obrazy trafiają do `bin/<lite|full|tfbus>/<env>/<wersja>/`, np. `bin/full/waveshare-s3-lcd43-n16r8/1.9.0/`
+- Obrazy trafiają do `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/`, np. `bin/full/waveshare-s3-lcd43-n16r8/1.9.0/`
   albo `bin/lite/kc868a8-n4/1.9.0/`. Zestaw zawiera `firmware.bin`, bootloader, tablicę partycji, `assets.bin`
-  (na płytkach z grafiką), `target.json`, `FLASH_USB.txt` i `firmware.elf`.
-- Podkatalog `lite`, `full` albo `tfbus` wynika z pola `Firmware` wariantu w specyfikacji płytki. Numer wersji
+  (na płytkach z grafiką), `flash_args`, `upload.sh` (`./upload.sh --port <port>` wgrywa zestaw przez USB),
+  `target.json`, `FLASH_USB.txt` i `firmware.elf`.
+- Podkatalog `lite`, `full`, `tfbus` albo `gatealarm` wynika z pola `Firmware` wariantu w specyfikacji płytki. Numer wersji
   to pierwszy nagłówek w `CHANGELOG.md`. Układ katalogów wyznacza `platform/scripts/build/bin_layout.py`.
-- `build_all.sh` buduje siedem celów z tabeli (bez `-ota` i `-test`). Dla każdego wypisuje jedną linię: wynik,
+- `build_all.sh` buduje dziewięć celów z tabeli (bez `-ota` i `-test`). Dla każdego wypisuje jedną linię: wynik,
   zajętość RAM i flash oraz kontrolę ramek stosu.
 - Ponowna kompilacja tej samej wersji nadpisuje tylko jej katalog. Inne wersje zostają.
 - Dowiązanie `bin/<rodzaj>/<env>/current` i plik `CURRENT.txt` wskazują najwyższą obecną wersję, więc

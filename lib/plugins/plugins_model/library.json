@@ -4,9 +4,12 @@
   "description": "Board types and the binding logic of the plugins (no hardware). Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "dependencies": {
     "board_spec": "*",
-    "din_module_filter": "*"
+    "din_module_filter": "*",
+    "core_ms_clock": "*"
   },
   "build": {
-    "srcFilter": ["+<*>"]
+    "srcFilter": [
+      "+<*>"
+    ]
   }
 }

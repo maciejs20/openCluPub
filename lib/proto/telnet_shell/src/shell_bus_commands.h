@@ -5,7 +5,7 @@
 // `reset_tfbus` (Shell_forceReset dump:462066), `zwls` (Shell_zwave_list dump:462351), `zw_suc`, `zw_replicate`,
 // `zw_replicate_stop` (dump:462399..462514), `zwrm` (Shell_zwave_remove dump:462696), `zw_route`
 // (Shell_zwave_set_route dump:462562), `zws` (Shell_zwave_send dump:462940) and `restore_nvm` (Shell_restore_nvm
-// dump:463279).  The panel has no TF-Bus line and no Z-Wave controller: the TF-Bus commands print the CLU texts and
+// dump:463279).  openClu has no TF-Bus line and no Z-Wave controller: the TF-Bus commands print the CLU texts and
 // act on the emulated modules (operator 2026-10-16: `tfbus_ver` prints their versions, `force_ask` and `reset_tfbus`
 // reach them by the CLU local address, `update` plays the update dialogue of a:\TFBUS_UPDATE.FW); the Z-Wave
 // commands answer like a controller without nodes (out of scope, D-22).  Single-threaded: the task that owns the

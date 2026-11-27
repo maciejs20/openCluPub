@@ -19,6 +19,8 @@
 #include "bsp/board.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
+#include "plugins/host/host_internal.h"
+#include "plugins/host/json_file.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
 
@@ -52,32 +54,11 @@ static_assert(modbus_model::config_text_max(kLimits, std::char_traits<char>::len
 BoardConfigState read_file(modbus_model::Config &out)
 {
   modbus_model::config_defaults(out);
-  if (!core_fs::is_mounted())
-  {
-    return BoardConfigState::NoFiles;
-  }
-  if (!core_fs::present(kModbusConfigPath))
-  {
-    return BoardConfigState::Missing;
-  }
-  File file = LittleFS.open(kModbusConfigPath, "r");
-  if (!file)
-  {
-    LOGE(kTag, "%s: open failed", kModbusConfigPath);
-    return BoardConfigState::ReadError;
-  }
   JsonDocument doc(psram::json());
-  const DeserializationError err = deserializeJson(doc, file);
-  file.close();
-  if (err == DeserializationError::NoMemory)
+  const BoardConfigState read = load_json_file(kModbusConfigPath, doc, kTag, "no channels");
+  if (read != BoardConfigState::Loaded)
   {
-    LOGE(kTag, "%s: no memory to parse", kModbusConfigPath);
-    return BoardConfigState::ReadError;
-  }
-  if (err)
-  {
-    LOGW(kTag, "%s: not JSON (%s), no channels", kModbusConfigPath, err.c_str());
-    return BoardConfigState::Invalid;
+    return read;
   }
   const modbus_model::ConfigResult r =
       modbus_model::parse_config(doc.as<JsonVariantConst>(), board::kSpec.id, kLimits, out);
@@ -110,6 +91,7 @@ BoardConfigState load_config()
   if (mem == nullptr)
   {
     LOGE(kTag, "config copy alloc failed: the web page shows no channels, saves are refused");
+    host::note_start_fault(StartFault::ModbusCopyNoMemory);
     s_state.store(static_cast<uint8_t>(BoardConfigState::ReadError), std::memory_order_release);
     return BoardConfigState::ReadError;
   }

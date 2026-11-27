@@ -75,10 +75,13 @@ function applyModuleValues() {
     const port = portOfCell(el.dataset.sn, pos);
     if (port) showPortValue(el, port, valueOf(el.dataset.sn, pos));
   });
-  setText('mod-live', modValuesError ||
-    `Stan portów odświeżany co ${MODULE_VALUES_PERIOD_MS / 1000} s, gdy ta strona jest otwarta.`);
+  // Only a read failure is shown (op. 2026-11-26: no line about the refresh period).
+  setText('mod-live', modValuesError);
   const live = $('#mod-live');
-  if (live) live.classList.toggle('warn', !!modValuesError);
+  if (live) {
+    live.classList.toggle('warn', !!modValuesError);
+    live.hidden = !modValuesError;
+  }
 }
 
 // Map SN -> values of a GET /api/clu/ports answer.
@@ -97,8 +100,8 @@ async function pollModuleValues() {
     modValues = null;
     return;
   }
-  // The GATE identity has no TF-Bus modules: nothing to read.
-  if (modValuesBusy || isGate(lastStatus)) return;
+  // The GATE identities have no TF-Bus modules: nothing to read.
+  if (modValuesBusy || isGate(lastStatus) || isGateAlarm(lastStatus)) return;
   modValuesBusy = true;
   try {
     modValues = valuesBySn(await api('/api/clu/ports'));

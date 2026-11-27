@@ -1,0 +1,15 @@
+{
+  "name": "clu_gate_alarm_objects",
+  "version": "0.1.0",
+  "description": "Object classes of the CLU_GATE_ALARM identity (docs/gate-alarm/alarm.md): Satel, SatelZone, SatelInput and SatelOutput fed through an injected alarm port, the Jablotron stubs, and the GATE ALARM registration list (GATE ALARM CLU object and GATE Timer from gate_objects first). Thread safety: not thread-safe, module state; grenton task only.",
+  "dependencies": {
+    "gate_objects": "*",
+    "grenton_runtime": "*",
+    "value_events": "*",
+    "clu_xml_tables": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

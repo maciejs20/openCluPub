@@ -205,7 +205,7 @@ void test_date_formatting()
   std::string_view sv = g_queue.front();
   TEST_ASSERT_EQUAL_STRING("2026-10-09 07:05:03 [INFO] abc\n", std::string(sv).c_str());
 
-  // The CLU prints the date of its clock also when it was never set; the panel without a readable clock prints
+  // The CLU prints the date of its clock also when it was never set; openClu without a readable clock prints
   // the date of time 0.
   g_queue.clear();
   s_local_time_ok = false;

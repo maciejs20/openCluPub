@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "description": "SmartPanel UI logic: touch classification, button number resolution, LED color resolution, and 1-bit to RGB565 3x framebuffer scaling. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "dependencies": {
-    "smart_panel_snap": "*",
+    "smartpanel_snap": "*",
     "smartpanel_panel": "*",
     "smartpanel_skins": "*",
-    "smartpanel_oled": "*"
+    "smartpanel_oled": "*",
+    "core_ms_clock": "*"
   },
   "build": {
     "srcDir": "src",

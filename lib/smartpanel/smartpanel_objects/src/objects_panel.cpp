@@ -82,6 +82,7 @@
 
 // PANEL_PAGE event raise helpers (OnPageOpen/Close/Draw).
 #include "objects_page.h"
+#include "ms_clock.h"
 
 namespace smartpanel
 {
@@ -785,11 +786,11 @@ static void handle_set_prev_page(lua_State *state, int slot, PanelSlot * /*ps*/)
   do_page_change(state, slot, static_cast<int>(cur), prv);
 }
 
-// Draw (29): trigger OnDraw on the current page – only when display is on
-// and PageType is 3 (manual 5.8, l. 791, l. 985).
-static void handle_draw(lua_State *state, int slot, PanelSlot *ps)
+// Raises OnDraw on the module's current page and arms the FreeDraw timeout when that page is
+// PageType 3 (manual 5.8, l. 791, l. 985); a page number outside the panel's pages does nothing.
+// Shared by Draw (29) and the DisplayOn path. Caller: the Lua task.
+static void draw_current_freedraw_page(lua_State *state, int slot, PanelSlot *ps)
 {
-  if (ps == nullptr || !ps->display_on) { return; }
   const std::int64_t cur = module_page(state, slot);
   int page_slots[kPanelPageCount];
   const int count = grenton::runtime::collect_class_slots(state, kClassPanelPage,
@@ -805,6 +806,14 @@ static void handle_draw(lua_State *state, int slot, PanelSlot *ps)
       start_freedraw_timeout(ps);
     }
   }
+}
+
+// Draw (29): trigger OnDraw on the current page – only when display is on
+// and PageType is 3 (manual 5.8, l. 791, l. 985).
+static void handle_draw(lua_State *state, int slot, PanelSlot *ps)
+{
+  if (ps == nullptr || !ps->display_on) { return; }
+  draw_current_freedraw_page(state, slot, ps);
 }
 
 // StartCleaningMode (31): s = (uint8)d2iz(luaL_checknumber(3)) seconds (IMG 0xae835); the module replaces a running
@@ -1051,7 +1060,7 @@ void tick_panel_hint(int panel_slot, std::uint32_t now_ms)
   if (ps == nullptr || ps->hint_kind == PanelHintKind::None) { return; }
   if (ps->hint_end_ms == 0u) { return; } // no expiry set (no duration registered)
   // Expired when now_ms has passed hint_end_ms (handles 32-bit wrap).
-  if (static_cast<std::int32_t>(now_ms - ps->hint_end_ms) >= 0)
+  if (ms_clock::reached(now_ms, ps->hint_end_ms))
   {
     ps->hint_kind   = PanelHintKind::None;
     ps->hint_end_ms = 0u;
@@ -1093,21 +1102,7 @@ void tick_panel_display(lua_State *state, int panel_slot, bool lcd_on)
     grenton::runtime::raise_event(state, panel_slot, evt::DisplayOn);
     // Manual l. 791: OnDraw "after entering the given page or when calling the Draw
     // method and wake up ... Generation only in freedraw mode"
-    const std::int64_t cur = module_page(state, panel_slot);
-    int page_slots[kPanelPageCount];
-    const int count = grenton::runtime::collect_class_slots(state, kClassPanelPage,
-                                                            page_slots, kPanelPageCount);
-    const int pidx = static_cast<int>(cur) - 1;
-    if (pidx >= 0 && pidx < count)
-    {
-      std::int64_t ptype = 0;
-      grenton::runtime::read_int_feature(state, page_slots[pidx], kPageFeatPageType, ptype);
-      if (ptype == 3)
-      {
-        raise_page_draw(state, page_slots[pidx]);
-        start_freedraw_timeout(ps);
-      }
-    }
+    draw_current_freedraw_page(state, panel_slot, ps);
   }
   else
   {
@@ -1123,7 +1118,7 @@ void tick_panel_freedraw_timeout(int panel_slot, std::uint32_t now_ms)
 {
   PanelSlot *ps = get_panel_slot(panel_slot);
   if (ps == nullptr || !ps->freedraw_timeout_armed) { return; }
-  if (static_cast<std::int32_t>(now_ms - ps->freedraw_timeout_end_ms) >= 0)
+  if (ms_clock::reached(now_ms, ps->freedraw_timeout_end_ms))
   {
     ps->freedraw_timeout_armed = false;
     ps->freedraw_timeout       = true;

@@ -12,6 +12,7 @@
     "value_events": "*",
     "clu_engine_core": "*",
     "clu_xml_tables": "*",
-    "clu_number": "*"
+    "clu_number": "*",
+    "core_ms_clock": "*"
   }
 }

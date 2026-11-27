@@ -23,6 +23,7 @@
 #include "socket_budget.h"
 #include "telnet_log.h"
 #include "telnet_nvt.h"
+#include "ms_clock.h"
 
 namespace grenton::internal
 {
@@ -237,7 +238,7 @@ void update_listener(std::uint32_t now, bool logging_on)
   {
     return;
   }
-  if (s_listen_failed && static_cast<std::int32_t>(now - s_listen_retry_at) < 0)
+  if (s_listen_failed && !ms_clock::reached(now, s_listen_retry_at))
   {
     return;
   }

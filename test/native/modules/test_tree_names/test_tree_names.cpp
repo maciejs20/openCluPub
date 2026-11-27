@@ -327,7 +327,7 @@ void test_vm_element_at_lists_module_elements()
   TEST_ASSERT_FALSE(vm.element_at(-1, class_id, sn, number, symbol));
 }
 
-// Every object of a loaded om.lua with its class, address and symbol: the panel CLU (line from
+// Every object of a loaded om.lua with its class, address and symbol: the openClu CLU (line from
 // docs/non-free/grentonProjekt/test.omp) and a remote CLU line in the form of a project with two CLUs
 // (synthetic CLU220000001 at 10.77.12.100).
 void test_vm_object_at_lists_clus()

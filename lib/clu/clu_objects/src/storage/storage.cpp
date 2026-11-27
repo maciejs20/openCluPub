@@ -198,7 +198,7 @@ void report_overflow(lua_State *state, bool overflow)
 }
 
 // lStorage_handlePollingTickEvent / FUN_000c8e1c: one poll round of the shared store over the Lua globals.  The CLU
-// never polls again once the group index reaches count / 25 for an exact multiple of 25 (hypothesis); the panel
+// never polls again once the group index reaches count / 25 for an exact multiple of 25 (hypothesis); openClu
 // wraps to the first group instead (operator NEW-3 2026-10-14, A-entry).
 void poll(lua_State *state)
 {

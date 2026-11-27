@@ -5,8 +5,8 @@
 // its mode in the pending change (D4): „Zapisz” writes PUT /api/plugins/config?id=esp32 first, then PUT
 // /api/clu/devices with "rev" (409 when the list changed in between); a failed second write leaves the pin
 // configured but unbound, the save bar shows it and keeps the change.  The save bar says the changes in words.  Ports
-// are named as in Object Manager (D3); the supply voltage is a fact of the module line, not a port row.  Type, name
-// and serial number are behind „Edytuj nazwę i numer” (a fixed module has none).  A hub module
+// are named as in Object Manager (D3); the supply voltage is not shown (a fixed value, op. 2026-11-26).  Type, name
+// and serial number are behind „Edytuj nazwę i numer” on the header bar (a fixed module has none).  A hub module
 // (DIGITAL_INPUT_MINI_FM, ANALOG_DIN) has one line
 // „Termometry: n z 20 · … · Termometry →” to „Źródła”, where thermometers are bound (D2,
 // onewire.js); only a
@@ -469,25 +469,27 @@ function moduleMeta(mod) {
   return `SN ${mod.sn || '–'}`;
 }
 
-// Fact line at the top of an unfolded module row: „stały – nie można go usunąć ani zmienić numeru” for a
-// board module and „zasilanie 24,0 V” (the live supply voltage, modvalues.js) for a type with a voltage port;
-// null when the module has neither.
+// Fact line at the top of an unfolded module row: „Moduł wbudowany, bez możliwości modyfikacji.” for a board
+// module, null for any other (op. 2026-11-26: the supply voltage is a fixed value and is not shown on the page; the
+// value reported to Object Manager is unchanged).
 function moduleFacts(mod) {
-  const parts = [];
-  if (isFixedModule(mod)) parts.push(h('span', { text: 'stały – nie można go usunąć ani zmienić numeru' }));
-  const all = typePorts(mod.type);
-  const supply = all.find(p => p.value === 'voltage');
-  if (supply) {
-    parts.push(h('span', { class: 'mfact-supply' }, 'zasilanie ', portValueCell(mod.sn, all.indexOf(supply), supply)));
-  }
-  // A fixed module has no fields to edit; the locked overview draws this line without the action too.
-  if (!isFixedModule(mod) && !modulesLocked()) {
-    const open = modulesEditing.has(moduleKey(mod));
-    // The whole part is login-only: its separator (.mfacts span + span) must not stay behind in the read-only view.
-    parts.push(h('span', { class: 'needs-auth' }, h('button', { type: 'button', class: 'link',
-      text: 'Edytuj nazwę i numer', 'aria-expanded': String(open), onclick: () => toggleModuleEdit(mod) })));
-  }
-  return parts.length ? h('p', { class: 'mfacts' }, parts) : null;
+  if (!isFixedModule(mod)) return null;
+  return h('p', { class: 'mfacts', text: 'Moduł wbudowany, bez możliwości modyfikacji.' });
+}
+
+// „Edytuj nazwę i numer” on the header bar of a user module (op. 2026-11-26), login only; null for a fixed module
+// or a locked set.  The click opens or closes the fields and never folds the row.
+function moduleEditButton(mod) {
+  if (isFixedModule(mod) || modulesLocked()) return null;
+  const open = modulesEditing.has(moduleKey(mod));
+  return h('button', { type: 'button', class: 'link needs-auth medit-btn', text: 'Edytuj nazwę i numer',
+    'aria-expanded': String(open), onclick: e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const row = e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest('details') : null;
+      if (row && !open) row.open = true;
+      toggleModuleEdit(mod);
+    } });
 }
 
 // Opens or closes the fields of `mod` („Edytuj nazwę i numer”).
@@ -509,7 +511,7 @@ function dropModules(list) {
 }
 
 // "Usuń moduł": asks first, then takes the module (and the 1-Wire sensors hanging on it) off the list (the
-// panel changes on "Zapisz moduły").
+// panel changes on "Zapisz").
 async function removeModule(mod) {
   const name = mod.name || mod.type;
   const sensors = sensorsOf(mod.sn);
@@ -517,7 +519,7 @@ async function removeModule(mod) {
     'czujników')} 1-Wire tego modułu.` : '';
   const ok = await ask({ title: 'Usunąć moduł?', danger: true, ok: 'Usuń moduł',
     body: [`${name} (${mod.type}, ${moduleMeta(mod)}) zniknie z listy razem z podpięciami portów.${also} ` +
-      'openClu zmieni się po „Zapisz moduły”; w Object Managerze moduł zniknie po „Odśwież moduły”.'] });
+      'openClu zmieni się po „Zapisz”; w Object Managerze moduł zniknie po „Odśwież moduły”.'] });
   if (!ok) return;
   dropModules([mod].concat(sensors));
   markModulesDirty();
@@ -655,7 +657,7 @@ function owOrphanRow(sensor, hub) {
 // from the page, so it only names the bus).
 function owEmptyText() {
   if (!modulesOneWire) return 'Lista czujników niedostępna.';
-  return 'Brak czujników: włącz magistralę 1-Wire i zeskanuj ją (Płytka).';
+  return 'Brak czujników: włącz magistralę 1-Wire na stronie „Płytka” i zeskanuj ją.';
 }
 
 // Thermometers of hub `hub` that do not answer now: a bound candidate whose source is lost or has no value.
@@ -694,7 +696,8 @@ function hubTable(hub, id) {
   const list = (modulesOneWire && modulesOneWire.buses) || [];
   const bus = { enabled: list.some(b => b.state !== 'off'), scanning: list.some(b => b.scanning) };
   const scan = h('button', { type: 'button', class: 'quiet needs-auth', text: bus.scanning ? 'Skanowanie…' : 'Skanuj',
-    disabled: !bus.enabled || bus.scanning, title: bus.enabled ? '' : 'magistrale 1-Wire są wyłączone (Płytka)' });
+    disabled: !bus.enabled || bus.scanning,
+    title: bus.enabled ? '' : 'magistrale 1-Wire są wyłączone – włącz je na stronie „Płytka”' });
   scan.addEventListener('click', () => owScan(scan));
   const room = `czujniki: ${mine.length} z ${lim.per_hub}`;
   const empty = !rows.length ? h('p', { class: 'hint ow-empty', text: owEmptyText() }) : null;
@@ -782,7 +785,7 @@ async function bulkBind(mod) {
   const ok = await ask({ title: `Podepnij kolejno – ${mod.name || mod.type}`, ok: 'Podepnij', body: [
     h('div', { class: 'field' }, h('label', { for: 'bulk-src', text: 'Źródło' }), sel),
     h('label', { class: 'check' }, repl, 'Zastąp istniejące podpięcia'), list,
-    h('p', { class: 'hint', text: 'Podpięcia trafią do zmian modułów; zapisze je „Zapisz moduły”.' })] });
+    h('p', { class: 'hint', text: 'Podpięcia trafią do zmian modułów; zapisze je „Zapisz”.' })] });
   if (!ok) return;
   if (!mod.ports) mod.ports = {};
   let n = 0;
@@ -795,7 +798,7 @@ async function bulkBind(mod) {
   }
   markModulesDirty();
   renderModules();
-  toast(`Podpięto ${n} ${plural(n, 'port', 'porty', 'portów')} – zapisz moduły.`);
+  toast(`Podpięto ${n} ${plural(n, 'port', 'porty', 'portów')} – zapisz zmiany.`);
 }
 
 // Modules added on this page and not saved yet: only they may pick a type (operator 2026-10-13: the type of a
@@ -857,7 +860,7 @@ function moduleSummary(mod, title, meta, info, ports) {
   const owPill = sensorCount ? h('span', { class: 'sym', text: `1-Wire: ${sensorCount}`, translate: 'no' }) : null;
   return h('summary', {}, title,
     mod.name && mod.name !== mod.type ? h('span', { class: 'sym', text: mod.type, translate: 'no' }) : null,
-    meta, owPill, pill);
+    meta, owPill, pill, moduleEditButton(mod));
 }
 
 // Fields of a module row behind „Edytuj nazwę i numer”: type, name, serial number and „Usuń moduł”; null
@@ -945,7 +948,7 @@ function renderModulesNotes(root, count) {
       'openClu działa jako bramka Modbus (CLU_GATE_MODBUS) i nie ma modułów TF-Bus. Lista modułów ' +
         'jest zachowana ' +
       'i wróci po przełączeniu na CLU. ',
-      h('a', { href: '#g-grenton', text: 'Zmień w Ustawieniach → CLU',
+      h('a', { href: '#g-grenton', text: 'Zmień w „Ustawienia” › „Widoczność sterownika w Object Manager”',
         onclick: (e) => { e.preventDefault(); gotoSettings('g-grenton', 'clu_identity'); } })));
   } else if (!count) {
     root.append(h('p', { class: 'empty', text: 'Brak modułów. Dodaj pierwszy moduł TF-Bus.' }));

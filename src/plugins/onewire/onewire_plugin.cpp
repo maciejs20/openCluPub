@@ -53,6 +53,7 @@
 #include "core/supervisor.h"
 #include "grenton/grenton.h"
 #include "reading_average.h"
+#include "retry_gate.h"
 #include "sensor_link.h"
 #include "status_hold.h"
 
@@ -81,7 +82,7 @@ struct SensorRt
   uint32_t hub = 0;            // hub of a ONE_WIRE module (devices.json "hub"); 0 for a panel
   uint8_t position = 0;        // its temperature port
   bool panel = false;          // bound to the temperature port of a SmartPanel (operator 2026-11-17): a plain value,
-                               // no identity and no disconnect report (the panel keeps its last temperature)
+                               // no identity and no disconnect report (openClu keeps its last temperature)
   ow::Track track;
   ow::Average avg;             // last valid readings (D-42); cleared when the sensor is lost
   bool has_value = false;
@@ -116,7 +117,8 @@ struct BusRt
   uint16_t scan_dups = 0;
   uint32_t last_scan_ms = 0;
   ow::BusState state = ow::BusState::Off;
-  uint32_t next_start_ms = 0;
+  // After a failed driver start the next try waits cfg::kOneWireRestartMs; never tried = due at once (R-1).
+  retry_gate::RetryGate start_retry{cfg::kOneWireRestartMs};
   OneWireBusStatus status;     // built by the cluio task
   bool scanned = false;
   uint8_t last_scan_found = 0;
@@ -138,13 +140,11 @@ struct Work
   uint32_t last_seq = 0xFFFFFFFFu;
   bool lua_loaded = false;
   uint32_t lua_loads = 0;        // grenton load counter seen last (a fast reload keeps lua_loaded true)
-  uint8_t issue_count = 0;
-  BindingIssueView issues[cfg::kCluPlugIssueMax];
+  BindingIssues issues;
   OneWireStatus status;          // built by the cluio task, copied into `view`
   // Published copies (under s_view_mu).
   OneWireStatus view;
-  uint8_t view_issue_count = 0;
-  BindingIssueView view_issues[cfg::kCluPlugIssueMax];
+  BindingIssues view_issues;
 };
 
 // Working state and snapshot copy while a bus is on (nullptr while off).  Set and cleared by the cluio task
@@ -323,7 +323,7 @@ void take_config()
       continue;
     }
     stop_bus(*b);
-    b->next_start_ms = 0;
+    b->start_retry.reset();
     const int k = ow::find_bus(next, b->cfg.id);
     if (change == ow::BusChange::Restart && next.buses[k].enabled)
     {
@@ -368,16 +368,17 @@ bool drive_bus(BusRt &b, uint32_t now_ms)
     set_state(b, ow::BusState::PinConflict);
     return false;
   }
-  if (static_cast<int32_t>(now_ms - b.next_start_ms) < 0)
+  if (!b.start_retry.due(now_ms))
   {
     return false;
   }
   if (!b.drv.start(b.cfg.gpio))
   {
     set_state(b, ow::BusState::DriverError);
-    b.next_start_ms = now_ms + cfg::kOneWireRestartMs;
+    b.start_retry.mark(now_ms);
     return false;
   }
+  b.start_retry.reset();
   set_state(b, ow::BusState::Ok);
   return true;
 }
@@ -475,18 +476,12 @@ ow::RomPlace place(uint8_t slot, const ow::Rom &rom, uint8_t &index)
 // Records one binding issue (the first cfg::kCluPlugIssueMax are kept, all are counted).
 void note_issue(const devices::OutputModule &mod, const devices::PortView &port, uint8_t p, BindingIssue issue)
 {
-  if (s_w->issue_count < cfg::kCluPlugIssueMax)
-  {
-    BindingIssueView &v = s_w->issues[s_w->issue_count];
-    v.sn = mod.sn;
-    v.port = port.id;
-    std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
-    v.issue = issue;
-  }
-  if (s_w->issue_count < UINT8_MAX)
-  {
-    ++s_w->issue_count;
-  }
+  BindingIssueView v;
+  v.sn = mod.sn;
+  v.port = port.id;
+  std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
+  v.issue = issue;
+  s_w->issues.add(v);
 }
 
 // Entry of the bound `rom`: the table that holds it, else the first running bus with room.  nullptr when no bus
@@ -582,16 +577,16 @@ void refresh_bindings()
   }
   s_w->last_seq = seq;
   unbind_all();
-  const uint8_t before = s_w->issue_count;
-  s_w->issue_count = 0;
+  const uint8_t before = s_w->issues.count();
+  s_w->issues.clear();
   const bool enabled = any_enabled(s_w->cfg);
   for (uint8_t m = 0; m < s_snap->count; ++m)
   {
     check_module(s_snap->modules[m], enabled);
   }
-  if (s_w->issue_count != before)
+  if (s_w->issues.count() != before)
   {
-    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issue_count));
+    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issues.count()));
   }
 }
 
@@ -683,7 +678,11 @@ void scan_step(uint8_t slot, uint32_t now_ms)
     b.scan_dups = 0;
   }
   ow::Rom rom;
-  const ow::SearchResult r = b.search.next(b.drv, rom);
+  ow::SearchResult r = ow::SearchResult::BusError;
+  {
+    const onewire_bus::Bus::Session session(b.drv); // one channel enable over the whole step (Z-233)
+    r = b.search.next(b.drv, rom);
+  }
   ++b.scan_steps;
   bool finished = r != ow::SearchResult::Found || b.scan_steps >= cfg::kOneWireScanMaxSteps;
   if (r == ow::SearchResult::Found)
@@ -706,6 +705,7 @@ void scan_step(uint8_t slot, uint32_t now_ms)
 // Reset, skip ROM, convert T: every thermometer of bus `b` starts its conversion at once.
 void convert_all(BusRt &b, uint32_t now_ms)
 {
+  const onewire_bus::Bus::Session session(b.drv); // reset and write under one channel enable (Z-233)
   bool presence = false;
   if (!b.drv.reset(presence))
   {
@@ -742,9 +742,11 @@ uint32_t conversion_time(const BusRt &b)
   return ms == 0 ? ow::kConversionMaxMs : ms;
 }
 
-// Match ROM and read the scratchpad of sensor `i` of `b`, at most 1 + cfg::kOneWireReadRetries times.
+// Match ROM and read the scratchpad of sensor `i` of `b`, at most 1 + cfg::kOneWireReadRetries times, holding the
+// bus (RMT channels enabled) over all attempts.
 ow::ReadError read_scratchpad(BusRt &b, uint8_t i, ow::Reading &out)
 {
+  const onewire_bus::Bus::Session session(b.drv); // every attempt under one channel enable (Z-233)
   ow::ReadError err = ow::ReadError::NoResponse;
   for (uint8_t attempt = 0; attempt <= cfg::kOneWireReadRetries; ++attempt)
   {
@@ -1022,7 +1024,7 @@ void build_status(uint32_t now_ms)
   {
     st.last_scan_age_s = 0;
   }
-  st.binding_issues = s_w->issue_count;
+  st.binding_issues = s_w->issues.count();
   ow::HealthInput h;
   h.bus = st.bus;
   h.lost = st.lost;
@@ -1084,12 +1086,7 @@ void publish_view(uint32_t now_ms)
       publish_bus_views(*b, now_ms);
     }
   }
-  s_w->view_issue_count = s_w->issue_count;
-  const uint8_t kept = s_w->issue_count < cfg::kCluPlugIssueMax ? s_w->issue_count : cfg::kCluPlugIssueMax;
-  for (uint8_t k = 0; k < kept; ++k)
-  {
-    s_w->view_issues[k] = s_w->issues[k];
-  }
+  s_w->view_issues = s_w->issues;
 }
 
 // Allocates the common working state when a configuration switches a bus on; it takes that configuration in its
@@ -1219,6 +1216,7 @@ OneWireStatus idle_status()
     st.bus_count = static_cast<uint8_t>(i + 1);
   }
   st.gpio = st.bus_count > 0 ? st.buses[0].gpio : ow::kNoPin;
+  st.no_memory = no_memory;
   if (no_memory)
   {
     st.enabled = true;
@@ -1372,7 +1370,7 @@ size_t onewire_binding_issue_count()
     return 0;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kOneWireViewLockWaitMs));
-  return lock.locked() && s_w != nullptr ? s_w->view_issue_count : 0;
+  return lock.locked() && s_w != nullptr ? s_w->view_issues.count() : 0;
 }
 
 // Copy of one kept binding issue.
@@ -1383,11 +1381,11 @@ bool onewire_binding_issue_at(size_t index, BindingIssueView &out)
     return false;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kOneWireViewLockWaitMs));
-  if (!lock.locked() || s_w == nullptr || index >= s_w->view_issue_count || index >= cfg::kCluPlugIssueMax)
+  if (!lock.locked() || s_w == nullptr || index >= s_w->view_issues.kept())
   {
     return false;
   }
-  out = s_w->view_issues[index];
+  out = s_w->view_issues.at(index);
   return true;
 }
 

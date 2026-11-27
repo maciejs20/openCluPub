@@ -203,8 +203,8 @@ public:
   // Lua error text of the last one ("" before the first). req: timeouts are reported in their answer.
   std::uint32_t slice_timeouts() const;
   const char *last_slice_timeout() const;
-  // Number of panel host steps (object tick, client report, internal event handler or observer) that ended with a
-  // Lua error since open() and the Lua text of the last one ("" before the first); the step is skipped and the panel
+  // Number of openClu host steps (object tick, client report, internal event handler or observer) that ended with a
+  // Lua error since open() and the Lua text of the last one ("" before the first); the step is skipped and openClu
   // runs on.  Reset by close().
   std::uint32_t host_step_errors() const;
   const char *last_host_step_error() const;
@@ -245,7 +245,7 @@ public:
   // Hook pacing (D-31): every `period_ms` of Lua running without a yield the hook calls `pace` (the host
   // feeds the task watchdog and blocks one tick).  Measured with the clock from set_host; nullptr or 0 = off.
   void set_pace(void (*pace)(), std::uint32_t period_ms);
-  // Module objects (OBJECT:new(2, ...)) whose module is not on the panel's module list, in the last load.
+  // Module objects (OBJECT:new(2, ...)) whose module is not on openClu's module list, in the last load.
   int missing_modules() const;
   // OBJECT:new calls of the last load answered nil because the pool of a virtual class was full (64, R-1).
   int pool_full() const;
@@ -292,16 +292,16 @@ public:
   // without one it does nothing.  Returns the reports whose text changed, at most `cap`; when `cap` came back the
   // pass may go on: the caller calls again until fewer come back (Z-746).  Client life: 60 poll ticks.
   int poll_clients(ClientReport *out, int cap);
-  // openClu bound of one client report, NUL included (the CLU has none, Z-13).  Set by the host from
+  // openClu's bound of one client report, NUL included (the CLU has none, Z-13).  Set by the host from
   // app_config.h before the scripts load.
   void set_client_report_max(std::size_t bytes);
   // Reports refused because they were over the bound or memory ran out (since open).
   std::uint32_t client_reports_too_long() const;
   // Changed reports of MQTT clients (SYSTEM:mqttRegister) since open: the CLU publishes them to the Grenton cloud,
-  // which the panel does not emulate (A-21), so they are built but not handed to the host.
+  // which openClu does not emulate (A-21), so they are built but not handed to the host.
   std::uint32_t client_reports_cloud() const;
 
-  // The panel's lua_timer_process.  First the OnInit step: once SYSTEM.Init ran and `now_ms` is at least
+  // openClu's lua_timer_process.  First the OnInit step: once SYSTEM.Init ran and `now_ms` is at least
   // kLuaTimerStepMs after the start (process_init_delay, dump:358605-358622), OnInit (event 0, argument {3456})
   // of every CLU object and the init confirmation that unblocks the timers are queued (on_lua_timer_init,
   // US:12846-12853) and the event queue runs.  Then one timer step for every 100 ms since the previous step,
@@ -391,8 +391,8 @@ private:
   // yielded (started), false on an error or a return (the Lua text in load_error()).
   bool start_main_job(bool emergency);
   // Reads `file` through the module-file hooks and compiles it as "@<file>" (mode as luaL_loadbufferx) on top of
-  // `state`: LUA_OK with the chunk, or an error status with the message; LUA_ERRFILE "cannot open <file>" when the
-  // panel cannot read it (A-entry text, the CLU appends strerror).
+  // `state`: LUA_OK with the chunk, or an error status with the message; LUA_ERRFILE "cannot open <file>" when
+  // openClu cannot read it (A-entry text, the CLU appends strerror).
   int load_clu_file(lua_State *state, const char *file, const char *mode);
   // Starts a state for a new start (recycle) and resets the start flags; false when no state can be opened.
   bool begin_start();
@@ -440,7 +440,7 @@ private:
   static constexpr int kFeatCap = 36;
 
   // One object of the script.  Fields ordered by size with the shortest types that hold their range (operator
-  // 2026-10-13): 52 B on the panel instead of 64 B with int fields.
+  // 2026-10-13): 52 B on openClu instead of 64 B with int fields.
   struct StubSlot
   {
     FeatureCell *feat = nullptr;
@@ -488,7 +488,7 @@ private:
   bool timers_blocked_ = true;
   // OnInit timing of this state (shared core): SYSTEM.Init ran (l_system_init: a second call returns nil only), OnInit
   // and the init confirmation queued (on_lua_timer_init runs once per start), and the host clock at the start (the
-  // panel's "boot" of a start, A-1): OnInit is due 100 ms later.
+  // openClu's "boot" of a start, A-1): OnInit is due 100 ms later.
   clu_object::OnInitGate on_init_;
   // True once on_init_ holds the start time (host clock at the start, else the first advance()).
   bool start_stamped_ = false;
@@ -598,7 +598,7 @@ private:
   TextBuilder report_;
   lua_Alloc report_alloc_ = nullptr;
   void *report_alloc_ud_ = nullptr;
-  // Unbounded like the CLU until the host sets the panel bound.
+  // Unbounded like the CLU until the host sets openClu's bound.
   std::size_t client_report_max_ = SIZE_MAX;
   std::uint32_t client_reports_too_long_ = 0;
 

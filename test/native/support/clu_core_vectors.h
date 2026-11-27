@@ -10,7 +10,7 @@
 namespace test_support
 {
 
-// Address of the panel in the req: text of the vectors.
+// Address of openClu in the req: text of the vectors.
 inline constexpr const char *kRemoteOwnIp = "10.77.11.47";
 // Address of the other CLU (10.0.0.1) as om.lua writes it in OBJECT:new(1, ...).
 inline constexpr std::uint32_t kRemotePeerIp = 167772161u;

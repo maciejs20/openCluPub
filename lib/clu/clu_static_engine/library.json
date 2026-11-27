@@ -2,7 +2,11 @@
   "name": "clu_static_engine",
   "version": "0.1.0",
   "description": "Executor of the static engine of a board without Lua (LITE, A-100): the objects of a parsed Object Manager project with their feature cells, the module logic behind a FeatureHost, the CLU and remote CLU objects, the event queue with the actions of the bindings (execute, set, remote CLU execute waiting for the reply), the req: answers and the client reports. Hardware-free; the firmware glue of src/grenton/lite/ gives it files, clock, memory and sockets through a table of hooks. Built only on boards with kFeatures.lua off (scripts/build/features.py static_engine) and in the native tests (test_static_engine). Thread safety: not thread-safe, module state; grenton task only.",
-  "keywords": ["grenton", "clu", "lite"],
+  "keywords": [
+    "grenton",
+    "clu",
+    "lite"
+  ],
   "build": {
     "srcDir": "src",
     "includeDir": "src"
@@ -13,6 +17,7 @@
     "clu_xml_tables": "*",
     "module_logic": "*",
     "value_events": "*",
-    "time_zones": "*"
+    "time_zones": "*",
+    "core_ms_clock": "*"
   }
 }

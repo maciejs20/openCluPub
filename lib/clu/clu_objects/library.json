@@ -1,13 +1,16 @@
 {
   "name": "clu_objects",
   "version": "0.1.0",
-  "description": "CLU object classes (CLU, timer, calendar, scheduler, thermostat and MultiFanACThermostat, storage, remote, module object, object settings, PresenceSensor, PIDcontroller, SunriseSunsetCalendar, EventScheduler, Push, Statistics): Lua bindings over grenton_runtime. Registered by clu_registry. Thread safety: not thread-safe, module state; grenton task only.",
+  "description": "CLU object classes (CLU, timer, calendar, scheduler, thermostat and MultiFanACThermostat, storage, remote, module object, object settings, PresenceSensor, PIDcontroller, SunriseSunsetCalendar, EventScheduler, Push, Statistics): Lua bindings over grenton_runtime. Registered by clu_builtin. Thread safety: not thread-safe, module state; grenton task only.",
   "dependencies": {
+    "core_crc": "*",
     "grenton_runtime": "*",
     "object_table": "*",
     "time_zones": "*",
     "clu_number": "*",
-    "module_logic": "*"
+    "module_logic": "*",
+    "core_text": "*",
+    "core_ms_clock": "*"
   },
   "build": {
     "srcDir": "src",

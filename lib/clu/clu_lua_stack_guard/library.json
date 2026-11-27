@@ -1,7 +1,7 @@
 {
   "name": "clu_lua_stack_guard",
   "version": "0.1.0",
-  "description": "C-stack guard of the Lua VM (Z-545): lua_lock check of the stack pointer against the guarded task stack. Pure logic, bounds injected by the host.",
+  "description": "C-stack guard of the Lua VM (Z-545): lua_lock check of the stack pointer against the guarded task stack. Pure logic, bounds injected by the host. Thread safety: set_bounds() before the guarded task runs Lua; check() from any task, its state written only by the guarded task.",
   "build": {
     "srcDir": "src",
     "includeDir": "src"

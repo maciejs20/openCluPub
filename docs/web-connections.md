@@ -79,4 +79,4 @@ płytki”.
 - Podgląd strony na danych przykładowych: `test/web/fixtures/kc868-a2v3/` i `test/web/fixtures/kc868-n4/`.
 - Zrzuty ekranu przed zmianą i po niej: `platform/scripts/web/web_shots.py` (szerokości 390, 820 i 1280 px, motyw
   jasny i ciemny).
-- Widoki tylko do odczytu na płytkach ze stałym zestawem modułów: `scripts/web/web_fixed_check.py`.
+- Widoki tylko do odczytu na płytkach ze stałym zestawem modułów: `scripts/test/web/web_fixed_check.py`.

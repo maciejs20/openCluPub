@@ -24,6 +24,7 @@
 #include "core/config_store.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
+#include "plugins/host/json_file.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
 #include "core/supervisor.h"
@@ -82,32 +83,11 @@ bool setting_on()
 BoardConfigState read_file(ow::CalEntry *out, uint8_t &count)
 {
   count = 0;
-  if (!core_fs::is_mounted())
-  {
-    return BoardConfigState::NoFiles;
-  }
-  if (!core_fs::present(kOneWireCalPath))
-  {
-    return BoardConfigState::Missing;
-  }
-  File file = LittleFS.open(kOneWireCalPath, "r");
-  if (!file)
-  {
-    LOGE(kTag, "%s: open failed", kOneWireCalPath);
-    return BoardConfigState::ReadError;
-  }
   JsonDocument doc(psram::json());
-  const DeserializationError err = deserializeJson(doc, file);
-  file.close();
-  if (err == DeserializationError::NoMemory)
+  const BoardConfigState read = load_json_file(kOneWireCalPath, doc, kTag, "no correction");
+  if (read != BoardConfigState::Loaded)
   {
-    LOGE(kTag, "%s: no memory to parse", kOneWireCalPath);
-    return BoardConfigState::ReadError;
-  }
-  if (err)
-  {
-    LOGW(kTag, "%s: not JSON (%s), no correction", kOneWireCalPath, err.c_str());
-    return BoardConfigState::Invalid;
+    return read;
   }
   const ow::CalResult r = ow::parse_calibration(doc.as<JsonVariantConst>(), out, kCap, count);
   if (r.error != ow::CalError::Ok)
@@ -217,6 +197,7 @@ void cal_init()
   if (!config_store::add_listener(on_settings))
   {
     LOGE(kTag, "settings listener not registered: the correction switch applies after a restart");
+    config_store::note_listener_missing(kTag);
   }
 }
 

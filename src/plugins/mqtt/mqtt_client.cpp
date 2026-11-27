@@ -1,10 +1,16 @@
 // esp-mqtt client of the MQTT plugin (mqtt_client.h): configuration from the plugin settings, the event
-// handler that only queues, and the calls the cluio task makes.
+// handler that only queues, and the calls the cluio task makes ("cluio" here: the session's owner task, mqtt_owner.h,
+// which is mqttio in the tfbus image).
 //
 // Thread safety: s_client and s_queue are created and destroyed by the cluio task only; the handler
 // (client task) runs only between start() and stop(), and reads s_queue, which is created before the client and
 // deleted after it (Z-742: nothing of a session stays allocated after stop()).
-// s_connected and s_dropped are std::atomic (written by the handler, read by cluio and HTTP handlers).
+// s_connected and s_dropped are std::atomic (written by the handler, read by cluio and HTTP handlers).  s_sink is
+// written by the cluio task only while no client runs and read by the handler only while one runs.
+// Notifier port (feature notify): s_acks is written by the handler and read by cluio (atomic slots, store/load only,
+// internal RAM .bss); s_answer and s_answer_mu are created/freed by cluio in start()/stop() while no handler runs; the
+// slot contents are written by the handler and read by cluio under s_answer_mu (handler: 0-tick try); s_answer_drops
+// is an atomic counter of the handler.
 
 #include "plugins/mqtt/mqtt_client.h"
 
@@ -28,7 +34,9 @@
 #include "core/log.h"
 #include "core/mem_steps.h"
 #include "core/psram.h"
+#include "core/rtos_lock.h"
 #include "core/sockets.h"
+#include "mqtt_notify.h"
 #include "mqtt_text.h"
 #include "settings_model.h"
 
@@ -63,6 +71,23 @@ std::atomic<bool> s_connected{false};
 std::atomic<uint32_t> s_dropped{0};
 // mbedTLS allocator switched to PSRAM-first (once, before the first TLS client).
 bool s_tls_alloc_set = false;
+// Data sink of the alarm gateway (nullptr: Data events are queued).
+DataSink s_sink = nullptr;
+
+// Notifier answer slot: the topic set by the owner and one received answer (PSRAM first, start() to stop()).
+struct AnswerSlot
+{
+  char topic[cfg::kMqttTopicMax + 1];
+  uint16_t topic_len;
+  uint16_t len;
+  bool ready;
+  char data[cfg::kNotifyAnswerMax];
+};
+mqtt_model::AckSet<cfg::kMqttAckSlots> s_acks;
+AnswerSlot *s_answer = nullptr;
+StaticSemaphore_t s_answer_mu_buf;
+SemaphoreHandle_t s_answer_mu = nullptr;
+std::atomic<uint32_t> s_answer_drops{0};
 
 // mbedTLS calloc: PSRAM first, internal RAM when PSRAM has no block (the TLS record buffers alone
 // are about 33 KB with this SDK: CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN 16384 in and out); internal RAM only on a board
@@ -92,11 +117,11 @@ esp_err_t attach_no_verify(void *conf)
 
 // Copies a received message into `ev`: Data when the topic and the whole payload fit the limits,
 // Oversize otherwise (a message the client split into several events is Oversize too).
+// The decision is mqtt_model::data_kind with the plugin limits.
 void copy_data(const esp_mqtt_event_t &e, Event &ev)
 {
-  const bool whole = e.total_data_len == e.data_len;
-  if (!whole || e.topic_len <= 0 || static_cast<size_t>(e.topic_len) > cfg::kMqttTopicMax || e.data_len < 0 ||
-      static_cast<size_t>(e.data_len) > cfg::kMqttPayloadMax)
+  if (mqtt_model::data_kind(e.topic_len, e.data_len, e.total_data_len, e.current_data_offset, cfg::kMqttTopicMax,
+                            cfg::kMqttPayloadMax) != mqtt_model::DataKind::Data)
   {
     ev.kind = EventKind::Oversize;
     return;
@@ -120,6 +145,76 @@ void set_transport(const esp_mqtt_error_codes_t &h, mqtt_model::TransportDetail 
       h.esp_tls_last_esp_err == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT || err == ETIMEDOUT || err == EHOSTUNREACH;
 }
 
+// Copies a message of the notifier answer topic into the slot (client task); true when the message was an answer
+// (copied or dropped and counted), false for any other message.  A busy lock cannot tell the topic, so the message
+// goes on as an ordinary one; the owner's answer then times out like a lost one (§31).
+bool take_answer_event(const esp_mqtt_event_t &e)
+{
+  if (s_answer == nullptr)
+  {
+    return false;
+  }
+  rtos::MutexLock lock(s_answer_mu, 0);
+  if (!lock.locked())
+  {
+    return false;
+  }
+  AnswerSlot &a = *s_answer;
+  if (!mqtt_model::answer_topic_match(e.topic, e.topic_len, std::string_view(a.topic, a.topic_len),
+                                      cfg::kMqttTopicMax))
+  {
+    return false;
+  }
+  if (a.ready || e.total_data_len != e.data_len || e.data_len < 0 ||
+      static_cast<std::size_t>(e.data_len) > sizeof a.data)
+  {
+    s_answer_drops.fetch_add(1, std::memory_order_relaxed);
+    return true;
+  }
+  std::memcpy(a.data, e.data, static_cast<size_t>(e.data_len));
+  a.len = static_cast<uint16_t>(e.data_len);
+  a.ready = true;
+  return true;
+}
+
+// Hands the first part of a received message to the data sink (client task).
+void deliver(const esp_mqtt_event_t &e)
+{
+  DataView v;
+  v.topic = e.topic;
+  v.topic_len = e.topic_len;
+  v.payload = e.data;
+  v.len = e.data_len;
+  v.retain = e.retain;
+  v.fragmented = e.total_data_len != e.data_len;
+  s_sink(v);
+}
+
+// A received message (client task): later parts of a split message are skipped (the first part already counted it as
+// Oversize), a notifier answer goes to its slot, any other message to the data sink or into `ev`; true when `ev` is to
+// be queued.
+bool route_data(const esp_mqtt_event_t &e, Event &ev)
+{
+  if (e.current_data_offset != 0)
+  {
+    return false;
+  }
+  if constexpr (board::kFeatures.notify)
+  {
+    if (take_answer_event(e))
+    {
+      return false;
+    }
+  }
+  if (s_sink != nullptr)
+  {
+    deliver(e);
+    return false;
+  }
+  copy_data(e, ev);
+  return true;
+}
+
 // Event handler (client task): copies what the cluio task needs and queues it without waiting.  A full
 // queue loses the event and counts it.  No logging here: the client task is not ours to slow down.
 void on_event(void *, esp_event_base_t, int32_t id, void *data)
@@ -137,13 +232,17 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
     ev.kind = EventKind::Disconnected;
     break;
   case MQTT_EVENT_DATA:
-    // Later parts of a split message: the first part already counted it as Oversize.
-    if (e->current_data_offset != 0)
+    if (!route_data(*e, ev))
     {
       return;
     }
-    copy_data(*e, ev);
     break;
+  case MQTT_EVENT_PUBLISHED:
+    if constexpr (board::kFeatures.notify)
+    {
+      s_acks.insert(e->msg_id);
+    }
+    return;
   case MQTT_EVENT_ERROR:
     ev.kind = EventKind::Error;
     if (e->error_handle != nullptr)
@@ -162,6 +261,20 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
     s_dropped.fetch_add(1, std::memory_order_relaxed);
   }
 }
+
+} // namespace
+
+// Ignored while a client runs (the handler may be reading it).
+void set_data_sink(DataSink sink)
+{
+  if (s_client == nullptr)
+  {
+    s_sink = sink;
+  }
+}
+
+namespace
+{
 
 // Creates the event queue of one session: PSRAM, internal RAM with a log line when PSRAM has no room; internal RAM
 // without a line on a board without PSRAM.
@@ -206,6 +319,43 @@ void delete_queue()
   }
   s_queue = nullptr;
   s_queue_caps = false;
+}
+
+// Allocates the notifier answer slot of one session (the mutex once) and forgets the acknowledged ids of the last
+// session (no handler runs).  Without memory the session runs without answers (each times out, logged here).  Nothing
+// without the notify feature.
+void open_answer_slot()
+{
+  if constexpr (!board::kFeatures.notify)
+  {
+    return;
+  }
+  s_acks.clear();
+  if (s_answer_mu == nullptr)
+  {
+    s_answer_mu = xSemaphoreCreateMutexStatic(&s_answer_mu_buf);
+  }
+  s_answer = static_cast<AnswerSlot *>(psram::allocate(sizeof(AnswerSlot), "mqtt answer"));
+  if (s_answer == nullptr)
+  {
+    LOGW(kTag, "notifier answer slot alloc failed");
+    return;
+  }
+  s_answer->topic[0] = '\0';
+  s_answer->topic_len = 0;
+  s_answer->len = 0;
+  s_answer->ready = false;
+}
+
+// Frees the answer slot after the client is gone (no handler runs).  Nothing without the notify feature.
+void close_answer_slot()
+{
+  if constexpr (!board::kFeatures.notify)
+  {
+    return;
+  }
+  psram::release(s_answer);
+  s_answer = nullptr;
 }
 
 // Fills the security part of the client configuration for "mqtts://".
@@ -282,10 +432,12 @@ StartResult start(const StartConfig &config)
   c.buffer.out_size = cfg::kMqttOutBufferBytes;
   c.outbox.limit = cfg::kMqttOutboxLimitBytes;
 
+  open_answer_slot();
   s_client = esp_mqtt_client_init(&c);
   if (s_client == nullptr)
   {
     LOGE(kTag, "client init failed");
+    close_answer_slot();
     delete_queue();
     return StartResult::Config;
   }
@@ -303,6 +455,7 @@ StartResult start(const StartConfig &config)
       LOGW(kTag, "client destroy: %s", esp_err_to_name(destroyed));
     }
     s_client = nullptr;
+    close_answer_slot();
     delete_queue();
     return StartResult::Config;
   }
@@ -348,6 +501,7 @@ void stop(const char *status_topic)
   s_client = nullptr;
   sockets::set_used(sockets::Service::Mqtt, 0);
   s_connected.store(false, std::memory_order_release);
+  close_answer_slot();
   delete_queue();
   LOGI(kTag, "client stopped");
 }
@@ -388,6 +542,77 @@ bool publish(const char *topic, const char *payload, int qos, bool retain)
 uint32_t dropped_events()
 {
   return s_dropped.load(std::memory_order_relaxed);
+}
+
+// Flag of the handler.
+bool connected()
+{
+  return s_connected.load(std::memory_order_acquire);
+}
+
+// The topic is copied NUL-terminated for esp-mqtt; skipped while not connected (see publish()).
+int publish_qos1(std::string_view topic, std::string_view payload)
+{
+  if (s_client == nullptr || !connected() || topic.empty() || topic.size() > cfg::kMqttTopicMax)
+  {
+    return -1;
+  }
+  char t[cfg::kMqttTopicMax + 1];
+  std::memcpy(t, topic.data(), topic.size());
+  t[topic.size()] = '\0';
+  return esp_mqtt_client_publish(s_client, t, payload.data(), static_cast<int>(payload.size()), 1, 0);
+}
+
+// Ring of the handler.
+bool acked(int id)
+{
+  return s_acks.contains(id);
+}
+
+// Copies the topic under the slot lock; a changed topic also drops a waiting answer of the old one.
+bool set_answer_topic(const char *topic)
+{
+  const std::size_t n = topic != nullptr ? std::strlen(topic) : 0;
+  if (s_answer == nullptr || n > cfg::kMqttTopicMax)
+  {
+    return false;
+  }
+  rtos::MutexLock lock(s_answer_mu, pdMS_TO_TICKS(cfg::kMqttViewLockWaitMs));
+  if (!lock.locked())
+  {
+    return false;
+  }
+  if (n != s_answer->topic_len || std::memcmp(s_answer->topic, topic, n) != 0)
+  {
+    s_answer->ready = false;
+  }
+  std::memcpy(s_answer->topic, topic, n);
+  s_answer->topic[n] = '\0';
+  s_answer->topic_len = static_cast<uint16_t>(n);
+  return true;
+}
+
+// Moves the answer out under the slot lock (the holder only copies at most cfg::kNotifyAnswerMax bytes).
+int take_answer(char *buf, std::size_t capacity)
+{
+  if (s_answer == nullptr || buf == nullptr || capacity < sizeof s_answer->data)
+  {
+    return -1;
+  }
+  rtos::MutexLock lock(s_answer_mu, pdMS_TO_TICKS(cfg::kMqttViewLockWaitMs));
+  if (!lock.locked() || !s_answer->ready)
+  {
+    return -1;
+  }
+  std::memcpy(buf, s_answer->data, s_answer->len);
+  s_answer->ready = false;
+  return s_answer->len;
+}
+
+// Counter of the handler.
+uint32_t dropped_answers()
+{
+  return s_answer_drops.load(std::memory_order_relaxed);
 }
 
 } // namespace plugins::mqtt

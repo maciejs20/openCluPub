@@ -1224,6 +1224,17 @@ void test_worst_state()
   TEST_ASSERT_EQUAL_INT(static_cast<int>(BusState::Off), static_cast<int>(worst_state(nullptr, 0)));
 }
 
+// Rank order of the pin states: pin conflict is worse than no pin, driver error worse than both.
+void test_worst_state_pin_states()
+{
+  const BusState a[] = {BusState::NoPin, BusState::BusError, BusState::Ok};
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(BusState::NoPin), static_cast<int>(worst_state(a, 3)));
+  const BusState b[] = {BusState::NoPin, BusState::PinConflict};
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(BusState::PinConflict), static_cast<int>(worst_state(b, 2)));
+  const BusState c[] = {BusState::PinConflict, BusState::DriverError};
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(BusState::DriverError), static_cast<int>(worst_state(c, 2)));
+}
+
 // A ROM on two buses alone makes the level Warn.
 void test_health_duplicate_rom_warns()
 {
@@ -1258,6 +1269,47 @@ void test_pin_conflict()
   TEST_ASSERT_FALSE(pin_conflict(esp, kNoPin));
   esp.ch[0].v[plugins::kEspFieldMode] = static_cast<int32_t>(plugins::Esp32Mode::Ain);
   TEST_ASSERT_TRUE(pin_conflict(esp, 6));
+}
+
+// Bus-pin test of the refusal tests: pins 6 and 11 belong to a 1-Wire bus.
+bool bus_pin_6_or_11(uint8_t gpio)
+{
+  return gpio == 6 || gpio == 11;
+}
+
+// No channel on a bus pin in a mode other than off: no conflict.
+void test_bus_pin_conflict_none()
+{
+  plugins::Esp32Config esp;
+  esp.count = 2;
+  esp.ch[0].gpio = 5;
+  esp.ch[0].v[plugins::kEspFieldMode] = static_cast<int32_t>(plugins::Esp32Mode::Din);
+  esp.ch[1].gpio = 7;
+  esp.ch[1].v[plugins::kEspFieldMode] = static_cast<int32_t>(plugins::Esp32Mode::Dout);
+  TEST_ASSERT_EQUAL_INT(-1, last_bus_pin_conflict(esp, bus_pin_6_or_11));
+}
+
+// A channel on a bus pin that is off is no conflict.
+void test_bus_pin_conflict_off_channel_ignored()
+{
+  plugins::Esp32Config esp;
+  esp.count = 1;
+  esp.ch[0].gpio = 6;
+  TEST_ASSERT_EQUAL_INT(-1, last_bus_pin_conflict(esp, bus_pin_6_or_11));
+}
+
+// Two conflicting channels: the last one is reported (the web answer names it).
+void test_bus_pin_conflict_reports_last_of_two()
+{
+  plugins::Esp32Config esp;
+  esp.count = 3;
+  esp.ch[0].gpio = 6;
+  esp.ch[0].v[plugins::kEspFieldMode] = static_cast<int32_t>(plugins::Esp32Mode::Din);
+  esp.ch[1].gpio = 5;
+  esp.ch[1].v[plugins::kEspFieldMode] = static_cast<int32_t>(plugins::Esp32Mode::Din);
+  esp.ch[2].gpio = 11;
+  esp.ch[2].v[plugins::kEspFieldMode] = static_cast<int32_t>(plugins::Esp32Mode::Ain);
+  TEST_ASSERT_EQUAL_INT(2, last_bus_pin_conflict(esp, bus_pin_6_or_11));
 }
 
 // The first enabled bus on a used ESP32 pin; a disabled bus on it is no conflict.
@@ -1333,7 +1385,7 @@ void test_parse_sensor_id_rom()
   TEST_ASSERT_FALSE(id_ok(IdResult::Crc));
 }
 
-// A typed SN: 1..4294967295, not the panel's SN; 0, too big, empty and other text are refused.
+// A typed SN: 1..4294967295, not openClu's SN; 0, too big, empty and other text are refused.
 void test_parse_sensor_id_sn()
 {
   SensorId id;
@@ -1723,6 +1775,9 @@ int main()
   RUN_TEST(test_config_from_spec);
   RUN_TEST(test_config_buses_round_trip);
   RUN_TEST(test_pin_conflict);
+  RUN_TEST(test_bus_pin_conflict_none);
+  RUN_TEST(test_bus_pin_conflict_off_channel_ignored);
+  RUN_TEST(test_bus_pin_conflict_reports_last_of_two);
   RUN_TEST(test_conflict_bus);
   RUN_TEST(test_config_two_buses);
   RUN_TEST(test_config_schema1_one_bus);
@@ -1733,5 +1788,6 @@ int main()
   RUN_TEST(test_place_rom_limits);
   RUN_TEST(test_worst_state);
   RUN_TEST(test_health_duplicate_rom_warns);
+  RUN_TEST(test_worst_state_pin_states);
   return UNITY_END();
 }

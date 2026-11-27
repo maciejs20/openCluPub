@@ -64,6 +64,7 @@ async function checkAuth() {
     const r = await api('/api/auth');
     authPasswordSet = !!r.passwordSet;
     authEvent({ type: 'auth', passwordSet: !!r.passwordSet, loggedIn: !!r.loggedIn });
+    wizardSync(!!r.apSetup && !!r.passwordSet); // the Wi-Fi setup wizard card (wifi_wizard.js)
   } catch {
     // The status poll shows the lost connection; the next status triggers another check.
   } finally {

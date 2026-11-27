@@ -46,28 +46,6 @@ uint32_t get_u32(const uint8_t *p)
   return v;
 }
 
-// Skips spaces and tabs (the separators of a header list).
-const char *skip_space(const char *p)
-{
-  while (*p == ' ' || *p == '\t')
-  {
-    ++p;
-  }
-  return p;
-}
-
-// Opaque part of an entity tag: without the weak prefix "W/".  Returns its start; `len` = its length
-// up to `end` (exclusive).
-const char *opaque_tag(const char *begin, const char *end, size_t &len)
-{
-  if (end - begin >= 2 && begin[0] == 'W' && begin[1] == '/')
-  {
-    begin += 2;
-  }
-  len = static_cast<size_t>(end - begin);
-  return begin;
-}
-
 // Token limits of the run-length code (screen_capture.h).
 constexpr size_t kLiteralMax = kRleLiteralMax;
 constexpr size_t kShortRunMin = 2;
@@ -289,45 +267,6 @@ bool format_etag(uint32_t boot_id, uint32_t seq, char *out, size_t cap)
   const int n = std::snprintf(out, cap, "\"%08lx-%lu\"", static_cast<unsigned long>(boot_id),
                               static_cast<unsigned long>(seq));
   return n > 0 && static_cast<size_t>(n) < cap;
-}
-
-// Walks the comma-separated If-None-Match list and compares each tag (weakly) with `etag`.
-bool etag_matches(const char *header, const char *etag)
-{
-  if (header == nullptr || etag == nullptr || etag[0] == '\0')
-  {
-    return false;
-  }
-  size_t want_len = 0;
-  const char *want = opaque_tag(etag, etag + std::strlen(etag), want_len);
-  const char *p = header;
-  while (*p != '\0')
-  {
-    p = skip_space(p);
-    const char *end = p;
-    // A quoted tag may not contain a comma, so the list splits on commas.
-    while (*end != '\0' && *end != ',')
-    {
-      ++end;
-    }
-    const char *tail = end;
-    while (tail > p && (tail[-1] == ' ' || tail[-1] == '\t'))
-    {
-      --tail;
-    }
-    if (tail - p == 1 && *p == '*')
-    {
-      return true;
-    }
-    size_t len = 0;
-    const char *tag = opaque_tag(p, tail, len);
-    if (len == want_len && len > 0 && std::memcmp(tag, want, len) == 0)
-    {
-      return true;
-    }
-    p = *end == ',' ? end + 1 : end;
-  }
-  return false;
 }
 
 // Render while no slice is read, hold a render during an open slice, revoke after the limit.

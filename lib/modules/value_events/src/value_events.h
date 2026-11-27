@@ -117,7 +117,7 @@ struct AnalogOut
   std::uint32_t tim_sw = 0;
   std::uint32_t tim_sw_val = 0;
   std::uint32_t last_value = 0;
-  // Module side, simulated by the panel like ANALOG_DIN 1.2.13 (`aout_set_ramp` 0x3CDC, `aout_poll` 0x3CEC,
+  // Module side, simulated by openClu like ANALOG_DIN 1.2.13 (`aout_set_ramp` 0x3CDC, `aout_poll` 0x3CEC,
   // docs/module-firmware/reference/analog-din.md 3.2): the ramp the CLU last sent with TFB_REQ_SETDACRAMP
   // (`(uint16)(ramp / 10)` record, kept as that number * 10 ms; 0 after a module reset), the output in CLU units
   // (V * 400, no per-output DAC calibration, A-49), the time of its last ramp step and whether a ramp runs.
@@ -131,7 +131,7 @@ struct AnalogOut
   std::uint32_t lost_value = 0;
 };
 
-// Step of the CLU timer `on_timer` of AnalogOUT (LUATIMER_DELAY, `CMP R0, #100` at 0xa34ca); the panel
+// Step of the CLU timer `on_timer` of AnalogOUT (LUATIMER_DELAY, `CMP R0, #100` at 0xa34ca); openClu
 // calls analog_out_tick once per plugin tick of the same length (grenton::runtime::kLuaTimerStepMs).
 constexpr std::uint32_t kAoutTimerStepMs = 100;
 // HOLDTIME set by every HoldValue call (`MOV.W R0, #300` at 0xa31ae).
@@ -186,7 +186,7 @@ std::uint32_t analog_out_step_size(std::uint32_t module_ramp);
 // Moves the simulated module output towards `value` up to the time `now_ms` (aout_poll): with module ramp 0 at
 // once; otherwise a step of S whenever more than P ms passed since the last step (every P + 1 ms), the first
 // step at once when a ramp starts, a snap to the target when it is at most S away.  A new value during a ramp
-// continues from the current output.  Steps the panel's pass came late for are made up, so the output follows
+// continues from the current output.  Steps openClu's pass came late for are made up, so the output follows
 // the module's timetable.  true = output changed.
 bool analog_out_follow(AnalogOut &fields, std::uint32_t now_ms);
 // The module side of a RESET (0x07) of ANALOG_DIN 1.2.13: output (DAC) 0, module ramp 0, no ramp running; the output

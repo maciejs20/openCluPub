@@ -2,7 +2,7 @@
 
 // Inertion input filter of the TF-Bus modules, pure logic.  The CLU does not filter a DIN itself:
 // _lDinClass_SetInertion stores the feature and sends the byte (uint8)((uint32)Inertion / 10) to the module,
-// which filters its own input (docs/module-firmware/reference/io-module-din-8.md, digital-in-fm.md).  The panel
+// which filters its own input (docs/module-firmware/reference/io-module-din-8.md, digital-in-fm.md).  openClu
 // has no module, so the ESP32 plugin runs this filter on its pins, sampled on the module's grid
 // (docs/module-firmware/conclusions.md):
 //   - IO_MODULE_DIN_8 2.0.2 (din.c `din_set_inertion` 0x2D5C, `din_sample_all` 0x2C64, `din_filter_eval` 0x2CA6):
@@ -17,7 +17,7 @@
 //     the old samples.  Not reproduced: a window that is a multiple of 8 never switches on in the module (it skips
 //     the last window byte); here it counts all N samples (A-42).
 //
-// Pin sample grid (operator 2026-10-19, Z-752; 10 ms operator 2026-10-20, Z-770): the panel samples every input pin
+// Pin sample grid (operator 2026-10-19, Z-752; 10 ms operator 2026-10-20, Z-770): openClu samples every input pin
 // every `sample_ms` (board limit pin_sample_ms, 10 ms), not on the module grid.  The filter keeps each window's time:
 // a module window of N samples of P ms becomes ceil(N * P / sample_ms) samples of the grid (at least 1), so an edge
 // comes within one grid period of the module's (A-108).  With sample_ms equal to the module period every step is the

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Purpose: extractor of the module definition tables (lib/clu/clu_xml_tables/src) from an OM project.
 # Usage: python3 scripts/gen/clu_tables.py <project.omp> <output directory>
-# Exit codes: 0 written, 1 a module or table missing in the project, 2 usage error.
+# Exit codes: 0 written (a header is rewritten only when its text changes), 1 a module or table missing in the
+# project, 2 usage error.
 """Generates the definition tables of three TF-Bus / 1-Wire module types for lib/clu/clu_xml_tables/src/.
 
 Source: an Object Manager project file (.omp, a zip; read only, it is never changed and nothing is sent to that
@@ -192,7 +193,18 @@ def write_header(path, title, module, groups, gm_objects, om_version, descriptio
     out.append("}  // namespace grenton::gen::" + namespace)
     out.append("")
     out.append("#endif  // " + guard)
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    write_if_changed(path, "\n".join(out) + "\n")
+
+
+def write_if_changed(path, text):
+    """Writes `text` to `path` (temp file, then rename) only when it differs from the file, so an unchanged header
+    keeps its timestamp and the incremental build; returns True when the file was written."""
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return False
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
+    return True
 
 
 def group_objects(objects):

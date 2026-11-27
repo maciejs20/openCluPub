@@ -275,7 +275,7 @@ long zone_offset(std::time_t raw)
   return loc_sec - gmt_sec;
 }
 
-// The wall-clock fields as UTC through gmtime_r, then read back in the panel zone by mktime (DST left to the zone).
+// The wall-clock fields as UTC through gmtime_r, then read back in openClu's zone by mktime (DST left to the zone).
 bool local_wall_to_utc(double wall, std::int64_t &utc)
 {
   const auto stamp = static_cast<std::time_t>(grenton::runtime::clu_d2uiz(wall));

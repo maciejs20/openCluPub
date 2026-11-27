@@ -3,8 +3,9 @@
 // Board selection: the only computed include of a board spec.  The build flags
 // -DOPENCLU_BOARD=<dir> -DOPENCLU_VARIANT=<id> pick src/bsp/boards/<dir>/board_spec.h, its board
 // board_spec::<dir>::kBoard, its module variant board_spec::<dir>::kVariant_<id>, the firmware class that variant
-// names (kClass: full, lite or tfbus, docs/architektura.md "Build targets"), its task stack table
-// board_spec::<dir>::kStacks and display block board_spec::<dir>::kDisplay.  Without the
+// names (kClass: full, lite, tfbus or gatealarm, docs/architektura.md "Build targets"), its task stack table
+// board_spec::<dir>::kStacks, display block board_spec::<dir>::kDisplay and GATE ALARM size block
+// board_spec::<dir>::kGateAlarm.  Without the
 // flags the build stops.  The class is chosen only here, from the variant (G1): no other file tests it in the
 // preprocessor.
 //
@@ -39,5 +40,7 @@ inline constexpr board_model::BoardSpec kSpec = board_model::resolve(kBoard, kCl
 inline constexpr const board_model::StackPlan &kStacks = board_spec::OPENCLU_BOARD::kStacks;
 // Display, touch and expander facts of the board (Z-578).
 inline constexpr const board_model::DisplayPlan &kDisplay = board_spec::OPENCLU_BOARD::kDisplay;
+// GATE ALARM sizes of the board (docs/gate-alarm/alarm.md 6.2).
+inline constexpr const board_model::GateAlarmPlan &kGateAlarm = board_spec::OPENCLU_BOARD::kGateAlarm;
 
 } // namespace board_select

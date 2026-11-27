@@ -2,11 +2,11 @@
 
 // SSD1306 service screen of a board with the `oled_service` feature (KC868-A2v3; operator 2026-10-23 and 2026-10-27,
 // Z-793): reads the snapshots (net::status(), the firmware version, grenton::status(), bsp::status() and the
-// supervisor faults), lets lib/ui/oled_service_view decide the lines and when to redraw or switch off, and drives the
-// panel through bsp/ssd1306.  Lit for cfg::kOledLitMs after start, then off until the board key (Role::Button, S2 on
-// the KC868-A2v3, operator 2026-10-28) wakes it for another cfg::kOledLitMs.  Thin header: declarations only, built
-// on every board; the source is left out without the feature (scripts/build/features.py) and app.cpp calls it under
-// `if constexpr`.
+// supervisor faults), lets lib/diag/diag_oled_service_view decide the lines and when to redraw or switch off, and
+// drives the panel through bsp/ssd1306.  Lit for cfg::kOledLitMs after start, then off until the board key
+// (Role::Button, S2 on the KC868-A2v3, operator 2026-10-28) wakes it for another cfg::kOledLitMs.  Thin header:
+// declarations only, built on every board; the source is left out without the feature (scripts/build/features.py) and
+// app.cpp calls it under `if constexpr`.
 //
 // Threads: app loop only (loopTask, core 1, priority 1): the only task that writes frames to the panel.
 

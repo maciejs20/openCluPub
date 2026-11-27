@@ -33,6 +33,7 @@
 #include "core/log.h"
 #include "core/psram.h"
 #include "core/supervisor.h"
+#include "etag_match.h"
 #include "frame_stats.h"
 #include "power/power_manager.h"
 #include "power_policy.h"
@@ -54,8 +55,6 @@ namespace
 constexpr const char *kTag = "screen";
 // "\"" + 8 hex digits + "-" + up to 10 digits + "\"" + NUL
 constexpr size_t kEtagMax = 24;
-// Longest If-None-Match value read; a longer header is not one of ours and gets the full image.
-constexpr size_t kIfNoneMatchMax = 96;
 // Status line and headers of the image response: the fixed text is 110 characters, the length up to 10 digits
 // and the ETag under kEtagMax; 192 leaves room.
 constexpr size_t kResponseHeadMax = 192;
@@ -122,8 +121,7 @@ void set_cache_headers(httpd_req_t *req, const char *etag)
 {
   httpd_resp_set_hdr(req, "ETag", etag);
   httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
-  httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
-  set_nosniff(req);
+  web::set_security_headers(req);
 }
 
 // Allocates the snapshot of kSnapshotBytes when it is not held (httpd task); later requests reuse it.  Every call
@@ -451,10 +449,11 @@ esp_err_t handle_screen(httpd_req_t *req)
   }
 
   char etag[kEtagMax];
-  char inm[kIfNoneMatchMax];
+  // A header that does not fit the platform buffer is not one of ours and gets the full image.
+  char inm[etag_match::kHeaderBytes];
   if (httpd_req_get_hdr_value_str(req, "If-None-Match", inm, sizeof(inm)) == ESP_OK &&
       screen_capture::format_etag(boot_id(), ui::frame_seq(), etag, sizeof(etag)) &&
-      screen_capture::etag_matches(inm, etag))
+      etag_match::if_none_match(inm, etag))
   {
     httpd_resp_set_status(req, status_line(304));
     set_cache_headers(req, etag);
@@ -624,7 +623,6 @@ void fill_display_status(JsonObject o)
     o["area_px_max"] = fs.area_px_max;
   }
 }
-
 
 // Registers GET /api/screen, POST /api/screen/wake and POST /api/screen/touch (before register_assets).
 void register_screen(httpd_handle_t server)

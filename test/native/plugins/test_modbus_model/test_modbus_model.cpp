@@ -542,6 +542,19 @@ void test_bit_field_write_keeps_bits()
   TEST_ASSERT_FALSE(needs_current(ch));
 }
 
+// Checks: the remaining transport errors (none, CRC, frame, length, function) and submit results (ok, invalid)
+// map one to one; frame, length and function all become a frame error.
+void test_errors_remaining_values()
+{
+  TEST_ASSERT_TRUE(channel_error(modbus_rtu::TxError::None) == ChannelError::None);
+  TEST_ASSERT_TRUE(channel_error(modbus_rtu::TxError::Crc) == ChannelError::Crc);
+  TEST_ASSERT_TRUE(channel_error(modbus_rtu::TxError::Frame) == ChannelError::Frame);
+  TEST_ASSERT_TRUE(channel_error(modbus_rtu::TxError::Length) == ChannelError::Frame);
+  TEST_ASSERT_TRUE(channel_error(modbus_rtu::TxError::Function) == ChannelError::Frame);
+  TEST_ASSERT_TRUE(submit_error(modbus_rtu::SubmitResult::Ok) == ChannelError::None);
+  TEST_ASSERT_TRUE(submit_error(modbus_rtu::SubmitResult::Invalid) == ChannelError::BusOff);
+}
+
 // Checks: transport and submit errors map to the channel errors and their API names.
 void test_errors()
 {
@@ -829,5 +842,6 @@ int main(int, char **)
   RUN_TEST(test_two_channels_mock_bus);
   RUN_TEST(test_tx_wire_time);
   RUN_TEST(test_tx_overdue_boundary);
+  RUN_TEST(test_errors_remaining_values);
   return UNITY_END();
 }

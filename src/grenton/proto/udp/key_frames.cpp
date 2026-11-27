@@ -1,4 +1,4 @@
-// Handlers of the Grenton frames that find the panel and set its key (grenton task only, called by
+// Handlers of the Grenton frames that find openClu and set its key (grenton task only, called by
 // handle_frame()): req_discovery_clu and req_refresh_modules arm delayed answers (deferred_replies.cpp) to the
 // shared control target, req_set_key answers at once.
 

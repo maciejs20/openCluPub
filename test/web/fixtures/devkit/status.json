@@ -9,6 +9,8 @@
   "safe_mode": false,
   "ota_pending": false
  },
+ "faults": [],
+ "faults_more": [],
  "net": {
   "mode": "sta",
   "ssid": "openclu-demo",

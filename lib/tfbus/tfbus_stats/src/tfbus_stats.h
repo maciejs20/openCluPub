@@ -1,6 +1,6 @@
 #pragma once
 
-// TF-Bus link statistics of the panel as one TF-Bus module (docs/tfbus-spec.md §5.6): a fixed histogram of the reply
+// TF-Bus link statistics of openClu as one TF-Bus module (docs/tfbus-spec.md §5.6): a fixed histogram of the reply
 // latencies in µs (time from the receive event of a request's last byte to the transmit call) with min, avg, max and
 // a percentile as a bucket upper bound, and the counters of the link.
 //

@@ -36,7 +36,7 @@ constexpr std::size_t kReqResultCap = 2048;
 void prepare();
 // First step of the grenton task (before its workspace): binds the engine to the task stack.
 void attach_task();
-// After the module list: the hooks the engine's objects call into the panel (port snapshot, tree-name table,
+// After the module list: the hooks the engine's objects call into openClu (port snapshot, tree-name table,
 // SmartPanel snapshot).  Grenton task, at start.
 void install_hooks();
 // Opens the engine and loads the project (with the persistent object state: Storage, SETTINGS.USR); on failure the

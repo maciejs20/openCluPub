@@ -90,7 +90,7 @@ function connDrawList() {
 // Line under the list on a board with a locked set: the built-in module ports are fixed, a new source needs a new
 // module; the link closes the dialog and opens „Moduły”.
 function connFixedLine() {
-  const link = h('a', { href: '#modules', text: 'w zakładce Moduły',
+  const link = h('a', { href: '#modules', text: 'na stronie „Moduły”',
     onclick: () => $('#conn-dlg').close() });
   return h('li', { class: 'conn-fixed' }, CONN_FIXED_NOTE, link, '.');
 }

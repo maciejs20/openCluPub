@@ -816,6 +816,49 @@ void test_vectors_json_fixture()
   TEST_ASSERT_EQUAL_INT(static_cast<int>(FrameType::ReqSetKey), static_cast<int>(identified->type));
 }
 
+namespace
+{
+
+// AES backend whose every call fails (an AES driver error).
+class FailingAes final : public grenton::proto::AesCbc
+{
+public:
+  // Always fails.
+  bool encrypt(std::span<const uint8_t>, std::span<const uint8_t>, std::span<const uint8_t>,
+               std::span<uint8_t>) override
+  {
+    return false;
+  }
+  // Always fails.
+  bool decrypt(std::span<const uint8_t>, std::span<const uint8_t>, std::span<const uint8_t>,
+               std::span<uint8_t>) override
+  {
+    return false;
+  }
+};
+
+} // namespace
+
+// An AES driver error makes seal() and open() Failed with size 0; a short key makes open() Failed.
+void test_crypt_aes_failure()
+{
+  FailingAes aes;
+  uint8_t key[16] = {};
+  uint8_t iv[16] = {};
+  const uint8_t plain[5] = {1, 2, 3, 4, 5};
+  uint8_t cipher[16] = {};
+  uint8_t out[16];
+  const auto sealed = grenton::proto::seal(aes, key, iv, plain, out);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CryptStatus::Failed), static_cast<int>(sealed.status));
+  TEST_ASSERT_EQUAL_UINT(0, sealed.size);
+  const auto opened = grenton::proto::open(aes, key, iv, cipher, out);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CryptStatus::Failed), static_cast<int>(opened.status));
+  TEST_ASSERT_EQUAL_UINT(0, opened.size);
+  const auto bad_key = grenton::proto::open(aes, std::span<const uint8_t>(key, 15), iv, cipher, out);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(CryptStatus::Failed), static_cast<int>(bad_key.status));
+  TEST_ASSERT_EQUAL_UINT(0, bad_key.size);
+}
+
 // Runs the protocol tests.
 int main(int, char **)
 {
@@ -835,5 +878,6 @@ int main(int, char **)
   RUN_TEST(test_parse_set_clu_ip_clu_rules);
   RUN_TEST(test_discovery_fields_any_layout);
   RUN_TEST(test_builders_exact_bytes);
+  RUN_TEST(test_crypt_aes_failure);
   return UNITY_END();
 }

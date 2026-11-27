@@ -9,6 +9,7 @@
 #include <cstring>
 #include <new>
 
+#include "mfs_dirs.h"
 #include "mfs_name.h"
 
 namespace tftp
@@ -17,9 +18,10 @@ namespace tftp
 namespace
 {
 
-// A relative request name joined to the MFS current directory: the longest directory of the shell (95 characters),
-// the separator and the request name (at most the received datagram) with its NUL.
-constexpr std::size_t kRelativePathMax = 96 + 1 + kReceiveCap;
+// A relative request name joined to the MFS current directory: the longest directory of the shell
+// (mfs::kPathMax characters) with its NUL, the separator and the request name (at most the received datagram).
+constexpr std::size_t kRelativePathMax = mfs::kPathMax + 1 + 1 + kReceiveCap;
+static_assert(kRelativePathMax == 97 + kReceiveCap, "same size as before the constant was named");
 
 // Code and text of one CLU error packet.
 struct ErrorDef
@@ -593,7 +595,7 @@ Out Server::on_data(const std::uint8_t *in, std::size_t len, std::uint32_t now_m
   return send_packet(out);
 }
 
-// Appends one DATA block within the panel limits; false over a limit or on a write error.
+// Appends one DATA block within openClu's limits; false over a limit or on a write error.
 bool Server::store_data(const std::uint8_t *data, std::size_t len)
 {
   Transfer &t = *transfer_;

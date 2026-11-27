@@ -1,0 +1,9 @@
+{
+  "name": "diag_health_eval",
+  "version": "0.1.0",
+  "description": "Verdict of GET /health/ready: the worst severity with the first reason of that severity, its status text and HTTP code. Pure logic, no hardware. Thread safety: no module state, any task; each Evaluation is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

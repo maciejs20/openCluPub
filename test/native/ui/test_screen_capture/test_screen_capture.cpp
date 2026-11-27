@@ -3,8 +3,10 @@
 #include <unity.h>
 
 #include <cstring>
+#include <string_view>
 #include <vector>
 
+#include "etag_match.h"
 #include "screen_capture.h"
 #include "support/screen_rle_ref.h"
 
@@ -439,21 +441,22 @@ void test_etag_format()
   TEST_ASSERT_FALSE(screen_capture::format_etag(1, 2, nullptr, 10));
 }
 
-// If-None-Match: one tag, a list with spaces, a weak tag, "*" and the cases that must not match.
-void test_etag_matches()
+// The screen ETag uses the platform If-None-Match compare (etag_match): one tag, a list with spaces, a weak tag, "*"
+// and the cases that must not match (an empty view stands for the missing header).
+void test_screen_etag_uses_platform_compare()
 {
   const char *etag = "\"0badf00d-42\"";
-  TEST_ASSERT_TRUE(screen_capture::etag_matches("\"0badf00d-42\"", etag));
-  TEST_ASSERT_TRUE(screen_capture::etag_matches("\"x\", \"0badf00d-42\" ,\"y\"", etag));
-  TEST_ASSERT_TRUE(screen_capture::etag_matches("W/\"0badf00d-42\"", etag));
-  TEST_ASSERT_TRUE(screen_capture::etag_matches(" * ", etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches("\"0badf00d-43\"", etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches("\"0badf00d-4\"", etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches("0badf00d-42", etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches("", etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches(",,", etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches(nullptr, etag));
-  TEST_ASSERT_FALSE(screen_capture::etag_matches("*", ""));
+  TEST_ASSERT_TRUE(etag_match::if_none_match("\"0badf00d-42\"", etag));
+  TEST_ASSERT_TRUE(etag_match::if_none_match("\"x\", \"0badf00d-42\" ,\"y\"", etag));
+  TEST_ASSERT_TRUE(etag_match::if_none_match("W/\"0badf00d-42\"", etag));
+  TEST_ASSERT_TRUE(etag_match::if_none_match(" * ", etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match("\"0badf00d-43\"", etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match("\"0badf00d-4\"", etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match("0badf00d-42", etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match("", etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match(",,", etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match(std::string_view{}, etag));
+  TEST_ASSERT_FALSE(etag_match::if_none_match("*", ""));
 }
 
 // No panel in the image = none; a panel image with a dead driver or ui = failed.
@@ -673,7 +676,7 @@ int main(int, char **)
   RUN_TEST(test_plan_last_chunk_is_shorter);
   RUN_TEST(test_plan_edge_cases);
   RUN_TEST(test_etag_format);
-  RUN_TEST(test_etag_matches);
+  RUN_TEST(test_screen_etag_uses_platform_compare);
   RUN_TEST(test_display_state);
   RUN_TEST(test_pin_step);
   RUN_TEST(test_display_stop_step);

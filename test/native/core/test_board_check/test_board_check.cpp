@@ -208,20 +208,20 @@ void test_names_and_env()
 }
 
 // Feature names: the true fields in declaration order (devkit: no display group; Waveshare: all but ethernet; both
-// end with lua, psram, the class facts clu and mqtt, and ws_push).
+// end with lua, psram, the class facts clu and mqtt, ws_push and notify).
 void test_feature_names()
 {
   const char *names[kFeatureCount];
   const size_t dk = feature_names(board_spec::esp32s3_devkit::kSpec.features, names, kFeatureCount);
-  TEST_ASSERT_EQUAL_size_t(12, dk);
+  TEST_ASSERT_EQUAL_size_t(13, dk);
   const char *expected_dk[] = { "wifi", "mqtt_tls", "onewire", "rs485", "modbus", "i2c_expander", "adc_value",
-                                "lua", "psram", "clu", "mqtt", "ws_push" };
-  for (size_t i = 0; i < 12; ++i)
+                                "lua", "psram", "clu", "mqtt", "ws_push", "notify" };
+  for (size_t i = 0; i < 13; ++i)
   {
     TEST_ASSERT_EQUAL_STRING(expected_dk[i], names[i]);
   }
   const size_t ws = feature_names(board_spec::waveshare_s3_lcd43::kSpec.features, names, kFeatureCount);
-  TEST_ASSERT_EQUAL_size_t(18, ws);
+  TEST_ASSERT_EQUAL_size_t(19, ws);
   TEST_ASSERT_EQUAL_STRING("display", names[0]);
   TEST_ASSERT_EQUAL_STRING("backlight_channel", names[5]);
   TEST_ASSERT_EQUAL_STRING("wifi", names[6]);
@@ -232,19 +232,32 @@ void test_feature_names()
   TEST_ASSERT_EQUAL_STRING("clu", names[15]);
   TEST_ASSERT_EQUAL_STRING("mqtt", names[16]);
   TEST_ASSERT_EQUAL_STRING("ws_push", names[17]);
+  TEST_ASSERT_EQUAL_STRING("notify", names[18]);
   // A smaller output keeps the first names only.
   TEST_ASSERT_EQUAL_size_t(2, feature_names(board_spec::waveshare_s3_lcd43::kSpec.features, names, 2));
 }
 
+// Feature names: gate_alarm is named "gate_alarm" and comes after ws_push.
+void test_feature_name_gate_alarm()
+{
+  Features f{};
+  f.ws_push = true;
+  f.gate_alarm = true;
+  const char *names[kFeatureCount];
+  TEST_ASSERT_EQUAL_size_t(2, feature_names(f, names, kFeatureCount));
+  TEST_ASSERT_EQUAL_STRING("ws_push", names[0]);
+  TEST_ASSERT_EQUAL_STRING("gate_alarm", names[1]);
+}
+
 // Feature names of the KC868-A2v3 (Z-792): no display group and no Wi-Fi, ends with the class facts, usb_console
-// (the log console on the native USB port), oled_service (Z-793) and ws_push (the last Features field).
+// (the log console on the native USB port), oled_service (Z-793), ws_push and notify (the last Features field).
 void test_feature_names_usb_console()
 {
   const char *names[kFeatureCount];
   const size_t n = feature_names(board_spec::kc868_a2v3::kSpec.features, names, kFeatureCount);
   const char *expected[] = { "ethernet", "mqtt_tls", "onewire", "rs485", "modbus", "i2c_expander", "adc_value",
                              "lua", "psram", "rtc", "eth_spi", "clu", "mqtt", "usb_console",
-                             "oled_service", "ws_push" };
+                             "oled_service", "ws_push", "notify" };
   TEST_ASSERT_EQUAL_size_t(sizeof expected / sizeof expected[0], n);
   for (size_t i = 0; i < n; ++i)
   {
@@ -320,7 +333,7 @@ void test_board_json_devkit()
       "\"env\":\"esp32s3-devkit-n16r8\",\"flash\":{\"build\":16777216,\"chip\":33554432},"
       "\"psram\":{\"build\":8388608,\"found\":8388608},\"ota\":true,\"fs_bytes\":6160384,"
       "\"features\":[\"wifi\",\"mqtt_tls\",\"onewire\",\"rs485\",\"modbus\",\"i2c_expander\",\"adc_value\","
-      "\"lua\",\"psram\",\"clu\",\"mqtt\",\"ws_push\"],"
+      "\"lua\",\"psram\",\"clu\",\"mqtt\",\"ws_push\",\"notify\",\"mqtt_channels\"],"
       "\"identities\":[\"clu\",\"gate-modbus\"],\"module_set\":{\"fixed\":false,\"locked\":false,\"open\":false},"
       "\"net\":{\"uplinks\":[\"wifi\"],"
       "\"ap_modes\":[\"fallback\",\"off\"]},\"devices\":[],"
@@ -339,6 +352,19 @@ void test_board_identities_without_modbus()
   char out[64];
   serializeJson(doc["identities"], out, sizeof out);
   TEST_ASSERT_EQUAL_STRING("[\"clu\"]", out);
+}
+
+// The gatealarm class of the DevKitC-1 offers only the "gate-alarm" identity.
+void test_board_identities_gatealarm()
+{
+  namespace dk = board_spec::esp32s3_devkit;
+  const BoardSpec spec = resolve(dk::kBoard, dk::kBoard.classes[class_index(dk::kBoard, Firmware::GateAlarm)]);
+  BoardRuntime rt;
+  JsonDocument doc;
+  fill_board(doc.to<JsonObject>(), spec, dk::kVariant_n16r8_gatealarm, rt);
+  char out[64];
+  serializeJson(doc["identities"], out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("[\"gate-alarm\"]", out);
 }
 
 // "module_set" from the spec: a set without the lock is fixed only, a lock flag without modules is nothing.
@@ -545,14 +571,14 @@ void test_board_json_kc868()
       "{\"id\":\"kc868-a8\",\"title\":\"Kincony KC868-A8\",\"variant\":\"n4\",\"firmware\":\"lite\",\"chip\":\"esp32\","
       "\"env\":\"kc868a8-n4\",\"flash\":{\"build\":4194304,\"chip\":4194304},"
       "\"psram\":{\"build\":0,\"found\":0},\"ota\":true,\"fs_bytes\":131072,"
-      "\"features\":[\"ethernet\",\"onewire\",\"i2c_expander\",\"clu\",\"mqtt\"],"
+      "\"features\":[\"ethernet\",\"onewire\",\"i2c_expander\",\"clu\",\"mqtt\",\"mqtt_channels\"],"
       "\"identities\":[\"clu\"],\"module_set\":{\"fixed\":true,\"locked\":true,\"open\":false},"
       "\"net\":{\"uplinks\":[\"eth\"],\"ap_modes\":[\"service\"]},\"checks\":[]}",
       out);
 }
 
-// Board JSON of the RS485-CAN tfbus class (docs/tfbus-spec.md 1.3): firmware "tfbus", the class features (no lua, clu
-// or mqtt; tfbus_slave) and no Object Manager identity.
+// Board JSON of the RS485-CAN tfbus class (docs/tfbus-spec.md 1.3): firmware "tfbus", the class features (no lua or
+// clu; tfbus_slave; mqtt for the notifier without mqtt_channels, operator 2026-11-25) and no Object Manager identity.
 void test_board_json_tfbus()
 {
   namespace rc = board_spec::waveshare_s3_rs485can;
@@ -568,7 +594,7 @@ void test_board_json_tfbus()
   TEST_ASSERT_EQUAL_size_t(0, doc["identities"].size());
   char out[256];
   serializeJson(doc["features"], out, sizeof out);
-  TEST_ASSERT_EQUAL_STRING("[\"wifi\",\"psram\",\"rtc\",\"tfbus_slave\",\"ws_push\"]", out);
+  TEST_ASSERT_EQUAL_STRING("[\"wifi\",\"psram\",\"rtc\",\"tfbus_slave\",\"mqtt\",\"ws_push\",\"notify\"]", out);
 }
 
 // "tfbus_modules": the offered types in the TfbusSpec order in the tfbus class (RS485-CAN: MINI only, then every
@@ -600,11 +626,12 @@ void test_firmware_name()
   TEST_ASSERT_EQUAL_STRING("full", firmware_name(Firmware::Full));
   TEST_ASSERT_EQUAL_STRING("lite", firmware_name(Firmware::Lite));
   TEST_ASSERT_EQUAL_STRING("tfbus", firmware_name(Firmware::Tfbus));
-  TEST_ASSERT_EQUAL_STRING("", firmware_name(static_cast<Firmware>(3)));
+  TEST_ASSERT_EQUAL_STRING("gatealarm", firmware_name(Firmware::GateAlarm));
+  TEST_ASSERT_EQUAL_STRING("", firmware_name(static_cast<Firmware>(4)));
 }
 
-// ws_push (operator 2026-11-02) is named "ws_push", last in the name list; every full and tfbus class of every board
-// has it, the lite class of the KC868-A8 does not.
+// ws_push (operator 2026-11-02) is named "ws_push"; every full, tfbus and gatealarm class of
+// every board has it, the lite class of the KC868-A8 does not.
 void test_feature_name_ws_push()
 {
   Features f{};
@@ -625,8 +652,33 @@ void test_feature_name_ws_push()
       (is_lite ? lite : full_or_tfbus) += 1;
     }
   }
-  TEST_ASSERT_EQUAL_size_t(5, full_or_tfbus);
+  // Full and tfbus classes plus the gatealarm classes of the DevKitC-1, the KC868-A2v3 and the RS485-CAN.
+  TEST_ASSERT_EQUAL_size_t(8, full_or_tfbus);
   TEST_ASSERT_EQUAL_size_t(1, lite);
+}
+
+// notify (operator 2026-11-25) is named "notify", last in the name list; every class of every board has it except the
+// lite class of the KC868-A8.
+void test_feature_name_notify()
+{
+  Features f{};
+  f.notify = true;
+  const char *names[kFeatureCount];
+  TEST_ASSERT_EQUAL_size_t(1, feature_names(f, names, kFeatureCount));
+  TEST_ASSERT_EQUAL_STRING("notify", names[0]);
+  size_t without = 0;
+  for (const BoardDef *d : { &board_spec::esp32s3_devkit::kBoard, &board_spec::kc868_a2v3::kBoard,
+                             &board_spec::kc868_a8::kBoard, &board_spec::waveshare_s3_lcd43::kBoard,
+                             &board_spec::waveshare_s3_rs485can::kBoard })
+  {
+    for (uint8_t i = 0; i < d->class_count; ++i)
+    {
+      const bool is_lite = d->classes[i].firmware == Firmware::Lite;
+      TEST_ASSERT_EQUAL(!is_lite, d->classes[i].features.notify);
+      without += is_lite ? 1 : 0;
+    }
+  }
+  TEST_ASSERT_EQUAL_size_t(1, without);
 }
 
 // oled_service (Z-793) is named "oled_service", and only the KC868-A2v3 has it.
@@ -661,13 +713,16 @@ int main(int, char **)
   RUN_TEST(test_matching_variant);
   RUN_TEST(test_names_and_env);
   RUN_TEST(test_feature_names);
+  RUN_TEST(test_feature_name_gate_alarm);
   RUN_TEST(test_feature_names_usb_console);
   RUN_TEST(test_feature_name_oled_service);
   RUN_TEST(test_feature_name_ws_push);
+  RUN_TEST(test_feature_name_notify);
   RUN_TEST(test_feature_names_without_lua_and_psram);
   RUN_TEST(test_limits_json);
   RUN_TEST(test_board_json_devkit);
   RUN_TEST(test_board_identities_without_modbus);
+  RUN_TEST(test_board_identities_gatealarm);
   RUN_TEST(test_board_tfbus_modules);
   RUN_TEST(test_board_module_set_flags);
   RUN_TEST(test_board_module_set_open);

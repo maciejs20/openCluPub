@@ -207,4 +207,69 @@ bool accept_possible(bool record_free, std::uint8_t used, std::uint8_t max, bool
   return record_free && room_for_socket(used, max, idle_client) != Room::Full;
 }
 
+// Linear search of the wanted port list.
+bool port_listed(const std::uint16_t *ports, std::size_t n, std::uint16_t p)
+{
+  for (std::size_t i = 0; i < n; ++i)
+  {
+    if (ports[i] == p)
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Same port first, so a listener keeps its entry; otherwise the first unused entry.
+std::int8_t listener_slot(const ListenerView *listeners, std::size_t n, std::uint16_t port)
+{
+  for (std::size_t i = 0; i < n; ++i)
+  {
+    if (listeners[i].used && listeners[i].port == port)
+    {
+      return static_cast<std::int8_t>(i);
+    }
+  }
+  for (std::size_t i = 0; i < n; ++i)
+  {
+    if (!listeners[i].used)
+    {
+      return static_cast<std::int8_t>(i);
+    }
+  }
+  return -1;
+}
+
+// First idle client connection (the one a server accept may evict).
+std::int8_t idle_slot(const ConnView *conns, std::size_t n)
+{
+  for (std::size_t i = 0; i < n; ++i)
+  {
+    if (conns[i].present && conns[i].open && !conns[i].busy)
+    {
+      return static_cast<std::int8_t>(i);
+    }
+  }
+  return -1;
+}
+
+// First free record.
+std::int8_t free_slot(const bool *taken, std::size_t n)
+{
+  for (std::size_t i = 0; i < n; ++i)
+  {
+    if (!taken[i])
+    {
+      return static_cast<std::int8_t>(i);
+    }
+  }
+  return -1;
+}
+
+// Strictly above the budget: exactly `budget` ports all get a listener.
+bool ports_over(std::size_t n, std::size_t budget)
+{
+  return n > budget;
+}
+
 } // namespace modbus_tcp

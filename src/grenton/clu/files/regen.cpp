@@ -1,11 +1,11 @@
-// Files the CLU writes itself, written by the panel when the CLU would write them (F-102), after which they are
+// Files the CLU writes itself, written by openClu when the CLU would write them (F-102), after which they are
 // ordinary files of the store (TFTP, the shell `del`, `ren`, `copy` work on them):
 //  - CONFIG.JSON: create_config_json 1 s after a generation request (handle_config_generate) - the first
 //    l_system_loop after the start and req_refresh_config (l_system_loop dump:377399, dump:360332);
 //  - CONFIG.JSON and CONFIG.TXT: create_config_file before a discovery or refresh_modules answer (dump:377417,
 //    dump:377433);
 //  - m:DIAGNOSTIC_PACK.JSON: diagnosticPackRefresh before its answer (dump:387256);
-//  - DEBUG.BIN and CLOUD-PUBLIC.CRT: written at the first request after the start when missing (the panel has no
+//  - DEBUG.BIN and CLOUD-PUBLIC.CRT: written at the first request after the start when missing (openClu has no
 //    DumpDebug method and no certificate generation; docs/odstepstwa.md section 3).
 // Grenton task only; the module state below is written and read by the grenton task only.
 
@@ -92,7 +92,7 @@ void arm_config_json(std::uint32_t now)
   s_since = now;
 }
 
-// create_config_json when the request is due (task_loop::config_json_due); the first time also the files the panel
+// create_config_json when the request is due (task_loop::config_json_due); the first time also the files openClu
 // writes once after the start.
 void step_config_json(std::uint32_t now)
 {

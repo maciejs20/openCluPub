@@ -25,10 +25,10 @@ void grenton_status_create(lv_obj_t *tab);
 // refresh does nothing until the next grenton_status_create().
 void grenton_status_teardown();
 
-// Refreshes the labels from the snapshots; a label changes only when its text differs.  Called with
-// the other status labels (every cfg::kUiStatusRefreshMs), with the settings and network copies the
+// Refreshes the labels from the Grenton snapshot and the fault list (CLU and GATE faults); a label changes only when
+// its text differs.  Called with the other status labels (every cfg::kUiStatusRefreshMs), with the settings copy the
 // caller already holds (no second copy on the ui stack).
-void grenton_status_refresh(const settings::Settings &cfg, const net::Status &n);
+void grenton_status_refresh(const settings::Settings &cfg);
 
 // Screen area of the Secret Key line while it is visible on the screen now (Z-916: the web preview covers it for a
 // viewer without a session); false when it is hidden, scrolled out or the tab is not built.  ui task only.

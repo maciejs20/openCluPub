@@ -1,15 +1,35 @@
 {
   "assets/asset_image": {
-    "branch": 93.6,
-    "line": 98.0
+    "branch": 95.1,
+    "line": 98.8
+  },
+  "clu/clu_bewave_map": {
+    "branch": 95.7,
+    "line": 99.8
+  },
+  "clu/clu_builtin": {
+    "branch": 55.0,
+    "line": 100.0
   },
   "clu/clu_emergency": {
-    "branch": 88.0,
+    "branch": 88.5,
     "line": 97.9
   },
   "clu/clu_engine_core": {
-    "branch": 82.8,
-    "line": 94.5
+    "branch": 82.9,
+    "line": 94.6
+  },
+  "clu/clu_gate_alarm_bridge": {
+    "branch": 93.3,
+    "line": 100.0
+  },
+  "clu/clu_gate_alarm_objects": {
+    "branch": 84.1,
+    "line": 96.4
+  },
+  "clu/clu_gate_modbus_objects": {
+    "branch": 81.4,
+    "line": 95.1
   },
   "clu/clu_lua_compat": {
     "branch": 75.0,
@@ -24,15 +44,19 @@
     "line": 96.9
   },
   "clu/clu_objects": {
-    "branch": 73.6,
-    "line": 86.2
+    "branch": 73.9,
+    "line": 86.3
   },
   "clu/clu_registry": {
-    "branch": 71.7,
-    "line": 97.4
+    "branch": 100.0,
+    "line": 100.0
+  },
+  "clu/clu_start": {
+    "branch": 100.0,
+    "line": 100.0
   },
   "clu/clu_static_engine": {
-    "branch": 75.0,
+    "branch": 75.3,
     "line": 89.9
   },
   "clu/clu_static_script": {
@@ -44,38 +68,38 @@
     "line": 100.0
   },
   "clu/gate_objects": {
-    "branch": 79.7,
-    "line": 94.0
+    "branch": 85.6,
+    "line": 95.9
   },
   "clu/grenton_runtime": {
-    "branch": 74.6,
+    "branch": 74.8,
     "line": 92.3
   },
   "clu/grenton_task_loop": {
-    "branch": 95.7,
-    "line": 99.5
+    "branch": 95.9,
+    "line": 99.6
   },
   "clu/object_table": {
     "branch": 70.6,
     "line": 90.4
   },
-  "clu/openclu_start": {
-    "branch": 100.0,
-    "line": 100.0
-  },
   "core/board_spec": {
-    "branch": 94.0,
-    "line": 98.1
-  },
-  "core/core_seq_copy": {
-    "branch": 75.0,
-    "line": 97.9
+    "branch": 94.5,
+    "line": 98.2
   },
   "core/settings_model": {
-    "branch": 93.2,
-    "line": 95.8
+    "branch": 93.9,
+    "line": 96.4
   },
-  "diag/selftest_plan": {
+  "diag/diag_health_eval": {
+    "branch": 90.0,
+    "line": 100.0
+  },
+  "diag/diag_oled_service_view": {
+    "branch": 94.4,
+    "line": 100.0
+  },
+  "diag/diag_selftest_plan": {
     "branch": 96.4,
     "line": 100.0
   },
@@ -92,7 +116,7 @@
     "line": 94.0
   },
   "modules/module_logic": {
-    "branch": 86.3,
+    "branch": 86.4,
     "line": 96.8
   },
   "modules/modules_objects": {
@@ -103,56 +127,56 @@
     "branch": 91.1,
     "line": 99.0
   },
-  "net/net_connect_queue": {
-    "branch": 91.2,
-    "line": 95.8
-  },
   "plugins/modbus_model": {
-    "branch": 87.7,
-    "line": 95.3
+    "branch": 88.1,
+    "line": 96.3
   },
   "plugins/mqtt_model": {
-    "branch": 89.9,
+    "branch": 90.0,
     "line": 95.9
   },
   "plugins/mqtt_text": {
-    "branch": 86.4,
-    "line": 94.3
+    "branch": 89.6,
+    "line": 96.9
   },
   "plugins/onewire_model": {
-    "branch": 90.1,
-    "line": 95.7
+    "branch": 90.2,
+    "line": 96.0
   },
   "plugins/plugins_model": {
-    "branch": 83.6,
-    "line": 93.0
+    "branch": 84.0,
+    "line": 93.3
+  },
+  "plugins/plugins_mqtt_slots": {
+    "branch": 88.2,
+    "line": 100.0
   },
   "power/power_policy": {
-    "branch": 91.2,
-    "line": 96.5
+    "branch": 91.8,
+    "line": 96.9
   },
   "proto/grenton_ip": {
     "branch": 88.9,
     "line": 96.0
   },
   "proto/grenton_proto": {
-    "branch": 86.1,
-    "line": 95.3
-  },
-  "proto/mfs_name": {
-    "branch": 100.0,
-    "line": 100.0
+    "branch": 86.2,
+    "line": 95.6
   },
   "proto/modbus_rtu": {
-    "branch": 89.6,
-    "line": 97.2
+    "branch": 90.0,
+    "line": 97.3
+  },
+  "proto/proto_mfs_name": {
+    "branch": 100.0,
+    "line": 100.0
   },
   "proto/telnet_log": {
     "branch": 92.5,
     "line": 96.7
   },
   "proto/telnet_shell": {
-    "branch": 94.1,
+    "branch": 94.2,
     "line": 98.3
   },
   "proto/tftp_server": {
@@ -168,20 +192,20 @@
     "line": 100.0
   },
   "smartpanel/smartpanel_objects": {
-    "branch": 77.0,
-    "line": 93.4
+    "branch": 77.4,
+    "line": 93.6
   },
   "smartpanel/smartpanel_oled": {
-    "branch": 82.4,
-    "line": 95.9
+    "branch": 82.9,
+    "line": 96.0
   },
   "smartpanel/smartpanel_page": {
     "branch": 89.7,
     "line": 97.8
   },
   "smartpanel/smartpanel_panel": {
-    "branch": 90.9,
-    "line": 96.8
+    "branch": 91.7,
+    "line": 97.8
   },
   "smartpanel/smartpanel_sensor": {
     "branch": 92.5,
@@ -196,11 +220,11 @@
     "line": 100.0
   },
   "smartpanel/smartpanel_ui": {
-    "branch": 88.7,
-    "line": 98.8
+    "branch": 89.0,
+    "line": 99.2
   },
   "tfbus/tfbus_guard": {
-    "branch": 96.6,
+    "branch": 97.1,
     "line": 100.0
   },
   "tfbus/tfbus_handoff": {
@@ -212,15 +236,15 @@
     "line": 100.0
   },
   "tfbus/tfbus_smartpanel": {
-    "branch": 87.6,
-    "line": 97.4
+    "branch": 87.8,
+    "line": 97.5
   },
   "tfbus/tfbus_stats": {
     "branch": 100.0,
     "line": 100.0
   },
   "tfbus/tfbus_status": {
-    "branch": 98.6,
+    "branch": 98.8,
     "line": 100.0
   },
   "ui/frame_stats": {
@@ -235,12 +259,8 @@
     "branch": 100.0,
     "line": 100.0
   },
-  "ui/oled_service_view": {
-    "branch": 94.4,
-    "line": 100.0
-  },
   "ui/screen_capture": {
-    "branch": 93.5,
+    "branch": 94.4,
     "line": 100.0
   },
   "ui/status_text": {
@@ -249,7 +269,7 @@
   },
   "ui/touch_replay": {
     "branch": 93.3,
-    "line": 97.9
+    "line": 98.1
   },
   "ui/ui_display_state": {
     "branch": 93.8,

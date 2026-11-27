@@ -2,7 +2,8 @@
 // fit a module port and which ports fit a source, the state of every item („wolny”, „zajęty: …”), the mode
 // an ESP32 pin gets when it is chosen for a port (D4), the sentence under the list, the words of the save bars and
 // the body of PUT /api/plugins/config?id=esp32 with those modes.  Every function takes its data as arguments and
-// returns plain values, so the page checks (scripts/web/web_fixed_check.py) call them directly with the a2v3 fixture.
+// returns plain values, so the page checks (scripts/test/web/web_fixed_check.py) call them directly with the a2v3
+// fixture.
 //  Used by modules.js („Moduły”), plugins.js („Wtyczki”) and connect.js (the dialog); only plural() of
 // util.js is used.
 'use strict';
@@ -35,9 +36,9 @@ var CONN_MODE_INSTR = { dout: 'wyjściem cyfrowym', din: 'wejściem cyfrowym',
 var CONN_KINDS = [
   { id: 'pins', label: 'Zaciski płytki', empty: 'brak zacisków pasujących do tego portu' },
   { id: 'mqtt', label: 'MQTT',
-    empty: 'brak kanałów MQTT pasujących do tego portu – dodaj je w „Źródła” › MQTT' },
+    empty: 'brak kanałów MQTT pasujących do tego portu – dodaj je w „Źródła” › „MQTT”' },
   { id: 'modbus', label: 'Modbus',
-    empty: 'brak kanałów Modbus pasujących do tego portu – dodaj je w „Źródła” › Modbus' },
+    empty: 'brak kanałów Modbus pasujących do tego portu – dodaj je w „Źródła” › „Modbus”' },
   { id: 'onewire', label: '1-Wire', empty: 'brak termometrów 1-Wire' },
 ];
 

@@ -8,6 +8,7 @@
 
 #include "settings_internal.h"
 #include "settings_model.h"
+#include "settings_keys.h"
 
 #include <cstring>
 
@@ -51,12 +52,12 @@ const char *module_text(TfbusModule module)
 // missing key leaves `dst` unchanged.
 ValidationResult read_module(JsonObjectConst in, TfbusModule &dst)
 {
-  if (in["tfbus_module"].isNull())
+  if (in[kTfbusModuleKey].isNull())
   {
     return {};
   }
   char text[kTfbusModuleMax + 1] = {};
-  const ValidationResult r = read_str(in, "tfbus_module", text);
+  const ValidationResult r = read_str(in, kTfbusModuleKey, text);
   if (!r.ok())
   {
     return r;
@@ -69,7 +70,7 @@ ValidationResult read_module(JsonObjectConst in, TfbusModule &dst)
       return {};
     }
   }
-  return {Error::TfbusModuleInvalid, "tfbus_module"};
+  return {Error::TfbusModuleInvalid, kTfbusModuleKey};
 }
 
 // A whole number field `key` within [min, max] into `dst`: FieldTypeMismatch when not an integer, `range` when
@@ -103,7 +104,7 @@ ValidationResult read_sensors(JsonObjectConst in, Settings &s) noexcept
 {
   int32_t v = 0;
   bool present = false;
-  ValidationResult r = read_ranged(in, "tfbus_temp_c", kTfbusTempMin, kTfbusTempMax, Error::TfbusTempOutOfRange, v,
+  ValidationResult r = read_ranged(in, kTfbusTempCKey, kTfbusTempMin, kTfbusTempMax, Error::TfbusTempOutOfRange, v,
                                    present);
   if (!r.ok())
   {
@@ -113,7 +114,7 @@ ValidationResult read_sensors(JsonObjectConst in, Settings &s) noexcept
   {
     s.tfbus_temp_c = static_cast<int16_t>(v);
   }
-  r = read_ranged(in, "tfbus_light", 0, kTfbusLightMax, Error::TfbusLightOutOfRange, v, present);
+  r = read_ranged(in, kTfbusLightKey, 0, kTfbusLightMax, Error::TfbusLightOutOfRange, v, present);
   if (r.ok() && present)
   {
     s.tfbus_light = static_cast<uint16_t>(v);
@@ -125,8 +126,8 @@ ValidationResult read_sensors(JsonObjectConst in, Settings &s) noexcept
 ValidationResult read_tfbus(JsonObjectConst in, Settings &s)
 {
   ValidationResult r;
-  if (!(r = read_module(in, s.tfbus_module)).ok() || !(r = read_u32(in, "tfbus_sn", s.tfbus_sn)).ok() ||
-      !(r = read_u32(in, "tfbus_baud", s.tfbus_baud)).ok())
+  if (!(r = read_module(in, s.tfbus_module)).ok() || !(r = read_u32(in, kTfbusSnKey, s.tfbus_sn)).ok() ||
+      !(r = read_u32(in, kTfbusBaudKey, s.tfbus_baud)).ok())
   {
     return r;
   }
@@ -139,23 +140,23 @@ ValidationResult validate_tfbus_fields(const Settings &s)
 {
   if (module_text(s.tfbus_module) == nullptr)
   {
-    return {Error::TfbusModuleInvalid, "tfbus_module"};
+    return {Error::TfbusModuleInvalid, kTfbusModuleKey};
   }
   if (s.tfbus_sn == kTfbusSnNone || s.tfbus_sn == kTfbusSnBroadcast)
   {
-    return {Error::TfbusSnInvalid, "tfbus_sn"};
+    return {Error::TfbusSnInvalid, kTfbusSnKey};
   }
   if (s.tfbus_baud < kTfbusBaudMin || s.tfbus_baud > kTfbusBaudMax)
   {
-    return {Error::TfbusBaudOutOfRange, "tfbus_baud"};
+    return {Error::TfbusBaudOutOfRange, kTfbusBaudKey};
   }
   if (s.tfbus_temp_c < kTfbusTempMin || s.tfbus_temp_c > kTfbusTempMax)
   {
-    return {Error::TfbusTempOutOfRange, "tfbus_temp_c"};
+    return {Error::TfbusTempOutOfRange, kTfbusTempCKey};
   }
   if (s.tfbus_light > kTfbusLightMax)
   {
-    return {Error::TfbusLightOutOfRange, "tfbus_light"};
+    return {Error::TfbusLightOutOfRange, kTfbusLightKey};
   }
   return {};
 }
@@ -164,11 +165,11 @@ ValidationResult validate_tfbus_fields(const Settings &s)
 void tfbus_to_json(const Settings &s, JsonObject out, Secrets)
 {
   const char *text = module_text(s.tfbus_module);
-  out["tfbus_module"] = text != nullptr ? text : kTfbusModuleSmartPanel;
-  out["tfbus_sn"] = s.tfbus_sn;
-  out["tfbus_baud"] = s.tfbus_baud;
-  out["tfbus_temp_c"] = s.tfbus_temp_c;
-  out["tfbus_light"] = s.tfbus_light;
+  out[kTfbusModuleKey] = text != nullptr ? text : kTfbusModuleSmartPanel;
+  out[kTfbusSnKey] = s.tfbus_sn;
+  out[kTfbusBaudKey] = s.tfbus_baud;
+  out[kTfbusTempCKey] = s.tfbus_temp_c;
+  out[kTfbusLightKey] = s.tfbus_light;
 }
 
 } // namespace
@@ -181,7 +182,7 @@ ValidationResult validate_tfbus(const Settings &s, const TfbusChoices &choices)
                        (s.tfbus_module == TfbusModule::DinMini && choices.din_mini);
   if (!offered)
   {
-    return {Error::TfbusModuleUnavailable, "tfbus_module"};
+    return {Error::TfbusModuleUnavailable, kTfbusModuleKey};
   }
   return {};
 }

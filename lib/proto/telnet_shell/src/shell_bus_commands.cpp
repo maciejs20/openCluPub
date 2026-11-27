@@ -9,6 +9,8 @@
 
 #include <cstring>
 
+#include "text_blank.h"
+
 namespace telnetshell
 {
 namespace
@@ -34,22 +36,12 @@ void zw_help(const Output &out, bool short_help, const char *short_text, const c
 // Value of one hex digit (convert_hex_char dump:462805); false for any other character.
 bool hex_digit(char c, std::uint8_t &v)
 {
-  if (c >= '0' && c <= '9')
-  {
-    v = static_cast<std::uint8_t>(c - '0');
-  }
-  else if (c >= 'a' && c <= 'f')
-  {
-    v = static_cast<std::uint8_t>(c - 'a' + 10);
-  }
-  else if (c >= 'A' && c <= 'F')
-  {
-    v = static_cast<std::uint8_t>(c - 'A' + 10);
-  }
-  else
+  const int d = core_text::hex_value(c);
+  if (d < 0)
   {
     return false;
   }
+  v = static_cast<std::uint8_t>(d);
   return true;
 }
 
@@ -72,12 +64,7 @@ bool hex_bytes(const char *str, std::uint8_t *data, std::size_t len)
 // The help of `force_ask` and `reset_tfbus` ("%s [LN modulu]\n" short, `full` in the usage).
 void ln_help(const Output &out, bool short_help, const char *name, const char *full)
 {
-  if (short_help)
-  {
-    print(out, "%s [LN modulu]\n", name);
-    return;
-  }
-  out.put(full);
+  put_help(out, short_help, "%s [LN modulu]\n", name, full);
 }
 
 } // namespace
@@ -86,7 +73,7 @@ void ln_help(const Output &out, bool short_help, const char *name, const char *f
 // 46-byte header, then the MD5 of the rest); without the file or with a wrong hash nothing happens and nothing is
 // printed.  A valid file starts the TF-Bus update (TFBus_DoTaskSendStage 0xba72e: boot set and start of the modules
 // of the header's class, type and hardware, erase, one line "%x - %x - %x - %x\n" per 16-byte write, two jumps to the
-// application, then update_manager_reboot_system).  The argument is never read.  The panel plays this dialogue
+// application, then update_manager_reboot_system).  The argument is never read.  openClu plays this dialogue
 // (operator 2026-10-16): the check and the lines from the file in job steps, no module is changed, then the restart;
 // the CLU waits 1 s, 1 s and 2 s between the stages and 5 ms per write (timing not reproduced).
 void cmd_update(Context &ctx, int argc, const char **argv)
@@ -94,12 +81,7 @@ void cmd_update(Context &ctx, int argc, const char **argv)
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s [Typ modulu]\n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage: Funkcja update urz\xb9" "dzenia \n");
+    put_help(ctx.out, short_help, "%s [Typ modulu]\n", argv[0], "Usage: Funkcja update urz\xb9" "dzenia \n");
     return;
   }
   if (ctx.data == nullptr)
@@ -155,7 +137,7 @@ void update_check_step(Context &ctx)
 }
 
 // Stage 1 of `update`: tfbus_update_process for up to 8 chunks (one line each, kStepOutputMax): a read of 0 bytes
-// ends the writes, a short read prints its line and ends them; then the file closes and the panel restarts like
+// ends the writes, a short read prints its line and ends them; then the file closes and openClu restarts like
 // update_manager_reboot_system.
 void update_write_step(Context &ctx)
 {
@@ -283,7 +265,7 @@ void for_laddr(Provider &data, std::uint8_t laddr, void (Provider::*fn)(std::uin
 
 // Shell_tfbus_ver: TFBus_ver_request sends GET_VER to the modules of the pool that support it; each answer prints
 // "Module: %d, Version v%d.%d.%d\n" (the response handler at dump:352516, uaddr and the three version bytes).  The CLU
-// prints the answers from its TF-Bus task after the prompt; the panel prints the emulated answers (the version of
+// prints the answers from its TF-Bus task after the prompt; openClu prints the emulated answers (the version of
 // each module's catalogue type) one per job step before it (operator 2026-10-16).  No emulated module is in the
 // bootloader, so the "Module: %d, in Bootloader" loop prints nothing.
 void cmd_tfbus_ver(Context &ctx, int argc, const char **argv)
@@ -291,12 +273,7 @@ void cmd_tfbus_ver(Context &ctx, int argc, const char **argv)
   bool short_help = false;
   if (help_request(argc, argv, short_help))
   {
-    if (short_help)
-    {
-      print(ctx.out, "%s\n", argv[0]);
-      return;
-    }
-    ctx.out.put("Usage: Funkcja pobrania wersji urz\xb9" "dze\xf1 \n");
+    put_help(ctx.out, short_help, "%s\n", argv[0], "Usage: Funkcja pobrania wersji urz\xb9" "dze\xf1 \n");
     return;
   }
   if (ctx.data == nullptr)
@@ -397,7 +374,7 @@ void cmd_reset_tfbus(Context &ctx, int argc, const char **argv)
   print(ctx.out, "Cannot parse string as number %s\n", argv[1]);
 }
 
-// Shell_zwave_list: the table header; the panel has no Z-Wave nodes, so no rows follow.
+// Shell_zwave_list: the table header; openClu has no Z-Wave nodes, so no rows follow.
 void cmd_zwls(Context &ctx, int argc, const char **argv)
 {
   bool short_help = false;

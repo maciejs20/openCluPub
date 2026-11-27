@@ -44,6 +44,8 @@ constexpr FeatureName kFeatureNames[] = {
   { &Features::usb_console, "usb_console" },
   { &Features::oled_service, "oled_service" },
   { &Features::ws_push, "ws_push" },
+  { &Features::gate_alarm, "gate_alarm" },
+  { &Features::notify, "notify" },
 };
 static_assert(sizeof kFeatureNames / sizeof kFeatureNames[0] == kFeatureCount, "a Features field has no name");
 static_assert(sizeof(Features) == kFeatureCount * sizeof(bool), "Features has a field missing from kFeatureNames");
@@ -192,16 +194,27 @@ void fill_board(JsonObject out, const BoardSpec &spec, const Variant &variant, c
   {
     features.add(names[i]);
   }
+  // Derived name, not a Features field: the MQTT channel fields and pages (the MQTT plugin with the CLU emulation, not
+  // the gatealarm image; the tfbus broker session serves only the notifier, operator 2026-11-25).
+  if (spec.features.mqtt && spec.features.clu && !spec.features.gate_alarm)
+  {
+    features.add("mqtt_channels");
+  }
   // Object Manager identities this board can take (grenton_identity): both need the CLU emulation, the GATE one also
-  // the modbus feature; none in the tfbus class.
+  // the modbus feature; none in the tfbus class; only "gate-alarm" in the gatealarm class (docs/gate-alarm/alarm.md
+  // 1.3: its identity is fixed).
   JsonArray identities = out["identities"].to<JsonArray>();
-  if (spec.features.clu)
+  if (spec.features.clu && spec.features.gate_alarm)
+  {
+    identities.add("gate-alarm");
+  }
+  else if (spec.features.clu)
   {
     identities.add("clu");
-  }
-  if (spec.features.clu && spec.features.modbus)
-  {
-    identities.add("gate-modbus");
+    if (spec.features.modbus)
+    {
+      identities.add("gate-modbus");
+    }
   }
   // TF-Bus module types the board offers (tfbus_module values, TfbusSpec order), only in the tfbus class.
   if (spec.features.tfbus_slave)

@@ -3,6 +3,7 @@
 // The settings model (validation, JSON) is in lib/core/settings_model.
 // Listeners are called in the task that triggered the update (e.g. httpd);
 // they must only set flags – the actual work happens in the listener's own task.
+// Layer exception: core reads the settings lock wait cfg:: from app/app_config.h (single tuning source, like bsp).
 
 #include "core/config_store.h"
 
@@ -17,9 +18,11 @@
 #include <new>
 #include <type_traits>
 
+#include "app/app_config.h"
 #include "bsp/board.h"
 #include "core/flash_writes.h"
 #include "core/log.h"
+#include "core/nvs_handle.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
 #include "seq_copy.h"
@@ -38,7 +41,7 @@ constexpr const char *kNvsKey = "json";
 // portal fields of 0.5.23 (1 616 B before them); 2560 B keeps room for escaped characters in passwords and tokens.
 // NVS takes strings up to 4000 B.  The buffer is allocated per save and load (PSRAM first).
 constexpr size_t kMaxStoredJson = 2560;
-constexpr TickType_t kLockWait = pdMS_TO_TICKS(1000);
+constexpr TickType_t kLockWait = pdMS_TO_TICKS(cfg::kConfigStoreLockWaitMs);
 // Attempts of the lock-free copy after a lock timeout (K-16), one tick apart: a writer changes the settings copy in a
 // single ~1 KB memcpy (microseconds), so 10 ticks only fail when a writer is stuck inside it.
 constexpr uint8_t kSeqCopyTries = 10;
@@ -118,8 +121,8 @@ settings::ValidationResult validate_update(const settings::ValidationResult &mod
     }
   }
   // The GATE identity needs the RS485 Modbus build (scripts/build/features.py "rs485_modbus"); without the CLU
-  // emulation there is no identity field.
-  if constexpr (kFields.clu)
+  // emulation or in the gatealarm image there is no identity field.
+  if constexpr (kFields.clu && kFields.identity)
   {
     return settings::validate_identity(next, board::kFeatures.rs485 && board::kFeatures.modbus);
   }
@@ -152,6 +155,11 @@ Listener s_listeners[kMaxListeners] = {};
 // constant; s_fields_reset (any task) says whether they still apply - a successful save clears it.
 settings::ReplacedFields s_replaced;
 std::atomic<bool> s_fields_reset{false};
+// init() got no memory for the settings block (written once by the start code, read by the app loop).  SRAM.
+std::atomic<bool> s_no_memory{false};
+// Modules whose settings listener is missing (note_listener_missing(), any task; read by the app loop): each slot
+// is claimed once by compare-exchange from nullptr.  SRAM.
+std::atomic<const char *> s_listener_missing[kMaxListeners] = {};
 // True when load() renamed settings names of firmware up to 0.9.x (rename_legacy_names()) or the product hostname
 // (migrate_stored_hostname(), Z-934); init() then saves the record at once.  Written and read only by init() in
 // setup().
@@ -192,16 +200,16 @@ bool save_locked(const settings::Settings &s)
     LOGE(kTag, "save: serialized settings too large");
     return false;
   }
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(kNvsNamespace, NVS_READWRITE, &h);
+  core_nvs::Handle h;
+  esp_err_t err = h.open(kNvsNamespace, core_nvs::Mode::ReadWrite);
   if (err == ESP_OK)
   {
-    err = nvs_set_str(h, kNvsKey, buf.get());
+    err = nvs_set_str(h.get(), kNvsKey, buf.get());
     if (err == ESP_OK)
     {
-      err = nvs_commit(h);
+      err = nvs_commit(h.get());
     }
-    nvs_close(h);
+    h.close();
   }
   if (err != ESP_OK)
   {
@@ -269,28 +277,25 @@ void log_migrations(JsonObjectConst doc, const settings::Settings &out)
 settings::StoredState read_record(psram::Array<char> &buf, size_t &len)
 {
   using settings::StoredState;
-  nvs_handle_t h;
-  esp_err_t err = nvs_open(kNvsNamespace, NVS_READONLY, &h);
+  core_nvs::Handle h;
+  esp_err_t err = h.open(kNvsNamespace, core_nvs::Mode::ReadOnly);
   if (err != ESP_OK)
   {
     // No namespace yet = first start or erased NVS; any other error leaves a possible record untouched.
     return err == ESP_ERR_NVS_NOT_FOUND ? StoredState::Missing : StoredState::Unreadable;
   }
   len = 0;
-  err = nvs_get_str(h, kNvsKey, nullptr, &len);
+  err = nvs_get_str(h.get(), kNvsKey, nullptr, &len);
   if (err != ESP_OK || len == 0 || len > kMaxStoredJson)
   {
-    nvs_close(h);
     return err == ESP_ERR_NVS_NOT_FOUND ? StoredState::Missing : StoredState::Unreadable;
   }
   buf = psram::make_array<char>(len);
   if (!buf)
   {
-    nvs_close(h);
     return StoredState::Unreadable;
   }
-  err = nvs_get_str(h, kNvsKey, buf.get(), &len);
-  nvs_close(h);
+  err = nvs_get_str(h.get(), kNvsKey, buf.get(), &len);
   return err == ESP_OK ? StoredState::Loaded : StoredState::Unreadable;
 }
 
@@ -329,12 +334,12 @@ settings::StoredState apply_record(JsonDocument &doc, settings::Settings &out)
                                                                              sizeof(old_host));
   if (host == settings::HostnameMigration::Renamed)
   {
-    LOGW(kTag, "hostname renamed %s -> %s (Z-934)", old_host, doc["hostname"].as<const char *>());
+    LOGW(kTag, "hostname renamed %s -> %s", old_host, doc["hostname"].as<const char *>());
     s_legacy_renamed = true;
   }
   else if (host == settings::HostnameMigration::Kept)
   {
-    LOGW(kTag, "hostname %s kept - new name too long or invalid (Z-934)", old_host);
+    LOGW(kTag, "hostname %s kept - new name too long or invalid", old_host);
   }
   const psram::Array<settings::Settings> defaults = heap_defaults();
   if (!defaults)
@@ -441,6 +446,7 @@ bool allocate_current()
   if (s_cur == nullptr)
   {
     LOGE(kTag, "init: no memory for the settings - firmware defaults, saving refused");
+    s_no_memory.store(true, std::memory_order_relaxed);
     return false;
   }
   return true;
@@ -519,6 +525,41 @@ bool loaded_from_nvs()
 bool stored_unreadable()
 {
   return s_stored == settings::StoredState::Unreadable;
+}
+
+// See config_store.h.
+bool no_memory()
+{
+  return s_no_memory.load(std::memory_order_relaxed);
+}
+
+// See config_store.h.
+void note_listener_missing(const char *module)
+{
+  for (std::atomic<const char *> &slot : s_listener_missing)
+  {
+    const char *expected = nullptr;
+    if (slot.load(std::memory_order_acquire) == module ||
+        slot.compare_exchange_strong(expected, module, std::memory_order_acq_rel))
+    {
+      return;
+    }
+  }
+}
+
+// See config_store.h.
+uint8_t listener_missing(const char **out, uint8_t cap)
+{
+  uint8_t n = 0;
+  for (const std::atomic<const char *> &slot : s_listener_missing)
+  {
+    const char *name = slot.load(std::memory_order_acquire);
+    if (name != nullptr && n < cap)
+    {
+      out[n++] = name;
+    }
+  }
+  return n;
 }
 
 // Copies the names of the stored fields replaced by their default at start into `out` (Z-870); count 0 when none or
@@ -660,10 +701,10 @@ namespace
 
 // Shared body of update() and update_web(): merges `patch` (`web_fields` skips om_ip_*), validates, and under the
 // lock stores the result in NVS when settings::may_save() allows it for `source`, otherwise only in RAM.  Listeners are
-// notified of every applied change.  `what` names the caller in the log.  The merged result lives in a heap block;
-// without memory the result is StorageError and nothing changes.  Any task.
+// notified of every applied change when `notify_listeners`.  `what` names the caller in the log.  The merged result
+// lives in a heap block; without memory the result is StorageError and nothing changes.  Any task.
 UpdateResult apply_update(JsonObjectConst patch, bool web_fields, settings::SaveSource source,
-                          const char *what)
+                          const char *what, bool notify_listeners = true)
 {
   UpdateResult result;
   const psram::Array<settings::Settings> next_block = heap_settings();
@@ -721,7 +762,10 @@ UpdateResult apply_update(JsonObjectConst patch, bool web_fields, settings::Save
     }
   }
   LOGI(kTag, "settings updated%s (groups 0x%02lx)", what, static_cast<unsigned long>(result.changed));
-  notify(result.changed);
+  if (notify_listeners)
+  {
+    notify(result.changed);
+  }
   return result;
 }
 
@@ -737,6 +781,22 @@ UpdateResult update(JsonObjectConst patch, settings::SaveSource source)
 UpdateResult update_web(JsonObjectConst patch)
 {
   return apply_update(patch, true, settings::SaveSource::User, " from web");
+}
+
+// Stores the network of the Wi-Fi setup wizard without listeners (see config_store.h); the patch with the password
+// copy goes with the document.
+bool store_wifi_setup(const char *ssid, const char *pass)
+{
+  JsonDocument patch;
+  settings::wifi_setup_patch(ssid, pass, patch.to<JsonObject>());
+  const UpdateResult r =
+      apply_update(patch.as<JsonObjectConst>(), true, settings::SaveSource::User, " by the Wi-Fi setup", false);
+  patch.clear();
+  if (!r.ok())
+  {
+    LOGE(kTag, "Wi-Fi setup network not stored (status %u)", static_cast<unsigned>(r.status));
+  }
+  return r.ok();
 }
 
 // Resets settings to firmware defaults (no network, no password) and saves to NVS.

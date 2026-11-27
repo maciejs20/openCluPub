@@ -1,4 +1,4 @@
-// a:\WATCHDOG.LOG on the panel (D-40, F-94, P-16): after every restart caused by the task watchdog, the line the CLU
+// a:\WATCHDOG.LOG on openClu (D-40, F-94, P-16): after every restart caused by the task watchdog, the line the CLU
 // watchdog_monitor_task writes at the expiry is appended once, through the file store, within the store and
 // file limits.  The data (the task or request user the watchdog named, its handle, times) come from the supervisor's
 // RTC breadcrumbs; the decisions, the CLU task name (grenton = Lua_Task, A-11) and the text from
@@ -50,7 +50,7 @@ void write_line(clu_watchdog_log::Step step, const supervisor::WatchdogExpiry &e
     LOGW(kTag, "WATCHDOG.LOG: line not built");
     return;
   }
-  // The CLU never trims the file; the panel keeps the limits of its store (TFTP upload limits).
+  // The CLU never trims the file; openClu keeps the limits of its store (TFTP upload limits).
   const std::size_t file_bytes = rt.files->stored_file_bytes(tftp::Volume::A, clu_watchdog_log::kFileName);
   if (!clu_watchdog_log::fits(rt.files->store_bytes(), file_bytes, n, cfg::kGrentonStoreMaxBytes,
                               cfg::kGrentonFileMaxBytes))

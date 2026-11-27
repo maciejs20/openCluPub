@@ -15,7 +15,7 @@
 namespace clu_objects::clu
 {
 
-// Bus voltage the panel measures every second: A-5 (operator 2026-10-13), the panel has no TF-Bus.
+// Bus voltage openClu measures every second: A-5 (operator 2026-10-13), openClu has no TF-Bus.
 constexpr double kBusVoltage = 24.0;
 // AnalogInInit of lLocalCluClass_Init (useful-source.c:4641-4646): scale, sensitivity, min, max.
 constexpr double kBusScale = 1.0;
@@ -76,7 +76,7 @@ int state_value(const StateFlags &flags);
 // the counter is set to `reload`), otherwise the counter goes down by one.
 bool countdown_step(std::uint32_t &counter, std::uint32_t reload);
 
-// Emulated CLU clock (operator 2026-10-13): the panel keeps its own system SNTP (A-33), while Lua sees the
+// Emulated CLU clock (operator 2026-10-13): openClu keeps its own system SNTP (A-33), while Lua sees the
 // clock the CLU would have: unsynchronised (1970 + seconds since start) until the CLU's NTP point (below) finds
 // a valid system time, the system time from then on.
 // Seconds of the emulated clock: `system_epoch` once `synced`, else `uptime_s` (an unset RTC from 1970).
@@ -135,13 +135,13 @@ constexpr std::size_t kMeasurementKeyMax = 32;
 // and terminates it; nullptr stores the empty key.
 void store_measurement_key(char *key, const char *text);
 
-// Local time minus UTC of `raw` in seconds with the panel zone rules (tm_gmtoff, which newlib lacks); 0 when the
+// Local time minus UTC of `raw` in seconds with openClu's zone rules (tm_gmtoff, which newlib lacks); 0 when the
 // conversion fails.  Shared by the CLU and the GATE CLU object (LocalTime, SetDateTime).
 long zone_offset(std::time_t raw);
 
 // SetDateTime of the CLU (lLocalCluClass_SetDateTime, dump:274969): Object Manager gives the local wall-clock
 // written like unix time; the CLU adds tz_offset_actual (POSIX sign), so the clock gets UTC = the wall-clock read in
-// the panel zone (Z-12).  The value is taken as uint32 like __aeabi_d2uiz.  False when the conversion fails.
+// openClu's zone (Z-12).  The value is taken as uint32 like __aeabi_d2uiz.  False when the conversion fails.
 bool local_wall_to_utc(double wall, std::int64_t &utc);
 
 } // namespace clu_objects::clu

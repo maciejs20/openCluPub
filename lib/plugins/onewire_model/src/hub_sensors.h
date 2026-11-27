@@ -7,7 +7,7 @@
 //   - the ROM an MQTT channel names in its topic or field path,
 //   - the check of a thermometer id typed by hand (ROM with its CRC, or the SN),
 //   - the name of the generated ONE_WIRE device in devices.json.
-// The sensor identity is the thermometer id (ROM and the SN the CLU derives from it, F-82); the panel
+// The sensor identity is the thermometer id (ROM and the SN the CLU derives from it, F-82); openClu
 // keeps no name of its own (the object's name comes from Object Manager).
 //
 // Pure logic: callable from any task (no I/O, no shared state).
@@ -47,7 +47,7 @@ enum class IdResult : uint8_t
   Family,   // a valid ROM of a device that is not a supported thermometer
   SnZero,   // the number 0
   SnRange,  // a number above 4294967295
-  SnPanel,  // the SN of the panel's own CLU
+  SnPanel,  // the SN of openClu's own CLU
 };
 
 struct SensorId
@@ -58,9 +58,9 @@ struct SensorId
 };
 
 // Parses `text` (spaces at either end ignored): 16 hex digits = a ROM (CRC and family checked), digits
-// only = an SN (1..4294967295, not `panel_sn`).  Whether the SN is taken by another device is checked
+// only = an SN (1..4294967295, not `clu_sn`).  Whether the SN is taken by another device is checked
 // by the caller against the list it edits (the web page) and again when the list is saved.
-IdResult parse_sensor_id(const char *text, uint32_t panel_sn, SensorId &out);
+IdResult parse_sensor_id(const char *text, uint32_t clu_sn, SensorId &out);
 
 // True for IdResult::Rom and IdResult::Sn.
 bool id_ok(IdResult r);

@@ -28,7 +28,7 @@ using grenton::gen::object_push_v1::kFeatures;
 using grenton::gen::object_push_v1::kFeaturesCount;
 using grenton::gen::object_push_v1::kName;
 
-// Events (XML): 0 OnSend follows a notification the cloud accepted (never on the panel, A-21), 1 OnOverflow.
+// Events (XML): 0 OnSend follows a notification the cloud accepted (never on openClu, A-21), 1 OnOverflow.
 constexpr int kEvOverflow = 1;
 // Methods (img 0x220d8) and features (img 0x220f4).
 constexpr int kMethodSetMessage = 0;
@@ -242,7 +242,7 @@ bool reserve(lua_State *)
 }
 
 // construct: no texts, interval 1 s and an empty queue.  The 1000 ms timer of the CLU only sends over the cloud
-// (on a CLU without a connection it waits), so the panel has none.
+// (on a CLU without a connection it waits), so openClu has none.
 void construct(lua_State *, int slot)
 {
   Push *p = s_items.find_or_create(slot);

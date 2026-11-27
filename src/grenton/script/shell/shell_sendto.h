@@ -13,7 +13,7 @@
 namespace grenton::internal
 {
 
-// Takes the buffer and the socket for `count` datagrams of `length` bytes: NoResources above the panel limits
+// Takes the buffer and the socket for `count` datagrams of `length` bytes: NoResources above openClu's limits
 // (cfg::kShellSendtoMaxLength, a zero length too), without a free socket in the budget, buffer or socket; BindFailed
 // when bind() fails.  On a failure nothing stays open.
 telnetshell::SendtoOpen shell_udp_open(std::uint32_t length, std::uint32_t count);

@@ -5,6 +5,7 @@
 // Only pure functions: call from any task.
 
 #include "settings_model.h"
+#include "settings_keys.h"
 
 #include <cstdio>
 #include <cstring>
@@ -24,9 +25,9 @@ struct KeyRename
 
 // Keys of the CLU field group renamed in 0.10.0 (old names as firmware up to 0.9.x stored them).
 constexpr KeyRename kRenamedKeys[] = {
-    {"grenton_sn", "clu_sn"},
-    {"grenton_pass", "clu_pass"},
-    {"grenton_identity", "clu_identity"},
+    {"grenton_sn", kCluSnKey},
+    {"grenton_pass", kCluPassKey},
+    {"grenton_identity", kCluIdentityKey},
 };
 
 // Address mode value of firmware up to 0.9.x, now kIpModeClu.
@@ -62,10 +63,10 @@ bool rename_legacy_names(JsonObject doc)
   {
     changed = rename_key(doc, r) || changed;
   }
-  const char *mode = doc["ip_mode"].as<const char *>();
+  const char *mode = doc[kIpModeKey].as<const char *>();
   if (mode != nullptr && std::strcmp(mode, kOldIpModeClu) == 0)
   {
-    doc["ip_mode"] = kIpModeClu;
+    doc[kIpModeKey] = kIpModeClu;
     changed = true;
   }
   return changed;
@@ -106,7 +107,7 @@ HostnameMigration migrate_product_hostname(const char *in, char *out, size_t cap
 // See settings_model.h.
 HostnameMigration migrate_stored_hostname(JsonObject doc, char *old_out, size_t old_cap)
 {
-  const char *host = doc.isNull() ? nullptr : doc["hostname"].as<const char *>();
+  const char *host = doc.isNull() ? nullptr : doc[kHostnameKey].as<const char *>();
   char renamed[kHostnameMax + 1];
   const HostnameMigration m = migrate_product_hostname(host, renamed, sizeof(renamed));
   if (m != HostnameMigration::None && old_out != nullptr && old_cap > 0)
@@ -115,7 +116,7 @@ HostnameMigration migrate_stored_hostname(JsonObject doc, char *old_out, size_t 
   }
   if (m == HostnameMigration::Renamed)
   {
-    doc["hostname"] = static_cast<const char *>(renamed);
+    doc[kHostnameKey] = static_cast<const char *>(renamed);
   }
   return m;
 }

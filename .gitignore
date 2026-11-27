@@ -17,7 +17,7 @@ include/gen/
 /bin/
 __pycache__/
 
-# web preview screenshots and request logs (scripts/web/web_shots.py)
+# web preview screenshots and request logs (platform/scripts/web/web_shots.py)
 /build/
 
 # metadane systemów plików (Synology, macOS)

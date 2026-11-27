@@ -58,6 +58,9 @@ std::atomic<bool> s_hold_applied{false};
 std::atomic<bool> s_lua_loaded{false};
 // Port-input overflow counter of the grenton snapshot, copied with the flag above; read by health().
 std::atomic<uint32_t> s_input_overflow{0};
+// Start failures (one flag per plugins::StartFault): written by the app loop and the cluplug task, read by any task.
+// SRAM (fetch_or).
+std::atomic<uint8_t> s_start_faults{0};
 // Script loads since start from the grenton snapshot (cluplug task only; a status read without the lock keeps
 // the last value).
 uint32_t s_lua_loads = 0;
@@ -193,8 +196,12 @@ void start_plugins()
   std::uint32_t mark = mem_steps::begin();
   host::load_board_config();
   const Esp32Config esp32 = host::load_plugin_files();
-  // The 1-Wire pin is known before the ESP32 plugin takes its pins (the bus pin is exclusive).
-  onewire::load_config();
+  // The 1-Wire pin is known before the ESP32 plugin takes its pins (the bus pin is exclusive); no 1-Wire plugin
+  // without the onewire feature (thin header, scripts/build/features.py).
+  if constexpr (board::kFeatures.onewire)
+  {
+    onewire::load_config();
+  }
   host::load_bus_files();
   host::init_file_writer();
   mem_steps::end("plugin files", kTag, mark);
@@ -299,6 +306,23 @@ void task_cluplug(void *)
 
 } // namespace
 
+namespace host
+{
+
+// See host_internal.h.
+void note_start_fault(StartFault f)
+{
+  s_start_faults.fetch_or(static_cast<uint8_t>(1u << static_cast<unsigned>(f)), std::memory_order_relaxed);
+}
+
+} // namespace host
+
+// See plugins.h.
+bool start_fault(StartFault f)
+{
+  return (s_start_faults.load(std::memory_order_relaxed) & (1u << static_cast<unsigned>(f))) != 0;
+}
+
 // --- Public API ---
 
 // Creates the cluplug and cluio FreeRTOS tasks (each creation one boot memory step: stack and task block).  Called
@@ -311,6 +335,7 @@ void start()
   if (!task_start::start(spec, task_cluplug, nullptr, nullptr))
   {
     LOGE(kTag, "cluplug task create failed");
+    host::note_start_fault(StartFault::CluPlugTask);
   }
   mem_steps::end("cluplug task", kTag, mark);
   mark = mem_steps::begin();

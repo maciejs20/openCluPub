@@ -225,7 +225,7 @@ bool generated_file(
     return copy_cloud_public_crt(dst, cap, size);
   }
   // DEBUG.BIN lives on m: (CLU writes it there via DumpDebug, dump:275197, F-20).
-  // The panel has no CLU-style debug RAM log; an empty file is the honest answer
+  // openClu has no CLU-style debug RAM log; an empty file is the honest answer
   // (confirmed by real CLU measurement: 0 B, docs/clu-firmware/verification/04-projekt.md).
   if (volume == tftp::Volume::M && std::strcmp(name, "DEBUG.BIN") == 0)
   {
@@ -249,7 +249,7 @@ bool generated_file(
   std::memcpy(id.mac, rt.report_mac, sizeof id.mac);
   id.ip = rt.ip;
   id.fw_ver = json_firmware_text();
-  id.type = gate_mode() ? proto::kGateModbusType : proto::kCluType;
+  id.type = gate_type();
   id.telnet_logging = rt.telnet.enabled();
   const std::span<const proto::TfbusModule> rows(modules.get(), count);
   if (volume == tftp::Volume::A && std::strcmp(name, "CONFIG.TXT") == 0)
@@ -294,13 +294,13 @@ void log_fixed_migration(const devices::FixedMigration &mig, const devices::List
   for (std::size_t i = 0; i < mig.bindings && i < cap; ++i)
   {
     const std::uint8_t m = mig.binding_module[i];
-    LOGW(kTag, "devices.json: fixed module %s port %s: binding %s removed (Z-936)",
+    LOGW(kTag, "devices.json: fixed module %s port %s: binding %s removed",
          m < list.count ? list.modules[m].name : "?", mig.binding_port[i], mig.binding_old[i]);
   }
   for (std::size_t i = 0; i < mig.renamed && i < cap; ++i)
   {
     const std::uint8_t m = mig.renamed_module[i];
-    LOGW(kTag, "devices.json: fixed module %s renamed to %s (Z-936)", mig.renamed_old[i],
+    LOGW(kTag, "devices.json: fixed module %s renamed to %s", mig.renamed_old[i],
          m < list.count ? list.modules[m].name : "?");
   }
   const std::size_t rest = (mig.bindings > cap ? mig.bindings - cap : 0) + (mig.renamed > cap ? mig.renamed - cap : 0);

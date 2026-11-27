@@ -63,6 +63,7 @@
 #include "output_policy.h"
 #include "pin_clock.h"
 #include "plugins/esp32/adc_cal.h"
+#include "plugins/host/host_internal.h"
 #include "plugins/host/port_lookup.h"
 #include "plugins/pcf857x/pcf857x_plugin.h"
 #include "grenton/grenton.h"
@@ -73,6 +74,7 @@
 #include "power_policy.h"
 #include "threshold.h"
 #include "ui_display_state.h"
+#include "ms_clock.h"
 
 namespace plugins
 {
@@ -162,8 +164,7 @@ struct View
   int32_t hundredths[kEsp32MaxChannels] = {};
   uint16_t scale_mv[kEsp32MaxChannels] = {};
   bool adc_error[kEsp32MaxChannels] = {};
-  uint8_t issue_count = 0; // all issues found (the list keeps the first cfg::kCluPlugIssueMax)
-  BindingIssueView issues[cfg::kCluPlugIssueMax] = {};
+  BindingIssues issues; // all issues found (the list keeps the first cfg::kCluPlugIssueMax)
 };
 
 // Working state of the plugin, about 1.7 KB: allocated once in the constructor (PSRAM first,
@@ -174,7 +175,7 @@ struct Work
   Esp32Config old_cfg;                           // configure(): the configuration before the change
   RunChan rt[kEsp32MaxChannels];                 // run-time state of the pin channels
   View view;                                     // published copy for other tasks
-  BindingIssueView issues[cfg::kCluPlugIssueMax]; // binding issues collected for the next publish
+  BindingIssues issues;                          // binding issues of the last check, for the next publish
 };
 Work *s_w = nullptr;
 
@@ -199,9 +200,6 @@ bool s_backlight_owner_retry = false;
 
 StaticSemaphore_t s_view_mu_buf;
 SemaphoreHandle_t s_view_mu = nullptr;
-
-// Number of binding issues found in the last check (cluplug task only).
-uint8_t s_issue_count = 0;
 
 // Last observed port_outputs_seq value; a value no seq has forces a copy on the first poll.
 uint32_t s_last_outputs_seq = 0xFFFFFFFFu;
@@ -238,6 +236,7 @@ grenton::PortOutputsSnapshot *allocate_outputs_snap()
   {
     LOGE(kTag, "outputs snapshot alloc failed (%u B): no outputs, no input targets",
          static_cast<unsigned>(sizeof(grenton::PortOutputsSnapshot)));
+    host::note_start_fault(StartFault::Esp32NoMemory);
     return nullptr;
   }
   return new (mem) grenton::PortOutputsSnapshot{};
@@ -364,10 +363,10 @@ bool expander_target(const char *target)
   return false;
 }
 
-// Plugins whose bindings this plugin leaves to them; Modbus only where the board links it (otherwise a "modbus/"
-// binding stays an unknown plugin here, as before).
+// Plugins whose bindings this plugin leaves to them; the MQTT channel plugin and Modbus only where the board links
+// them (otherwise a "mqtt/" or "modbus/" binding stays an unknown plugin here, as before).
 constexpr const char *kOtherPlugins[] = {
-    mqtt_model::kPluginId, onewire_model::kPluginId,
+    kMqttChannels ? mqtt_model::kPluginId : nullptr, onewire_model::kPluginId,
     board::kFeatures.rs485 && board::kFeatures.modbus ? modbus_model::kPluginId : nullptr};
 
 // Checks every plugin binding of the snapshot copy and keeps the irregularities for the view.  The
@@ -377,8 +376,8 @@ void check_bindings()
 {
   ChannelRef refs[kEsp32MaxChannels + 1];
   const size_t nref = channel_refs(refs);
-  const uint8_t before = s_issue_count;
-  s_issue_count = 0;
+  const uint8_t before = s_w->issues.count();
+  s_w->issues.clear();
   if (s_outputs_snap == nullptr)
   {
     return;
@@ -410,25 +409,19 @@ void check_bindings()
       {
         continue;
       }
-      if (s_issue_count < cfg::kCluPlugIssueMax)
-      {
-        BindingIssueView &v = s_w->issues[s_issue_count];
-        v.sn = mod.sn;
-        v.port = port.id;
-        std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
-        v.issue = issue;
-        v.port_v = range.port_v;
-        v.channel_mv = static_cast<uint16_t>(range.channel_mv);
-      }
-      if (s_issue_count < UINT8_MAX)
-      {
-        ++s_issue_count;
-      }
+      BindingIssueView v;
+      v.sn = mod.sn;
+      v.port = port.id;
+      std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
+      v.issue = issue;
+      v.port_v = range.port_v;
+      v.channel_mv = static_cast<uint16_t>(range.channel_mv);
+      s_w->issues.add(v);
     }
   }
-  if (s_issue_count != before)
+  if (s_w->issues.count() != before)
   {
-    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_issue_count));
+    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issues.count()));
   }
 }
 
@@ -626,7 +619,7 @@ void read_value(size_t i, uint32_t now_ms)
   uint8_t position = 0;
   AinGroup group = AinGroup::Ten;
   const bool bound = find_ain_for(s_fixed[i].id, sn, position, group);
-  if (!ch.value_started || static_cast<int32_t>(now_ms - ch.next_value_ms) >= 0)
+  if (!ch.value_started || ms_clock::reached(now_ms, ch.next_value_ms))
   {
     ch.next_value_ms = (!ch.value_started || now_ms - ch.next_value_ms >= kAdcValuePeriodMs)
                            ? now_ms + kAdcValuePeriodMs
@@ -738,12 +731,7 @@ void publish_view()
     s_w->view.has_lua[s_fixed_count] = s_backlight_has_lua;
     s_w->view.lua_value[s_fixed_count] = s_backlight_value;
   }
-  s_w->view.issue_count = s_issue_count;
-  const uint8_t kept = s_issue_count < cfg::kCluPlugIssueMax ? s_issue_count : cfg::kCluPlugIssueMax;
-  for (uint8_t k = 0; k < kept; ++k)
-  {
-    s_w->view.issues[k] = s_w->issues[k];
-  }
+  s_w->view.issues = s_w->issues;
 }
 
 // Sets up the pin of channel `i` for its mode (available channels only).  An output starts at
@@ -794,7 +782,7 @@ bool channel_available(size_t i, Esp32Mode mode)
     return false;
   }
   // A 1-Wire bus owns its pin (docs/clu-plugins.md 4.3); a file that gives it to both loses it for both.
-  if (onewire_pin_taken(s_fixed[i].gpio))
+  if (onewire_pin_in_use(s_fixed[i].gpio))
   {
     LOGW(kTag, "%s unavailable: the pin is a 1-Wire bus", s_fixed[i].id);
     return false;
@@ -848,6 +836,7 @@ EspPlugin::EspPlugin()
   if (mem == nullptr)
   {
     LOGE(kTag, "plugin state alloc failed (%u B): no channels", static_cast<unsigned>(sizeof(Work)));
+    host::note_start_fault(StartFault::Esp32NoMemory);
     return;
   }
   s_w = new (mem) Work{};
@@ -1150,7 +1139,7 @@ bool EspPlugin::channel_at(size_t index, ChannelView &out) const
     out.scale_mv = s_w->view.scale_mv[index];
     out.adc_error = s_w->view.adc_error[index];
     // Read live: a 1-Wire save takes the pin without a new ESP32 configuration (that channel is off).
-    out.taken_by_onewire = onewire_pin_taken(f.gpio);
+    out.taken_by_onewire = onewire_pin_in_use(f.gpio);
     out.available = s_w->view.available[index] && !out.taken_by_onewire;
     out.enabled = out.available && mode != Esp32Mode::Off;
     out.strapping = f.strapping;
@@ -1186,7 +1175,7 @@ size_t EspPlugin::binding_issue_count() const
     return 0;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kCluPlugViewLockWaitMs));
-  return lock.locked() ? s_w->view.issue_count : 0;
+  return lock.locked() ? s_w->view.issues.count() : 0;
 }
 
 // Copy of one kept issue.
@@ -1197,11 +1186,11 @@ bool EspPlugin::binding_issue_at(size_t index, BindingIssueView &out) const
     return false;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kCluPlugViewLockWaitMs));
-  if (!lock.locked() || index >= s_w->view.issue_count || index >= cfg::kCluPlugIssueMax)
+  if (!lock.locked() || index >= s_w->view.issues.kept())
   {
     return false;
   }
-  out = s_w->view.issues[index];
+  out = s_w->view.issues.at(index);
   return true;
 }
 

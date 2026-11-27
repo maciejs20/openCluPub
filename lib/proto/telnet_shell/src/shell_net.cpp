@@ -1,32 +1,16 @@
-// `ipconfig` state of the port 24 shell from the panel network snapshot (see shell_net.h).  Pure logic, tested
+// `ipconfig` state of the port 24 shell from openClu's network snapshot (see shell_net.h).  Pure logic, tested
 // natively (test_telnet_shell).
 
 #include "shell_net.h"
 
 #include <cstring>
 
+#include "text_blank.h"
+
 namespace telnetshell
 {
 namespace
 {
-
-// Value of a hex digit, -1 for anything else.
-int hex_value(char c)
-{
-  if (c >= '0' && c <= '9')
-  {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f')
-  {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F')
-  {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
 
 // Parsed address or 0 when the text is missing or invalid.
 std::uint32_t address_or_zero(const char *text)
@@ -94,8 +78,8 @@ bool parse_mac(const char *text, std::uint8_t (&out)[6])
   std::uint8_t tmp[6] = {};
   for (int i = 0; i < 6; ++i)
   {
-    const int hi = hex_value(text[i * 3]);
-    const int lo = hex_value(text[i * 3 + 1]);
+    const int hi = core_text::hex_value(text[i * 3]);
+    const int lo = core_text::hex_value(text[i * 3 + 1]);
     const char sep = text[i * 3 + 2];
     if (hi < 0 || lo < 0 || (i < 5 && sep != ':' && sep != '-'))
     {
@@ -163,8 +147,8 @@ bool clu_parse_mac(const char *text, std::uint8_t (&out)[6])
   std::uint8_t tmp[6] = {};
   for (std::size_t i = 0, j = 0; i < kMacText - 1; i += 3, ++j)
   {
-    const int hi = hex_value(text[i]);
-    const int lo = hex_value(text[i + 1]);
+    const int hi = core_text::hex_value(text[i]);
+    const int lo = core_text::hex_value(text[i + 1]);
     const char sep = text[i + 2];
     if (hi < 0 || lo < 0 || (sep != ':' && sep != '\0'))
     {

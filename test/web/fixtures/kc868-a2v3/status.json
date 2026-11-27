@@ -40,6 +40,8 @@
   "prev_log_lines": 72,
   "prev_log_reason": "ota"
  },
+ "faults": [],
+ "faults_more": [],
  "net": {
   "uplink": "eth",
   "uplink_up": true,

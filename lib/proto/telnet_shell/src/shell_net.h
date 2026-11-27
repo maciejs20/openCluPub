@@ -1,10 +1,10 @@
 #pragma once
 
-// Builds the `ipconfig` state of the port 24 shell (NetInfo, shell_data.h) from the panel network snapshot: the
+// Builds the `ipconfig` state of the port 24 shell (NetInfo, shell_data.h) from openClu's network snapshot: the
 // Wi-Fi state, the DHCP lease or static address as text and the address mode of the settings.  Pure logic, any
 // thread; the grenton module passes copies of net::Status and the settings, never calls the Wi-Fi API.
 //
-// Mapping (panel, Z-186): Wi-Fi off -> "init" (the CLU prints "Ethernet device 0 not yet initialized."); not
+// Mapping (openClu, Z-186): Wi-Fi off -> "init" (the CLU prints "Ethernet device 0 not yet initialized."); not
 // connected as a client (also the configuration AP alone) -> "unbound" with link off and zero addresses;
 // connected -> link on and "dhcp" for the address mode "dhcp" and for "clu" before Object Manager gave an
 // address (D-06), "staticip" otherwise.  A binding of `ipconfig` (NetOverride, until a restart) wins over the

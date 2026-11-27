@@ -11,6 +11,7 @@
     "includeDir": "src"
   },
   "dependencies": {
+    "core_crc": "*",
     "clu_number": "*",
     "clu_xml_tables": "*"
   }

@@ -123,21 +123,24 @@ inline constexpr Variant kVariants[] = { kVariant_n4 };
 // onewire, rs485, modbus, i2c_expander, adc_value; lua, psram; rtc (no RTC chip on this board); eth_spi (off: the
 // LAN8720 on the RMII EMAC); clu, tfbus_slave, mqtt (the CLU emulation with MQTT, no TF-Bus module);
 // usb_console (off: the log console is UART0 or none); oled_service (off: no SSD1306 service OLED, Z-793);
-// ws_push (off: the WebSocket status push is never on a lite image, operator 2026-11-02).
+// ws_push (off: the WebSocket status push is never on a lite image, operator 2026-11-02);
+// gate_alarm (off: not the GATE ALARM class); notify (off: no fault notifier on LITE, operator 2026-11-25).
 // LITE board (operator 2026-10-18): no Lua (the static engine runs the project), no PSRAM, no display, SmartPanel or
 // assets (validate() rule 8).  No Wi-Fi (operator 2026-10-16): Ethernet with DHCP is the only link, no station and no
 // configuration AP; the Wi-Fi link drivers are left out of the build (scripts/build/features.py).  No RS485 and no
 // Modbus (no RS485 transceiver on the board) and no analog value channels on A1/A2 (operator 2026-10-16).
 inline constexpr Features kFeatures_lite{false,false,false,false,false,false,false,true,false,
                                          true,false,false,true,false,false,false,false,false,
-                                         true,false,true,false,false,false};
+                                         true,false,true,false,false,false,false,false};
 
 // Order: tfbus_modules, smartpanels, sensors, sensors_per_hub, object_slots, lua_heap_bytes, coroutines,
 // mqtt_channels, modbus_channels, log_slots, devices_json_bytes, client_report_bytes, http_config_body_bytes,
 // heap_min_free_internal, heap_min_block_internal, mqtt_last_payload_bytes, mqtt_listen_topics,
 // script_reserve_internal, req_answer_slots, esp32_channels, pcf_instances, script_line_bytes,
 // static_anomalies, static_waits, static_text_max, buffers,
-// stack_min_free, http_idle_min_permille, pin_sample_ms.
+// stack_min_free, http_idle_min_permille, pin_sample_ms, fault_instances, fault_entries.
+// Fault list 2 per code / 24 in total (D8 "LITE gets small limits", operator 2026-11-25): the snapshot lives in
+// internal RAM here (no PSRAM), about 32 B per entry, so 24 entries stay below 1 KB.
 // Pin sampling (operator 2026-10-19, Z-752; 10 ms operator 2026-10-20, Z-770): the cluplug task samples every input
 // pin every 10 ms.
 // Web server idle floor 250 per mille (Z-726, the same on every board): back-to-back clients pause httpd until a
@@ -191,6 +194,10 @@ inline constexpr Features kFeatures_lite{false,false,false,false,false,false,fal
 //   (8 x about 216 B).
 // - web replies (Z-743): chunks of 1 KB; no /api/status reply cache (rule 16: the copy would hold a whole reply of
 //   internal RAM), every request streams a new reply.
+// - fault notifier: none (feature notify off, operator 2026-11-25), so its sizes are 0 (rule 31). The worst-case
+//   internal RAM peak with a single log entry is 50 581 B against about 54 KB free (test/native/diag/
+//   test_notify_limits: log in memory 9 585 B, published status block 6 185 B, status head 9 098 B, one publish
+//   14 879 B, the GET copy and the outbox message).
 // The sizes are checked on the board by the SRAM budget measurement (Z-706).
 inline constexpr Limits kLimits_lite{ 2, 0, 20, 20, 80, 0, 0, 4, 0, 8,
                                       6u << 10, 4u << 10, 6u << 10, 12u << 10, 4u << 10,
@@ -204,8 +211,10 @@ inline constexpr Limits kLimits_lite{ 2, 0, 20, 20, 80, 0, 0, 4, 0, 8,
                                                     .mqtt_in_buffer_bytes = 512, .mqtt_out_buffer_bytes = 512,
                                                     .mqtt_start_free_bytes = 50u << 10,
                                                     .http_chunk_bytes = 1024, .status_cache_bytes = 0,
-                                                    .log_tail_bytes = 2048 },
-                                      512, 250, 10 };
+                                                    .log_tail_bytes = 2048,
+                                                    .notify_log_entries = 0, .notify_faults_max = 0,
+                                                    .notify_outbox = 0 },
+                                      512, 250, 10, 2, 24 };
 
 // Display block (Z-578): no display, touch or expander on this board; every value marked absent.
 inline constexpr DisplayPlan kDisplay{ .present = false, .expander = false, .width = 0, .height = 0,
@@ -302,6 +311,12 @@ inline constexpr BoardDef kBoard{
   kClasses,
   static_cast<uint8_t>(sizeof kClasses / sizeof kClasses[0]),
 };
+
+// GATE ALARM sizes (docs/gate-alarm/alarm.md 6.2): no GateAlarm class on this board, every size 0.
+inline constexpr GateAlarmPlan kGateAlarm{ .devices = 0, .zones = 0, .scenes = 0, .stale_topics = 0, .name_bytes = 0,
+                                           .command_queue = 0 };
+static_assert(gate_alarm_plan_ok(kGateAlarm, class_index(kBoard, Firmware::GateAlarm) < kBoard.class_count),
+              "kc868_a8: GATE ALARM size block invalid");
 
 // The board with its lite class (the class of its variants): the pin lookups below, the tests.
 inline constexpr BoardSpec kSpec = resolve(kBoard, kClasses[0]);

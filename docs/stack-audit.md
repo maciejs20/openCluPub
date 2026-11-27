@@ -148,7 +148,7 @@ strażnik stosu C opisany niżej. KC868-A8 pracuje bez Lua, więc ten problem je
 
 Zasada: openClu nigdy nie resetuje się w pętli. Po awarii firmware ustala, która część zawiodła, liczy awarie tej
 części i przy następnym starcie ją pomija. Logika decyzji jest w `platform/lib/core/crash_escalation` (testy
-natywne), listy części w `lib/core/crash_parts`, wykonanie w `platform/src/core/supervisor/` i w kodzie startu.
+natywne), listy części w `lib/core/core_crash_parts`, wykonanie w `platform/src/core/supervisor/` i w kodzie startu.
 
 ### Która część zawiodła
 

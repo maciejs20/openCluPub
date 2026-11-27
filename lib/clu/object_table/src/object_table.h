@@ -4,7 +4,7 @@
 // (thermostat, calendar, sensor, button...) is taken only when that object is created and given back on
 // script reload; nothing is sized to the maximum object count in advance.
 //
-// - set_allocator() injects the firmware allocator (psram::allocate / psram::release on the panel);
+// - set_allocator() injects the firmware allocator (psram::allocate / psram::release on openClu);
 //   without it std::calloc / std::free are used (native tests).
 // - ObjectTable<T> keeps one block per object and a growable index of {key, pointer} pairs (the index
 //   starts at kInitialCapacity entries and doubles up to the table maximum).

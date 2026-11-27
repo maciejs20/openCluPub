@@ -114,7 +114,7 @@ bool emergency_is_default()
 }
 
 // After a successful start: loaded, counted, the tree names, the CLU address of OBJECT:new(0, ip, ...) compared with
-// the panel's (D-06).
+// openClu's (D-06).
 void after_started()
 {
   Runtime &rt = internal::runtime();

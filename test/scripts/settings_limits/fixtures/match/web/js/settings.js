@@ -1,0 +1,20 @@
+// Fixture of test/scripts/settings_limits/run.sh (match set).
+const SCREEN_OFF_MIN_S = 10;          // settings::kScreenOffMinS
+const SCREEN_OFF_MAX_S = 86400;       // settings::kScreenOffMaxS
+const DEEP_SLEEP_MIN_S = 30;          // settings::kDeepSleepMinS
+const DEEP_SLEEP_MAX_S = 604800;      // settings::kDeepSleepMaxS
+const WAKE_INTERVAL_MIN_S = 60;       // settings::kWakeIntervalMinS
+const WAKE_INTERVAL_MAX_S = 604800;   // settings::kWakeIntervalMaxS
+const CLU_SN_MAX = 2147483647;        // settings::kCluSnMax
+const TFBUS_SN_MAX = 4294967294;      // settings::kTfbusSnBroadcast - 1 (the broadcast number is never a module's)
+const TFBUS_BAUD_MIN = 9600;          // settings::kTfbusBaudMin
+const TFBUS_BAUD_MAX = 250000;        // settings::kTfbusBaudMax
+const TFBUS_TEMP_MIN = -200;          // settings::kTfbusTempMin (0.1 °C)
+const TFBUS_TEMP_MAX = 500;           // settings::kTfbusTempMax (0.1 °C)
+const TFBUS_LIGHT_MAX = 1000;         // settings::kTfbusLightMax (0.1 %)
+const MQTT_KEEPALIVE_MIN_S = 10;      // settings::kMqttKeepaliveMinS
+const MQTT_KEEPALIVE_MAX_S = 3600;    // settings::kMqttKeepaliveMaxS
+const MQTT_TIMEOUT_MAX_S = 86400;     // settings::kMqttTimeoutMaxS
+const MQTT_TEMPS_PERIOD_MIN_S = 10;   // settings::kMqttTempsPeriodMinS
+const MQTT_TEMPS_PERIOD_MAX_S = 3600; // settings::kMqttTempsPeriodMaxS
+const PORTAL_URL_MAX = 96;            // portal_reg::kUrlMax (lib/net/net_portal_reg)

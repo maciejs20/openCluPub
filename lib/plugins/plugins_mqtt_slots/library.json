@@ -1,0 +1,9 @@
+{
+  "name": "plugins_mqtt_slots",
+  "version": "0.1.0",
+  "description": "Latest-state MQTT receive slots (docs/gate-alarm/alarm.md 6.2): one slot per topic, a newer message overwrites the unread one (coalesced), oversize and fragmented messages are refused, slots allocated on demand up to a capacity from the caller's allocator (PSRAM in firmware), copies into strings or fixed buffers, oldest dirty slot taken first. C++ std only. Thread safety: no locking inside; the caller holds its own lock around put and take (event handler and owning task).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

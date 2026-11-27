@@ -12,6 +12,11 @@
 //
 // Threads: one task drives every bus (cluio, through the 1-Wire plugin).  Every operation waits at most
 // cfg::kOneWireOpTimeoutMs for the RMT; nothing blocks without a limit.  Not for ISRs.
+//
+// Clock (Z-233): an enabled non-DMA RMT channel holds a CPU_FREQ_MAX power-management lock, so the channels are
+// enabled only while an operation runs (onewire_model::ChannelHold) and disabled between operations; the TX output
+// keeps its fixed idle level (high, released) while disabled.  A caller that runs several operations as one
+// transaction (reset, match ROM, read) holds the bus with a Session so the channels stay enabled between them.
 
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +26,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include "channel_hold.h"
 #include "rom_search.h"
 
 namespace onewire_bus
@@ -30,9 +36,26 @@ namespace onewire_bus
 class Bus : public onewire_model::TripletBus
 {
 public:
+  // Holds the bus for its lifetime: the RMT channels are enabled while at least one Session (or operation) is open.
+  // Opened and closed on the task that drives the bus; never outlives the Bus.
+  class Session
+  {
+  public:
+    // Opens a hold on `bus` (enables its channels when none was open).
+    explicit Session(Bus &bus) : bus_(bus) { bus_.acquire(); }
+    // Closes the hold (disables the channels when it was the last one).
+    ~Session() { bus_.release_hold(); }
+    Session(const Session &) = delete;
+    Session &operator=(const Session &) = delete;
+
+  private:
+    Bus &bus_;
+  };
+
   // Allocates the symbol buffers and the result queue (internal RAM), creates the RX and TX channels on `gpio` and
-  // enables them.  false = no memory or an RMT call failed (logged with esp_err_to_name); the bus stays stopped
-  // with nothing allocated.  Calling it while running stops the old bus first.
+  // sends the release symbol (channels enabled only for that, Z-233).  false = no memory or an RMT call failed
+  // (logged with esp_err_to_name); the bus stays stopped with nothing allocated.  Calling it while running stops the
+  // old bus first.
   bool start(uint8_t gpio);
   // Disables and deletes the channels, frees the buffers and the queue; the pin is released (input).  Safe when
   // not running.
@@ -55,6 +78,14 @@ public:
   static constexpr std::size_t kMaxWriteBytes = 10;
 
 private:
+  // Opens one hold; the outermost one enables both channels (a failed enable is logged and leaves them disabled).
+  void acquire();
+  // Closes one hold; the outermost one disables both channels.
+  void release_hold();
+  // Enables RX then TX; on a TX failure RX is disabled again.  true = both enabled.
+  bool enable_channels();
+  // Disables TX and RX (errors logged once).
+  void disable_channels();
   // Starts a reception, sends `count` symbols of the TX buffer and waits for the reception; `rx_count`
   // gets the symbols received.  `idle_us` ends the reception.
   bool exchange(std::size_t count, uint32_t idle_us, std::size_t &rx_count);
@@ -73,6 +104,7 @@ private:
   QueueHandle_t done_ = nullptr;       // reception results from the RMT ISR (length 1)
   rmt_symbol_word_t *tx_buf_ = nullptr; // kTxSymbols words, internal RAM (the RMT ISR refills from it)
   rmt_symbol_word_t *rx_buf_ = nullptr; // one RMT block, internal RAM (the RMT ISR copies into it)
+  onewire_model::ChannelHold hold_; // when the channels are enabled (Z-233)
   uint8_t gpio_ = 0xFF;
   bool error_logged_ = false;
 };

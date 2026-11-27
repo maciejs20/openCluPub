@@ -1,4 +1,4 @@
-// CLU features 22 NTPServer and 23 TimeZone are panel settings (D-23): Object Manager sets them in OnInit, the web
+// CLU features 22 NTPServer and 23 TimeZone are openClu settings (D-23): Object Manager sets them in OnInit, the web
 // page in its form; config_store is the one source of truth.  Lua glue of the grenton task (src/grenton/script/, built
 // only with Lua): the settings go to the Vm; the Vm's setter stores them through store_time_config() of the generic
 // clu/clu_host.cpp.  Grenton task only.

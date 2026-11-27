@@ -78,16 +78,16 @@ struct Platform
   bool (*read_file)(void *ctx, const char *name, void (*sink)(void *s, std::string_view chunk), void *s) = nullptr;
   // Host millisecond clock (wraps).
   std::uint32_t (*now_ms)(void *ctx) = nullptr;
-  // The panel's module list has module `sn` with hardware type `hw` (low byte; 0 = any type).
+  // openClu's module list has module `sn` with hardware type `hw` (low byte; 0 = any type).
   bool (*module_known)(void *ctx, std::uint32_t sn, std::uint32_t hw) = nullptr;
   // Catalogue type name of a module hardware type the board compiles (board ModuleTypes); nullptr = not run.
   const char *(*module_type)(void *ctx, std::uint8_t hw) = nullptr;
-  // Sends `body` to the CLU at `ip` as req: of `session`; false when nothing could be sent (the panel's own address
+  // Sends `body` to the CLU at `ip` as req: of `session`; false when nothing could be sent (openClu's own address
   // counts as sent: nothing runs it and the call ends by its session life, rule of UDPs_SendReq).
   bool (*send_remote)(void *ctx, std::uint32_t ip, std::uint32_t session, const char *body) = nullptr;
-  // What the panel knows for the CLU status features (firmware, uptime, clock, settings, telnet levels, flags).
+  // What openClu knows for the CLU status features (firmware, uptime, clock, settings, telnet levels, flags).
   void (*status_input)(void *ctx, grenton::runtime::clu_object::StatusInput &in) = nullptr;
-  // Unix time (0 while not synchronised) and uptime of the panel; false without a clock.
+  // Unix time (0 while not synchronised) and uptime of openClu; false without a clock.
   bool (*clock)(void *ctx, std::int64_t &epoch, std::uint32_t &uptime_s) = nullptr;
   // CLU log a:\LOG.TXT: a:\LOGS.ON opens (checked when the CLU object is built), append one entry with CRLF, and the
   // file text into `buf` (cap bytes) with its whole length in `len` (false without the file).
@@ -98,7 +98,7 @@ struct Platform
   void (*console)(void *ctx, const char *text) = nullptr;
   // SetDateTime: the local wall-clock written like unix time; true when the clock was set.
   bool (*set_wall_time)(void *ctx, double local_wall) = nullptr;
-  // NTPServer (nullptr: unchanged) and TimeZone (negative: unchanged) into the panel settings (D-23).
+  // NTPServer (nullptr: unchanged) and TimeZone (negative: unchanged) into openClu's settings (D-23).
   bool (*store_time)(void *ctx, const char *ntp_server, std::int64_t time_zone) = nullptr;
   // TelnetLogLevel (dev false) or TelnetLogLevelDev (dev true), 0..4.
   void (*set_telnet_level)(void *ctx, bool dev, std::int8_t level) = nullptr;
@@ -285,7 +285,7 @@ public:
   std::uint8_t qos() const { return clu_.qos; }
   // Address of OBJECT:new(0, ip, ...) of the project, 0 without a CLU object.
   std::uint32_t declared_clu_ip() const;
-  // A module object of the project is not on the panel's module list (State 6).
+  // A module object of the project is not on openClu's module list (State 6).
   bool module_missing() const { return module_missing_; }
   // Element `index` for the tree names: class, module SN, number and symbol; false for an object that is no element.
   bool element_at(std::size_t index, int &cls, std::uint32_t &sn, std::uint8_t &number, const char *&symbol) const;
@@ -421,6 +421,8 @@ private:
   void reset_runtime(std::uint32_t now_ms);
   // Cells (engine_objects.cpp).
   bool cell(int slot, int feature, std::size_t &at) const;
+  // The object slot at `slot`, or nullptr without slots or outside 0..objects-1.
+  Slot *slot_at(int slot);
   ss::Value cell_value(std::size_t at) const;
   void write_cell(std::size_t at, const ss::Value &value);
   // Calls per kind (engine_objects.cpp, engine_clu.cpp, engine_vars.cpp).

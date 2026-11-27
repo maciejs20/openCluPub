@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # LVGL font generator of the service screen (Polish glyphs + LV_SYMBOL_*): writes src/ui/fonts/*.c, see the docstring.
 # Usage: python3 scripts/gen/ui_fonts.py (no options; needs Node.js / npx)
-# Exit codes: 0 written, 1 the font converter failed (an uncaught error also exits non-zero).
+# Exit codes: 0 written, 1 the font converter failed (an uncaught error also exits non-zero), 2 usage error.
 """Generates the LVGL fonts with Polish glyphs of the service screen: src/ui/fonts/*.c
 
 The built-in LVGL fonts (Montserrat) have no Polish letters, so the panel has its own, from the same typefaces, with
@@ -51,21 +51,29 @@ FONTS = [
 ]
 
 
-def main():
+def converter_options(name, face, size, ranges, symbols):
+    """Options of the font converter for one FONTS entry (relative paths, as written into the "Opts:" line of the
+    generated file that scripts/build/check_glyphs.py reads)."""
+    opts = [
+        "--size", str(size), "--bpp", "4", "--format", "lvgl", "--no-compress",
+        "--lv-include", "lvgl.h", "--lv-font-name", name,
+        "--font", SRC + "/" + face, "-r", ranges,
+    ]
+    if symbols:
+        opts += ["--font", SRC + "/FontAwesome5.woff", "-r", SYMBOLS]
+    return opts + ["-o", OUT + "/" + name + ".c"]
+
+
+def main(argv):
+    """Generates every font of FONTS with the converter; returns the exit code (2 for any argument)."""
+    if argv:
+        print("usage: python3 scripts/gen/ui_fonts.py (no options)", file=sys.stderr)
+        return 2
     os.chdir(ROOT)
     os.makedirs(OUT, exist_ok=True)
     npx = "npx.cmd" if os.name == "nt" else "npx"
     for name, face, size, ranges, symbols in FONTS:
-        out = OUT + "/" + name + ".c"
-        cmd = [
-            npx, "-y", CONVERTER,
-            "--size", str(size), "--bpp", "4", "--format", "lvgl", "--no-compress",
-            "--lv-include", "lvgl.h", "--lv-font-name", name,
-            "--font", SRC + "/" + face, "-r", ranges,
-        ]
-        if symbols:
-            cmd += ["--font", SRC + "/FontAwesome5.woff", "-r", SYMBOLS]
-        cmd += ["-o", out]
+        cmd = [npx, "-y", CONVERTER] + converter_options(name, face, size, ranges, symbols)
         print("[gen-fonts] %s (%d px)" % (name, size))
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
@@ -76,4 +84,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

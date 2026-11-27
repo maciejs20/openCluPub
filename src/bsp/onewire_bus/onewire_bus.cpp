@@ -10,6 +10,16 @@
 // priority, allocated on the core of the calling task (cluio, core 0) while the screen's interrupt runs
 // on core 1.  The RX and TX buffers of each bus (512 B together) are allocated in internal RAM when the bus
 // starts, because the RMT ISR copies from and into them, and freed when it stops.
+//
+// Clock (Z-233): every non-DMA RMT channel creates a CPU_FREQ_MAX power-management lock; rmt_enable() takes it
+// and rmt_disable() gives it back (esp_driver_rmt rmt_common.c, rmt_tx.c, rmt_rx.c).  The channels are therefore
+// enabled only while an operation runs (onewire_model::ChannelHold, Bus::Session) and the CPU clock can scale
+// between operations.  The line stays released while the channels are disabled: rmt_disable() of an idle TX
+// channel changes no register, so the GPIO matrix connection, open drain and the fixed idle level set to the
+// end-of-transmission level 1 by every transmission stay; only a timed-out transmission is stopped, and its idle
+// level is that same fixed 1.  Cost per operation (from the driver code, not measured): two state changes and two
+// lock counts per channel pair; the first lock taken while the clock is lower switches the CPU clock and waits for
+// the other core to follow (esp_pm pm_impl.c), the second only counts.
 
 #include "bsp/onewire_bus/onewire_bus.h"
 
@@ -170,8 +180,6 @@ bool Bus::start(uint8_t gpio)
   const esp_err_t steps[] = {
       rmt_new_copy_encoder(&enc_cfg, &enc_),
       rmt_rx_register_event_callbacks(rx_, &cbs, done_),
-      rmt_enable(rx_),
-      rmt_enable(tx_),
   };
   for (esp_err_t e : steps)
   {
@@ -190,7 +198,12 @@ bool Bus::start(uint8_t gpio)
     LOGW(kTag, "gpio_pullup_en(GPIO%u): %s", static_cast<unsigned>(gpio), esp_err_to_name(err));
   }
   tx_buf_[0] = to_word(onewire_model::Symbol{1, 1, 0, 1});
-  if (!send(1))
+  bool released = false;
+  {
+    const Session session(*this);
+    released = hold_.active() && send(1);
+  }
+  if (!released)
   {
     stop();
     return false;
@@ -200,18 +213,26 @@ bool Bus::start(uint8_t gpio)
 }
 
 // Every step tolerates a half-made bus (start() failing midway calls it); the RMT channels go before the
-// buffers they use.
+// buffers they use.  Enabled channels (stop inside an operation) are disabled first: only a disabled channel can be
+// deleted.
 void Bus::stop()
 {
+  const bool enabled = hold_.stop();
   if (tx_ != nullptr)
   {
-    rmt_disable(tx_);
+    if (enabled)
+    {
+      rmt_disable(tx_);
+    }
     rmt_del_channel(tx_);
     tx_ = nullptr;
   }
   if (rx_ != nullptr)
   {
-    rmt_disable(rx_);
+    if (enabled)
+    {
+      rmt_disable(rx_);
+    }
     rmt_del_channel(rx_);
     rx_ = nullptr;
   }
@@ -227,6 +248,60 @@ void Bus::stop()
     gpio_ = 0xFF;
   }
   release();
+}
+
+// Outermost hold enables the channels (Z-233); runs on the task that drives the bus.
+void Bus::acquire()
+{
+  if (hold_.enter())
+  {
+    hold_.enabled(enable_channels());
+  }
+}
+
+// Outermost hold closed: the channels are disabled, the power-management locks released.
+void Bus::release_hold()
+{
+  if (hold_.leave())
+  {
+    disable_channels();
+  }
+}
+
+// RX first, then TX (the order of the set-up); a TX failure disables RX again so both stay in the same state.  Only
+// failures are noted: a success here must not end the error streak of the transmissions.
+bool Bus::enable_channels()
+{
+  if (rx_ == nullptr || tx_ == nullptr)
+  {
+    return false;
+  }
+  esp_err_t err = rmt_enable(rx_);
+  if (err == ESP_OK)
+  {
+    err = rmt_enable(tx_);
+    if (err != ESP_OK)
+    {
+      rmt_disable(rx_);
+    }
+  }
+  if (err != ESP_OK)
+  {
+    note(false, "RMT enable", err);
+  }
+  return err == ESP_OK;
+}
+
+// TX, then RX; both are tried even when the first fails.  Only failures are noted (see enable_channels()).
+void Bus::disable_channels()
+{
+  const esp_err_t tx_err = rmt_disable(tx_);
+  const esp_err_t rx_err = rmt_disable(rx_);
+  const esp_err_t err = tx_err != ESP_OK ? tx_err : rx_err;
+  if (err != ESP_OK)
+  {
+    note(false, "RMT disable", err);
+  }
 }
 
 // Transmission of the first `count` symbols of the TX buffer, waited for at most cfg::kOneWireOpTimeoutMs.
@@ -247,7 +322,8 @@ bool Bus::send(std::size_t count)
 }
 
 // Reception armed before the transmission (the loop-back sees our own first edge); a reception that does
-// not end in time is cancelled by disabling and enabling the RX channel.
+// not end in time is cancelled by disabling and enabling the RX channel (inside the caller's hold, so the channel
+// stays enabled as the hold counts it).
 bool Bus::exchange(std::size_t count, uint32_t idle_us, std::size_t &rx_count)
 {
   rx_count = 0;
@@ -283,11 +359,16 @@ bool Bus::exchange(std::size_t count, uint32_t idle_us, std::size_t &rx_count)
   return true;
 }
 
-// Reset symbol out, presence decoded from the loop-back.
+// Reset symbol out, presence decoded from the loop-back; holds the bus for the exchange.
 bool Bus::reset(bool &presence)
 {
   presence = false;
   if (!running())
+  {
+    return false;
+  }
+  const Session session(*this);
+  if (!hold_.active())
   {
     return false;
   }
@@ -312,10 +393,15 @@ bool Bus::write_byte(uint8_t value)
   return write_bytes(&value, 1);
 }
 
-// All bytes in one transmission (the TX driver refills the 48-symbol block from the TX buffer).
+// All bytes in one transmission (the TX driver refills the 48-symbol block from the TX buffer); holds the bus.
 bool Bus::write_bytes(const uint8_t *data, std::size_t len)
 {
   if (!running() || data == nullptr || len == 0 || len > kMaxWriteBytes)
+  {
+    return false;
+  }
+  const Session session(*this);
+  if (!hold_.active())
   {
     return false;
   }
@@ -331,10 +417,15 @@ bool Bus::write_bytes(const uint8_t *data, std::size_t len)
   return send(len * 8);
 }
 
-// Eight read slots per reception (one RX block holds them).
+// Eight read slots per reception (one RX block holds them); holds the bus over all bytes.
 bool Bus::read_bytes(uint8_t *out, std::size_t len)
 {
   if (!running() || out == nullptr)
+  {
+    return false;
+  }
+  const Session session(*this);
+  if (!hold_.active())
   {
     return false;
   }
@@ -363,10 +454,15 @@ bool Bus::read_bytes(uint8_t *out, std::size_t len)
   return true;
 }
 
-// Two read slots in one reception, then the direction slot.
+// Two read slots in one reception, then the direction slot; holds the bus over both.
 bool Bus::triplet(bool want, onewire_model::Triplet &out)
 {
   if (!running())
+  {
+    return false;
+  }
+  const Session session(*this);
+  if (!hold_.active())
   {
     return false;
   }

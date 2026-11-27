@@ -69,7 +69,7 @@
    "max_instances": 1,
    "instances": 1,
    "can_add": false,
-   "reason": "wtyczka wbudowana, włączana w Ustawieniach"
+   "reason": "wtyczka wbudowana, włączana w „Ustawienia” › „MQTT”"
   },
   {
    "type": "onewire",
@@ -78,7 +78,7 @@
    "max_instances": 1,
    "instances": 1,
    "can_add": false,
-   "reason": "wtyczka wbudowana, włączana w zakładce Wtyczki"
+   "reason": "wtyczka wbudowana, magistrale włączasz na stronie „Płytka”"
   },
   {
    "type": "modbus",

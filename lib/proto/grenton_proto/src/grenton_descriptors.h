@@ -27,9 +27,9 @@ constexpr uint32_t kCluHwVer = 1;
 constexpr size_t kMaxTfBusModules = 48;
 constexpr size_t kMacBytes = 6;
 
-// P-19b: CLU220000001->BusVoltage = 24.719. The CLU reads zero as a failure, so the panel reports this reading
+// P-19b: CLU220000001->BusVoltage = 24.719. The CLU reads zero as a failure, so openClu reports this reading
 // although it measures no bus.  cloudConn is the bool of mqtt_get_connected() (createJsonBody, useful-source.c:13677);
-// the panel has no cloud (A-21), so false.
+// openClu has no cloud (A-21), so false.
 constexpr double kReportedBusVoltage = 24.719;
 constexpr bool kCloudConnected = false;
 
@@ -59,6 +59,9 @@ inline constexpr TypeIdentity kCluType{0, kCluFwType, kCluFwApiVer, kCluHwType, 
 // CLU_GATE_MODBUS fv578 (docs/gate-modbus/modbus.md 1.1-1.2): fwType 1, fwApiVer 0x578, hwType 0x12, hwVer 2; first
 // line 00000001 as in the GATE config.txt of the production snapshot (discovery-tfbus-wifi.md:206).
 inline constexpr TypeIdentity kGateModbusType{1, 0x1, 0x578, 0x12, 2};
+// CLU_GATE_ALARM fv578 (docs/gate-alarm/alarm.md 1.1): fwType 2, fwApiVer 0x578, hwType 0x12, hwVer 2; first line
+// 00000001 is a hypothesis taken from GATE MODBUS (open question 1 of docs/gate-alarm/alarm.md 11, Z-593).
+inline constexpr TypeIdentity kGateAlarmType{1, 0x2, 0x578, 0x12, 2};
 
 struct CluIdentity
 {

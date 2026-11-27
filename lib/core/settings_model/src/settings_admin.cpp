@@ -5,29 +5,14 @@
 
 #include <cstring>
 
+#include "settings_keys.h"
+#include "text_blank.h"
+
 namespace settings
 {
 
 namespace
 {
-
-// Value of one hex digit, or -1.
-int hex_value(char c)
-{
-  if (c >= '0' && c <= '9')
-  {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f')
-  {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F')
-  {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
 
 template <size_t N>
 // Decodes exactly 2*N hex digits of `v` into `out`; false for another type, length or a non-hex character.
@@ -41,8 +26,8 @@ bool read_hex(JsonVariantConst v, std::array<uint8_t, N> &out)
   std::array<uint8_t, N> bytes{};
   for (size_t i = 0; i < N; ++i)
   {
-    const int hi = hex_value(text[2 * i]);
-    const int lo = hex_value(text[2 * i + 1]);
+    const int hi = core_text::hex_value(text[2 * i]);
+    const int lo = core_text::hex_value(text[2 * i + 1]);
     if (hi < 0 || lo < 0)
     {
       return false;
@@ -69,11 +54,11 @@ void write_hex(const std::array<uint8_t, N> &in, char (&text)[2 * N + 1])
 // True when `body` carries a password field ("admin_hash" of any value, or a non-empty or non-text "admin_pass").
 bool has_password_field(JsonObjectConst body)
 {
-  if (!body["admin_hash"].isNull())
+  if (!body[kAdminHashKey].isNull())
   {
     return true;
   }
-  JsonVariantConst pass = body["admin_pass"];
+  JsonVariantConst pass = body[kAdminPassKey];
   if (pass.isNull())
   {
     return false;
@@ -87,13 +72,13 @@ bool has_password_field(JsonObjectConst body)
 // See settings_admin.h.
 bool admin_hash_from_json(JsonVariantConst v, web_session::StoredHash &out)
 {
-  if (!v.is<JsonObjectConst>() || !v["iterations"].is<uint32_t>())
+  if (!v.is<JsonObjectConst>() || !v[kIterationsKey].is<uint32_t>())
   {
     return false;
   }
   web_session::StoredHash h;
-  h.iterations = v["iterations"].as<uint32_t>();
-  if (h.iterations < web_session::kIterations || !read_hex(v["salt"], h.salt) || !read_hex(v["hash"], h.hash))
+  h.iterations = v[kIterationsKey].as<uint32_t>();
+  if (h.iterations < web_session::kIterations || !read_hex(v[kSaltKey], h.salt) || !read_hex(v[kHashKey], h.hash))
   {
     return false;
   }
@@ -108,10 +93,10 @@ void admin_hash_to_json(const web_session::StoredHash &hash, JsonObject out)
   char digest[2 * web_session::kHashBytes + 1];
   write_hex(hash.salt, salt);
   write_hex(hash.hash, digest);
-  out["iterations"] = hash.iterations;
+  out[kIterationsKey] = hash.iterations;
   // char[] copied, not referenced (ArduinoJson 7.3+ stores only the pointer of a const char[N]).
-  out["salt"] = static_cast<const char *>(salt);
-  out["hash"] = static_cast<const char *>(digest);
+  out[kSaltKey] = static_cast<const char *>(salt);
+  out[kHashKey] = static_cast<const char *>(digest);
 }
 
 // See settings_admin.h.
@@ -138,7 +123,7 @@ bool admin_hash_reset(const ReplacedFields &rep)
 {
   for (uint8_t i = 0; i < rep.count && i < kStoredFieldResetMax; ++i)
   {
-    if (std::strcmp(rep.names[i], "admin_hash") == 0)
+    if (std::strcmp(rep.names[i], kAdminHashKey) == 0)
     {
       return true;
     }
@@ -175,22 +160,32 @@ PasswordRestorePlan plan_password_restore(JsonObjectConst body)
     plan.kind = PasswordRestore::NotBackup;
     return plan;
   }
-  if (!body["admin_hash"].isNull())
+  if (!body[kAdminHashKey].isNull())
   {
-    plan.kind = admin_hash_from_json(body["admin_hash"], plan.hash) ? PasswordRestore::Hash
+    plan.kind = admin_hash_from_json(body[kAdminHashKey], plan.hash) ? PasswordRestore::Hash
                                                                     : PasswordRestore::InvalidHash;
     return plan;
   }
-  plan.clear = body["admin_pass"].as<const char *>();
+  plan.clear = body[kAdminPassKey].as<const char *>();
   plan.kind = plan.clear != nullptr ? PasswordRestore::Clear : PasswordRestore::NotBackup;
   return plan;
 }
 
 // See settings_admin.h.
+// Each part independently: a gatealarm backup carries both.
+RestoreParts plan_restore_parts(JsonObjectConst body, bool clu, bool gate_alarm)
+{
+  RestoreParts p;
+  p.plugins = clu && !body["plugins"].isNull();
+  p.gate_map = gate_alarm && !body["gate_alarm_map"].isNull();
+  return p;
+}
+
+// The three keys go before the settings save.
 void strip_password_fields(JsonObject body)
 {
-  body.remove("admin_hash");
-  body.remove("admin_pass");
+  body.remove(kAdminHashKey);
+  body.remove(kAdminPassKey);
   body.remove(kBackupFormatKey);
 }
 

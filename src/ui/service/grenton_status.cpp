@@ -1,5 +1,5 @@
-// "Grenton" tab: builds a card of status lines and refreshes it from the module snapshots through
-// lib/ui/grenton_screen (which also counts the dashboard irregularities).  ui task only.
+// "Grenton" tab: builds a card of status lines and refreshes it from the module snapshot through
+// lib/ui/grenton_screen; the irregularity count is the CLU and GATE faults of the fault list.  ui task only.
 
 #include "ui/service/grenton_status.h"
 
@@ -12,6 +12,7 @@
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "core/psram.h"
+#include "diag/faults.h"
 #include "grenton/grenton.h"
 #include "grenton/screen_input.h"
 #include "status_view.h"
@@ -109,12 +110,12 @@ void grenton_status_create(lv_obj_t *tab)
   const settings::Settings *cfg = ui_settings();
   if (cfg != nullptr)
   {
-    grenton_status_refresh(*cfg, net::status());
+    grenton_status_refresh(*cfg);
   }
 }
 
 // Reads the snapshots, builds the lines in lib/ui/grenton_screen and updates the labels that changed.
-void grenton_status_refresh(const settings::Settings &cfg, const net::Status &n)
+void grenton_status_refresh(const settings::Settings &cfg)
 {
   if (s_labels.phase == nullptr || s_state == nullptr)
   {
@@ -130,9 +131,10 @@ void grenton_status_refresh(const settings::Settings &cfg, const net::Status &n)
   grenton_screen::StatusLines &lines = s_state->lines;
   // The Secret Key is a setting (CLAUDE.md 6): taken from the settings copy of main_refresh(), never
   // from the status snapshot that the web API also copies.
-  const grenton_screen::StatusInput in = grenton::screen_input(g, n, cfg.grenton_pass);
-
-  grenton_screen::format_status(in, lines);
+  const grenton_screen::StatusInput in = grenton::screen_input(g, cfg.grenton_pass);
+  // The CLU and GATE faults of the firmware fault list: the items the dashboard lists for the CLU emulation.
+  const std::uint16_t issues = faults::count_areas(faults::kGrentonAreas);
+  grenton_screen::format_status(in, lines, issues);
   set_text_if_changed(s_labels.phase, lines.phase);
   set_text_if_changed(s_labels.ip, lines.ip);
   set_text_if_changed(s_labels.sn, lines.sn);
@@ -153,7 +155,7 @@ void grenton_status_refresh(const settings::Settings &cfg, const net::Status &n)
   set_text_if_changed(s_labels.lua, lines.lua);
   set_text_if_changed(s_labels.issues, lines.issues);
   // Warning colour while the dashboard lists anything; restyled only when that changes.
-  const int warn = grenton_screen::issue_count(in) > 0 ? 1 : 0;
+  const int warn = issues > 0 ? 1 : 0;
   if (warn != s_issues_warn)
   {
     s_issues_warn = warn;

@@ -28,7 +28,4 @@ void fill_mqtt_state(JsonObject out);
 // The "mqtt" object of GET /api/status: connection, messages per second, errors, TLS warning.
 void fill_mqtt_status(JsonObject out);
 
-// Polish answer text of a failed write_file() (defined in api_plugins.cpp, shared by the plugin routes).
-const char *file_write_error_text(plugins::FileWriteResult r);
-
 } // namespace web

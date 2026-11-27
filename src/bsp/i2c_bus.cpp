@@ -138,10 +138,14 @@ bool scan(uint8_t (&found)[kAddrMapBytes])
   return true;
 }
 
-// Writes `len` bytes (at most kMaxChunk) to `addr`; failures are counted.
-Result write(uint8_t addr, const uint8_t *data, size_t len)
+namespace
 {
-  if (len > kMaxChunk)
+
+// Writes `prefix_len` prefix bytes (a register address, none for a plain write) and then `len` bytes to `addr` in one
+// transaction under the bus mutex; failures are counted.  Shared by write() and write_reg16().
+Result write_prefixed(uint8_t addr, const uint8_t *prefix, size_t prefix_len, const uint8_t *data, size_t len)
+{
+  if (len > kMaxChunk - prefix_len)
   {
     return Result::Error;
   }
@@ -155,6 +159,10 @@ Result write(uint8_t addr, const uint8_t *data, size_t len)
     return Result::NotReady;
   }
   Wire.beginTransmission(addr);
+  if (prefix_len != 0)
+  {
+    Wire.write(prefix, prefix_len);
+  }
   if (len != 0 && Wire.write(data, len) != len)
   {
     Wire.endTransmission(true);
@@ -163,31 +171,19 @@ Result write(uint8_t addr, const uint8_t *data, size_t len)
   return count(from_wire(Wire.endTransmission(true)));
 }
 
+} // namespace
+
+// Writes `len` bytes (at most kMaxChunk) to `addr`; failures are counted.
+Result write(uint8_t addr, const uint8_t *data, size_t len)
+{
+  return write_prefixed(addr, nullptr, 0, data, len);
+}
+
 // Writes a 16-bit register address (big-endian) and `len` bytes to `addr`; failures are counted.
 Result write_reg16(uint8_t addr, uint16_t reg, const uint8_t *data, size_t len)
 {
-  if (len > kMaxChunk - 2)
-  {
-    return Result::Error;
-  }
-  rtos::MutexLock lock(s_mutex, pdMS_TO_TICKS(cfg::kI2cLockWaitMs));
-  if (!lock.locked())
-  {
-    return count(Result::Busy);
-  }
-  if (!s_ready)
-  {
-    return Result::NotReady;
-  }
-  Wire.beginTransmission(addr);
-  Wire.write(static_cast<uint8_t>(reg >> 8));
-  Wire.write(static_cast<uint8_t>(reg & 0xFF));
-  if (len != 0 && Wire.write(data, len) != len)
-  {
-    Wire.endTransmission(true);
-    return count(Result::Error);
-  }
-  return count(from_wire(Wire.endTransmission(true)));
+  const uint8_t prefix[2] = {static_cast<uint8_t>(reg >> 8), static_cast<uint8_t>(reg & 0xFF)};
+  return write_prefixed(addr, prefix, sizeof prefix, data, len);
 }
 
 namespace

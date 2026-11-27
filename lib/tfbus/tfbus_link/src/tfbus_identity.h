@@ -1,6 +1,6 @@
 #pragma once
 
-// Identity of the TF-Bus module type the panel imitates (docs/tfbus-spec.md §3.1): the bytes of the SEEK reply
+// Identity of the TF-Bus module type openClu imitates (docs/tfbus-spec.md §3.1): the bytes of the SEEK reply
 // (hwType, fwType, fwApiVer) and of the GET_VER reply (firmware version, optional hardware version), with the values
 // of the three types of the tfbus image.
 //

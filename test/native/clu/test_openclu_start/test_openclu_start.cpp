@@ -1,4 +1,4 @@
-// Tests of lib/clu/openclu_start: the start step of Grenton, plugins and MQTT and Grenton after the plugins.
+// Tests of lib/clu/clu_start: the start step of Grenton, plugins and MQTT and Grenton after the plugins.
 // Run: test.sh test_openclu_start
 
 #include <unity.h>

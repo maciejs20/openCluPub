@@ -90,4 +90,4 @@ Na telefonie blok informacyjny jest nad portami, a przycisk pod tekstem. Na komp
 a przycisk jest w linii na końcu bloku.
 
 Widoki sprawdza się na danych przykładowych `test/web/fixtures/kc868-n4` i `test/web/fixtures/kc868-a2v3` oraz
-skryptem `scripts/web/web_fixed_check.py`.
+skryptem `scripts/test/web/web_fixed_check.py`.

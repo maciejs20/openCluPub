@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include "app/app_config.h"
 #include "bsp/board.h"
 #include "bsp/i2c_bus.h"
 #include "core/log.h"
@@ -43,7 +44,7 @@ constexpr uint8_t kInitialOutputs = static_cast<uint8_t>(
     bit(board::kExioUsbSel) | bit(6) | bit(7));
 
 // Kolejność blokad: ten muteks -> muteks magistrali I2C (nigdy odwrotnie).
-constexpr TickType_t kLockWait = pdMS_TO_TICKS(200);
+constexpr TickType_t kLockWait = pdMS_TO_TICKS(cfg::kCh422gLockWaitMs);
 SemaphoreHandle_t s_mutex = nullptr;
 StaticSemaphore_t s_mutex_buf;
 uint8_t s_outputs = kInitialOutputs;

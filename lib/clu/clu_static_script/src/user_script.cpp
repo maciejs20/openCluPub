@@ -2,23 +2,16 @@
 
 #include "user_script.h"
 
+#include "text_blank.h"
+
 namespace grenton::static_script
 {
-namespace
-{
-
-// Lua blank (lisspace of the Lua 5.3 lexer).
-bool is_blank(char c)
-{
-  return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
-}
-
-} // namespace
 
 // Outside comments: blanks and `;` pass, '-' may open a comment, anything else is a statement.
 void UserScriptScanner::code_byte(char c)
 {
-  if (is_blank(c) || c == ';')
+  // Lua lisspace of the Lua 5.3 lexer is the ASCII blank set of core_text.
+  if (core_text::is_ascii_blank(c) || c == ';')
   {
     return;
   }

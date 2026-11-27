@@ -39,8 +39,8 @@
 // Thread safety: s_w (PSRAM) belongs to the cluio task except s_w->view, s_w->views, s_w->view_msg, s_w->issues,
 // the listen store and the listen request, which are copied (or written by the handler) under s_view_mu (bounded
 // wait); s_w itself is set and cleared
-// under s_view_mu, so a handler checks it for nullptr after taking the lock.  s_settings_dirty is a
-// std::atomic set by the settings listener (httpd task).
+// under s_view_mu, so a handler checks it for nullptr after taking the lock.  The broker session (settings
+// listener, client life cycle, counters) is mqtt_session.cpp; its Session is the base of Work.
 
 #include "plugins/mqtt/mqtt_plugin.h"
 
@@ -56,6 +56,8 @@
 #include "bsp/board.h"
 #include "plugins/mqtt/mqtt_client.h"
 #include "plugins/mqtt/mqtt_mirror.h"
+#include "notify/notify_port.h"
+#include "plugins/mqtt/mqtt_session.h"
 #include "core/config_store.h"
 #include "core/heap_timing.h"
 #include "core/log.h"
@@ -68,11 +70,13 @@
 #include "hub_sensors.h"
 #include "mqtt_inspect.h"
 #include "mqtt_text.h"
+#include "mqtt_topics_state.h"
 #include "net_text.h"
 #include "plugin_text.h"
 #include "net/net.h"
 #include "sensor_link.h"
 #include "status_hold.h"
+#include "ms_clock.h"
 
 namespace plugins
 {
@@ -97,12 +101,6 @@ static_assert(mqtt_model::burst_loops(21, cfg::kMqttSendPerLoop) * cfg::kCluIoPe
 // A listen topic fits a store entry and a kept message never exceeds a received one.
 static_assert(cfg::kMqttTopicMax <= mqtt_model::kTopicCap, "listen entry too small for kMqttTopicMax");
 static_assert(cfg::kMqttLastPayloadBytes <= cfg::kMqttPayloadMax, "kept message larger than a received one");
-
-// Window of the per-minute message counts (one minute).
-constexpr uint32_t kMinuteMs = 60000;
-// CA certificate buffer of the working state: the largest plugin file with its NUL on a board with MQTT over TLS,
-// one byte (never filled) without TLS, where the CA is never read.
-constexpr std::size_t kCaBytes = board::kFeatures.mqtt_tls ? cfg::kCluPlugFileMaxBytes + 1 : 1;
 
 // Run-time state of one channel (cluio task).
 struct ChanRt
@@ -162,23 +160,6 @@ struct Listen
   MqttListenRequest next;
 };
 
-// Broker settings in effect (copied from config_store on a change).
-struct Broker
-{
-  bool enabled = false;
-  bool valid = false;
-  bool tls = false;
-  mqtt::TlsVerify verify = mqtt::TlsVerify::Bundle;
-  uint32_t keepalive_s = 60;
-  uint32_t timeout_s = 0; // "no data" time of every input channel (settings mqtt_timeout_s, D-41); 0 = never
-  char uri[settings::kMqttUrlMax + 1] = {};
-  char user[settings::kMqttUserMax + 1] = {};
-  char pass[settings::kMqttPassMax + 1] = {};
-  char client_id[settings::kMqttClientIdMax + 1] = {};
-  char prefix[cfg::kMqttTopicMax + 1] = {};
-  char status_topic[cfg::kMqttTopicMax + 1] = {};
-};
-
 // A configuration change being applied (apply_config): allocated (PSRAM first) only for that step and
 // freed right after (operator 2026-10-13: next_cfg only during a reconfigure).
 struct Reconfig
@@ -189,49 +170,34 @@ struct Reconfig
 };
 
 // Whole working state, allocated (PSRAM first) only while MQTT is on and freed when it is switched off;
-// the snapshot copy is a separate block.
-struct Work
+// the snapshot copy is a separate block.  The broker session part (broker settings, CA, connection, counters, status,
+// event) is the Session base (mqtt_session.h).
+struct Work : mqtt_session::Session
 {
   mqtt_model::Config cfg;
   BoardConfigState cfg_state = BoardConfigState::Missing;
   ChanRt ch[cfg::kMqttMaxChannels];
   char payload[mqtt_model::kOutPayloadMax + 1] = {}; // output payload being built (not on the cluio stack)
-  Broker broker;
-  Broker staged;                   // broker settings just read, compared with `broker` (connection_changed)
-  char ca[kCaBytes] = {};
-  std::size_t ca_len = 0;          // with the NUL; 0 = no CA
-  bool connected = false;
-  bool restart = false;            // stop the client, the next loop starts it with the new settings
   bool force_outputs = false;      // publish every bound output again
   bool resubscribe = false;
   bool lua_loaded = false;
   uint32_t lua_loads = 0;          // grenton load counter seen last (a fast reload keeps lua_loaded true)
-  uint32_t next_start_ms = 0;
-  mqtt_model::RateMeter rx;
-  mqtt_model::RateMeter tx;
-  mqtt_model::RateMeter rx_min{0, 0, 0, kMinuteMs, false};
-  mqtt_model::RateMeter tx_min{0, 0, 0, kMinuteMs, false};
-  mqtt_model::FlapMeter flap;
   uint32_t last_decode_ms = 0;     // time of the last rejected payload
   uint32_t last_publish_failed_ms = 0; // time of the last refused publish
   Listen listen;
   bool listen_req_pending = false; // a request of the web page waits (written by the handler under s_view_mu)
   MqttListenRequest listen_req;
-  MqttStatus status;               // built by the cluio task, copied into `view`
-  uint8_t issue_count = 0;
-  BindingIssueView issues[cfg::kCluPlugIssueMax];
-  uint32_t last_error_ms = 0;
+  BindingIssues issues;
   uint32_t last_seq = 0xFFFFFFFFu;
   uint32_t last_in_seq = 0xFFFFFFFFu; // port_inputs_seq of the snapshot copy (input mirror)
+  bool settings_rebind = false;    // broker settings taken: bind again, default topics follow the prefix
   bool off_hold_logged = false;    // "plugin off, state kept" logged for this off period (cleared when on again)
-  mqtt::Event event;               // the event being handled (360 B: not on the cluio stack)
   // Published copies (under s_view_mu).
   MqttStatus view;
   MqttChannelView views[cfg::kMqttMaxChannels];
   char view_msg[cfg::kMqttMaxChannels][cfg::kMqttLastPayloadBytes + 1] = {};
   uint8_t view_count = 0;
-  uint8_t view_issue_count = 0;
-  BindingIssueView view_issues[cfg::kCluPlugIssueMax];
+  BindingIssues view_issues;
 };
 
 // Working state and snapshot copy while MQTT is on (nullptr while off).  Set and cleared by the cluio
@@ -240,99 +206,16 @@ Work *s_w = nullptr;
 grenton::PortOutputsSnapshot *s_snap = nullptr;
 StaticSemaphore_t s_view_mu_buf;
 SemaphoreHandle_t s_view_mu = nullptr;
-std::atomic<bool> s_settings_dirty{true};
 std::atomic<bool> s_ready{false};
-// MQTT is on but its working state could not be allocated (dashboard: error "brak pamięci"); the log
-// line is written once per episode.  Set by the cluio task.
-std::atomic<bool> s_no_memory{false};
-// MQTT is on but the start check found too little internal RAM for the session (dashboard: last_error low_memory,
-// Z-742); the gate repeats the check every cfg::kMqttReconnectMs.  Gate: cluio task only; flag: set by cluio.
-std::atomic<bool> s_low_memory{false};
-mqtt_model::SessionGate s_gate{cfg::kMqttReconnectMs};
 
 using plugins::copy_text;
 
-// Settings listener (task of the change): only raises the flag (CLAUDE.md §2).  The host name changes
-// the default prefix and client id, so the network group counts too.
-void on_settings(uint32_t changed)
-{
-  if ((changed & (config_store::kChangedMqtt | config_store::kChangedNetwork)) != 0)
-  {
-    s_settings_dirty.store(true, std::memory_order_release);
-  }
-}
-
-// Connection parameters of broker settings `b` (lib/plugins/mqtt_model connection_changed).
-mqtt_model::ConnectionParams connection_of(const Broker &b)
-{
-  mqtt_model::ConnectionParams p;
-  p.uri = b.uri;
-  p.user = b.user;
-  p.pass = b.pass;
-  p.client_id = b.client_id;
-  p.status_topic = b.status_topic;
-  p.keepalive_s = b.keepalive_s;
-  p.verify = static_cast<uint8_t>(b.verify);
-  p.tls = b.tls;
-  return p;
-}
-
-// Parses the broker URL `uri`: true when valid, `tls` = "mqtts://".  Kept out of load_broker() so its parse buffer
-// is not on the same stack frame as the settings copy (cluio stack, frame limit 1 KB).
-[[gnu::noinline]] bool broker_url_ok(const char *uri, bool &tls)
-{
-  net_broker::BrokerUrl url;
-  const bool ok = net_broker::parse_broker_url(uri, url);
-  tls = ok && url.tls;
-  return ok;
-}
-
-// Copies the broker settings, decides validity (URL, prefix, CA in CA mode) and the topics in effect.
-// Returns true when a connection parameter changed (the client must restart); the "no data" time and the
-// on/off switch apply without a restart (client_action handles the switch).  The settings copy is a heap block (a
-// whole Settings exceeds the frame limit of the cluio stack); without memory nothing changes and the error is logged
-// (it runs only on a settings change).
+// Reads the broker settings into the session; the mirror takes its switches from the same copy, and the channels are
+// bound again (their default topics carry the prefix).  True when the client must restart.  cluio task.
 bool load_broker()
 {
-  const psram::Array<settings::Settings> copy = config_store::copy();
-  if (!copy)
-  {
-    LOGE(kTag, "settings: no memory for the settings copy");
-    return false;
-  }
-  const settings::Settings &s = copy[0];
-  Broker &b = s_w->staged;
-  // Reset in place: `b = Broker{}` would put a second Broker on the 6 KB cluio stack (Z-189).
-  b.~Broker();
-  ::new (&b) Broker();
-  b.enabled = s.mqtt_enabled;
-  b.keepalive_s = s.mqtt_keepalive_s;
-  b.timeout_s = s.mqtt_timeout_s;
-  std::snprintf(b.uri, sizeof b.uri, "%s", s.mqtt_url);
-  std::snprintf(b.user, sizeof b.user, "%s", s.mqtt_user);
-  std::snprintf(b.pass, sizeof b.pass, "%s", s.mqtt_pass);
-  std::snprintf(b.client_id, sizeof b.client_id, "%s", s.mqtt_client_id[0] != '\0' ? s.mqtt_client_id : s.hostname);
-  b.verify = std::strcmp(s.mqtt_tls_verify, "ca") == 0     ? mqtt::TlsVerify::Ca
-             : std::strcmp(s.mqtt_tls_verify, "none") == 0 ? mqtt::TlsVerify::None
-                                                           : mqtt::TlsVerify::Bundle;
-  const bool url_ok = broker_url_ok(b.uri, b.tls);
-  const bool prefix_ok = mqtt_model::effective_prefix(b.prefix, sizeof b.prefix, s.mqtt_prefix, s.hostname) &&
-                         mqtt_model::status_topic(b.status_topic, sizeof b.status_topic, b.prefix);
-  const bool ca_missing = b.tls && b.verify == mqtt::TlsVerify::Ca && s_w->ca_len == 0;
-  // Settings restored from NVS or a backup bypass the PUT check: a board without MQTT TLS refuses mqtts:// here too.
-  const bool tls_ok = !b.tls || board::kFeatures.mqtt_tls;
-  b.valid = url_ok && prefix_ok && !ca_missing && tls_ok;
-  const mqtt_model::LastError err = mqtt_model::settings_error(b.enabled, b.tls, board::kFeatures.mqtt_tls, ca_missing);
-  if (err != mqtt_model::LastError::None)
-  {
-    s_w->status.last_error = err;
-  }
-  mqtt_mirror::configure(s);
-  const bool changed = mqtt_model::connection_changed(connection_of(s_w->broker), connection_of(b));
-  LOGI(kTag, "settings: %s, %s%s", b.enabled ? "on" : "off", b.valid ? "valid" : "invalid",
-       b.tls ? (b.verify == mqtt::TlsVerify::None ? ", TLS not verified" : ", TLS") : "");
-  s_w->broker = b;
-  return changed;
+  s_w->settings_rebind = true;
+  return mqtt_session::load_broker(*s_w, &mqtt_mirror::configure);
 }
 
 // Lua state read from the grenton status: loaded flag and load counter (Snapshot::lua_loads).
@@ -352,46 +235,22 @@ struct LuaNow
                 status_hold::pick(gst.read_ok, gst.lua_loads, s_w->lua_loads)};
 }
 
-// Reads the CA file into the work buffer; without MQTT over TLS on the board there is no CA (nothing read).
-void load_ca()
-{
-  if constexpr (!board::kFeatures.mqtt_tls)
-  {
-    s_w->ca_len = 0;
-    return;
-  }
-  s_w->ca_len = mqtt::read_ca(s_w->ca, sizeof s_w->ca);
-}
-
-// Records a client error for the dashboard; logged when the cause changes.
+// Records a client error for the dashboard (mqtt_session::note_error).
 void note_error(mqtt_model::LastError e, uint32_t now_ms)
 {
-  if (e == mqtt_model::LastError::None)
-  {
-    return;
-  }
-  if (e != s_w->status.last_error)
-  {
-    LOGW(kTag, "client error: %s", mqtt_model::last_error_name(e));
-  }
-  s_w->status.last_error = e;
-  s_w->last_error_ms = now_ms;
+  mqtt_session::note_error(*s_w, e, now_ms);
 }
 
-// Counts `n` published messages (per second, per minute, total).
+// Counts `n` published messages (mqtt_session::count_sent).
 void count_sent(uint32_t now_ms, uint32_t n)
 {
-  mqtt_model::rate_add(s_w->tx, now_ms, n);
-  mqtt_model::rate_add(s_w->tx_min, now_ms, n);
-  s_w->status.tx_total += n;
+  mqtt_session::count_sent(*s_w, now_ms, n);
 }
 
-// Counts one received message (per second, per minute, total).
+// Counts one received message (mqtt_session::count_received).
 void count_received(uint32_t now_ms)
 {
-  mqtt_model::rate_add(s_w->rx, now_ms, 1);
-  mqtt_model::rate_add(s_w->rx_min, now_ms, 1);
-  ++s_w->status.rx_total;
+  mqtt_session::count_received(*s_w, now_ms);
 }
 
 // --- Stage 1: changes ---
@@ -557,7 +416,7 @@ void stop_client_marked();
 // reconnect with it at any time.
 void take_changes(uint32_t now_ms)
 {
-  if (s_settings_dirty.exchange(false, std::memory_order_acq_rel) && load_broker())
+  if (mqtt_session::take_settings_dirty() && load_broker())
   {
     s_w->restart = true;
   }
@@ -568,7 +427,7 @@ void take_changes(uint32_t now_ms)
     {
       stop_client_marked();
     }
-    load_ca();
+    mqtt_session::load_ca(*s_w);
     // The CA is a connection parameter itself: restart whatever load_broker() found.
     load_broker();
     s_w->restart = true;
@@ -577,35 +436,9 @@ void take_changes(uint32_t now_ms)
 
 // --- Stage 2: client life cycle ---
 
-// Starts the client with the broker settings; a failure waits cfg::kMqttReconnectMs before the next try.
-void start_client(uint32_t now_ms)
+// Forgets the subscriptions of the channels and the listen session after the client stopped.
+void forget_subscriptions()
 {
-  const Broker &b = s_w->broker;
-  mqtt::StartConfig sc;
-  sc.uri = b.uri;
-  sc.user = b.user;
-  sc.pass = b.pass;
-  sc.client_id = b.client_id;
-  sc.lwt_topic = b.status_topic;
-  sc.keepalive_s = b.keepalive_s;
-  sc.tls = b.tls;
-  sc.verify = b.verify;
-  sc.ca_pem = s_w->ca_len > 0 ? s_w->ca : nullptr;
-  sc.ca_len = s_w->ca_len;
-  const mqtt::StartResult r = mqtt::start(sc);
-  if (r != mqtt::StartResult::Ok)
-  {
-    note_error(r == mqtt::StartResult::NoMemory ? mqtt_model::LastError::NoMemory : mqtt_model::LastError::Config,
-               now_ms);
-    s_w->next_start_ms = now_ms + static_cast<uint32_t>(cfg::kMqttReconnectMs);
-  }
-}
-
-// Stops the client and forgets the subscriptions of the connection.
-void stop_client()
-{
-  mqtt::stop(s_w->broker.status_topic);
-  s_w->connected = false;
   for (ChanRt &c : s_w->ch)
   {
     c.subscribed[0] = '\0';
@@ -613,44 +446,16 @@ void stop_client()
   s_w->listen.subscribed = false;
 }
 
-// stop_client() under the watchdog stage of the client calls (the stop may wait for the client lock, Z-574),
-// fed after it and back to the MQTT stage.  cluio task.
+// Stops the client under the watchdog stage of the client calls and forgets the subscriptions.  cluio task.
 void stop_client_marked()
 {
-  supervisor::mark(supervisor::Task::CluIo, supervisor::Stage::CluIoMqttClient);
-  stop_client();
-  supervisor::feed(supervisor::Task::CluIo);
-  supervisor::mark(supervisor::Task::CluIo, supervisor::Stage::CluIoMqtt);
+  mqtt_session::stop_marked(*s_w, &forget_subscriptions);
 }
 
-// Decides and performs the next life-cycle step under the client stage of the supervisor.
+// Decides and performs the next life-cycle step (mqtt_session::drive_client).
 void drive_client(uint32_t now_ms)
 {
-  mqtt_model::ClientInputs in;
-  in.enabled = s_w->broker.enabled;
-  in.settings_valid = s_w->broker.valid;
-  in.network_up = net::status().uplink_up && static_cast<int32_t>(now_ms - s_w->next_start_ms) >= 0;
-  in.running = mqtt::running();
-  in.restart = s_w->restart;
-  const mqtt_model::ClientAction action = mqtt_model::client_action(in);
-  if (!in.running)
-  {
-    s_w->restart = false; // nothing to restart: the next start takes the new settings
-  }
-  if (action == mqtt_model::ClientAction::None)
-  {
-    return;
-  }
-  if (action == mqtt_model::ClientAction::Stop)
-  {
-    stop_client_marked();
-    s_w->restart = false;
-    return;
-  }
-  supervisor::mark(supervisor::Task::CluIo, supervisor::Stage::CluIoMqttClient);
-  start_client(now_ms);
-  supervisor::feed(supervisor::Task::CluIo);
-  supervisor::mark(supervisor::Task::CluIo, supervisor::Stage::CluIoMqtt);
+  mqtt_session::drive_client(*s_w, now_ms, &forget_subscriptions);
 }
 
 // --- Listen session (field picker) ---
@@ -740,7 +545,7 @@ bool listen_begin(const MqttListenRequest &req, uint32_t now_ms)
 void listen_subscribe(uint32_t now_ms)
 {
   Listen &l = s_w->listen;
-  if (!l.active || l.subscribed || !s_w->connected || static_cast<int32_t>(now_ms - l.retry_ms) < 0)
+  if (!l.active || l.subscribed || !s_w->connected || !ms_clock::reached(now_ms, l.retry_ms))
   {
     return;
   }
@@ -892,16 +697,7 @@ void route_data(const mqtt::Event &ev, uint32_t now_ms)
 // After a connection: "online" (retained) on the status topic, subscriptions and every output again.
 void on_connected(uint32_t now_ms)
 {
-  s_w->connected = true;
-  ++s_w->status.connects;
-  mqtt_model::flap_connected(s_w->flap, now_ms);
-  s_w->status.last_error = mqtt_model::LastError::None;
-  LOGI(kTag, "connected to %s", s_w->broker.uri);
-  if (!mqtt::publish(s_w->broker.status_topic, mqtt_model::kOnline, 1, true))
-  {
-    LOGW(kTag, "online status not sent");
-  }
-  count_sent(now_ms, 1);
+  mqtt_session::on_connected(*s_w, now_ms);
   s_w->resubscribe = true;
   s_w->force_outputs = true;
   mqtt_mirror::on_connected();
@@ -919,16 +715,8 @@ void drain_events(uint32_t now_ms)
       on_connected(now_ms);
       break;
     case mqtt::EventKind::Disconnected:
-      if (s_w->connected)
-      {
-        LOGW(kTag, "disconnected");
-      }
-      s_w->connected = false;
-      for (ChanRt &c : s_w->ch)
-      {
-        c.subscribed[0] = '\0';
-      }
-      s_w->listen.subscribed = false;
+      mqtt_session::on_disconnected(*s_w);
+      forget_subscriptions();
       break;
     case mqtt::EventKind::Data:
       count_received(now_ms);
@@ -942,9 +730,7 @@ void drain_events(uint32_t now_ms)
       s_w->last_decode_ms = now_ms;
       break;
     case mqtt::EventKind::Error:
-      note_error(mqtt_model::classify_error(s_event->err_type, s_event->connect_code, s_event->tls_error,
-                                            s_event->transport),
-                 now_ms);
+      mqtt_session::on_error(*s_w, *s_event, now_ms);
       break;
     }
   }
@@ -1023,8 +809,8 @@ void bind_channel(uint8_t i)
 // cfg::kCluPlugIssueMax and counts all.  Logged when the count changes.
 void check_bindings()
 {
-  const uint8_t before = s_w->issue_count;
-  s_w->issue_count = 0;
+  const uint8_t before = s_w->issues.count();
+  s_w->issues.clear();
   for (uint8_t m = 0; m < s_snap->count; ++m)
   {
     const devices::OutputModule &mod = s_snap->modules[m];
@@ -1044,29 +830,23 @@ void check_bindings()
       {
         continue;
       }
-      if (s_w->issue_count < cfg::kCluPlugIssueMax)
-      {
-        BindingIssueView &v = s_w->issues[s_w->issue_count];
-        v.sn = mod.sn;
-        v.port = port.id;
-        std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
-        v.issue = issue;
-      }
-      if (s_w->issue_count < UINT8_MAX)
-      {
-        ++s_w->issue_count;
-      }
+      BindingIssueView v;
+      v.sn = mod.sn;
+      v.port = port.id;
+      std::snprintf(v.target, sizeof v.target, "%s", mod.target[p]);
+      v.issue = issue;
+      s_w->issues.add(v);
     }
   }
-  if (s_w->issue_count != before)
+  if (s_w->issues.count() != before)
   {
-    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issue_count));
+    LOGW(kTag, "port bindings with an irregularity: %u", static_cast<unsigned>(s_w->issues.count()));
   }
 }
 
-// Copies the snapshot when its seq changed and binds every channel again; changed input topics are
-// subscribed again, outputs re-checked.  With the input mirror on, a moved input seq alone copies the values
-// without binding again.
+// Copies the snapshot when its seq changed or broker settings were taken (lib/plugins/mqtt_model refresh_step) and
+// binds every channel again; changed input topics are subscribed again, outputs re-checked.  With the input mirror
+// on, a moved input seq alone copies the values without binding again.
 void refresh_bindings()
 {
   if (s_snap == nullptr)
@@ -1077,16 +857,18 @@ void refresh_bindings()
   const uint32_t in_seq = grenton::port_inputs_seq();
   const bool outputs_moved = seq != s_w->last_seq;
   const bool inputs_moved = mqtt_mirror::wants_inputs() && in_seq != s_w->last_in_seq;
-  if ((!outputs_moved && !inputs_moved) || !grenton::copy_port_outputs(*s_snap))
+  const mqtt_model::RefreshStep step = mqtt_model::refresh_step(outputs_moved, inputs_moved, s_w->settings_rebind);
+  if (!step.copy || !grenton::copy_port_outputs(*s_snap))
   {
     return;
   }
   s_w->last_in_seq = in_seq;
-  if (!outputs_moved)
+  if (!step.rebind)
   {
     return;
   }
   s_w->last_seq = seq;
+  s_w->settings_rebind = false;
   for (uint8_t i = 0; i < s_w->cfg.count; ++i)
   {
     bind_channel(i);
@@ -1483,34 +1265,19 @@ void view_channel(uint8_t i, uint32_t now_ms)
 void publish_view(uint32_t now_ms)
 {
   MqttStatus &st = s_w->status;
-  const Broker &b = s_w->broker;
-  st.enabled = b.enabled;
-  st.settings_valid = b.valid;
-  st.running = mqtt::running();
-  st.connected = s_w->connected;
-  st.tls = b.tls;
-  st.tls_insecure = b.tls && b.verify == mqtt::TlsVerify::None;
-  st.ca_present = s_w->ca_len > 0;
-  st.rx_per_s = mqtt_model::rate_value(s_w->rx, now_ms);
-  st.tx_per_s = mqtt_model::rate_value(s_w->tx, now_ms);
-  st.rx_per_min = mqtt_model::rate_value(s_w->rx_min, now_ms);
-  st.tx_per_min = mqtt_model::rate_value(s_w->tx_min, now_ms);
-  st.flapping = mqtt_model::flap_active(s_w->flap, now_ms, cfg::kMqttFlapWindowMs, cfg::kMqttFlapConnects);
+  mqtt_session::fill_status(*s_w, st, now_ms);
   st.last_decode_error_age_s = (now_ms - s_w->last_decode_ms) / 1000u;
   st.decode_errors_recent = mqtt_model::event_recent(st.decode_errors, st.last_decode_error_age_s, cfg::kMqttRecentS);
   const uint32_t publish_age_s = (now_ms - s_w->last_publish_failed_ms) / 1000u;
   st.publish_failed_recent = mqtt_model::event_recent(st.publish_failed, publish_age_s, cfg::kMqttRecentS);
-  st.events_dropped = mqtt::dropped_events();
   const mqtt_mirror::Status mirror = mqtt_mirror::status();
   st.mirror_ports = mirror.mirror_ports;
   st.mirror_no_memory = mirror.mirror_no_memory;
   st.temps_sensors = mirror.temps_sensors;
   st.temps_period_s = mirror.temps_period_s;
   st.channels = s_w->cfg.count;
-  st.binding_issues = s_w->issue_count;
+  st.binding_issues = s_w->issues.count();
   st.config = s_w->cfg_state;
-  st.last_error_age_s = (now_ms - s_w->last_error_ms) / 1000u;
-  copy_text(st.prefix, sizeof st.prefix, b.prefix);
   st.no_data = 0;
   for (uint8_t i = 0; i < s_w->cfg.count; ++i)
   {
@@ -1533,12 +1300,7 @@ void publish_view(uint32_t now_ms)
   {
     view_channel(i, now_ms);
   }
-  s_w->view_issue_count = s_w->issue_count;
-  const uint8_t kept = s_w->issue_count < cfg::kCluPlugIssueMax ? s_w->issue_count : cfg::kCluPlugIssueMax;
-  for (uint8_t k = 0; k < kept; ++k)
-  {
-    s_w->view_issues[k] = s_w->issues[k];
-  }
+  s_w->view_issues = s_w->issues;
 }
 
 // Allocates the working state when MQTT is on: the channels from the saved copy, the CA, the settings
@@ -1560,7 +1322,7 @@ bool open_work()
     {
       mqtt::close_saved_copy();
     }
-    if (!s_no_memory.exchange(true, std::memory_order_acq_rel))
+    if (!mqtt_session::set_no_memory(true))
     {
       LOGE(kTag, "plugin state alloc failed (%u + %u B): MQTT off", static_cast<unsigned>(sizeof(Work)),
            static_cast<unsigned>(sizeof(grenton::PortOutputsSnapshot)));
@@ -1584,10 +1346,10 @@ bool open_work()
   }
   s_w = w;
   s_snap = sn;
-  s_no_memory.store(false, std::memory_order_release);
+  mqtt_session::set_no_memory(false);
   s_ready.store(true, std::memory_order_release);
-  load_ca();
-  s_settings_dirty.store(true, std::memory_order_release);
+  mqtt_session::load_ca(*w);
+  mqtt_session::mark_settings_dirty();
   mem_steps::end("mqtt state", kTag, mark);
   LOGI(kTag, "plugin state allocated (%u + %u B)", static_cast<unsigned>(sizeof(Work)),
        static_cast<unsigned>(sizeof(grenton::PortOutputsSnapshot)));
@@ -1651,12 +1413,10 @@ void close_work()
   psram::release(sn);
   mqtt::close_saved_copy();
   // The next session checks the memory again before it allocates anything.
-  mqtt_model::session_reset(s_gate);
+  mqtt_session::session_closed();
   LOGI(kTag, "plugin off, state freed");
 }
 
-// Heap of the start check: internal RAM, the RAM the client's task stack, buffers and socket take on every board.
-constexpr uint32_t kInternalCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 // Largest single block a session allocates: the working state, the client task stack or the event queue storage.
 constexpr uint32_t kSessionBlockBytes = [] {
   const std::size_t queue = cfg::kMqttEventQueueLen * sizeof(mqtt::Event);
@@ -1664,69 +1424,6 @@ constexpr uint32_t kSessionBlockBytes = [] {
   most = cfg::kTaskMqttClient.stack_bytes > most ? cfg::kTaskMqttClient.stack_bytes : most;
   return static_cast<uint32_t>(most);
 }();
-
-// True when the internal RAM lets a session start (Z-742): checked at once after a reset of the gate, then every
-// cfg::kMqttReconnectMs while refused (the last result in between).  A due check waits (false, nothing stored) while a
-// web request runs (core/mem_busy), so the blocks of a reply in flight are not read as missing room; the next loop
-// pass asks again.  A refusal is logged once per episode with the figures and shown on the dashboard (s_low_memory).
-// cluio task.
-bool session_room(uint32_t now_ms)
-{
-  const mqtt_model::GateStep gate = mqtt_model::session_gate_step(s_gate, now_ms, mem_busy::active());
-  if (gate == mqtt_model::GateStep::Wait)
-  {
-    return false;
-  }
-  if (gate == mqtt_model::GateStep::UseLast)
-  {
-    return s_gate.last == mqtt_model::SessionMemory::Fits;
-  }
-  static heap_timing::Site s_site{"mqtt start largest"};
-  const auto free_b = static_cast<uint32_t>(heap_caps_get_free_size(kInternalCaps));
-  const auto largest = static_cast<uint32_t>(heap_timing::largest_free_block(kInternalCaps, s_site));
-  const mqtt_model::SessionMemory r =
-      mqtt_model::session_memory(free_b, largest, cfg::kMqttStartFreeBytes, kSessionBlockBytes);
-  if (mqtt_model::session_record(s_gate, now_ms, r))
-  {
-    LOGW(kTag, "session not started: internal free %u B (start needs %u B), largest block %u B (needs %u B)",
-         static_cast<unsigned>(free_b), static_cast<unsigned>(cfg::kMqttStartFreeBytes),
-         static_cast<unsigned>(largest), static_cast<unsigned>(kSessionBlockBytes));
-  }
-  s_low_memory.store(r != mqtt_model::SessionMemory::Fits, std::memory_order_release);
-  return r == mqtt_model::SessionMemory::Fits;
-}
-
-// True when the settings switch MQTT on; a disabled plugin only looks when the settings changed.
-bool switched_on()
-{
-  if (!s_settings_dirty.load(std::memory_order_acquire))
-  {
-    return false;
-  }
-  if (config_store::flag(&settings::Settings::mqtt_enabled))
-  {
-    return true;
-  }
-  s_settings_dirty.store(false, std::memory_order_release);
-  s_no_memory.store(false, std::memory_order_release);
-  // Switched off: a refused start is forgotten, the next switch-on checks the memory at once.
-  s_low_memory.store(false, std::memory_order_release);
-  mqtt_model::session_reset(s_gate);
-  return false;
-}
-
-// Status while MQTT is on without a working state: on, last error `error` (NoMemory: the state could not be
-// allocated; LowMemory: the start check refused the session), level from the same health rule as a running plugin.
-MqttStatus off_error_status(mqtt_model::LastError error)
-{
-  MqttStatus st;
-  st.enabled = true;
-  st.last_error = error;
-  mqtt_model::HealthInput h;
-  h.enabled = true;
-  st.level = mqtt_model::health_level(h);
-  return st;
-}
 
 } // namespace
 
@@ -1738,18 +1435,18 @@ void init()
 {
   s_view_mu = xSemaphoreCreateMutexStatic(&s_view_mu_buf);
   load_config();
-  if (!config_store::add_listener(on_settings))
-  {
-    LOGE(kTag, "settings listener not registered: changes apply after a restart");
-  }
-  s_settings_dirty.store(true, std::memory_order_release);
+  mqtt_session::init(0);
 }
 
+namespace
+{
+
 // The eight stages of the header comment.
-void step(uint32_t now_ms)
+void step_session(uint32_t now_ms)
 {
   // Off: no working state; it is allocated when the settings switch MQTT on and the memory check lets it start.
-  if (s_w == nullptr && (!switched_on() || !session_room(now_ms) || !open_work()))
+  if (s_w == nullptr &&
+      (!mqtt_session::switched_on() || !mqtt_session::session_room(now_ms, kSessionBlockBytes) || !open_work()))
   {
     return;
   }
@@ -1785,6 +1482,19 @@ void step(uint32_t now_ms)
   }
 }
 
+} // namespace
+
+// One session step, then the notifier pass (every loop, also while MQTT is off; feature notify): the client
+// counts as switched on while the working state holds an enabled broker.
+void step(uint32_t now_ms)
+{
+  step_session(now_ms);
+  if constexpr (board::kFeatures.notify)
+  {
+    notify_port::pass(s_w != nullptr && s_w->broker.enabled);
+  }
+}
+
 } // namespace mqtt
 
 // --- Public API (plugins.h) ---
@@ -1795,12 +1505,7 @@ MqttStatus mqtt_status()
 {
   if (!s_ready.load(std::memory_order_acquire))
   {
-    if (s_low_memory.load(std::memory_order_acquire))
-    {
-      return off_error_status(mqtt_model::LastError::LowMemory);
-    }
-    return s_no_memory.load(std::memory_order_acquire) ? off_error_status(mqtt_model::LastError::NoMemory)
-                                                       : MqttStatus{};
+    return mqtt_session::idle_status();
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kMqttViewLockWaitMs));
   return lock.locked() && s_w != nullptr ? s_w->view : MqttStatus{};
@@ -1920,7 +1625,7 @@ size_t mqtt_binding_issue_count()
     return 0;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kMqttViewLockWaitMs));
-  return lock.locked() && s_w != nullptr ? s_w->view_issue_count : 0;
+  return lock.locked() && s_w != nullptr ? s_w->view_issues.count() : 0;
 }
 
 // Copy of one kept binding issue.
@@ -1931,11 +1636,11 @@ bool mqtt_binding_issue_at(size_t index, BindingIssueView &out)
     return false;
   }
   rtos::MutexLock lock(s_view_mu, pdMS_TO_TICKS(cfg::kMqttViewLockWaitMs));
-  if (!lock.locked() || s_w == nullptr || index >= s_w->view_issue_count || index >= cfg::kCluPlugIssueMax)
+  if (!lock.locked() || s_w == nullptr || index >= s_w->view_issues.kept())
   {
     return false;
   }
-  out = s_w->view_issues[index];
+  out = s_w->view_issues.at(index);
   return true;
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 
 // Path rules of the port 24 shell file commands (cd, dir, read, hexdump, copy, del, ren, mkdir, rmdir): the device
-// part of a path, the relative-to-absolute step, the volumes of the panel store, the store path of an absolute path,
+// part of a path, the relative-to-absolute step, the volumes of openClu's store, the store path of an absolute path,
 // wildcard matching and the 8.3 name column of `dir`.  Pure functions, any thread.
 //
 // CLU sources (dump of 5.13.02):
@@ -29,7 +29,7 @@ namespace telnetshell
 
 // Longest device name kept ("a:"; longer typed names are compared after truncation and never match).
 constexpr std::size_t kDeviceMax = 7;
-// Longest absolute directory or path kept (a command line holds 79 characters; lib/proto/mfs_name mfs_dirs.h).
+// Longest absolute directory or path kept (a command line holds 79 characters; lib/proto/proto_mfs_name mfs_dirs.h).
 constexpr std::size_t kPathMax = mfs::kPathMax;
 
 // Current device and directory of a session; starts at "a:" and "\".  The directory keeps the case as typed (the CLU
@@ -42,7 +42,7 @@ struct Location
 
 // The MFS current directory of each volume (index Volume): set by `dir` and `rmdir` through
 // IO_IOCTL_CHANGE_CURRENT_DIR, reset to the root by `format`; `hexdump` opens a path without a leading separator
-// relative to it.  It belongs to the file system, so it outlives a session; the type lives in lib/proto/mfs_name
+// relative to it.  It belongs to the file system, so it outlives a session; the type lives in lib/proto/proto_mfs_name
 // (mfs_dirs.h) because the file store keeps it on every board.
 using MfsDirs = mfs::Dirs;
 
@@ -58,7 +58,7 @@ const char *strip_device(const char *path);
 // '/' starts from the root.  False when ".." goes above the root or the result does not fit `cap`.
 bool rel_to_abs(const char *cur_dir, const char *rel, char *out, std::size_t cap);
 
-// Volume of a device name of the panel store: "a:" and "m:".  False for any other name.
+// Volume of a device name of openClu's store: "a:" and "m:".  False for any other name.
 bool volume_of(const char *device, Volume &volume);
 
 // Store path of an absolute directory: "\" gives "", "\A\b" gives "A/B" (upper case, '/' between names).  False

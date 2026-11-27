@@ -824,6 +824,13 @@ bool render_stats(frame_stats::Stats &out)
   return true;
 }
 
+// See ui/ui.h.
+uint32_t switch_late()
+{
+  frame_stats::Stats fs;
+  return render_stats(fs) ? fs.switch_late : 0;
+}
+
 // httpd task: copies the current Secret Key cover of the pin (widened by the ui task while the pin lasts) into the
 // cover fields of `out`.
 void capture_cover(Frame &out)

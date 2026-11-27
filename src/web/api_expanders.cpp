@@ -20,6 +20,7 @@
 #include "pcf_model.h"
 #include "plugins/plugins.h"
 #include "web/api_mqtt.h"
+#include "web/plugin_json.h"
 #include "web/http_util.h"
 
 namespace web
@@ -29,6 +30,8 @@ namespace
 
 constexpr const char *kTag = "api_board";
 constexpr char kType[] = "pcf857x";
+// Title of the expander plugin type and of every instance (plugin list and type registry).
+constexpr char kTitle[] = "Ekspander PCF857x";
 
 // Index of board device `id` in the spec, or -1.
 int device_index(const char *id)
@@ -124,6 +127,44 @@ const char *own_bus_owner(const board_model::BusesConfig &cfg, const char *bus_i
     }
   }
   return nullptr;
+}
+
+// Calls `fn` with `out` for every instance of the published expander view (one view copy in PSRAM; none when the
+// block is not available).
+void for_each_expander(JsonArray out, void (*fn)(JsonArray, const plugins::ExpanderView &))
+{
+  const psram::Array<plugins::ExpanderView> view = psram::make_array<plugins::ExpanderView>(1);
+  for (std::size_t i = 0; view && i < plugins::expander_count(); ++i)
+  {
+    if (plugins::expander_at(i, view[0]))
+    {
+      fn(out, view[0]);
+    }
+  }
+}
+
+// Context of write_own_bus_owner: the saved buses and the scanned bus id.
+struct OwnBusCtx
+{
+  const board_model::BusesConfig &cfg;
+  const char *bus_id;
+};
+
+// I2C scan owner on an own bus: the saved expander at `addr` ("plugin") or none ("unknown"); `ctx` is an OwnBusCtx.
+void write_own_bus_owner(unsigned addr, const void *ctx, JsonObject entry)
+{
+  const OwnBusCtx &c = *static_cast<const OwnBusCtx *>(ctx);
+  const char *owner = own_bus_owner(c.cfg, c.bus_id, addr);
+  if (owner != nullptr)
+  {
+    entry["owner"] = owner;
+    entry["owner_type"] = "plugin";
+  }
+  else
+  {
+    entry["owner"] = nullptr;
+    entry["owner_type"] = "unknown";
+  }
 }
 
 } // namespace
@@ -257,10 +298,7 @@ esp_err_t expander_config_put(httpd_req_t *req, const char *id)
   const plugins::FileWriteResult written = plugins::write_file(path, text.get(), n, wdt);
   if (written != plugins::FileWriteResult::Ok)
   {
-    LOGW(kTag, "%s not saved (%u)", path, static_cast<unsigned>(written));
-    const int code =
-        written == plugins::FileWriteResult::Busy || written == plugins::FileWriteResult::Timeout ? 503 : 500;
-    return send_error(req, code, file_write_error_text(written));
+    return send_write_error(req, written, path);
   }
   if (!plugins::note_buses_saved(next))
   {
@@ -275,31 +313,25 @@ esp_err_t expander_config_put(httpd_req_t *req, const char *id)
 // One entry per instance of the published view.
 void expander_plugin_entries(JsonArray plugins)
 {
-  const psram::Array<plugins::ExpanderView> view = psram::make_array<plugins::ExpanderView>(1);
-  for (std::size_t i = 0; view && i < plugins::expander_count(); ++i)
-  {
-    if (!plugins::expander_at(i, view[0]))
-    {
-      continue;
-    }
-    const plugins::ExpanderView &v = view[0];
-    JsonObject o = plugins.add<JsonObject>();
+  for_each_expander(plugins, [](JsonArray list, const plugins::ExpanderView &v) {
+    // Plugin list entry of one instance.
+    JsonObject o = list.add<JsonObject>();
     o["id"] = static_cast<const char *>(v.id);
     o["type"] = kType;
     o["name"] = static_cast<const char *>(v.name);
-    o["title"] = "Ekspander PCF857x";
+    o["title"] = kTitle;
     o["builtin"] = v.builtin;
     o["enabled"] = v.state != plugins::PcfState::Off;
     o["state"] = plugins::pcf_state_name(v.state);
     o["channels"] = v.count;
-  }
+  });
 }
 
 // Instances are added through the bus lists (PUT /api/board/buses), not here.
 void expander_type_entry(JsonObject type)
 {
   type["type"] = kType;
-  type["title"] = "Ekspander PCF857x";
+  type["title"] = kTitle;
   type["builtin"] = false;
   type["max_instances"] = plugins::build_limits().expanders;
   type["instances"] = static_cast<int>(plugins::expander_count());
@@ -310,15 +342,9 @@ void expander_type_entry(JsonObject type)
 // Every instance with its channels.
 void fill_expander_state(JsonArray out)
 {
-  const psram::Array<plugins::ExpanderView> view = psram::make_array<plugins::ExpanderView>(1);
-  for (std::size_t i = 0; view && i < plugins::expander_count(); ++i)
-  {
-    if (!plugins::expander_at(i, view[0]))
-    {
-      continue;
-    }
-    const plugins::ExpanderView &v = view[0];
-    JsonObject o = out.add<JsonObject>();
+  for_each_expander(out, [](JsonArray list, const plugins::ExpanderView &v) {
+    // State entry of one instance with its channels.
+    JsonObject o = list.add<JsonObject>();
     o["id"] = static_cast<const char *>(v.id);
     o["name"] = static_cast<const char *>(v.name);
     o["builtin"] = v.builtin;
@@ -341,7 +367,7 @@ void fill_expander_state(JsonArray out)
         co["port"] = static_cast<const char *>(c.port);
       }
     }
-  }
+  });
 }
 
 // Same shape as the board scan; the owner of an address is the saved expander at it.
@@ -364,32 +390,9 @@ esp_err_t own_i2c_get(httpd_req_t *req, int index)
   JsonDocument doc(psram::json());
   doc["bus"] = static_cast<const char *>(bus.id);
   doc["running"] = bus.running;
-  doc["seq"] = snap.seq;
-  doc["started_ms"] = snap.started_ms;
-  doc["now_ms"] = static_cast<uint32_t>(millis());
-  doc["duration_ms"] = snap.duration_ms;
-  doc["complete"] = snap.complete;
-  JsonArray addrs = doc["addresses"].to<JsonArray>();
-  for (unsigned addr = 0x08; addr <= 0x77; ++addr)
-  {
-    if ((snap.found[addr / 8] & (1u << (addr % 8))) == 0)
-    {
-      continue;
-    }
-    JsonObject entry = addrs.add<JsonObject>();
-    entry["addr"] = addr;
-    const char *owner = own_bus_owner(c, bus.id, addr);
-    if (owner != nullptr)
-    {
-      entry["owner"] = owner;
-      entry["owner_type"] = "plugin";
-    }
-    else
-    {
-      entry["owner"] = nullptr;
-      entry["owner_type"] = "unknown";
-    }
-  }
+  const OwnBusCtx ctx{ c, bus.id };
+  write_i2c_scan(doc, I2cScanData{ snap.seq, snap.started_ms, snap.duration_ms, snap.complete, snap.found },
+                 write_own_bus_owner, &ctx);
   return send_json(req, 200, doc);
 }
 

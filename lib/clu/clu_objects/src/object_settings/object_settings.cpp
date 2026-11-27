@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "text_blank.h"
+
 namespace clu_objects::object_settings
 {
 namespace
@@ -179,24 +181,6 @@ const char *select_object_settings_load_path(bool main_exists, bool tmp_exists)
 namespace
 {
 
-// Value of hex digit `c`, or -1.
-int hex_digit(char c)
-{
-  if (c >= '0' && c <= '9')
-  {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f')
-  {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F')
-  {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
-
 } // namespace
 
 // Hex text back to bytes.
@@ -214,8 +198,8 @@ bool hex_decode(const char *hex, char *out, std::size_t cap, std::size_t &len)
   }
   for (std::size_t i = 0; i < n; i += 2)
   {
-    const int hi = hex_digit(hex[i]);
-    const int lo = hex_digit(hex[i + 1]);
+    const int hi = core_text::hex_value(hex[i]);
+    const int lo = core_text::hex_value(hex[i + 1]);
     if (hi < 0 || lo < 0)
     {
       return false;

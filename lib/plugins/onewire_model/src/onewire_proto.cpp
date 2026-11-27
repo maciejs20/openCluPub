@@ -2,29 +2,12 @@
 // onewire_proto.h.
 
 #include "onewire_proto.h"
+#include "text_blank.h"
 
 namespace onewire_model
 {
 namespace
 {
-
-// Value of one hex digit, or -1.
-int hex_value(char c)
-{
-  if (c >= '0' && c <= '9')
-  {
-    return c - '0';
-  }
-  if (c >= 'a' && c <= 'f')
-  {
-    return c - 'a' + 10;
-  }
-  if (c >= 'A' && c <= 'F')
-  {
-    return c - 'A' + 10;
-  }
-  return -1;
-}
 
 } // namespace
 
@@ -121,8 +104,8 @@ bool rom_from_text(const char *text, Rom &out)
   }
   for (std::size_t i = 0; i < kRomTextLen; i += 2)
   {
-    const int hi = hex_value(text[i]);
-    const int lo = hi < 0 ? -1 : hex_value(text[i + 1]);
+    const int hi = core_text::hex_value(text[i]);
+    const int lo = hi < 0 ? -1 : core_text::hex_value(text[i + 1]);
     if (lo < 0)
     {
       return false;
@@ -138,6 +121,5 @@ uint32_t clu_sensor_sn(const Rom &rom)
   return static_cast<uint32_t>(rom.b[1]) | (static_cast<uint32_t>(rom.b[2]) << 8) |
          (static_cast<uint32_t>(rom.b[3]) << 16) | (static_cast<uint32_t>(rom.b[4]) << 24);
 }
-
 
 } // namespace onewire_model

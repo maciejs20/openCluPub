@@ -1,5 +1,5 @@
 // Client reports of either engine (clientRegister, F-34, Z-13): one report as a "resp" frame with session 0 sealed
-// with the current key to the client address (cluSendResponse -> UDPs_SendResp); a client at the panel's own address
+// with the current key to the client address (cluSendResponse -> UDPs_SendResp); a client at openClu's own address
 // gets nothing (rule of UDPs_SendResp).  The frame buffers grow to the longest report sent so far and are kept.
 // Grenton task only.
 

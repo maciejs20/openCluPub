@@ -28,7 +28,7 @@ namespace
 
 static_assert(grenton::devices::kMaxBusModules == grenton::proto::kMaxTfBusModules);
 
-constexpr uint32_t kPanelSn = 0x01020304;
+constexpr uint32_t kCluSn = 0x01020304;
 
 // Asserts that `got` matches the expected error code and field path.
 void expect_error(Error error, const char *field, const grenton::devices::ValidationResult &got)
@@ -40,19 +40,19 @@ void expect_error(Error error, const char *field, const grenton::devices::Valida
 
 // Parses `json` and applies it onto an empty base (check_rev=true, default).
 // Used for PUT-path tests.
-grenton::devices::ValidationResult apply(uint32_t panel_sn, const char *json, List &out)
+grenton::devices::ValidationResult apply(uint32_t clu_sn, const char *json, List &out)
 {
   JsonDocument doc;
   TEST_ASSERT_TRUE_MESSAGE(deserializeJson(doc, json) == DeserializationError::Ok, json);
-  return grenton::devices::apply_json(panel_sn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out);
+  return grenton::devices::apply_json(clu_sn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out);
 }
 
 // Parses `json` and applies it onto an empty base with check_rev=false (file-load path).
-grenton::devices::ValidationResult apply_from_file(uint32_t panel_sn, const char *json, List &out)
+grenton::devices::ValidationResult apply_from_file(uint32_t clu_sn, const char *json, List &out)
 {
   JsonDocument doc;
   TEST_ASSERT_TRUE_MESSAGE(deserializeJson(doc, json) == DeserializationError::Ok, json);
-  return grenton::devices::apply_json(panel_sn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(),
+  return grenton::devices::apply_json(clu_sn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(),
                                       out, false);
 }
 
@@ -79,13 +79,13 @@ void test_default_sn_matches_device_js()
   for (uint32_t slot = 1; slot <= grenton::devices::kMaxBusModules; ++slot)
   {
     const grenton::devices::ValidationResult added =
-        grenton::devices::add_module(list, kPanelSn, "IO_MODULE_DIN_8");
+        grenton::devices::add_module(list, kCluSn, "IO_MODULE_DIN_8");
     TEST_ASSERT_TRUE(added.ok());
-    TEST_ASSERT_EQUAL_UINT32(grenton::devices::default_sn(kPanelSn, slot), list.modules[slot - 1].sn);
-    TEST_ASSERT_NOT_EQUAL_UINT32(kPanelSn, list.modules[slot - 1].sn);
+    TEST_ASSERT_EQUAL_UINT32(grenton::devices::default_sn(kCluSn, slot), list.modules[slot - 1].sn);
+    TEST_ASSERT_NOT_EQUAL_UINT32(kCluSn, list.modules[slot - 1].sn);
   }
   TEST_ASSERT_EQUAL_UINT(grenton::devices::kMaxBusModules, list.count);
-  const grenton::devices::ValidationResult full = grenton::devices::add_module(list, kPanelSn, "IO_MODULE_DIN_8");
+  const grenton::devices::ValidationResult full = grenton::devices::add_module(list, kCluSn, "IO_MODULE_DIN_8");
   expect_error(Error::TooMany, "modules", full);
   TEST_ASSERT_EQUAL_UINT(grenton::devices::kMaxBusModules, list.count);
 }
@@ -120,7 +120,7 @@ void test_catalog_and_bus_identity()
   TEST_ASSERT_FALSE(grenton::devices::port_at("IO_MODULE_DIN_8", 17, voltage));
 
   List list = grenton::devices::make_empty();
-  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kPanelSn, "IO_MODULE_DIN_8").ok());
+  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kCluSn, "IO_MODULE_DIN_8").ok());
   BusModule bus[1];
   size_t count = 99;
   TEST_ASSERT_TRUE(grenton::devices::export_bus(list, bus, 1, count));
@@ -142,7 +142,7 @@ void test_json_round_trip_and_rejections()
   const char *json =
       "{\"schema\":1,\"ignored\":true,\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,"
       "\"name\":\"Wejścia\",\"note\":1,\"ports\":{\"din0\":\"button0\",\"dout3\":\"led.3\",\"voltage\":\"\"}}]}";
-  const grenton::devices::ValidationResult applied = apply(kPanelSn, json, list);
+  const grenton::devices::ValidationResult applied = apply(kCluSn, json, list);
   TEST_ASSERT_TRUE(applied.ok());
   TEST_ASSERT_EQUAL_UINT(1, list.count);
   TEST_ASSERT_EQUAL_STRING("IO_MODULE_DIN_8", list.modules[0].type);
@@ -158,7 +158,7 @@ void test_json_round_trip_and_rejections()
   List again;
   // Używamy list jako base (ta sama rev=1) – round-trip musi pasować
   const grenton::devices::ValidationResult back =
-      grenton::devices::apply_json(kPanelSn, list, doc.as<JsonObjectConst>(), again);
+      grenton::devices::apply_json(kCluSn, list, doc.as<JsonObjectConst>(), again);
   TEST_ASSERT_TRUE(back.ok());
   TEST_ASSERT_EQUAL_UINT(1, again.count);
   TEST_ASSERT_EQUAL_STRING("button0", again.modules[0].target[8]);
@@ -194,7 +194,7 @@ void test_json_round_trip_and_rejections()
   {
     List out;
     TEST_ASSERT_TRUE(grenton::devices::copy_list(keep, out));
-    const grenton::devices::ValidationResult got = apply(kPanelSn, bad[i], out);
+    const grenton::devices::ValidationResult got = apply(kCluSn, bad[i], out);
     expect_error(errors[i], fields[i], got);
     TEST_ASSERT_EQUAL_UINT32(keep.modules[0].sn, out.modules[0].sn);
     TEST_ASSERT_EQUAL_STRING(keep.modules[0].name, out.modules[0].name);
@@ -205,12 +205,12 @@ void test_json_round_trip_and_rejections()
 void test_missing_modules_keeps_base()
 {
   List base = grenton::devices::make_empty();
-  TEST_ASSERT_TRUE(grenton::devices::add_module(base, kPanelSn, "IO_MODULE_DIN_8").ok());
+  TEST_ASSERT_TRUE(grenton::devices::add_module(base, kCluSn, "IO_MODULE_DIN_8").ok());
   JsonDocument doc;
   TEST_ASSERT_TRUE(deserializeJson(doc, "{\"schema\":1}") == DeserializationError::Ok);
   List out = grenton::devices::make_empty();
   const grenton::devices::ValidationResult got =
-      grenton::devices::apply_json(kPanelSn, base, doc.as<JsonObjectConst>(), out);
+      grenton::devices::apply_json(kCluSn, base, doc.as<JsonObjectConst>(), out);
   TEST_ASSERT_TRUE(got.ok());
   TEST_ASSERT_EQUAL_UINT(1, out.count);
   TEST_ASSERT_EQUAL_UINT32(base.modules[0].sn, out.modules[0].sn);
@@ -218,8 +218,8 @@ void test_missing_modules_keeps_base()
   grenton::devices::Module &second = *grenton::devices::append_module(base, "IO_MODULE_DIN_8");
   second.sn = base.modules[0].sn;
   std::strcpy(second.name, base.modules[0].name);
-  base.modules[0].sn = grenton::devices::default_sn(kPanelSn, 3);
-  const grenton::devices::ValidationResult clash = grenton::devices::add_module(base, kPanelSn, "IO_MODULE_DIN_8");
+  base.modules[0].sn = grenton::devices::default_sn(kCluSn, 3);
+  const grenton::devices::ValidationResult clash = grenton::devices::add_module(base, kCluSn, "IO_MODULE_DIN_8");
   expect_error(Error::SnDuplicate, "modules[2].sn", clash);
   TEST_ASSERT_EQUAL_UINT(2, base.count);
 }
@@ -232,7 +232,7 @@ void test_binding_to_missing_channel_is_not_save_error()
   const char *json =
       "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\","
       "\"ports\":{\"din0\":\"esp32/gpio99\",\"dout0\":\"esp32/gpio6\",\"din1\":\"pcf1/p0\"}}]}";
-  TEST_ASSERT_TRUE(apply(kPanelSn, json, list).ok());
+  TEST_ASSERT_TRUE(apply(kCluSn, json, list).ok());
   TEST_ASSERT_EQUAL_STRING("esp32/gpio99", list.modules[0].target[8]);
   TEST_ASSERT_EQUAL_STRING("pcf1/p0", list.modules[0].target[9]);
 }
@@ -249,7 +249,7 @@ void test_target_max_33_and_slash()
   const char *json_slash =
       "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\","
       "\"ports\":{\"din0\":\"esp32/gpio6\"}}]}";
-  const grenton::devices::ValidationResult r1 = apply(kPanelSn, json_slash, list);
+  const grenton::devices::ValidationResult r1 = apply(kCluSn, json_slash, list);
   TEST_ASSERT_TRUE(r1.ok());
   TEST_ASSERT_EQUAL_STRING("esp32/gpio6", list.modules[0].target[8]);
 
@@ -258,14 +258,14 @@ void test_target_max_33_and_slash()
   const char *json_33 =
       "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\","
       "\"ports\":{\"din0\":\"aaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbb\"}}]}";
-  TEST_ASSERT_TRUE(apply(kPanelSn, json_33, list2).ok());
+  TEST_ASSERT_TRUE(apply(kCluSn, json_33, list2).ok());
 
   // target 34 znaków – odrzucony (16+'/'+17)
   List list3;
   const char *json_34 =
       "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\","
       "\"ports\":{\"din0\":\"aaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbb\"}}]}";
-  const grenton::devices::ValidationResult r3 = apply(kPanelSn, json_34, list3);
+  const grenton::devices::ValidationResult r3 = apply(kCluSn, json_34, list3);
   expect_error(grenton::devices::Error::TargetInvalid, "modules[0].ports.din0", r3);
 }
 
@@ -275,7 +275,7 @@ void test_rev_increments_and_mismatch()
   // rev zaczyna od 0
   List list;
   const char *json_a1 = "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\"}]}";
-  TEST_ASSERT_TRUE(apply(kPanelSn, json_a1, list).ok());
+  TEST_ASSERT_TRUE(apply(kCluSn, json_a1, list).ok());
   TEST_ASSERT_EQUAL_UINT32(1, list.rev);
 
   // Kolejny apply bez rev → rev wzrasta do 2
@@ -285,7 +285,7 @@ void test_rev_increments_and_mismatch()
   // Usuń pole rev z JSON, żeby sprawdzić że brak rev jest OK
   doc2.remove("rev");
   List out2;
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, list, doc2.as<JsonObjectConst>(), out2).ok());
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, list, doc2.as<JsonObjectConst>(), out2).ok());
   TEST_ASSERT_EQUAL_UINT32(2, out2.rev);
 
   // apply z poprawnym rev → ok, rev wzrasta
@@ -293,7 +293,7 @@ void test_rev_increments_and_mismatch()
   JsonDocument doc3;
   grenton::devices::to_json(list, doc3.to<JsonObject>());
   List out3;
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, list, doc3.as<JsonObjectConst>(), out3).ok());
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, list, doc3.as<JsonObjectConst>(), out3).ok());
   TEST_ASSERT_EQUAL_UINT32(2, out3.rev);
 
   // apply z nieaktualnym rev → RevMismatch; out nie jest modyfikowane
@@ -303,7 +303,7 @@ void test_rev_increments_and_mismatch()
   doc4["rev"] = 99; // nieaktualne
   doc4["modules"] = doc3["modules"];
   const grenton::devices::ValidationResult r4 =
-      grenton::devices::apply_json(kPanelSn, list, doc4.as<JsonObjectConst>(), out4);
+      grenton::devices::apply_json(kCluSn, list, doc4.as<JsonObjectConst>(), out4);
   expect_error(grenton::devices::Error::RevMismatch, "rev", r4);
   TEST_ASSERT_EQUAL_UINT32(list.rev, out4.rev); // out4 niezmienione
 }
@@ -314,21 +314,21 @@ void test_apply_into_separate_list_keeps_base()
 {
   List live;
   TEST_ASSERT_TRUE(
-      apply(kPanelSn, "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\"}]}", live).ok());
+      apply(kCluSn, "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\"}]}", live).ok());
   const uint32_t rev = live.rev;
   JsonDocument doc;
   grenton::devices::to_json(live, doc.to<JsonObject>());
   doc["modules"][0]["name"] = "B";
   {
     List next;
-    TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, live, doc.as<JsonObjectConst>(), next).ok());
+    TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, live, doc.as<JsonObjectConst>(), next).ok());
     TEST_ASSERT_EQUAL_UINT32(rev + 1u, next.rev);
     TEST_ASSERT_EQUAL_STRING("B", next.modules[0].name);
   } // the commit failed: `next` is dropped
   TEST_ASSERT_EQUAL_UINT32(rev, live.rev);
   TEST_ASSERT_EQUAL_STRING("A", live.modules[0].name);
   List again;
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, live, doc.as<JsonObjectConst>(), again).ok());
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, live, doc.as<JsonObjectConst>(), again).ok());
   TEST_ASSERT_EQUAL_UINT32(rev + 1u, again.rev);
 }
 
@@ -338,7 +338,7 @@ void test_save_then_load_from_file_keeps_rev()
 {
   // Build a list via a client PUT (check_rev=true, empty base → rev becomes 1).
   List saved;
-  TEST_ASSERT_TRUE(apply(kPanelSn, "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\","
+  TEST_ASSERT_TRUE(apply(kCluSn, "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\","
                                    "\"ports\":{\"din0\":\"esp32/gpio6\"}}]}", saved).ok());
   TEST_ASSERT_EQUAL_UINT32(1, saved.rev);
 
@@ -349,7 +349,7 @@ void test_save_then_load_from_file_keeps_rev()
   // File load: empty base, check_rev=false → must accept the file and keep rev=1.
   List loaded;
   const grenton::devices::ValidationResult r =
-      grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), loaded, false);
+      grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), loaded, false);
   TEST_ASSERT_TRUE(r.ok());
   TEST_ASSERT_EQUAL_UINT32(saved.count, loaded.count);
   TEST_ASSERT_EQUAL_UINT32(saved.modules[0].sn, loaded.modules[0].sn);
@@ -365,7 +365,7 @@ void test_file_without_rev_loads_ok()
   const char *old_json =
       "{\"schema\":1,\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":7,\"name\":\"Old\"}]}";
   List loaded;
-  const grenton::devices::ValidationResult r = apply_from_file(kPanelSn, old_json, loaded);
+  const grenton::devices::ValidationResult r = apply_from_file(kCluSn, old_json, loaded);
   TEST_ASSERT_TRUE(r.ok());
   TEST_ASSERT_EQUAL_UINT32(1, loaded.count);
   TEST_ASSERT_EQUAL_UINT32(7, loaded.modules[0].sn);
@@ -379,7 +379,7 @@ void test_put_with_stale_rev_is_rejected()
   // Server has rev=1.
   List server;
   const char *json_s1 = "{\"modules\":[{\"type\":\"IO_MODULE_DIN_8\",\"sn\":5,\"name\":\"A\"}]}";
-  TEST_ASSERT_TRUE(apply(kPanelSn, json_s1, server).ok());
+  TEST_ASSERT_TRUE(apply(kCluSn, json_s1, server).ok());
   TEST_ASSERT_EQUAL_UINT32(1, server.rev);
 
   // Client sends rev=0 (stale) → must fail.
@@ -393,7 +393,7 @@ void test_put_with_stale_rev_is_rejected()
   m["sn"] = 5;
   m["name"] = "B";
   const grenton::devices::ValidationResult r =
-      grenton::devices::apply_json(kPanelSn, server, doc.as<JsonObjectConst>(), out);
+      grenton::devices::apply_json(kCluSn, server, doc.as<JsonObjectConst>(), out);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(grenton::devices::Error::RevMismatch), static_cast<int>(r.error));
   // out must be unchanged.
   TEST_ASSERT_EQUAL_UINT32(server.rev, out.rev);
@@ -665,14 +665,14 @@ void test_limits_48_modules_160_sensors()
     m["hub"] = 1000 + i / 20;
   }
   List list;
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(),
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(),
                                                 list).ok());
   TEST_ASSERT_EQUAL_UINT(208, list.count);
   TEST_ASSERT_EQUAL_UINT8(1, list.modules[207].port_count);
   JsonDocument back;
   grenton::devices::to_json(list, back.to<JsonObject>());
   List again;
-  TEST_ASSERT_TRUE(grenton::devices::apply_json(kPanelSn, list, back.as<JsonObjectConst>(), again).ok());
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, list, back.as<JsonObjectConst>(), again).ok());
   TEST_ASSERT_EQUAL_UINT(208, again.count);
   grenton::devices::BusModule rows[grenton::devices::kMaxModules];
   size_t n = 0;
@@ -700,7 +700,7 @@ void test_limits_48_modules_160_sensors()
   }
   List out;
   expect_error(Error::TooMany, "sensors",
-               grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(),
+               grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(),
                                             sensors_doc.as<JsonObjectConst>(), out));
   JsonDocument modules_doc;
   JsonArray module_mods = modules_doc["modules"].to<JsonArray>();
@@ -712,7 +712,7 @@ void test_limits_48_modules_160_sensors()
     m["name"] = "M";
   }
   expect_error(Error::TooMany, "modules",
-               grenton::devices::apply_json(kPanelSn, grenton::devices::make_empty(),
+               grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(),
                                             modules_doc.as<JsonObjectConst>(), out));
 }
 
@@ -771,11 +771,11 @@ void test_smart_panel_sensor_ports()
 void test_smart_panel_at_most_one()
 {
   List list = grenton::devices::make_empty();
-  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kPanelSn, "SMART_PANEL_FM_4").ok());
+  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kCluSn, "SMART_PANEL_FM_4").ok());
   TEST_ASSERT_EQUAL_UINT8(1, list.count);
   // Second SmartPanel must be refused.
   const grenton::devices::ValidationResult r =
-      grenton::devices::add_module(list, kPanelSn, "SMART_PANEL_FM_4");
+      grenton::devices::add_module(list, kCluSn, "SMART_PANEL_FM_4");
   expect_error(Error::SmartPanelDuplicate, "modules", r);
   TEST_ASSERT_EQUAL_UINT8(1, list.count); // list not changed on error
 }
@@ -791,7 +791,7 @@ void test_module_type_not_on_board()
   const grenton::devices::TypeMask no_panel = grenton::devices::type_mask(false);
   List out;
   const grenton::devices::ValidationResult r = grenton::devices::apply_json(
-      kPanelSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out, true, nullptr, no_panel);
+      kCluSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out, true, nullptr, no_panel);
   expect_error(Error::ModuleTypeNotOnBoard, "modules[1]", r);
   TEST_ASSERT_EQUAL_STRING("SMART_PANEL_FM_4", r.type);
   TEST_ASSERT_EQUAL_UINT8(0, out.count);
@@ -802,16 +802,16 @@ void test_module_type_not_on_board()
   TEST_ASSERT_EQUAL_STRING("ok", text);
 
   const grenton::devices::ValidationResult accepted = grenton::devices::apply_json(
-      kPanelSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out, true, nullptr,
+      kCluSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(), out, true, nullptr,
       grenton::devices::type_mask(true));
   TEST_ASSERT_TRUE(accepted.ok());
   TEST_ASSERT_EQUAL_UINT8(2, out.count);
 
   List list = grenton::devices::make_empty();
   expect_error(Error::ModuleTypeNotOnBoard, "modules[0]",
-               grenton::devices::add_module(list, kPanelSn, "SMART_PANEL_FM_4", no_panel));
+               grenton::devices::add_module(list, kCluSn, "SMART_PANEL_FM_4", no_panel));
   TEST_ASSERT_EQUAL_UINT8(0, list.count);
-  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kPanelSn, "IO_MODULE_DIN_8", no_panel).ok());
+  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kCluSn, "IO_MODULE_DIN_8", no_panel).ok());
 }
 
 // The type list of the API follows the mask: without the SmartPanel feature every type but SMART_PANEL_FM_4;
@@ -842,7 +842,7 @@ void test_type_mask_lists_board_types()
 void test_smart_panel_bus_identity()
 {
   List list = grenton::devices::make_empty();
-  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kPanelSn, "SMART_PANEL_FM_4").ok());
+  TEST_ASSERT_TRUE(grenton::devices::add_module(list, kCluSn, "SMART_PANEL_FM_4").ok());
   BusModule bus[1];
   size_t count = 99;
   TEST_ASSERT_TRUE(grenton::devices::export_bus(list, bus, 1, count));
@@ -1031,14 +1031,14 @@ void test_board_limit_modules()
   List list = grenton::devices::make_empty();
   add_named(list, "IO_MODULE_DIN_8", 1001);
   add_named(list, "IO_MODULE_DIN_8", 1002);
-  TEST_ASSERT_TRUE(grenton::devices::validate(kPanelSn, list).ok());
+  TEST_ASSERT_TRUE(grenton::devices::validate(kCluSn, list).ok());
   add_named(list, "IO_MODULE_DIN_8", 1003);
-  const grenton::devices::ValidationResult over = grenton::devices::validate(kPanelSn, list);
+  const grenton::devices::ValidationResult over = grenton::devices::validate(kCluSn, list);
   expect_error(Error::TooManyModules, "modules[2]", over);
   char text[96];
   grenton::devices::describe_error(over, text, sizeof text);
   TEST_ASSERT_EQUAL_STRING("Limit tej płytki: 2 moduły TF-Bus", text);
-  const grenton::devices::ValidationResult added = grenton::devices::add_module(list, kPanelSn, "IO_MODULE_DIN_8");
+  const grenton::devices::ValidationResult added = grenton::devices::add_module(list, kCluSn, "IO_MODULE_DIN_8");
   expect_error(Error::TooManyModules, "modules[2]", added);
   grenton::devices::clear_list(list);
   grenton::devices::set_limits(grenton::devices::Limits{});
@@ -1060,9 +1060,9 @@ void test_board_limit_sensors()
   {
     add_named(list, "ONE_WIRE", 5000 + i, 1001);
   }
-  TEST_ASSERT_TRUE(grenton::devices::validate(kPanelSn, list).ok());
+  TEST_ASSERT_TRUE(grenton::devices::validate(kCluSn, list).ok());
   add_named(list, "ONE_WIRE", 5008, 1001);
-  const grenton::devices::ValidationResult full = grenton::devices::validate(kPanelSn, list);
+  const grenton::devices::ValidationResult full = grenton::devices::validate(kCluSn, list);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(Error::TooMany), static_cast<int>(full.error));
   TEST_ASSERT_EQUAL_STRING("sensors", full.field);
   grenton::devices::clear_list(list);
@@ -1076,7 +1076,7 @@ void test_board_limit_sensors()
   {
     add_named(list, "ONE_WIRE", 6000 + i, 1001);
   }
-  expect_error(Error::TooMany, "sensors", grenton::devices::validate(kPanelSn, list));
+  expect_error(Error::TooMany, "sensors", grenton::devices::validate(kCluSn, list));
   grenton::devices::clear_list(list);
   grenton::devices::set_limits(grenton::devices::Limits{2, 9, 8});
   add_named(list, "DIGITAL_INPUT_MINI_FM", 1001);
@@ -1084,7 +1084,7 @@ void test_board_limit_sensors()
   {
     add_named(list, "ONE_WIRE", 5000 + i, 1001);
   }
-  const grenton::devices::ValidationResult hub = grenton::devices::validate(kPanelSn, list);
+  const grenton::devices::ValidationResult hub = grenton::devices::validate(kCluSn, list);
   expect_error(Error::HubFull, "modules[9].hub", hub);
   char text[96];
   grenton::devices::describe_error(hub, text, sizeof text);
@@ -1165,9 +1165,9 @@ void expect_filtered_same(const List &base, const char *body, char modules_first
   List out_raw = grenton::devices::make_empty();
   List out_filtered = grenton::devices::make_empty();
   const grenton::devices::ValidationResult a =
-      grenton::devices::apply_json(kPanelSn, base, raw.as<JsonObjectConst>(), out_raw);
+      grenton::devices::apply_json(kCluSn, base, raw.as<JsonObjectConst>(), out_raw);
   const grenton::devices::ValidationResult b =
-      grenton::devices::apply_json(kPanelSn, base, filtered.as<JsonObjectConst>(), out_filtered);
+      grenton::devices::apply_json(kCluSn, base, filtered.as<JsonObjectConst>(), out_filtered);
   TEST_ASSERT_EQUAL_INT_MESSAGE(static_cast<int>(a.error), static_cast<int>(b.error), body);
   TEST_ASSERT_EQUAL_STRING_MESSAGE(a.field, b.field, body);
   JsonDocument ja;
@@ -1187,12 +1187,12 @@ void expect_filtered_same(const List &base, const char *body, char modules_first
 void test_put_filter_same_result()
 {
   List base = grenton::devices::make_empty();
-  TEST_ASSERT_TRUE(grenton::devices::add_module(base, kPanelSn, "IO_MODULE_DIN_8").ok());
+  TEST_ASSERT_TRUE(grenton::devices::add_module(base, kCluSn, "IO_MODULE_DIN_8").ok());
   JsonDocument stored;
   grenton::devices::to_json(base, stored.to<JsonObject>());
   JsonDocument get;
   get["schema"] = 1;
-  get["panel_sn"] = kPanelSn;
+  get["panel_sn"] = kCluSn;
   get["types"].add<JsonObject>()["name"] = "IO_MODULE_DIN_8";
   get["fixed"] = false;
   get["rev"] = base.rev;
@@ -1238,6 +1238,41 @@ void test_stale_rev_early()
   TEST_ASSERT_FALSE(grenton::devices::stale_rev_early("1", "1e3", 2));
   TEST_ASSERT_FALSE(grenton::devices::stale_rev_early("1", "12345678901", 2));
   TEST_ASSERT_FALSE(grenton::devices::stale_rev_early("1", "null", 2));
+}
+
+// sn_from_mac: the last four MAC bytes, big-endian.
+void test_sn_from_mac_last_four_bytes()
+{
+  const uint8_t mac[6] = {0xaa, 0xbb, 0x12, 0x34, 0x56, 0x78};
+  TEST_ASSERT_EQUAL_HEX32(0x12345678u, grenton::devices::sn_from_mac(mac));
+}
+
+// sn_from_mac: bit 31 is cleared.
+void test_sn_from_mac_clears_bit_31()
+{
+  const uint8_t mac[6] = {0, 0, 0x92, 0x34, 0x56, 0x78};
+  TEST_ASSERT_EQUAL_HEX32(0x12345678u, grenton::devices::sn_from_mac(mac));
+}
+
+// sn_from_mac: all-zero bytes give 1.
+void test_sn_from_mac_zero_becomes_one()
+{
+  const uint8_t mac[6] = {0xff, 0xff, 0, 0, 0, 0};
+  TEST_ASSERT_EQUAL_UINT32(1u, grenton::devices::sn_from_mac(mac));
+}
+
+// sn_from_mac: 0x80000000 masks to 0 and so gives 1.
+void test_sn_from_mac_0x80000000_becomes_one()
+{
+  const uint8_t mac[6] = {0, 0, 0x80, 0, 0, 0};
+  TEST_ASSERT_EQUAL_UINT32(1u, grenton::devices::sn_from_mac(mac));
+}
+
+// sn_from_mac: all-ones bytes give kSnMax.
+void test_sn_from_mac_max_is_ksnmax()
+{
+  const uint8_t mac[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+  TEST_ASSERT_EQUAL_UINT32(grenton::devices::kSnMax, grenton::devices::sn_from_mac(mac));
 }
 
 // Unity entry point.
@@ -1288,5 +1323,10 @@ int main(int, char **)
   RUN_TEST(test_bus_request_effects);
   RUN_TEST(test_port_is_input);
   RUN_TEST(test_type_name_of_hw);
+  RUN_TEST(test_sn_from_mac_last_four_bytes);
+  RUN_TEST(test_sn_from_mac_clears_bit_31);
+  RUN_TEST(test_sn_from_mac_zero_becomes_one);
+  RUN_TEST(test_sn_from_mac_0x80000000_becomes_one);
+  RUN_TEST(test_sn_from_mac_max_is_ksnmax);
   return UNITY_END();
 }

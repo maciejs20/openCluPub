@@ -1,6 +1,6 @@
 // openClu's password store of the shared login (see web/auth_store.h, Z-915): the HashBackend over config_store, the
-// empty auth_extra() and the start migration of a clear admin password.  Backend calls: httpd task (the shared
-// HashStore); migration: setup().
+// empty auth_extra(), the auth_password_known() and auth_unreadable_opens_setup() hooks and the start migration of a
+// clear admin password.  Backend calls: httpd task (the shared HashStore); migration: setup().
 
 #include "web/auth_store.h"
 
@@ -46,6 +46,23 @@ web_session::HashBackend auth_backend()
 
 // See web/auth.h: openClu adds no field to GET /api/auth.
 void auth_extra(JsonDocument &)
+{
+}
+
+// See web/auth.h (espPlatform 0.33.0, contract section 4.1): an unreadable stored hash counts as no password, setup
+// opens and the new password is written over the damaged value (op. 2026-11-21: an unreadable password must not lock
+// the device; locking is a bug).  The write never depends on the record state: config_store::set_admin_hash()
+// persists the whole record also when it was unreadable, skipped or had its admin_hash reset, and marks it loaded.
+// Accepted risk (op. 2026-11-21, "this controller is on the LAN, we do not fear someone walking in"): the shared login
+// cannot tell a transient failure (no memory for the settings copy, a legacy password waiting for its migration) from
+// a damaged record and keeps the answer until restart, so such a failure also opens setup until restart.
+bool auth_unreadable_opens_setup()
+{
+  return true;
+}
+
+// See web/auth.h (espPlatform 0.24.0, contract section 4.1): openClu derives nothing from the proven password.
+void auth_password_known(std::string_view)
 {
 }
 

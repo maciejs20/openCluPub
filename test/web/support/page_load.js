@@ -5,10 +5,14 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-// Runs web/js/<name>.js files in a new context with `globals` and returns the context.
+// Scripts that belong to a page script and are loaded with it (settings.js calls into them).
+const kCompanions = { settings: ['settings_tabs', 'clu_sn'] };
+
+// Runs web/js/<name>.js files (and their companions) in a new context with `globals` and returns the context.
 function loadPage(names, globals = {}) {
   const ctx = vm.createContext({ onPageStart() {}, console, ...globals });
-  for (const name of names) vm.runInContext(fs.readFileSync(`web/js/${name}.js`, 'utf8'), ctx);
+  const all = names.flatMap(name => [name, ...(kCompanions[name] || [])]);
+  for (const name of all) vm.runInContext(fs.readFileSync(`web/js/${name}.js`, 'utf8'), ctx);
   return ctx;
 }
 

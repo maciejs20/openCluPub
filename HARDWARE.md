@@ -13,7 +13,7 @@ Waveshare ESP32-S3-RS485-CAN i Kincony KC868-A8 (LITE) są tylko kompilowane i o
 | | Waveshare ESP32-S3-Touch-LCD-4.3 | ESP32-S3-DevKitC-1 N16R8 | Waveshare ESP32-S3-RS485-CAN | Kincony KC868-A8 (LITE) | Kincony KC868-A2v3 |
 |---|---|---|---|---|---|
 | Katalog / identyfikator | `waveshare_s3_lcd43` / `waveshare-s3-lcd43` | `esp32s3_devkit` / `esp32s3-devkit` | `waveshare_s3_rs485can` / `waveshare-s3-rs485can` | `kc868_a8` / `kc868-a8` | `kc868_a2v3` / `kc868-a2v3` |
-| Środowiska (`env`) | `waveshare-s3-lcd43-n16r8` (domyślne; `-ota`, `-test`) | `esp32s3-devkit-n16r8` | `waveshare-s3-rs485can-n16r8` (`-ota`), `waveshare-s3-rs485can-n16r8-tfbus` | `kc868a8-n4` | `kc868-a2v3-n16r8` (`-ota`) |
+| Środowiska (`env`) | `waveshare-s3-lcd43-n16r8` (domyślne; `-ota`, `-test`) | `esp32s3-devkit-n16r8`, `esp32s3-devkit-n16r8-gatealarm` | `waveshare-s3-rs485can-n16r8` (`-ota`), `waveshare-s3-rs485can-n16r8-tfbus`, `waveshare-s3-rs485can-n16r8-gatealarm` | `kc868a8-n4` | `kc868-a2v3-n16r8` (`-ota`), `kc868-a2v3-n16r8-gatealarm` |
 | Układ, flash, PSRAM | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3R8 + W25Q128JVSI: 16 MB, 8 MB PSRAM octal | ESP32-WROOM-32: 4 MB, bez PSRAM | ESP32-S3-WROOM-1 N16R8: 16 MB, 8 MB PSRAM octal |
 | Tablica partycji | `16mb_ota_assets.csv` (sloty 5 MB, 2 MB na zasoby) | `16mb_ota.csv` (sloty 5 MB) | `16mb_ota.csv` (sloty 5 MB) | `4mb_ota.csv` (sloty 1 920 KB, 128 KB na pliki) | `16mb_ota.csv` (sloty 5 MB) |
 | Ekran, dotyk | 4,3" 800×480 RGB (ST7262), dotyk GT911, ekspander CH422G | brak | brak | brak | OLED SSD1306 128×64: ekran serwisowy przez 5 min po starcie i 5 min po naciśnięciu S2 |
@@ -38,11 +38,23 @@ Waveshare ESP32-S3-RS485-CAN i Kincony KC868-A8 (LITE) są tylko kompilowane i o
 | `rtc` (zegar na płytce) | RS485-CAN (PCF85063), KC868-A2v3 (DS3231) |
 | `usb_console` (dziennik na natywnym USB) | tylko KC868-A2v3; pozostałe płytki piszą dziennik na UART0 |
 | `oled_service` (ekran serwisowy OLED) | tylko KC868-A2v3 |
-| `ws_push` (strona WWW dostaje stan przez WebSocket, `GET /api/ws`) | każdy obraz pełny i moduł TF-Bus; wyłączona na KC868-A8 |
+| `ws_push` (strona WWW dostaje stan przez WebSocket, `GET /api/ws`) | każdy obraz pełny, moduł TF-Bus i bramka alarmowa; wyłączona na KC868-A8 |
+| `gate_alarm` (bramka alarmowa CLU_GATE_ALARM) | tylko obrazy `-gatealarm` (DevKitC, RS485-CAN, KC868-A2v3) |
+| `mqtt` (sesja z brokerem MQTT) | każdy obraz pełny i LITE (wtyczka MQTT z kanałami), bramka alarmowa (bez kanałów), moduł TF-Bus RS485-CAN: MQTT (powiadomienia), sama sesja dla powiadomień, od 1.23.0 |
+| `notify` (powiadomienia o awariach przez MQTT, od 1.23.0; strona „Powiadomienia” od 1.24.0) | obrazy pełne i bramka alarmowa: dziennik 100 wpisów, do 20 usterek w wiadomości, kolejka 16 (zadanie `cluio`); moduł TF-Bus: to samo, własna sesja z brokerem (zadanie `mqttio`); KC868-A8 (LITE): brak (za mało pamięci wewnętrznej, decyzja operatora 2026-11-25) |
 
 KC868-A8 ma z funkcji sprzętowych tylko `ethernet`, `onewire` i `i2c_expander` (rozdz. 4). Obrazy modułu TF-Bus
-(`-tfbus`) mają wyłączone `clu`, `lua`, `mqtt`, `modbus`, `onewire` i `rs485`, a włączoną `tfbus_slave`. Konsola
+(`-tfbus`) mają wyłączone `clu`, `lua`, `modbus`, `onewire` i `rs485`, a włączoną `tfbus_slave`; `mqtt` służy w
+nich tylko powiadomieniom (od 1.23.0, bez kanałów i bez TLS). Konsola
 serwisowa CLU (telnet, port 24) działa na każdej płytce z Lua.
+
+Obraz bramki alarmowej (`-gatealarm`, od 1.20.0, [docs/gate-alarm/alarm.md](docs/gate-alarm/alarm.md)) oferują
+DevKitC, RS485-CAN i KC868-A2v3. Object Manager widzi CLU_GATE_ALARM ze skryptami Lua, funkcjami użytkownika,
+GATE Timerem, obiektami Satel i atrapami Jablotron. Obraz ma sieć, zegar RTC, konsolę, ekran serwisowy i
+odświeżanie przez WebSocket jak obraz pełny tej płytki, a nie ma modułów TF-Bus, SmartPanelu, RS485, Modbus,
+1-Wire, ekspanderów I2C ani pomiaru ADC (`gate_alarm` włączona). MQTT is on (1.20.0, stage 6): the alarm gateway
+uses the MQTT broker settings without module channels, mirrors or temperatures, with the latest-state slot store
+(receive buffer 1 536 B); MQTT over TLS (`mqtt_tls`) is off in this image.
 
 ### Wtyczki i limity
 
@@ -359,7 +371,7 @@ zbocze wybudzenia.
 | coredump | 0xFF0000 | 64 KB | zrzut pamięci po awarii |
 
 Zmiana tablicy partycji wymaga wgrania przez USB (plik
-`bin/<lite|full|tfbus>/<env>/<wersja>/FLASH_USB.txt`). OTA tablicy nie zmienia. Plik `assets.bin` leży w tym
+`bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/FLASH_USB.txt`). OTA tablicy nie zmienia. Plik `assets.bin` leży w tym
 samym katalogu wersji.
 
 ### 2.11. Znane pułapki

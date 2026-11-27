@@ -106,6 +106,39 @@ enum class I2cChip : uint8_t
   Pcf8575,
 };
 
+// Address range and channel count of one PCF857x expander chip (NXP/TI data sheets: A2..A0 select the low three
+// address bits).  The board page lists the same facts (web/js/board.js I2C_CHIPS).
+struct PcfChipInfo
+{
+  I2cChip chip;
+  uint8_t first; // lowest 7-bit address
+  uint8_t last;  // highest 7-bit address
+  uint8_t channels;
+};
+
+// The expander chips the PCF857x plugin drives.
+constexpr PcfChipInfo kPcfChips[] = {
+    {I2cChip::Pcf8574, 0x20, 0x27, 8},
+    {I2cChip::Pcf8574A, 0x38, 0x3F, 8},
+    {I2cChip::Pcf8575, 0x20, 0x27, 16},
+};
+
+// Entry of kPcfChips for `chip`; nullptr for I2cChip::Any.
+constexpr const PcfChipInfo *pcf_chip_info(I2cChip chip)
+{
+  for (const PcfChipInfo &c : kPcfChips)
+  {
+    if (c.chip == chip)
+    {
+      return &c;
+    }
+  }
+  return nullptr;
+}
+
+// True when `addr` lies in the address range of `chip` (kPcfChips; I2cChip::Any takes every address).
+bool chip_addr_ok(I2cChip chip, uint8_t addr);
+
 // One claimed resource.  `label` names the claim in an owner text ("ow1", "gpio6"); nullptr = the use.
 // `bus` groups the pins of one bus inside a plugin (TX/RX, SDA/SCL must differ).  An inactive claim (a
 // disabled bus) is checked against the board but owns nothing and is not counted for conflicts.

@@ -12,7 +12,7 @@ namespace telnetshell
 {
 
 // Volume and store path of `path` taken relative to `device` and `dir` (used when the path names no device), by
-// _io_get_dev_for_path and _io_rel2abs; false when the device is not a panel volume, ".." goes above the root, a
+// _io_get_dev_for_path and _io_rel2abs; false when the device is not an openClu volume, ".." goes above the root, a
 // name is invalid, the path is the root or it does not fit `cap`.
 bool resolve_file(const char *path, const char *device, const char *dir, Volume &volume, char *name,
                   std::size_t cap);

@@ -1,6 +1,6 @@
 #pragma once
 
-// Storage boxes of the panel (class 44, STO99999) in the hidden file /user-storage.txt, for both project engines
+// Storage boxes of openClu (class 44, STO99999) in the hidden file /user-storage.txt, for both project engines
 // (user_storage_file.cpp over clu_engine_core storage_store.h): the budget and the load at start, the save after a
 // change.  Internal to the grenton module.  Threads: grenton task only.  Invariant: the boxes survive project reloads
 // like the CLU's GFS; only the start loads them.

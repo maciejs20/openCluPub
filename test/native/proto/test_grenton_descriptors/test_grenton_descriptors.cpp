@@ -258,6 +258,21 @@ void test_gate_identity_config_files()
   TEST_ASSERT_EQUAL_UINT(0, doc["tfbusDevices"].as<JsonArrayConst>().size());
 }
 
+// GATE ALARM identity: config.txt carries fwType 2 (line 4 exactly 00000002), fwApiVer 0x578, hwType 0x12, hwVer 2.
+void test_gate_alarm_identity_config_txt()
+{
+  CluIdentity id = identity();
+  id.type = grenton::proto::kGateAlarmType;
+  id.fw_ver = "1.4.2-2346";
+  uint8_t buf[grenton::proto::config_txt_bytes(0)] = {};
+  size_t written = 0;
+  TEST_ASSERT_TRUE(grenton::proto::write_config_txt(id, {}, buf, written));
+  const char expected[] = "00000001\r\n01020304\r\naa:bb:cc:dd:ee:ff\r\n00000002\r\n00000578\r\n00000012\r\n"
+                          "00000002\r\n";
+  TEST_ASSERT_EQUAL_UINT(sizeof expected - 1, written);
+  TEST_ASSERT_EQUAL_MEMORY(expected, buf, written);
+}
+
 // Type bytes of a config.txt line (also printed by `lsmod` of port 24): bit 7 cleared for a TF-Bus module (OM
 // ignores it, F-03), kept for a 1-Wire sensor (`035f8451:ff:28:03`, F-83); the low byte of fwApiVer.
 void test_config_line_fields()
@@ -290,6 +305,7 @@ int main(int, char **)
   RUN_TEST(test_too_many_modules_and_short_buffer_leave_output);
   RUN_TEST(test_config_line_fields);
   RUN_TEST(test_gate_identity_config_files);
+  RUN_TEST(test_gate_alarm_identity_config_txt);
   RUN_TEST(test_diagnostic_voltage_without_supply);
   return UNITY_END();
 }

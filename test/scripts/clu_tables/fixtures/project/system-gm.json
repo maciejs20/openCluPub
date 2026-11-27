@@ -1,0 +1,2 @@
+{"clus": [{"modules": [{"nameOnCLU": "AIN1", "methods": [{"index": 0, "name": "SetMin", "callType": "SET"}]},
+                       {"nameOnCLU": "ONEW1", "methods": [{"index": 1, "name": "Reset", "callType": "EXECUTE"}]}]}]}

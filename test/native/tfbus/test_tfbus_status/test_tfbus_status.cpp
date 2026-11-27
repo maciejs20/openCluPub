@@ -97,7 +97,7 @@ void test_wait_ms()
   TEST_ASSERT_EQUAL_UINT32(100, status::wait_ms(UINT32_MAX, 100));
 }
 
-// The dashboard limits of the panel (app_config.h).
+// The dashboard limits of openClu (app_config.h).
 status::Limits limits()
 {
   status::Limits l;

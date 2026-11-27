@@ -1,5 +1,5 @@
 // Host side of the Lua Vm of the grenton module (Lua engine, src/grenton/script/, built only with Lua): the callbacks
-// the Vm calls into the panel (sleep, pacing and watchdog feed, require of module files, clocks, panic, the Lua heap
+// the Vm calls into openClu (sleep, pacing and watchdog feed, require of module files, clocks, panic, the Lua heap
 // backend, remote calls to another CLU and the module check through the generic helpers, the console) and the opening
 // of the Vm with its heap budget, Storage boxes, SETTINGS.USR and the first project load (engine::open).  Grenton
 // task only.
@@ -59,16 +59,23 @@ void pace_lua()
   vTaskDelay(1);
 }
 
-// require (D-29): true when `name` exists on `volume` of the file store, with its size.  Grenton task only.
-bool module_file_size(runtime::clu_env::Volume volume, const char *name, std::size_t &size, void *)
+// Opens `name` on `volume` of the file store for reading; nullptr when the store is not ready or the file is
+// missing.  Grenton task only.
+tftp::Reader *open_local(runtime::clu_env::Volume volume, const char *name)
 {
   Runtime &rt = runtime();
   if (!rt.files_ok || rt.files == nullptr)
   {
-    return false;
+    return nullptr;
   }
   const tftp::Volume vol = volume == runtime::clu_env::Volume::M ? tftp::Volume::M : tftp::Volume::A;
-  tftp::Reader *reader = rt.files->read_local(vol, name);
+  return rt.files->read_local(vol, name);
+}
+
+// require (D-29): true when `name` exists on `volume` of the file store, with its size.  Grenton task only.
+bool module_file_size(runtime::clu_env::Volume volume, const char *name, std::size_t &size, void *)
+{
+  tftp::Reader *reader = open_local(volume, name);
   if (reader == nullptr)
   {
     return false;
@@ -82,13 +89,7 @@ bool module_file_size(runtime::clu_env::Volume volume, const char *name, std::si
 // read.  Grenton task only.
 bool module_file_read(runtime::clu_env::Volume volume, const char *name, char *dst, std::size_t size, void *)
 {
-  Runtime &rt = runtime();
-  if (!rt.files_ok || rt.files == nullptr)
-  {
-    return false;
-  }
-  const tftp::Volume vol = volume == runtime::clu_env::Volume::M ? tftp::Volume::M : tftp::Volume::A;
-  tftp::Reader *reader = rt.files->read_local(vol, name);
+  tftp::Reader *reader = open_local(volume, name);
   if (reader == nullptr)
   {
     return false;
@@ -108,18 +109,18 @@ bool module_file_read(runtime::clu_env::Volume volume, const char *name, char *d
   if (got != size)
   {
     // The file existed and opened: a short read is a read error of the project (Z-881), not a missing file.
-    rt.files->note_read_failure();
+    runtime().files->note_read_failure();
   }
   return got == size;
 }
 
-// openClu uptime in seconds, reported by the VM as the CLU uptime.
+// openClu's uptime in seconds, reported by the VM as the CLU uptime.
 std::uint32_t panel_uptime_s()
 {
   return uptime::seconds();
 }
 
-// Sets the panel clock from Lua (CLU time adjust) to `unix_s`; on success records the source (time.source "set") and
+// Sets openClu's clock from Lua (CLU time adjust) to `unix_s`; on success records the source (time.source "set") and
 // writes the board RTC (feature `rtc`, A-110; confirmed by the operator 2026-10-22).  Grenton task only.
 void apply_panel_clock(std::int64_t unix_s)
 {
@@ -135,7 +136,7 @@ void apply_panel_clock(std::int64_t unix_s)
   bsp::rtc_store_now();
 }
 
-// Lua console output (print) goes to the panel log at debug level.
+// Lua console output (print) goes to openClu's log at debug level.
 void console_log_cb(const char *text)
 {
   LOGD("lua", "%s", text);
@@ -280,7 +281,7 @@ void open()
       start_object_settings(static_cast<std::uint32_t>(millis()));
       mem_steps::end("storage", kTag, mark);
       supervisor::mark(supervisor::Task::Grenton, supervisor::Stage::GrentonLuaLoad);
-      if constexpr (kGateAvailable)
+      if constexpr (kGateBuild)
       {
         if (gate_mode())
         {

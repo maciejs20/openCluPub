@@ -4,10 +4,11 @@
 // the Lua engine (clu_objects clu.cpp) and the static engine (src/grenton/lite/): uptime (0), State (2) from the
 // status flags, IsLocalPower (3), the clock features (5-13) of the emulated CLU clock, FirmwareVersion (17),
 // CloudConnection (19), NTPServer (22), TimeZone (23), the telnet levels (31, 32) and the model features of
-// clu_object.h.  The engine passes what it knows of the panel in StatusInput; Log (1) needs the engine's file store
+// clu_object.h.  The engine passes what it knows of openClu in StatusInput; Log (1) needs the engine's file store
 // and stays with the engine.  Plain functions, no state; the grenton task calls them.
 
 #include "clu_object.h"
+#include "clu_version.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -42,14 +43,14 @@ constexpr int kTelnetLogLevelDevIndex = 32;
 // 5.13.02 dump:273600-273620); a status read holds the whole text.
 constexpr std::size_t kNtpServerMax = 99;
 constexpr std::size_t kStatusTextCap = kNtpServerMax + 1;
-// FirmwareVersion when the engine has no text (the version of the CLU the panel follows).
-constexpr const char *kFirmwareFallback = "05.15.24-2635";
+// FirmwareVersion when the engine has no text (the version of the CLU openClu follows).
+constexpr const char *kFirmwareFallback = grenton::clu_version::kFirmware;
 
 // What the engine knows for the status features.
 struct StatusInput
 {
   const char *firmware = nullptr;
-  // openClu uptime in seconds and unix time of the panel clock (0 while not synchronised); a missing source counts as
+  // openClu's uptime in seconds and unix time of openClu's clock (0 while not synchronised); a missing source counts as
   // no clock.
   bool has_uptime = false;
   std::uint32_t uptime_s = 0;
@@ -57,7 +58,7 @@ struct StatusInput
   std::int64_t epoch = 0;
   // The emulated CLU clock took the system time at an NTP point of the CLU timer (clu_timer.h).
   bool clock_synced = false;
-  // CLU features 22 and 23: the current panel settings (D-23).
+  // CLU features 22 and 23: the current openClu settings (D-23).
   const char *ntp_server = "";
   std::uint32_t time_zone = 0;
   std::int8_t telnet_level = 0;

@@ -17,34 +17,34 @@
 namespace smartpanel_oled
 {
 
-// Searches kFont1Glyphs for `cp`; returns descriptor pointer or nullptr.
-static const Font1GlyphDesc *find1(std::uint32_t cp)
+// Searches `table[0..count)` for `cp`; returns the descriptor or nullptr. The three generated
+// descriptor types (Font1/2/3GlyphDesc) are distinct but share their fields.
+template <class Desc> static const Desc *find_desc(const Desc *table, int count, std::uint32_t cp)
 {
-  for (int i = 0; i < kFont1GlyphCount; ++i)
+  for (int i = 0; i < count; ++i)
   {
-    if (kFont1Glyphs[i].cp == cp) { return &kFont1Glyphs[i]; }
+    if (table[i].cp == cp) { return &table[i]; }
   }
   return nullptr;
 }
 
-// Searches kFont2Glyphs for `cp`; returns descriptor pointer or nullptr.
-static const Font2GlyphDesc *find2(std::uint32_t cp)
+// Fills `out` with the glyph of `cp` from one font, falling back to '?' (0x3F); returns false
+// when neither is in the table.
+template <class Desc>
+static bool fill_glyph(const Desc *table, int count, const std::uint8_t *data, std::uint32_t cp,
+                       GlyphInfo &out)
 {
-  for (int i = 0; i < kFont2GlyphCount; ++i)
-  {
-    if (kFont2Glyphs[i].cp == cp) { return &kFont2Glyphs[i]; }
-  }
-  return nullptr;
-}
-
-// Searches kFont3Glyphs for `cp`; returns descriptor pointer or nullptr.
-static const Font3GlyphDesc *find3(std::uint32_t cp)
-{
-  for (int i = 0; i < kFont3GlyphCount; ++i)
-  {
-    if (kFont3Glyphs[i].cp == cp) { return &kFont3Glyphs[i]; }
-  }
-  return nullptr;
+  const Desc *d = find_desc(table, count, cp);
+  if (d == nullptr) { d = find_desc(table, count, 0x3Fu); }
+  if (d == nullptr) { return false; }
+  out.data    = data + d->offset;
+  out.width   = d->width;
+  out.height  = d->height;
+  out.bpr     = d->bpr;
+  out.advance = d->advance;
+  out.x_off   = d->x_off;
+  out.y_off   = d->y_off;
+  return true;
 }
 
 // Finds a glyph for `cp` in the font table identified by `font_size` (1, 2, or 3).
@@ -55,47 +55,11 @@ bool find_glyph(int font_size, std::uint32_t cp, GlyphInfo &out)
   switch (font_size)
   {
     case 1:
-    {
-      const Font1GlyphDesc *d = find1(cp);
-      if (d == nullptr) { d = find1(0x3Fu); }
-      if (d == nullptr) { return false; }
-      out.data    = kFont1Data + d->offset;
-      out.width   = d->width;
-      out.height  = d->height;
-      out.bpr     = d->bpr;
-      out.advance = d->advance;
-      out.x_off   = d->x_off;
-      out.y_off   = d->y_off;
-      return true;
-    }
+      return fill_glyph(kFont1Glyphs, kFont1GlyphCount, kFont1Data, cp, out);
     case 2:
-    {
-      const Font2GlyphDesc *d = find2(cp);
-      if (d == nullptr) { d = find2(0x3Fu); }
-      if (d == nullptr) { return false; }
-      out.data    = kFont2Data + d->offset;
-      out.width   = d->width;
-      out.height  = d->height;
-      out.bpr     = d->bpr;
-      out.advance = d->advance;
-      out.x_off   = d->x_off;
-      out.y_off   = d->y_off;
-      return true;
-    }
+      return fill_glyph(kFont2Glyphs, kFont2GlyphCount, kFont2Data, cp, out);
     case 3:
-    {
-      const Font3GlyphDesc *d = find3(cp);
-      if (d == nullptr) { d = find3(0x3Fu); }
-      if (d == nullptr) { return false; }
-      out.data    = kFont3Data + d->offset;
-      out.width   = d->width;
-      out.height  = d->height;
-      out.bpr     = d->bpr;
-      out.advance = d->advance;
-      out.x_off   = d->x_off;
-      out.y_off   = d->y_off;
-      return true;
-    }
+      return fill_glyph(kFont3Glyphs, kFont3GlyphCount, kFont3Data, cp, out);
     default:
       return false;
   }

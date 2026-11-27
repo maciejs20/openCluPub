@@ -19,14 +19,14 @@ namespace grenton::runtime
 namespace
 {
 
-// Chunk name of luaL_loadfilex without a file name (IMG 0x259b8 "=stdin"); NEW-7: the panel reads an empty chunk.
+// Chunk name of luaL_loadfilex without a file name (IMG 0x259b8 "=stdin"); NEW-7: openClu reads an empty chunk.
 constexpr const char *kStdinChunk = "=stdin";
 
 } // namespace
 
 // Reads `file` through the module-file hooks into a Lua block and compiles it with the chunk name "@<file>" and
 // `mode` (nullptr = text and binary).  The status of luaL_loadbufferx with the chunk or the message on the top; a
-// name the panel does not map, a missing file or a failed read gives LUA_ERRFILE with "cannot open <file>" (the CLU
+// name openClu does not map, a missing file or a failed read gives LUA_ERRFILE with "cannot open <file>" (the CLU
 // appends ": <strerror>", whose MQX text is not known; accepted without it, A-entry of 0.2.26, NEW-8).
 int Vm::load_clu_file(lua_State *state, const char *file, const char *mode)
 {
@@ -55,7 +55,7 @@ int Vm::load_clu_file(lua_State *state, const char *file, const char *mode)
   return status;
 }
 
-// Reads module file `filename` ("a:\\x.lua", "m:\\x.lua") for `require`.  False (stack unchanged) when the panel
+// Reads module file `filename` ("a:\\x.lua", "m:\\x.lua") for `require`.  False (stack unchanged) when openClu
 // has no such file.  When it has it: pushes the chunk and the file name (true, the loader's second value), or
 // raises the checkload error of the CLU's Lua searcher.
 bool Vm::load_module_file(lua_State *state, const char *name, const char *filename)
@@ -78,7 +78,7 @@ bool Vm::load_module_file(lua_State *state, const char *name, const char *filena
 
 // package searcher for Lua files, as searcher_Lua of the CLU (dump:438074): every template of package.path
 // (upvalue 1 = package) with '?' replaced by the name ('.' -> '/', LUA_DIRSEP "/" of the CLU).  The first file
-// the panel has is loaded; otherwise the text "\n\tno file '<file>'" for each template is returned.
+// openClu has is loaded; otherwise the text "\n\tno file '<file>'" for each template is returned.
 int Vm::file_searcher(lua_State *state)
 {
   const char *name = luaL_checkstring(state, 1);
@@ -122,7 +122,7 @@ int Vm::file_searcher(lua_State *state)
 }
 
 // Lua loadfile([name [, mode [, env]]]) like luaB_loadfile over the CLU luaL_loadfilex: the chunk (with `env` as its
-// first upvalue when given), or nil and the message.  Without a name the CLU reads its console; the panel compiles
+// first upvalue when given), or nil and the message.  Without a name the CLU reads its console; openClu compiles
 // an empty chunk "=stdin" (NEW-7, I-entry of 0.2.26).
 int Vm::lua_loadfile(lua_State *state)
 {

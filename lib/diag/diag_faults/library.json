@@ -1,0 +1,18 @@
+{
+  "name": "diag_faults",
+  "version": "0.1.0",
+  "description": "Fault model of openClu (sms-alerts-impl.md Faults and severities): the catalogue constant of every fault code, the board catalogue joined at compile time, the evaluation of the inputs into active fault instances and the /health/ready verdict, and the tracker that keeps first-seen times and the per-code and total limits. Pure logic on values: no module state; each Tracker belongs to one task (its owner), readers get copies.",
+  "dependencies": [
+    { "name": "notify_policy" },
+    { "name": "board_spec" },
+    { "name": "diag_health_eval" },
+    { "name": "ui_display_state" },
+    { "name": "net_uplink" },
+    { "name": "net_portal_reg" },
+    { "name": "grenton_task_loop" }
+  ],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

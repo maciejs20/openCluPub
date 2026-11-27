@@ -199,7 +199,7 @@ void PendingIp::on_disable()
   mismatch_ = IpMismatch::None;
 }
 
-// Compares the address of OBJECT:new(0, ip, ...) with the panel address: no CLU address, no panel address, equal or
+// Compares the address of OBJECT:new(0, ip, ...) with openClu's address: no CLU address, no openClu address, equal or
 // different.
 CluIpCompare compare_clu_ip(const char *clu_ip, const char *panel_ip)
 {

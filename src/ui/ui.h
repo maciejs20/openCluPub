@@ -73,6 +73,8 @@ uint32_t frame_seq();
 // confirmed in time; lib/ui/frame_stats, Z-200), copied under a lock with a timeout.  false = no screen (ui
 // not running) or the lock stayed busy: `out` is unchanged, the caller leaves the values out.
 bool render_stats(frame_stats::Stats &out);
+// Frame switches not confirmed in time since the start (render_stats() switch_late), 0 when unknown.  Any task.
+uint32_t switch_late();
 
 // Figures of the LVGL own PSRAM pool (0.2.14, src/ui/lv_port_mem.cpp): bytes reserved, in use, peak use, largest
 // free block, fragmentation %, chunks added and allowed, and whether the pool hit the chunk limit or a chunk
@@ -167,5 +169,9 @@ struct BackgroundStatus
 
 // Copy of the load state.  Any task.
 BackgroundStatus background_status();
+
+// True when a SmartPanel screen buffer got no PSRAM this boot (fault display.spNoMemory).  Linked only with the
+// display and smartpanel features.  Any task.
+bool smartpanel_no_memory();
 
 } // namespace ui

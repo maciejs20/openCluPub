@@ -19,10 +19,6 @@ namespace grenton::internal::telnet_socket
 namespace
 {
 
-// Keepalive idle time of a session (CLU fact, F-101: TELNETSRV_task sets keepalive 1 on its socket, dump:382290-382470;
-// read as 60 s idle like the QoS link, kQosKeepIdleS, hypothesis, operator 2026-10-14 N6, Z-573).
-constexpr int kTelnetKeepIdleS = 60;
-
 // Sets one socket option of `fd` to `value`; a refusal is logged with errno under `tag`.
 void set_keep_option(int fd, int level, int name, int value, const char *what, const char *tag)
 {
@@ -32,12 +28,12 @@ void set_keep_option(int fd, int level, int name, int value, const char *what, c
   }
 }
 
-// Keepalive of a session socket: idle kTelnetKeepIdleS, then cfg::kGrentonTelnetKeepCount probes every
+// Keepalive of a session socket: idle cfg::kGrentonTelnetKeepIdleS, then cfg::kGrentonTelnetKeepCount probes every
 // cfg::kGrentonTelnetKeepIntvlS (about 12.25 min until a dead client is closed).
 void set_keepalive(int fd, const char *tag)
 {
   set_keep_option(fd, SOL_SOCKET, SO_KEEPALIVE, 1, "SO_KEEPALIVE", tag);
-  set_keep_option(fd, IPPROTO_TCP, TCP_KEEPIDLE, kTelnetKeepIdleS, "TCP_KEEPIDLE", tag);
+  set_keep_option(fd, IPPROTO_TCP, TCP_KEEPIDLE, cfg::kGrentonTelnetKeepIdleS, "TCP_KEEPIDLE", tag);
   set_keep_option(fd, IPPROTO_TCP, TCP_KEEPINTVL, cfg::kGrentonTelnetKeepIntvlS, "TCP_KEEPINTVL", tag);
   set_keep_option(fd, IPPROTO_TCP, TCP_KEEPCNT, cfg::kGrentonTelnetKeepCount, "TCP_KEEPCNT", tag);
 }

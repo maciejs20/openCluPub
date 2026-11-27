@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "net_text": "*",
-    "web_session": "*"
+    "web_session": "*",
+    "core_text": "*"
   }
 }

@@ -167,7 +167,7 @@ size_t expander_binding_issue_count()
   size_t n = 0;
   with_view([&](const pcf857x::Published &v) {
     // Copies the counter.
-    n = v.issue_count;
+    n = v.issues.count();
   });
   return n;
 }
@@ -178,9 +178,9 @@ bool expander_binding_issue_at(size_t index, BindingIssueView &out)
   bool ok = false;
   with_view([&](const pcf857x::Published &v) {
     // Copies the entry when it was kept.
-    if (index < v.issue_count && index < cfg::kCluPlugIssueMax)
+    if (index < v.issues.kept())
     {
-      out = v.issues[index];
+      out = v.issues.at(index);
       ok = true;
     }
   });

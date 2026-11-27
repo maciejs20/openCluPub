@@ -28,6 +28,7 @@
 #include "mqtt_inspect.h"
 #include "mqtt_text.h"
 #include "web/http_util.h"
+#include "web/plugin_json.h"
 #include "web/routes.h"
 
 namespace web
@@ -36,16 +37,6 @@ namespace
 {
 
 constexpr const char *kTag = "api_mqtt";
-
-// Writes one binding issue (same shape as the ESP32 ones in /api/status and /api/plugins/state).
-void write_issue(JsonArray list, const plugins::BindingIssueView &v)
-{
-  JsonObject o = list.add<JsonObject>();
-  o["sn"] = v.sn;
-  o["port"] = static_cast<const char *>(v.port != nullptr ? v.port : "");
-  o["target"] = static_cast<const char *>(v.target);
-  o["issue"] = plugins::binding_issue_name(v.issue);
-}
 
 // Work buffers of the channel writers (PSRAM, one per answer): the last message of a channel, its field paths
 // and the text of a missing field.
@@ -188,15 +179,6 @@ esp_err_t handle_listen_post(httpd_req_t *req)
   JsonDocument resp(psram::json());
   resp["ok"] = true;
   return send_json(req, 200, resp);
-}
-
-// Sends the answer of a failed file write (503 while busy or late, 500 otherwise).
-esp_err_t send_write_error(httpd_req_t *req, plugins::FileWriteResult written)
-{
-  const int code = written == plugins::FileWriteResult::Busy || written == plugins::FileWriteResult::Timeout
-                       ? 503
-                       : 500;
-  return send_error(req, code, file_write_error_text(written));
 }
 
 // PUT /api/plugins/mqtt/ca (auth): body = PEM text, empty = remove.  Checked with lib/plugins/mqtt_text, written
@@ -371,7 +353,7 @@ void mqtt_type_entry(JsonObject type)
   type["max_instances"] = 1;
   type["instances"] = 1;
   type["can_add"] = false;
-  type["reason"] = "wtyczka wbudowana, włączana w Ustawieniach";
+  type["reason"] = "wtyczka wbudowana, włączana w „Ustawienia” › „MQTT”";
 }
 
 // Channels of the view (with the port that names each one, fitting or not) and the binding issues.
@@ -425,15 +407,7 @@ void fill_mqtt_state(JsonObject out)
   const std::size_t issues = plugins::mqtt_binding_issue_count();
   out["binding_issue_count"] = static_cast<int>(issues);
   JsonArray list = out["binding_issues"].to<JsonArray>();
-  for (std::size_t i = 0; i < issues; ++i)
-  {
-    plugins::BindingIssueView v;
-    if (!plugins::mqtt_binding_issue_at(i, v))
-    {
-      break;
-    }
-    write_issue(list, v);
-  }
+  write_issue_list(list, issues, plugins::mqtt_binding_issue_at);
   write_listen(out);
 }
 

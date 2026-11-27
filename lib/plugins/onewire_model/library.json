@@ -3,9 +3,13 @@
   "version": "0.0.1",
   "description": "1-Wire plugin logic without hardware: CRC8, ROM search, DS18B20/DS18S20, sensor tracking, file Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "dependencies": {
-    "board_spec": "*"
+    "board_spec": "*",
+    "plugins_model": "*",
+    "core_text": "*"
   },
   "build": {
-    "srcFilter": ["+<*>"]
+    "srcFilter": [
+      "+<*>"
+    ]
   }
 }

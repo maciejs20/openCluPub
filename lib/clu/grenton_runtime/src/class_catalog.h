@@ -25,7 +25,7 @@ namespace grenton::runtime
 {
 
 constexpr std::size_t kFeatureTextCap = 48;
-// CLU feature 22 NTPServer, kept in the panel settings (settings::kNtpServerMax): the one limit of the shared core
+// CLU feature 22 NTPServer, kept in openClu's settings (settings::kNtpServerMax): the one limit of the shared core
 // (clu_status.h, the CLU rejects a text of 100 characters or more).
 constexpr std::size_t kNtpServerMax = clu_object::kNtpServerMax;
 // A live value holds the whole NTPServer; feature cells keep kFeatureTextCap.
@@ -89,13 +89,13 @@ void *allocate_object_block(std::size_t bytes, const char *name);
 // Gives back a block of allocate_object_block() of the same `bytes` (nullptr is ignored).
 void release_object_block(void *ptr, std::size_t bytes);
 
-// openClu clock and version; null pointers mean the host does not provide that value.
+// openClu's clock and version; null pointers mean the host does not provide that value.
 struct HostClock
 {
   const char *firmware = nullptr;
   std::uint32_t (*uptime_s)() = nullptr;
   std::int64_t (*epoch)() = nullptr;
-  // CLU features 22 and 23: current panel settings (Vm::set_time_values).
+  // CLU features 22 and 23: the current openClu settings (Vm::set_time_values).
   const char *ntp_server = "";
   std::uint32_t time_zone = 0;
   std::int8_t telnet_level = 0;
@@ -105,7 +105,7 @@ struct HostClock
   bool emergency = false;
   // True when the emergency script itself failed (State = 4, LEDS_MODE_PANIC, dump:445698).
   bool panic = false;
-  // True when a module object of om.lua is not on the panel's module list (State = 6, dump:376557).
+  // True when a module object of om.lua is not on openClu's module list (State = 6, dump:376557).
   bool module_missing = false;
 };
 
@@ -405,21 +405,21 @@ void set_slot_address(lua_State *state, int slot, std::uint32_t address);
 std::uint32_t slot_address(lua_State *state, int slot);
 // Symbol / name of object slot `slot` (e.g. "CAL8833"); "" when out of range.
 const char *slot_name(lua_State *state, int slot);
-// Asks the host whether module `sn` of type `hw` is on the panel's module list.
+// Asks the host whether module `sn` of type `hw` is on openClu's module list.
 bool ask_module(lua_State *state, std::uint32_t sn, std::uint32_t hw);
-// Counts one module object whose module is not on the panel's module list (dashboard, Vm::missing_modules).
+// Counts one module object whose module is not on openClu's module list (dashboard, Vm::missing_modules).
 void note_missing_module(lua_State *state);
 // Host millisecond clock; 0 without one.
 std::uint32_t host_now(lua_State *state);
 // Local time and epoch from host clock; false when host clock is not set.
 bool host_local_time(lua_State *state, std::tm &out, std::int64_t *epoch_out = nullptr);
 // Clock sources of the emulated CLU clock: the synchronised system time (0 = not valid) and the seconds
-// since the panel started; false when the host gave neither hook.
+// since openClu started; false when the host gave neither hook.
 bool host_clock(lua_State *state, std::int64_t &epoch, std::uint32_t &uptime_s);
 // SetDateTime CLU. Puste, gdy gospodarz nie podał funkcji (test bez zegara).
 void apply_unix_time(lua_State *state, std::int64_t unix_s);
 // SetDateTime of the CLU and GATE objects: `wall` is the local wall clock written like unix time (Z-12); it is split
-// with the panel zone rules (mktime, daylight saving included) and the resulting UTC goes to apply_unix_time().
+// with openClu's zone rules (mktime, daylight saving included) and the resulting UTC goes to apply_unix_time().
 // True when the time was applied (the caller then marks its clock as set).
 bool apply_local_wall_time(lua_State *state, double wall);
 // Zapis cech CLU 22/23 do ustawień panelu. ntp_server == nullptr i time_zone < 0 znaczą „bez zmian”.
@@ -447,7 +447,7 @@ bool telnet_logging_on(lua_State *);
 // Queues `text` as a telnet log line of `kind` at `level` with the date (telnet_log(kind, level, 1, 1, text));
 // false when the queue filters it out or there is none.
 bool telnet_log_text(lua_State *, TelnetKind kind, std::int8_t level, const char *text);
-// Writes `text` to the CLU console (the console hook of the Vm, the panel log); nothing without one.
+// Writes `text` to the CLU console (the console hook of the Vm, openClu's log); nothing without one.
 void console_print(lua_State *, const char *text);
 // Pushes the CLU log text (feature Log); false when there is none.
 bool clu_log_push(lua_State *);

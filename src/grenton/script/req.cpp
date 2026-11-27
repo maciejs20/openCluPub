@@ -1,6 +1,6 @@
 // Handler of req: frames of the Lua engine (src/grenton/script/, built only with Lua; engine::handle_req, called by
 // handle_frame() for UDP and TCP): runs the body in the Lua VM after the CLU's body rewrites (F-34, mqttRegister /
-// clientRegister / clientDestroy / mqttDestroy), answers resp: sealed with the current key (not to the panel's own
+// clientRegister / clientDestroy / mqttDestroy), answers resp: sealed with the current key (not to openClu's own
 // address), defers the answer of a function that waits and sends it when the Vm finished it, and leaves errors
 // unanswered (F-31) with a dashboard note.  Grenton task only.
 
@@ -172,7 +172,7 @@ bool evaluate(const FrameContext &ctx, const proto::ReqMessage &req)
 }
 
 // Builds resp: with rt.work->req_result and sends it sealed with the current key on the route of `ctx`; nothing
-// when the frame does not fit or the route is the panel's own address. Grenton task.
+// when the frame does not fit or the route is openClu's own address. Grenton task.
 void send_answer(const FrameContext &ctx, std::uint32_t session)
 {
   send_resp(ctx.route, session, runtime().work->req_result);
@@ -193,7 +193,7 @@ void note_deferred_rejected(const runtime::ReqReply &reply)
 }
 
 // Answers the deferred requests whose Lua evaluation finished: "resp" sealed with the current key on the route of the
-// request (not to the panel's own address); then frees the entries whose req: the Vm no longer has.  Runs also
+// request (not to openClu's own address); then frees the entries whose req: the Vm no longer has.  Runs also
 // without a UDP socket: TCP routes and the SmartPanel replies do not need it, send_route checks rt.udp_fd itself.
 // Grenton task only.
 void flush_finished_reqs()

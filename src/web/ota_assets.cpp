@@ -10,7 +10,7 @@
 //  4. the readers of the mapped partition are stopped and the mapping released (assets.h, Z-188), the partition is
 //     erased and written, the first sector last,
 //  5. the written image passes the start check and is put into use without a restart; on a failure in steps 4-5 the
-//     first sector is erased again: the panel keeps running without fonts and skins (dashboard warning) until the
+//     first sector is erased again: openClu keeps running without fonts and skins (dashboard warning) until the
 //     next upload.
 
 #include <esp_partition.h>

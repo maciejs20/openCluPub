@@ -44,6 +44,8 @@ constexpr bool kHasBoardI2c = kI2cSda != 0xFF && kI2cScl != 0xFF;
 
 // Display, touch and expander facts of the board spec (Z-578; absent values on a board without a display).
 inline constexpr const board_model::DisplayPlan &kDisplay = board_select::kDisplay;
+// GATE ALARM sizes of the board spec (docs/gate-alarm/alarm.md 6.2; every size 0 without a gatealarm class).
+inline constexpr const board_model::GateAlarmPlan &kGateAlarm = board_select::kGateAlarm;
 
 // --- GT911 touch ---
 constexpr int kTouchInt = board_model::pin_of(kSpec, board_model::Role::TouchInt);

@@ -8,6 +8,7 @@
 #include <type_traits>
 
 #include "bus_runtime.h"
+#include "plugin_text.h"
 
 namespace onewire_model
 {
@@ -202,11 +203,7 @@ ConfigResult parse_config(JsonVariantConst root, const BoardView &board, Config 
 // Schema 2; every bus of the list, "gpio" only when a pin is chosen.
 bool fill_config(const Config &cfg, const char *board_id, JsonDocument &scratch)
 {
-  scratch.clear();
-  scratch["type"] = kPluginId;
-  scratch["name"] = static_cast<const char *>(cfg.name);
-  scratch["schema"] = kSchema;
-  scratch["board"] = board_id;
+  plugins::write_file_header(scratch, kPluginId, cfg.name, kSchema, board_id);
   JsonArray buses = scratch["buses"].to<JsonArray>();
   for (uint8_t i = 0; i < cfg.bus_count && i < kBusMax; ++i)
   {
@@ -225,11 +222,11 @@ bool fill_config(const Config &cfg, const char *board_id, JsonDocument &scratch)
 // The filled document serialised into `out` when it fits.
 std::size_t write_config(const Config &cfg, const char *board_id, JsonDocument &scratch, char *out, std::size_t cap)
 {
-  if (!fill_config(cfg, board_id, scratch) || cap == 0 || measureJson(scratch) + 1 > cap)
+  if (!fill_config(cfg, board_id, scratch))
   {
     return 0;
   }
-  return serializeJson(scratch, out, cap);
+  return plugins::serialize_fit(scratch, out, cap);
 }
 
 // Every bus of the configuration (it holds no bus off without a pin).
@@ -349,6 +346,20 @@ bool pin_conflict(const plugins::Esp32Config &esp, uint8_t gpio)
     }
   }
   return false;
+}
+
+// Scans every channel; a later conflict replaces an earlier one.
+int last_bus_pin_conflict(const plugins::Esp32Config &esp, bool (*pin_in_use)(uint8_t gpio))
+{
+  int found = -1;
+  for (uint8_t i = 0; i < esp.count; ++i)
+  {
+    if (pin_in_use(esp.ch[i].gpio) && pin_conflict(esp, esp.ch[i].gpio))
+    {
+      found = i;
+    }
+  }
+  return found;
 }
 
 // pin_conflict() for the pin of every enabled bus.

@@ -170,7 +170,7 @@ void write_modules(JsonReply &r, std::uint32_t generation)
   r.close();
 }
 
-// GET /api/clu/devices: the panel SN, the type catalogue, the stored module list with its rev and the tree names
+// GET /api/clu/devices: openClu's SN, the type catalogue, the stored module list with its rev and the tree names
 // of the ports, streamed a part at a time (Z-743): the stored list is read one module at a time under the grenton
 // lock, never copied whole.  The rev read first answers 503 (no list yet) or 500 (damaged) before anything is sent.
 esp_err_t handle_devices_get(httpd_req_t *req)
@@ -191,9 +191,9 @@ esp_err_t handle_devices_get(httpd_req_t *req)
   out["schema"] = 1;
   // A status read that timed out is empty (read_ok false, Z-152): the last good serial number stays.
   // httpd task only, so the copy needs no lock.
-  static status_hold::Held<std::uint32_t> s_panel_sn;
+  static status_hold::Held<std::uint32_t> s_clu_sn;
   const grenton::Snapshot gst = grenton::status();
-  out["panel_sn"] = s_panel_sn.update(gst.read_ok, gst.sn);
+  out["panel_sn"] = s_clu_sn.update(gst.read_ok, gst.sn);
   r.put();
   write_types(r);
   // Fixed module set of the board (no add or remove), whether its names and bindings are locked too, and whether
@@ -353,7 +353,7 @@ bool wait_devices_reply(std::uint32_t id, supervisor::WdtRequestGuard &wdt, gren
     }
     wdt.feed();
     note_reply_free();
-    vTaskDelay(pdMS_TO_TICKS(20));
+    vTaskDelay(pdMS_TO_TICKS(cfg::kGrentonDevicesPollMs));
   }
   return true;
 }

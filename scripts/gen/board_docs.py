@@ -3,6 +3,8 @@
 #
 #   python3 scripts/gen/board_docs.py           rewrites the tables between the marker comments
 #   python3 scripts/gen/board_docs.py --check   writes nothing; exit 1 when a table is stale
+# Exit codes: 0 tables current or written (docs/targets.md is rewritten only when a table changes), 1 stale table
+# (--check) or missing markers, 2 usage error.
 #
 # Source: the kPins initializer of every src/bsp/boards/<dir>/board_spec.h. Only pins with Role::None (offered to
 # plugins) are listed. Capability words are the ones of the web pin table (web/js/board.js CAP_WORDS), the warning
@@ -168,7 +170,11 @@ def stale_boards(root):
 def main():
     """Regenerates (or with --check only compares) the tables; returns the exit code."""
     root = os.getcwd()
-    if "--check" in sys.argv[1:]:
+    args = sys.argv[1:]
+    if args not in ([], ["--check"]):
+        print("usage: python3 scripts/gen/board_docs.py [--check]", file=sys.stderr)
+        return 2
+    if args:
         errors = stale_boards(root)
         for e in errors:
             print("board_docs: %s" % e)

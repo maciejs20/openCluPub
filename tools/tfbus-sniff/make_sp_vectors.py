@@ -12,12 +12,11 @@
 # Record lines of the decoder: `<t> [<wall>] start~<t> len <n> <flags> <hex…>`.  Python 3 stdlib only.
 
 import os
-import re
-import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DECODER = os.path.join(ROOT, "tools", "tfbus-sniff", "decode.py")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decode  # noqa: E402 (the shared capture reader of this tool)
 OUT = os.path.join(ROOT, "test", "native", "tfbus", "test_tfbus_smartpanel_replay", "sp_capture_vectors.h")
 
 ADDR = 0x05
@@ -37,24 +36,11 @@ VECTORS = (
     ("kV43", ("docs/tf-bus/seria1/c000001.bin",), 35.0, 70.0, "thermostat page and keys (input driven)"),
 )
 
-RECORD = re.compile(r"^\s*(\d+\.\d+)\s+(?:\S+\s+)?start~\d+\.\d+\s+len\s+(\d+)\s+(\S+)\s+((?:[0-9A-F]{2}\s*)+)$")
 
 
-# Returns the (time ms, bytes) of every record of the files inside the window (bad records are skipped).
+# Returns the (time ms, bytes) of every record of the files inside the window, error-flagged records included.
 def records(paths, start, end):
-    text = ""
-    for path in paths:
-        text += subprocess.run([sys.executable, "-I", DECODER, "--raw", os.path.join(ROOT, path)], check=True,
-                               capture_output=True, text=True).stdout
-    out = []
-    for line in text.splitlines():
-        m = RECORD.match(line)
-        if not m:
-            continue
-        t = float(m.group(1))
-        if start <= t < end:
-            out.append((round(t * 1000), bytes.fromhex(m.group(4))))
-    return out
+    return decode.records(ROOT, paths, start, end, strict=False)
 
 
 # Returns the (time, request, reply) of every master frame the panel parses, reply b"" for none.

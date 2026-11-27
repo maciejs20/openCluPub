@@ -40,7 +40,10 @@
 import argparse
 import collections
 import datetime
+import os
+import re
 import struct
+import subprocess
 import sys
 
 MAGIC = b"TFBSNIF1"
@@ -1050,6 +1053,37 @@ def main(argv):
     if summary and not args.raw:
         sys.stdout.write("\n".join(summary) + "\n")
     return status
+
+
+# Record line of the --raw output: `<t> [<wall>] start~<t> len <n> <flags> <hex…>` (groups: time, len, flags, bytes);
+# read back by the vector generators make_vectors.py and make_sp_vectors.py.
+RECORD = re.compile(r"^\s*(\d+\.\d+)\s+(?:\S+\s+)?start~\d+\.\d+\s+len\s+(\d+)\s+(\S+)\s+((?:[0-9A-F]{2}\s*)+)$")
+
+
+class BadRecord(Exception):
+    """A record with line error flags or a byte count that differs from its `len` (message: time and file)."""
+
+
+def records(root, paths, start, end, strict):
+    """(time ms, bytes) of every frame record of the capture files `paths` (relative to `root`, decoded in this
+    order with --raw in a child process) whose time t is start <= t < end.  With `strict` a record with line error
+    flags or a wrong byte count raises BadRecord; without it every record is kept as read."""
+    out = []
+    for path in paths:
+        text = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--raw", os.path.join(root, path)],
+                              check=True, capture_output=True, text=True).stdout
+        for line in text.splitlines():
+            m = RECORD.match(line)
+            if not m:
+                continue
+            t = float(m.group(1))
+            if not start <= t < end:
+                continue
+            data = bytes.fromhex(m.group(4))
+            if strict and (m.group(3) != "-" or len(data) != int(m.group(2))):
+                raise BadRecord("bad record at t=%s in %s" % (m.group(1), path))
+            out.append((round(t * 1000), data))
+    return out
 
 
 if __name__ == "__main__":

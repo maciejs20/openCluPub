@@ -182,6 +182,17 @@ constexpr Command kCommands[] = {
 
 } // namespace
 
+// Short help (`short_fmt` with `name`) or the fixed usage text; see shell_commands.h.
+void put_help(const Output &out, bool short_help, const char *short_fmt, const char *name, const char *usage)
+{
+  if (short_help)
+  {
+    print(out, short_fmt, name);
+    return;
+  }
+  out.put(usage);
+}
+
 // Shell_check_help_request (dump:268749): exactly three words with "help" second.
 bool help_request(int argc, const char **argv, bool &short_help)
 {

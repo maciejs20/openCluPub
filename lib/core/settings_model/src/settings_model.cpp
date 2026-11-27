@@ -1,9 +1,10 @@
-// openClu settings model: validation, JSON serialisation and partial update logic.
+// openClu's settings model: validation, JSON serialisation and partial update logic.
 //
 // See settings_model.h for the field descriptions and allowed values.
 // All functions are pure (no hardware, OS or network calls).
 
 #include "settings_model.h"
+#include "settings_keys.h"
 #include "settings_internal.h"
 #include "settings_admin.h"
 #include "net_uplink.h"
@@ -227,9 +228,9 @@ bool in_range_or_zero(uint32_t v, uint32_t lo, uint32_t hi)
 // Zakres sprawdza validate(), żeby błąd wskazał pole jak przy innych liczbach.
 ValidationResult read_time_zone(JsonObjectConst in, uint32_t &dst)
 {
-  if (!in["time_zone"].isNull())
+  if (!in[kTimeZoneKey].isNull())
   {
-    return read_u32(in, "time_zone", dst);
+    return read_u32(in, kTimeZoneKey, dst);
   }
   JsonVariantConst legacy = in["tz"];
   if (legacy.is<const char *>())
@@ -344,6 +345,11 @@ constexpr ErrorText kErrorTexts[] = {
     {Error::PortalUrlInvalid, "adres portalu: http://host[:port] bez ścieżki albo puste (wyszukiwanie)"},
     {Error::PortalTokenInvalid, "token portalu: do 64 znaków ASCII bez spacji"},
     {Error::CpuClockInvalid, "taktowanie procesora: 80, 160, 240 albo auto"},
+    {Error::GateAlarmPrefixInvalid,
+     "prefiks bramki alarmowej: do 64 znaków ASCII bez spacji, '+', '#' i pustych poziomów, albo puste"},
+    {Error::GateAlarmPrefixOverlap,
+     "prefiksy bramki alarmowej i prefiks MQTT nie mogą się pokrywać (żaden nie może zaczynać drugiego)"},
+    {Error::GateAlarmCodeInvalid, "kod bramki alarmowej: 1-5 cyfr"},
 };
 
 } // namespace
@@ -390,33 +396,33 @@ ValidationResult validate_identity(const Settings &s)
 {
   if (!hostname_valid(s.hostname))
   {
-    return {Error::HostnameInvalid, "hostname"};
+    return {Error::HostnameInvalid, kHostnameKey};
   }
   if (std::strlen(s.wifi_ssid) > kSsidMax)
   {
-    return {Error::SsidTooLong, "wifi_ssid"};
+    return {Error::SsidTooLong, kWifiSsidKey};
   }
   if (!wifi_pass_valid(s.wifi_pass))
   {
-    return {Error::WifiPassInvalid, "wifi_pass"};
+    return {Error::WifiPassInvalid, kWifiPassKey};
   }
   if (!time_zones::valid(s.time_zone))
   {
-    return {Error::TimeZoneInvalid, "time_zone"};
+    return {Error::TimeZoneInvalid, kTimeZoneKey};
   }
   if (!ntp_server_valid(s.ntp_server))
   {
-    return {Error::NtpServerInvalid, "ntp_server"};
+    return {Error::NtpServerInvalid, kNtpServerKey};
   }
   net_uplink::Uplink uplink = net_uplink::Uplink::Wifi;
   if (!net_uplink::parse_uplink(s.net_uplink, uplink))
   {
-    return {Error::NetUplinkInvalid, "net_uplink"};
+    return {Error::NetUplinkInvalid, kNetUplinkKey};
   }
   net_uplink::ApMode ap = net_uplink::ApMode::Fallback;
   if (!net_uplink::parse_ap_mode(s.ap_mode, ap))
   {
-    return {Error::ApModeInvalid, "ap_mode"};
+    return {Error::ApModeInvalid, kApModeKey};
   }
   return {};
 }
@@ -439,27 +445,27 @@ ValidationResult validate_power_screen(const Settings &s)
 {
   if (!in_range_or_zero(s.screen_off_s, kScreenOffMinS, kScreenOffMaxS))
   {
-    return {Error::ScreenOffOutOfRange, "screen_off_s"};
+    return {Error::ScreenOffOutOfRange, kScreenOffSKey};
   }
   if (!in_range_or_zero(s.deep_sleep_s, kDeepSleepMinS, kDeepSleepMaxS))
   {
-    return {Error::DeepSleepOutOfRange, "deep_sleep_s"};
+    return {Error::DeepSleepOutOfRange, kDeepSleepSKey};
   }
   if (!in_range_or_zero(s.wake_interval_s, kWakeIntervalMinS, kWakeIntervalMaxS))
   {
-    return {Error::WakeIntervalOutOfRange, "wake_interval_s"};
+    return {Error::WakeIntervalOutOfRange, kWakeIntervalSKey};
   }
   if (!in_string_table(s.cpu_clock, kCpuClocks))
   {
-    return {Error::CpuClockInvalid, "cpu_clock"};
+    return {Error::CpuClockInvalid, kCpuClockKey};
   }
   if (!in_string_table(s.screen_mode, kScreenModes))
   {
-    return {Error::ScreenModeInvalid, "screen_mode"};
+    return {Error::ScreenModeInvalid, kScreenModeKey};
   }
   if (!skin_known(s.smartpanel_skin))
   {
-    return {Error::SmartpanelSkinInvalid, "smartpanel_skin"};
+    return {Error::SmartpanelSkinInvalid, kSmartpanelSkinKey};
   }
   return {};
 }
@@ -472,29 +478,29 @@ ValidationResult validate_ip(const Settings &s)
   const bool is_grenton = std::strcmp(s.ip_mode, kIpModeClu) == 0;
   if (!is_static && !is_grenton)
   {
-    return {Error::IpModeInvalid, "ip_mode"};
+    return {Error::IpModeInvalid, kIpModeKey};
   }
   // Walidacja pól trybu "static": adres i maska wymagane
   const bool static_empty = !is_static;
   if (!ipv4_valid(s.ip_addr, Ipv4Check::StrictAddr, static_empty))
   {
-    return {Error::IpAddrInvalid, "ip_addr"};
+    return {Error::IpAddrInvalid, kIpAddrKey};
   }
   if (!ipv4_mask_valid(s.ip_mask, static_empty))
   {
-    return {Error::IpMaskInvalid, "ip_mask"};
+    return {Error::IpMaskInvalid, kIpMaskKey};
   }
   if (!ipv4_valid(s.ip_gw, Ipv4Check::StrictGwDns, true))
   {
-    return {Error::IpGwInvalid, "ip_gw"};
+    return {Error::IpGwInvalid, kIpGwKey};
   }
   if (!ipv4_valid(s.ip_dns1, Ipv4Check::StrictGwDns, true))
   {
-    return {Error::IpDns1Invalid, "ip_dns1"};
+    return {Error::IpDns1Invalid, kIpDns1Key};
   }
   if (!ipv4_valid(s.ip_dns2, Ipv4Check::StrictGwDns, true))
   {
-    return {Error::IpDns2Invalid, "ip_dns2"};
+    return {Error::IpDns2Invalid, kIpDns2Key};
   }
   return {};
 }
@@ -508,28 +514,28 @@ ValidationResult validate_om_ip(const Settings &s)
   // Gdy om_ip_addr wypełniony: musi spełniać StrictAddr; 0.0.0.0 niedozwolone
   if (!ipv4_valid(s.om_ip_addr, Ipv4Check::StrictAddr, /*allow_empty=*/true))
   {
-    return {Error::OmIpAddrInvalid, "om_ip_addr"};
+    return {Error::OmIpAddrInvalid, kOmIpAddrKey};
   }
   // Gdy om_ip_addr podany, maska też musi być podana i poprawna
   if (om_has_addr && !om_has_mask)
   {
-    return {Error::OmIpMaskInvalid, "om_ip_mask"};
+    return {Error::OmIpMaskInvalid, kOmIpMaskKey};
   }
   if (!ipv4_mask_valid(s.om_ip_mask, /*allow_empty=*/true))
   {
-    return {Error::OmIpMaskInvalid, "om_ip_mask"};
+    return {Error::OmIpMaskInvalid, kOmIpMaskKey};
   }
   if (!ipv4_valid(s.om_ip_gw, Ipv4Check::StrictGwDns, true))
   {
-    return {Error::OmIpGwInvalid, "om_ip_gw"};
+    return {Error::OmIpGwInvalid, kOmIpGwKey};
   }
   if (!ipv4_valid(s.om_ip_dns1, Ipv4Check::StrictGwDns, true))
   {
-    return {Error::OmIpDns1Invalid, "om_ip_dns1"};
+    return {Error::OmIpDns1Invalid, kOmIpDns1Key};
   }
   if (!ipv4_valid(s.om_ip_dns2, Ipv4Check::StrictGwDns, true))
   {
-    return {Error::OmIpDns2Invalid, "om_ip_dns2"};
+    return {Error::OmIpDns2Invalid, kOmIpDns2Key};
   }
   return {};
 }
@@ -574,11 +580,11 @@ ValidationResult validate_uplink_choice(net_uplink::Uplink uplink, const NetChoi
   const bool eth_needed = uplink == net_uplink::Uplink::Eth || uplink == net_uplink::Uplink::Auto;
   if (wifi_needed && !choices.wifi)
   {
-    return {Error::NetUnavailable, "net_uplink"};
+    return {Error::NetUnavailable, kNetUplinkKey};
   }
   if (eth_needed && !choices.eth)
   {
-    return {Error::NetUnavailable, "net_uplink"};
+    return {Error::NetUnavailable, kNetUplinkKey};
   }
   return {};
 }
@@ -612,12 +618,12 @@ ValidationResult validate_net(const Settings &s, const NetChoices &choices)
   net_uplink::ApMode ap = net_uplink::ApMode::Fallback;
   if (net_uplink::parse_ap_mode(s.ap_mode, ap) && !ap_mode_offered(ap, choices))
   {
-    return {Error::NetUnavailable, "ap_mode"};
+    return {Error::NetUnavailable, kApModeKey};
   }
   // The scheme alone decides: the URL format itself is checked by validate().
   if (!choices.mqtt_tls && std::strncmp(s.mqtt_url, "mqtts://", 8) == 0)
   {
-    return {Error::MqttTlsUnavailable, "mqtt_url"};
+    return {Error::MqttTlsUnavailable, kMqttUrlKey};
   }
   return {};
 }
@@ -639,6 +645,14 @@ uint8_t fallback_net(Settings &s, const Settings &defaults, const NetChoices &ch
     replaced |= kNetFallbackAp;
   }
   return replaced;
+}
+
+// See settings_model.h.
+void wifi_setup_patch(const char *ssid, const char *pass, JsonObject patch)
+{
+  patch[kWifiSsidKey] = ssid;
+  patch[kWifiPassKey] = pass;
+  patch[kIpModeKey] = "clu";
 }
 
 // Copies every network field (header list) of `src` into `dst`.
@@ -679,7 +693,7 @@ bool key_field_reset(const ReplacedFields &rep)
 {
   for (uint8_t i = 0; i < rep.count && i < kStoredFieldResetMax; ++i)
   {
-    if (std::strcmp(rep.names[i], "clu_pass") == 0)
+    if (std::strcmp(rep.names[i], kCluPassKey) == 0)
     {
       return true;
     }
@@ -707,48 +721,48 @@ bool may_save(StoredState state, SaveSource source, bool fields_reset)
 void detail::to_json(const Settings &s, JsonObject out, Secrets secrets, const Groups &groups)
 {
   out["schema"] = s.schema;
-  out["hostname"] = static_cast<const char *>(s.hostname);
-  out["wifi_ssid"] = static_cast<const char *>(s.wifi_ssid);
-  out["net_uplink"] = static_cast<const char *>(s.net_uplink);
-  out["ap_mode"] = static_cast<const char *>(s.ap_mode);
-  out["ip_mode"] = static_cast<const char *>(s.ip_mode);
-  out["ip_addr"] = static_cast<const char *>(s.ip_addr);
-  out["ip_mask"] = static_cast<const char *>(s.ip_mask);
-  out["ip_gw"] = static_cast<const char *>(s.ip_gw);
-  out["ip_dns1"] = static_cast<const char *>(s.ip_dns1);
-  out["ip_dns2"] = static_cast<const char *>(s.ip_dns2);
-  out["om_ip_addr"] = static_cast<const char *>(s.om_ip_addr);
-  out["om_ip_mask"] = static_cast<const char *>(s.om_ip_mask);
-  out["om_ip_gw"] = static_cast<const char *>(s.om_ip_gw);
-  out["om_ip_dns1"] = static_cast<const char *>(s.om_ip_dns1);
-  out["om_ip_dns2"] = static_cast<const char *>(s.om_ip_dns2);
-  out["time_zone"] = s.time_zone;
-  out["ntp_server"] = static_cast<const char *>(s.ntp_server);
-  out["screen_off_s"] = s.screen_off_s;
-  out["deep_sleep_s"] = s.deep_sleep_s;
-  out["deep_sleep_auto"] = s.deep_sleep_auto;
-  out["wake_interval_s"] = s.wake_interval_s;
-  out["cpu_clock"] = static_cast<const char *>(s.cpu_clock);
-  out["screen_mode"] = static_cast<const char *>(s.screen_mode);
-  out["smartpanel_skin"] = static_cast<const char *>(s.smartpanel_skin);
-  out["ow_calibration"] = s.ow_calibration;
+  out[kHostnameKey] = static_cast<const char *>(s.hostname);
+  out[kWifiSsidKey] = static_cast<const char *>(s.wifi_ssid);
+  out[kNetUplinkKey] = static_cast<const char *>(s.net_uplink);
+  out[kApModeKey] = static_cast<const char *>(s.ap_mode);
+  out[kIpModeKey] = static_cast<const char *>(s.ip_mode);
+  out[kIpAddrKey] = static_cast<const char *>(s.ip_addr);
+  out[kIpMaskKey] = static_cast<const char *>(s.ip_mask);
+  out[kIpGwKey] = static_cast<const char *>(s.ip_gw);
+  out[kIpDns1Key] = static_cast<const char *>(s.ip_dns1);
+  out[kIpDns2Key] = static_cast<const char *>(s.ip_dns2);
+  out[kOmIpAddrKey] = static_cast<const char *>(s.om_ip_addr);
+  out[kOmIpMaskKey] = static_cast<const char *>(s.om_ip_mask);
+  out[kOmIpGwKey] = static_cast<const char *>(s.om_ip_gw);
+  out[kOmIpDns1Key] = static_cast<const char *>(s.om_ip_dns1);
+  out[kOmIpDns2Key] = static_cast<const char *>(s.om_ip_dns2);
+  out[kTimeZoneKey] = s.time_zone;
+  out[kNtpServerKey] = static_cast<const char *>(s.ntp_server);
+  out[kScreenOffSKey] = s.screen_off_s;
+  out[kDeepSleepSKey] = s.deep_sleep_s;
+  out[kDeepSleepAutoKey] = s.deep_sleep_auto;
+  out[kWakeIntervalSKey] = s.wake_interval_s;
+  out[kCpuClockKey] = static_cast<const char *>(s.cpu_clock);
+  out[kScreenModeKey] = static_cast<const char *>(s.screen_mode);
+  out[kSmartpanelSkinKey] = static_cast<const char *>(s.smartpanel_skin);
+  out[kOwCalibrationKey] = s.ow_calibration;
   if (groups.portal != nullptr)
   {
     groups.portal->to_json(s, out, secrets);
   }
   if (secrets == Secrets::Include)
   {
-    out["wifi_pass"] = static_cast<const char *>(s.wifi_pass);
+    out[kWifiPassKey] = static_cast<const char *>(s.wifi_pass);
     // The hash when one is set (Z-915).  While the migration of a 0.10.x clear password is not done yet (no hash),
     // the clear password is written back unchanged as "admin_pass", so a save after a failed migration never loses
     // it; the backup removes it again (api_config.cpp).  Once a hash is set the legacy field is dropped.
     if (s.admin_hash.iterations != 0)
     {
-      admin_hash_to_json(s.admin_hash, out["admin_hash"].to<JsonObject>());
+      admin_hash_to_json(s.admin_hash, out[kAdminHashKey].to<JsonObject>());
     }
     else if (s.legacy_admin_pass[0] != '\0')
     {
-      out["admin_pass"] = static_cast<const char *>(s.legacy_admin_pass);
+      out[kAdminPassKey] = static_cast<const char *>(s.legacy_admin_pass);
     }
   }
   else
@@ -775,15 +789,15 @@ enum class OmFields : uint8_t
 ValidationResult read_network_fields(JsonObjectConst in, Settings &s)
 {
   ValidationResult r;
-  if (!(r = read_str(in, "hostname", s.hostname)).ok() || !(r = read_str(in, "wifi_ssid", s.wifi_ssid)).ok() ||
-      !(r = read_str(in, "wifi_pass", s.wifi_pass)).ok() ||
-      !(r = read_str(in, "net_uplink", s.net_uplink)).ok() || !(r = read_str(in, "ap_mode", s.ap_mode)).ok() ||
-      !(r = read_str(in, "ip_mode", s.ip_mode)).ok() ||
-      !(r = read_str(in, "ip_addr", s.ip_addr)).ok() ||
-      !(r = read_str(in, "ip_mask", s.ip_mask)).ok() ||
-      !(r = read_str(in, "ip_gw", s.ip_gw)).ok() ||
-      !(r = read_str(in, "ip_dns1", s.ip_dns1)).ok() ||
-      !(r = read_str(in, "ip_dns2", s.ip_dns2)).ok())
+  if (!(r = read_str(in, kHostnameKey, s.hostname)).ok() || !(r = read_str(in, kWifiSsidKey, s.wifi_ssid)).ok() ||
+      !(r = read_str(in, kWifiPassKey, s.wifi_pass)).ok() ||
+      !(r = read_str(in, kNetUplinkKey, s.net_uplink)).ok() || !(r = read_str(in, kApModeKey, s.ap_mode)).ok() ||
+      !(r = read_str(in, kIpModeKey, s.ip_mode)).ok() ||
+      !(r = read_str(in, kIpAddrKey, s.ip_addr)).ok() ||
+      !(r = read_str(in, kIpMaskKey, s.ip_mask)).ok() ||
+      !(r = read_str(in, kIpGwKey, s.ip_gw)).ok() ||
+      !(r = read_str(in, kIpDns1Key, s.ip_dns1)).ok() ||
+      !(r = read_str(in, kIpDns2Key, s.ip_dns2)).ok())
   {
     return r;
   }
@@ -794,11 +808,11 @@ ValidationResult read_network_fields(JsonObjectConst in, Settings &s)
 ValidationResult read_om_fields(JsonObjectConst in, Settings &s)
 {
   ValidationResult r;
-  if (!(r = read_str(in, "om_ip_addr", s.om_ip_addr)).ok() ||
-      !(r = read_str(in, "om_ip_mask", s.om_ip_mask)).ok() ||
-      !(r = read_str(in, "om_ip_gw", s.om_ip_gw)).ok() ||
-      !(r = read_str(in, "om_ip_dns1", s.om_ip_dns1)).ok() ||
-      !(r = read_str(in, "om_ip_dns2", s.om_ip_dns2)).ok())
+  if (!(r = read_str(in, kOmIpAddrKey, s.om_ip_addr)).ok() ||
+      !(r = read_str(in, kOmIpMaskKey, s.om_ip_mask)).ok() ||
+      !(r = read_str(in, kOmIpGwKey, s.om_ip_gw)).ok() ||
+      !(r = read_str(in, kOmIpDns1Key, s.om_ip_dns1)).ok() ||
+      !(r = read_str(in, kOmIpDns2Key, s.om_ip_dns2)).ok())
   {
     return r;
   }
@@ -809,17 +823,17 @@ ValidationResult read_om_fields(JsonObjectConst in, Settings &s)
 ValidationResult read_other_fields(JsonObjectConst in, Settings &s)
 {
   ValidationResult r;
-  if (!(r = read_time_zone(in, s.time_zone)).ok() || !(r = read_str(in, "ntp_server", s.ntp_server)).ok() ||
-      !(r = read_u32(in, "screen_off_s", s.screen_off_s)).ok() ||
-      !(r = read_u32(in, "deep_sleep_s", s.deep_sleep_s)).ok() ||
-      !(r = read_bool(in, "deep_sleep_auto", s.deep_sleep_auto)).ok() ||
-      !(r = read_u32(in, "wake_interval_s", s.wake_interval_s)).ok() ||
-      !(r = read_str(in, "cpu_clock", s.cpu_clock)).ok())
+  if (!(r = read_time_zone(in, s.time_zone)).ok() || !(r = read_str(in, kNtpServerKey, s.ntp_server)).ok() ||
+      !(r = read_u32(in, kScreenOffSKey, s.screen_off_s)).ok() ||
+      !(r = read_u32(in, kDeepSleepSKey, s.deep_sleep_s)).ok() ||
+      !(r = read_bool(in, kDeepSleepAutoKey, s.deep_sleep_auto)).ok() ||
+      !(r = read_u32(in, kWakeIntervalSKey, s.wake_interval_s)).ok() ||
+      !(r = read_str(in, kCpuClockKey, s.cpu_clock)).ok())
   {
     return r;
   }
-  if (!(r = read_str(in, "screen_mode", s.screen_mode)).ok() ||
-      !(r = read_str(in, "smartpanel_skin", s.smartpanel_skin)).ok())
+  if (!(r = read_str(in, kScreenModeKey, s.screen_mode)).ok() ||
+      !(r = read_str(in, kSmartpanelSkinKey, s.smartpanel_skin)).ok())
   {
     return r;
   }
@@ -843,7 +857,7 @@ ValidationResult read_fields(JsonObjectConst in, Settings &s, OmFields om, const
   }
   if (r.ok())
   {
-    r = read_bool(in, "ow_calibration", s.ow_calibration);
+    r = read_bool(in, kOwCalibrationKey, s.ow_calibration);
   }
   if (r.ok() && groups.portal != nullptr)
   {
@@ -861,7 +875,7 @@ ValidationResult read_fields(JsonObjectConst in, Settings &s, OmFields om, const
 // Only apply_stored_json() calls this (partial patches and web form do not need it).
 void migrate_0_1_81(JsonObjectConst in, Settings &s)
 {
-  if (!in["om_ip_addr"].isNull() || std::strcmp(s.ip_mode, "static") != 0 || s.ip_addr[0] == '\0' ||
+  if (!in[kOmIpAddrKey].isNull() || std::strcmp(s.ip_mode, "static") != 0 || s.ip_addr[0] == '\0' ||
       s.om_ip_addr[0] != '\0')
   {
     return;
@@ -916,12 +930,12 @@ bool clear_om_after_network_change(Settings &s, const Settings &base)
 // legacy_admin_pass.  The first error, or none.
 ValidationResult read_stored_admin(JsonObjectConst in, Settings &s)
 {
-  JsonVariantConst hash = in["admin_hash"];
+  JsonVariantConst hash = in[kAdminHashKey];
   if (!hash.isNull() && !admin_hash_from_json(hash, s.admin_hash))
   {
-    return {Error::AdminHashInvalid, "admin_hash"};
+    return {Error::AdminHashInvalid, kAdminHashKey};
   }
-  return read_str(in, "admin_pass", s.legacy_admin_pass);
+  return read_str(in, kAdminPassKey, s.legacy_admin_pass);
 }
 
 // Applies JSON patch `in` on a copy of `base`, optionally migrates legacy formats (stored settings: the 0.1.81
@@ -1055,7 +1069,7 @@ bool migrate_dhcp_mode(Settings &s)
 
 // Evaluates an IP-mode selection from the service-screen dropdown (0 = Grenton, 1 = Static).  Returns whether the
 // selection is allowed, which ip_mode string it maps to and whether the OM address is cleared (choosing „Grenton”
-// drops a stale OM address, so the panel takes DHCP – the rescue path).
+// drops a stale OM address, so openClu takes DHCP – the rescue path).
 IpModeDecision evaluate_ip_mode_choice(uint32_t selected_index, const Settings &s)
 {
   IpModeDecision d;

@@ -216,10 +216,16 @@ double Engine::clu_feature(int feature)
 
 // --- calls ---
 
+// Bounds-checked slot lookup shared by the three call entries.
+Slot *Engine::slot_at(int slot)
+{
+  return slots_ != nullptr && slot >= 0 && slot < p_.objects ? &slots_[slot] : nullptr;
+}
+
 // Dispatch by kind.  A RemoteClu, a virtual object or a stub has no features: nil (the stub of the Lua engine).
 bool Engine::call_get(int slot, std::uint8_t feature, ss::Value &out)
 {
-  Slot *s = slots_ != nullptr && slot >= 0 && slot < p_.objects ? &slots_[slot] : nullptr;
+  Slot *s = slot_at(slot);
   out = nil_value();
   if (s == nullptr)
   {
@@ -249,7 +255,7 @@ bool Engine::call_get(int slot, std::uint8_t feature, ss::Value &out)
 // Dispatch by kind; objects without a setter of their own take a writable cell; the reply is nil unless said.
 bool Engine::call_set(int slot, std::uint8_t feature, const ss::Value &value, ss::Value &out)
 {
-  Slot *s = slots_ != nullptr && slot >= 0 && slot < p_.objects ? &slots_[slot] : nullptr;
+  Slot *s = slot_at(slot);
   out = nil_value();
   if (s == nullptr)
   {
@@ -283,7 +289,7 @@ bool Engine::call_set(int slot, std::uint8_t feature, const ss::Value &value, ss
 // Dispatch by kind; every method replies nil (a class without methods too).
 bool Engine::call_execute(int slot, std::uint8_t method, const ss::Value *args, std::uint8_t argc, ss::Value &out)
 {
-  Slot *s = slots_ != nullptr && slot >= 0 && slot < p_.objects ? &slots_[slot] : nullptr;
+  Slot *s = slot_at(slot);
   out = nil_value();
   if (s == nullptr)
   {

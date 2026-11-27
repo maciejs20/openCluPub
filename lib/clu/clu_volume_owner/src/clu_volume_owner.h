@@ -1,6 +1,6 @@
 #pragma once
 
-// Grenton volumes per Object Manager identity.  The panel is one of two devices, the CLU (CLU_ZWAVE_2) or the
+// Grenton volumes per Object Manager identity.  openClu is one of two devices, the CLU (CLU_ZWAVE_2) or the
 // GATE MODBUS (CLU_GATE_MODBUS), chosen by the setting grenton_identity at boot; each real device has its own file
 // system, so the a: and m: volumes (and their `format` labels) of one identity must not be run or changed by the
 // other (a CLU project's MAIN.LUA under the GATE classes ends at once and is renamed BAD_M.LUA).  The live volumes
@@ -21,8 +21,11 @@
 namespace clu_volume_owner
 {
 
+// Live directories of the CLU volumes a: and m: (one source for every path built on them).
+inline constexpr const char kVolumeDirA[] = "/a";
+inline constexpr const char kVolumeDirM[] = "/m";
 // File system entries of one identity: the volumes and the label files of `format`.
-inline constexpr const char *kEntries[] = {"/a", "/m", "/label_a", "/label_m"};
+inline constexpr const char *kEntries[] = {kVolumeDirA, kVolumeDirM, "/label_a", "/label_m"};
 inline constexpr std::size_t kEntryCount = sizeof kEntries / sizeof kEntries[0];
 // Marker naming the identity of the live entries, its temporary copy, and the stash directory.
 inline constexpr const char *kOwnerPath = "/volumes_owner";

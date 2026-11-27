@@ -25,11 +25,18 @@ namespace config_store
 {
 
 // The optional settings field groups of this image (settings_model FieldSet, G6 refined 2026-10-23): the Grenton
-// fields with the CLU emulation, the MQTT fields with the MQTT plugin, the TF-Bus module fields with the tfbus
-// firmware class, the startupPortal fields only with the compile-time switch (net::kStartupPortal, Z-932).  Every
-// read, check and JSON of the settings goes through it, so an absent group is neither stored nor shown.
-inline constexpr settings::FieldSet kFields{ board::kFeatures.clu, board::kFeatures.mqtt,
-                                             board::kFeatures.tfbus_slave, build_switch::kStartupPortal };
+// fields with the CLU emulation (the identity field not in the gatealarm image, whose identity is fixed), the MQTT
+// fields with the MQTT plugin, the TF-Bus module fields with the tfbus firmware class, the startupPortal fields only
+// with the compile-time switch (net::kStartupPortal, Z-932).  Every read, check and JSON of the settings goes through
+// it, so an absent group is neither stored nor shown.  The gatealarm image has the MQTT broker fields without the
+// channel fields (no module channels, docs/gate-alarm/alarm.md 6.4) and, alone, the alarm gateway fields (7.2).  The
+// tfbus image has the broker fields too (its session serves only the notifier, operator 2026-11-25) and no channel
+// fields: the channel group = plugins::kMqttChannels (MQTT with the CLU emulation, not gatealarm).
+inline constexpr settings::FieldSet kFields{ board::kFeatures.clu,         board::kFeatures.mqtt,
+                                             board::kFeatures.tfbus_slave, build_switch::kStartupPortal,
+                                             !board::kFeatures.gate_alarm,
+                                             board::kFeatures.clu && !board::kFeatures.gate_alarm,
+                                             board::kFeatures.gate_alarm };
 
 // Changed-group bits (argument to listeners): defined with their decision in lib settings_diff.h (Z-933, K-09).
 using Changed = settings::Changed;
@@ -46,10 +53,13 @@ using Listener = void (*)(uint32_t changed);
 bool init(bool skip_nvs = false);
 // True when init() read the settings from NVS.
 bool loaded_from_nvs();
-// True when a stored record existed but could not be used (corrupt, or settings of a newer firmware): the panel runs
+// True when a stored record existed but could not be used (corrupt, or settings of a newer firmware): openClu runs
 // on defaults in RAM and keeps that record until a user save (web form, screen, port 24 shell, settings reset);
 // automatic changes (Lua/OM) stay in RAM meanwhile.  Any task.
 bool stored_unreadable();
+// True when init() got no memory for the settings block: firmware defaults run and saving is refused for this boot
+// (fault sys.settingsNoMemory).  Any task.
+bool no_memory();
 // Names of the stored fields replaced by their default at start (Z-870, settings::apply_stored_json_lenient); empty
 // when none or after a successful save.  Any task.
 void replaced_fields(settings::ReplacedFields &out);
@@ -100,6 +110,11 @@ UpdateResult update(JsonObjectConst patch, settings::SaveSource source);
 // Partial update from the web form / port 24 shell (skips the read-only om_ip_* fields); always a user save.
 UpdateResult update_web(JsonObjectConst patch);
 
+// Stores `ssid` and `pass` as the station network with the DHCP mode (settings::wifi_setup_patch) and writes it to
+// NVS, without notifying listeners: the net task already runs these credentials of the Wi-Fi setup wizard and the
+// device restarts next (espPlatform contract section 26).  True = stored.  Any task (the httpd task).
+bool store_wifi_setup(const char *ssid, const char *pass);
+
 // Stores `hash` as the admin password (settings::set_admin_hash: the legacy clear password is cleared) and writes the
 // record to NVS whatever the stored state (the store of web::auth_backend() and the start migration, Z-915); listeners
 // get kChangedAuth.  Any task; false on a lock timeout, no memory or a failed NVS write (settings unchanged).
@@ -118,9 +133,15 @@ bool reset_to_defaults();
 bool factory_network_into(settings::Settings &dst);
 
 // At most kMaxListeners listeners, registered from any task, also after httpd started (Z-866).  The full image
-// registers six (identity, net, power, ui, MQTT plugin, 1-Wire thermometer correction), two slots stay free; the tfbus
-// image adds the TF-Bus module one instead of the CLU ones.
+// registers seven (identity, net, power, ui, MQTT plugin, 1-Wire thermometer correction, notifier time zone), one slot
+// stays free; the tfbus image adds the TF-Bus module one instead of the CLU ones.
 constexpr int kMaxListeners = 8;
 bool add_listener(Listener listener);
+// Records that the settings listener of `module` (a static name, e.g. "mqtt") could not be registered: its settings
+// changes apply only after a restart (fault sys.listenerMissing).  At most kMaxListeners names; a repeat is kept
+// once.  Any task.
+void note_listener_missing(const char *module);
+// Copies at most `cap` recorded module names into `out`; returns their number.  Any task.
+uint8_t listener_missing(const char **out, uint8_t cap);
 
 } // namespace config_store

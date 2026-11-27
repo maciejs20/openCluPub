@@ -8,6 +8,7 @@
 // wait returns to the scheduler).  The model reproduces that; the link's own main-loop part (`tfb_poll`: SEEK reply,
 // receive reset) is run by the owner.
 #include "tfbus_smartpanel.h"
+#include "ms_clock.h"
 
 namespace tfbus::smartpanel
 {
@@ -151,11 +152,11 @@ void Model::poll(uint32_t now_ms, link::ReplySink &dl_sink) noexcept
 // One pass of the main loop.
 void Model::pass(uint32_t now_ms, link::ReplySink &dl_sink) noexcept
 {
-  if (!running(now_ms) || (ui_stage_ == UiStage::Booting && static_cast<int32_t>(now_ms - boot_ui_ms_) < 0))
+  if (!running(now_ms) || (ui_stage_ == UiStage::Booting && !ms_clock::reached(now_ms, boot_ui_ms_)))
   {
     return;
   }
-  if (beep_running_ && static_cast<int32_t>(now_ms - beep_end_ms_) >= 0)
+  if (beep_running_ && ms_clock::reached(now_ms, beep_end_ms_))
   {
     beep_running_ = false;
   }

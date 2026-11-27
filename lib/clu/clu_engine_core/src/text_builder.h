@@ -2,10 +2,10 @@
 
 // Growing text buffer of the client report (Z-13, Z-49).  The CLU builds clientReport in a strBuilder
 // that starts at 128 B and grows by half (or to the needed size) through sys_realloc, without a length
-// limit (buildReport and strBuilderReserve, dump:391860-392158).  The panel does the same through the
+// limit (buildReport and strBuilderReserve, dump:391860-392158).  openClu does the same through the
 // allocator of the owning engine (BlockAlloc: the Lua engine passes the allocator of its Lua state, PSRAM on the
 // board and counted in the Lua heap budget) and keeps the block between uses, so a steady report allocates
-// nothing; only growth reallocates.  `max` is a panel bound (the CLU has none) set by the host; a text that would
+// nothing; only growth reallocates.  `max` is an openClu bound (the CLU has none) set by the host; a text that would
 // not fit under it is refused.  Lua-free (clu_engine_core).
 //
 // Threads: only the grenton task (the owner of the allocator).  Invariant: data()[size()] == '\0'

@@ -65,6 +65,17 @@ struct PasswordRestorePlan
 // "admin_hash" wins over "admin_pass" (valid → Hash, else InvalidHash), then a non-empty text "admin_pass" → Clear;
 // a non-text "admin_pass" → NotBackup (the same refusal, field admin_pass).
 PasswordRestorePlan plan_password_restore(JsonObjectConst body);
+// Optional parts of a backup body the image restores besides the settings (B1): "plugins" only with the CLU
+// emulation, "gate_alarm_map" only in the gatealarm image; both together in a gatealarm backup (which has clu on).
+struct RestoreParts
+{
+  bool plugins = false;
+  bool gate_map = false;
+};
+
+// Which optional parts of `body` this image (`clu`, `gate_alarm`) restores: a part counts when its key is present
+// and not null.
+RestoreParts plan_restore_parts(JsonObjectConst body, bool clu, bool gate_alarm);
 // Removes the password fields and kBackupFormatKey from `body`, so the settings save never sees them.
 void strip_password_fields(JsonObject body);
 

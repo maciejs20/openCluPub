@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "ms_clock.h"
+
 namespace smartpanel
 {
 
@@ -193,14 +195,10 @@ inline bool gesture_is_allowed(GestureDir dir, std::int64_t gesture_mode)
   return true;
 }
 
-// Returns the next active page after `current` (1-based), wrapping around.
-// A page is active when its PageType != 0 (kFw0Obj4Features feature 0).
-// `page_types[4]` holds the PageType of pages 1–4 (index 0 = page 1).
-// If no pages are active or only the current page is active, returns `current`.
-// Source: task requirement 1 ("wrap over active pages only, PageType ≠ 0").
-inline int next_active_page(int current, const std::int64_t page_types[kPanelPageCount])
+// Returns how many of the panel's pages are active (PageType != 0, kFw0Obj4Features feature 0).
+// `page_types[4]` holds the PageType of pages 1–4.
+inline int active_page_count(const std::int64_t page_types[kPanelPageCount])
 {
-  // Count active pages; if ≤ 1 active, no movement.
   int active = 0;
   for (int i = 0; i < kPanelPageCount; ++i)
   {
@@ -209,7 +207,18 @@ inline int next_active_page(int current, const std::int64_t page_types[kPanelPag
       active += 1;
     }
   }
-  if (active <= 1)
+  return active;
+}
+
+// Returns the next active page after `current` (1-based), wrapping around.
+// A page is active when its PageType != 0 (kFw0Obj4Features feature 0).
+// `page_types[4]` holds the PageType of pages 1–4 (index 0 = page 1).
+// If no pages are active or only the current page is active, returns `current`.
+// Source: task requirement 1 ("wrap over active pages only, PageType ≠ 0").
+inline int next_active_page(int current, const std::int64_t page_types[kPanelPageCount])
+{
+  // If ≤ 1 page is active, no movement.
+  if (active_page_count(page_types) <= 1)
   {
     return current;
   }
@@ -229,15 +238,7 @@ inline int next_active_page(int current, const std::int64_t page_types[kPanelPag
 // See next_active_page for active-page semantics.
 inline int prev_active_page(int current, const std::int64_t page_types[kPanelPageCount])
 {
-  int active = 0;
-  for (int i = 0; i < kPanelPageCount; ++i)
-  {
-    if (page_types[i] != 0)
-    {
-      active += 1;
-    }
-  }
-  if (active <= 1)
+  if (active_page_count(page_types) <= 1)
   {
     return current;
   }
@@ -263,7 +264,7 @@ inline bool is_cleaning_active(std::uint32_t cleaning_end_ms, std::uint32_t now_
     return false;
   }
   // Handles wrap: if now_ms has not yet passed cleaning_end_ms.
-  return static_cast<std::int32_t>(now_ms - cleaning_end_ms) < 0;
+  return !ms_clock::reached(now_ms, cleaning_end_ms);
 }
 
 // Coordinate and font-size validation for draw methods.

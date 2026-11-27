@@ -32,7 +32,7 @@ var MQTT_ERRORS = {
   auth: 'broker odrzucił użytkownika lub hasło',
   subscribe: 'broker odrzucił subskrypcję tematu',
   config: 'klient MQTT nie wystartował z tymi ustawieniami',
-  ca_missing: 'brak certyfikatu CA – wyślij go w Ustawieniach',
+  ca_missing: 'brak certyfikatu CA dla adresu mqtts:// – zapisz adres mqtt:// w „Ustawienia” › „MQTT”',
   no_memory: 'brak pamięci na klienta MQTT',
   tls_unsupported: 'ta płytka nie obsługuje mqtts:// – użyj mqtt://',
   low_memory: 'za mało wolnej pamięci RAM – MQTT nie wystartował (ponowna próba co 5 s)',
@@ -144,86 +144,79 @@ function mqttPublishChips(m) {
   return out;
 }
 
-// The connection item of the MQTT plugin: settings that cannot connect (missing CA, no TLS, incomplete broker), or
-// no connection with the last error; null while connected.  `fix` opens the MQTT settings.
-function mqttConnectionIssue(m, fix) {
-  if (!m.settings_valid) {
-    return { level: 'err', title: 'MQTT nie może się połączyć',
-      text: m.last_error === 'ca_missing' || m.last_error === 'tls_unsupported'
-        ? MQTT_ERRORS[m.last_error] + '.' : 'Ustawienia brokera są niepełne.',
-      action: fix };
-  }
-  if (m.connected) return null;
-  const err = mqttErrorText(m);
-  return { level: 'err', title: 'Brak połączenia z brokerem MQTT',
-    text: (err ? 'Ostatni błąd: ' + err + '. ' : '') + 'openClu ponawia połączenie co kilka sekund.',
-    action: fix };
+// Actions of the MQTT fault items.
+function mqttFixAction() {
+  return { label: 'Ustawienia MQTT', run: () => gotoSettings('g-mqtt', 'mqtt_url') };
+}
+function mqttSourcesAction() {
+  return { label: 'Źródła', run: () => selectTab('plugins') };
 }
 
-// Attention items of the MQTT plugin (area "plugins"): no connection with its cause, repeated connections, the TLS
-// warning, channels without data (only while connected), a missing JSON field with the fields of the message as
-// choices, recent rejected payloads and refused publishes, lost events, binding issues, a broken channel file.
-function mqttIssues(m) {
-  const out = [];
-  if (!m || !m.enabled) return out;
-  const fix = { label: 'Ustawienia MQTT', run: () => gotoSettings('g-mqtt', 'mqtt_url') };
-  const plug = { label: 'Źródła', run: () => selectTab('plugins') };
-  const conn = mqttConnectionIssue(m, fix);
-  if (conn) out.push(conn);
-  if (m.flapping) {
-    out.push({ level: 'warn', title: 'Broker rozłącza openClu',
-      text: `Połączeń od startu: ${m.connects}. Sprawdź, czy identyfikator klienta nie jest używany drugi raz ` +
-        '(inny openClu albo inne urządzenie z tym samym identyfikatorem).',
-      action: { label: 'Identyfikator klienta', run: () => gotoSettings('g-mqtt', 'mqtt_client_id') } });
-  }
-  if (m.mirror_no_memory) {
-    out.push({ level: 'err', title: 'Lustro MQTT nie działa',
-      text: 'Zabrakło pamięci na stan portów lustra – porty nie są publikowane.', action: fix });
-  }
-  if (m.tls_insecure) {
-    out.push({ level: 'warn', title: 'MQTT: certyfikat brokera nie jest sprawdzany',
-      text: 'Połączenie jest szyfrowane, ale openClu nie wie, czy rozmawia z właściwym brokerem.', action: fix });
-  }
-  if (MQTT_CONFIG_FAIL[m.config]) {
-    out.push({ level: 'warn', title: 'Kanały MQTT nie działają', text: MQTT_CONFIG_FAIL[m.config] + '.',
-      action: plug });
-  }
-  if (m.no_data > 0 && m.connected) {
-    out.push({ level: 'warn', title: 'Kanały MQTT bez danych',
-      text: `${m.no_data} ${plural(m.no_data, 'kanał wejściowy', 'kanały wejściowe', 'kanałów wejściowych')} ` +
-        'bez wiadomości (jeszcze nie przyszła albo minął czas braku danych). Wstrzymane kanały się nie liczą.',
-      action: plug });
-  }
-  for (const f of m.field_missing || []) out.push(mqttFieldIssue(f));
-  if (m.decode_errors_recent) {
-    out.push({ level: 'warn', title: 'Odrzucone wiadomości MQTT',
-      text: `${m.decode_errors} od startu, ostatnio ${mqttAge(m.last_decode_error_age_s || 0)}: ` +
-        `${MQTT_DECODE[m.last_decode_error] || m.last_decode_error}. Port modułu się nie zmienił.`, action: plug });
-  }
-  if (m.publish_failed_recent || m.events_dropped > 0) {
-    out.push({ level: 'warn', title: 'MQTT gubi wiadomości',
-      text: `Niewysłane: ${m.publish_failed || 0}, nieodebrane (pełna kolejka): ${m.events_dropped || 0}. ` +
-        'Zwykle to zerwane połączenie z brokerem albo za dużo zmian naraz – sprawdź sieć i broker; przy wielu ' +
-        'modułach wyłącz lustro wejść.', action: fix });
-  }
-  if (m.binding_issues > 0) {
-    out.push({ level: 'warn', title: 'Błędne podpięcia kanałów MQTT',
-      text: `${m.binding_issues} ${plural(m.binding_issues, 'port wskazuje', 'porty wskazują', 'portów wskazuje')} ` +
-        'kanał MQTT, którego nie ma, który jest wyłączony albo ma zły kierunek.',
-      action: { label: 'Moduły', run: () => selectTab('modules') } });
-  }
-  return out;
+// Explanation of mqtt.fieldMissing: the firmware's text naming the fields of the last message of the channel the
+// source names (field_missing of /api/status), each field a choice that sets it on the channel.
+function mqttFieldDetail(f, s) {
+  const e = ((s.mqtt || {}).field_missing || []).find(x => faultSource(x.name || x.id) === f.source);
+  if (!e) return { action: mqttSourcesAction() };
+  return { text: e.field_hint || `W ostatniej wiadomości nie ma pola „${e.field}”.`,
+    choices: (e.fields || []).map(path => ({ label: path, title: `Ustaw klucz JSON „${path}”`,
+      run: () => mqttUseField(e.id, path) })),
+    action: mqttSourcesAction() };
 }
 
-// Attention item of an input channel whose last message lacks its JSON field (field_missing of /api/status): the
-// firmware's text naming the fields of that message, each field a choice that sets it on the channel.
-function mqttFieldIssue(f) {
-  return { level: 'warn', title: `Kanał MQTT „${f.name || f.id}”: brak pola JSON`,
-    text: f.field_hint || `W ostatniej wiadomości nie ma pola „${f.field}”.`,
-    choices: (f.fields || []).map(path => ({ label: path, title: `Ustaw klucz JSON „${path}”`,
-      run: () => mqttUseField(f.id, path) })),
-    action: { label: 'Źródła', run: () => selectTab('plugins') } };
-}
+// Explanations of the MQTT faults (fault model part 2, 1.22.0): the texts and counts of the former page items, the
+// title comes from the catalogue.  Only with status.js loaded before (the overview).
+const MQTT_FAULT_DETAIL = {
+  'mqtt.settingsInvalid': (f, s) => {
+    const m = s.mqtt || {};
+    return { text: m.last_error === 'ca_missing' || m.last_error === 'tls_unsupported'
+      ? MQTT_ERRORS[m.last_error] + '.' : 'Ustawienia brokera są niepełne.', action: mqttFixAction() };
+  },
+  'mqtt.noBroker': (f, s) => {
+    const err = mqttErrorText(s.mqtt || {});
+    return { text: (err ? 'Ostatni błąd: ' + err + '. ' : '') + 'openClu ponawia połączenie co kilka sekund.',
+      action: mqttFixAction() };
+  },
+  'mqtt.flapping': (f, s) => ({
+    text: `Połączeń od startu: ${(s.mqtt || {}).connects}. Sprawdź, czy identyfikator klienta nie jest `
+      + 'używany drugi raz (inny openClu albo inne urządzenie z tym samym identyfikatorem).',
+    action: { label: 'Identyfikator klienta', run: () => gotoSettings('g-mqtt', 'mqtt_client_id') } }),
+  'mqtt.mirrorNoMemory': () => ({
+    text: 'Zabrakło pamięci na stan portów lustra – porty nie są publikowane.', action: mqttFixAction() }),
+  'mqtt.tlsInsecure': () => ({
+    text: 'Połączenie jest szyfrowane, ale openClu nie wie, czy rozmawia z właściwym brokerem.',
+    action: mqttFixAction() }),
+  'mqtt.channelsConfig': (f, s) => ({ text: (MQTT_CONFIG_FAIL[(s.mqtt || {}).config] || '') + '.',
+    action: mqttSourcesAction() }),
+  'mqtt.channelsNoData': (f, s) => {
+    const n = (s.mqtt || {}).no_data;
+    return { text: `${n} ${plural(n, 'kanał wejściowy', 'kanały wejściowe', 'kanałów wejściowych')} `
+      + 'bez wiadomości (jeszcze nie przyszła albo minął czas braku danych). Wstrzymane kanały się nie liczą.',
+      action: mqttSourcesAction() };
+  },
+  'mqtt.fieldMissing': mqttFieldDetail,
+  'mqtt.decodeErrors': (f, s) => {
+    const m = s.mqtt || {};
+    return { text: `${m.decode_errors} od startu, ostatnio ${mqttAge(m.last_decode_error_age_s || 0)}: ` +
+      `${MQTT_DECODE[m.last_decode_error] || m.last_decode_error}. Port modułu się nie zmienił.`,
+      action: mqttSourcesAction() };
+  },
+  'mqtt.messagesLost': (f, s) => {
+    const m = s.mqtt || {};
+    return { text: `Niewysłane: ${m.publish_failed || 0}, nieodebrane (pełna kolejka): ${m.events_dropped || 0}. ` +
+      'Zwykle to zerwane połączenie z brokerem albo za dużo zmian naraz – sprawdź sieć i broker; przy wielu ' +
+      'modułach wyłącz lustro wejść.', action: mqttFixAction() };
+  },
+  'mqtt.bindingInvalid': (f, s) => {
+    const n = (s.mqtt || {}).binding_issues;
+    return { text: `${n} ${plural(n, 'port wskazuje', 'porty wskazują', 'portów wskazuje')} kanał MQTT, `
+      + 'którego nie ma, który jest wyłączony albo ma zły kierunek.',
+      action: { label: 'Moduły', run: () => selectTab('modules') } };
+  },
+  'mqtt.pluginNoMemory': () => ({
+    text: 'Zabrakło pamięci na stan wtyczki MQTT – MQTT jest wyłączone. Uruchom openClu ponownie.',
+    action: mqttFixAction() }),
+};
+if (typeof FAULT_DETAIL === 'object') Object.assign(FAULT_DETAIL, MQTT_FAULT_DETAIL);
 
 // Sets the JSON field of saved channel `id` from a dashboard choice: on the „Źródła” tab, as an unsaved edit
 // (the
@@ -352,7 +345,7 @@ function mqttLastValueTitle(ch) {
   return `Odrzucone wiadomości: ${st.errors} (${MQTT_DECODE[st.last_error] || st.last_error})`;
 }
 
-// "Podpięty?" of a channel: { level, text } – the module and port that name it, with "zły typ" when the
+// "Podpięcie" of a channel: { level, text } – the module and port that name it, with "zły typ" when the
 // port does not fit the direction or the type (binding_issues), or "nie".
 function mqttLinked(ch) {
   const st = mqttChannelState(ch.id);
@@ -399,7 +392,7 @@ function mqttInput(key, label, value, attrs, onInput) {
   return input;
 }
 
-// Content of the "podpięty?" cell: the link pill (the pending port while the binding is not saved), and for a paused
+// Content of the "Podpięcie" cell: the link pill (the pending port while the binding is not saved), and for a paused
 // output a "wstrzymany" pill (an input shows its pause in "ostatnia wartość"), so the pause is visible also without
 // the
 // buttons (read-only view).
@@ -537,14 +530,14 @@ function renderMqttLine() {
     // Redrawn on every status: replaced only when it changes, so a focused link keeps its focus.
     if (line.querySelector('a')) return;
     line.replaceChildren('MQTT jest wyłączone – ',
-      h('a', { href: '#settings', text: 'włącz je w Ustawieniach' }), ' (grupa MQTT).');
+      h('a', { href: '#settings', text: 'włącz je w „Ustawienia” › „MQTT”' }), '.');
     return;
   }
   setText('mqtt-state-line', (m.connected ? 'Połączono z brokerem' : 'Brak połączenia z brokerem') +
     ' · prefiks ' + (mqttView.cfg.prefix || m.prefix || '–') + ` · kanały: ${mqttView.edit.length} z ${limit}`);
 }
 
-// Refreshes the state cells (last value, "podpięty?") and the state line from a new /api/plugins/state;
+// Refreshes the state cells (last value, "Podpięcie") and the state line from a new /api/plugins/state;
 // only those cells are replaced, so focus and open options stay.
 function updateMqttState(state) {
   mqttView.state = state || null;

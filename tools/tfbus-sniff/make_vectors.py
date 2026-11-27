@@ -19,11 +19,11 @@
 import argparse
 import os
 import re
-import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DECODER = os.path.join(ROOT, "tools", "tfbus-sniff", "decode.py")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import decode  # noqa: E402 (the shared capture reader of this tool)
 OUT = os.path.join(ROOT, "test", "native", "tfbus", "test_tfbus_link", "capture_vectors.h")
 
 # (C++ name, capture file, window start s, window end s, description); the window is start <= t < end.
@@ -40,26 +40,14 @@ SANITIZED_DESC = {
     "kV31": "6 s of a controller restart: RESET, FORCEASK, SETLOCADDR, configuration",
 }
 
-RECORD = re.compile(r"^\s*(\d+\.\d+)\s+(?:\S+\s+)?start~\d+\.\d+\s+len\s+(\d+)\s+(\S+)\s+((?:[0-9A-F]{2}\s*)+)$")
 
 
 # Returns the (time ms, bytes) of every frame record of the file inside the window; stops on a malformed record.
 def records(path, start, end):
-    text = subprocess.run([sys.executable, "-I", DECODER, "--raw", os.path.join(ROOT, path)], check=True,
-                          capture_output=True, text=True).stdout
-    out = []
-    for line in text.splitlines():
-        m = RECORD.match(line)
-        if not m:
-            continue
-        t = float(m.group(1))
-        if not start <= t < end:
-            continue
-        data = bytes.fromhex(m.group(4))
-        if m.group(3) != "-" or len(data) != int(m.group(2)):
-            sys.exit("make_vectors: bad record at t=%s in %s" % (m.group(1), path))
-        out.append((round(t * 1000), data))
-    return out
+    try:
+        return decode.records(ROOT, (path,), start, end, strict=True)
+    except decode.BadRecord as exc:
+        sys.exit("make_vectors: %s" % exc)
 
 
 # XOR of the bytes of `b`.

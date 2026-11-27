@@ -171,7 +171,7 @@ void KeyStore::forget()
   init(nullptr);
 }
 
-// D-13: in the factory phase only the frames that bring the panel into a project pass.
+// D-13: in the factory phase only the frames that bring openClu into a project pass.
 std::string_view KeyStore::reject_reason(FrameType type) const
 {
   if (project_set_)

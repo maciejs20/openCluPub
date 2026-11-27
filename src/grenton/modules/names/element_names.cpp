@@ -183,7 +183,7 @@ void try_publish_pending()
 namespace internal
 {
 
-// Only the mutex: the tables are allocated per load (publish_element_names), so a panel without a project holds none.
+// Only the mutex: the tables are allocated per load (publish_element_names), so openClu without a project holds none.
 void init_element_names()
 {
   if (s_mu == nullptr)

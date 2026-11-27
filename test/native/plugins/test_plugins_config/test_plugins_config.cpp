@@ -287,6 +287,36 @@ void test_esp32_parse_ok()
   TEST_ASSERT_EQUAL_INT(static_cast<int>(Esp32Mode::Dout), static_cast<int>(esp32_mode(cfg.ch[3])));
 }
 
+// Without analog inputs and without an Ain channel: none.
+void test_analog_channel_absent_without_ain()
+{
+  Esp32Config cfg;
+  cfg.count = 2;
+  cfg.ch[0].v[kEspFieldMode] = static_cast<int32_t>(Esp32Mode::Din);
+  cfg.ch[1].v[kEspFieldMode] = static_cast<int32_t>(Esp32Mode::Dout);
+  TEST_ASSERT_EQUAL_INT(-1, first_analog_channel(cfg, false));
+}
+
+// Without analog inputs the first of two Ain channels is reported.
+void test_analog_channel_first_ain_found()
+{
+  Esp32Config cfg;
+  cfg.count = 3;
+  cfg.ch[0].v[kEspFieldMode] = static_cast<int32_t>(Esp32Mode::Din);
+  cfg.ch[1].v[kEspFieldMode] = static_cast<int32_t>(Esp32Mode::Ain);
+  cfg.ch[2].v[kEspFieldMode] = static_cast<int32_t>(Esp32Mode::Ain);
+  TEST_ASSERT_EQUAL_INT(1, first_analog_channel(cfg, false));
+}
+
+// A board with analog inputs accepts Ain channels.
+void test_analog_channel_ignored_with_adc()
+{
+  Esp32Config cfg;
+  cfg.count = 1;
+  cfg.ch[0].v[kEspFieldMode] = static_cast<int32_t>(Esp32Mode::Ain);
+  TEST_ASSERT_EQUAL_INT(-1, first_analog_channel(cfg, true));
+}
+
 // A file written before 0.2.37 with the removed option "safe" is read without error (the key is ignored, the
 // other options apply) and the next save no longer has it.
 void test_esp32_legacy_safe_key_dropped()
@@ -828,7 +858,7 @@ void test_health_not_started()
   TEST_ASSERT_EQUAL_UINT16(2, h.issue_count);
 }
 
-// Bindings, unavailable channels and the queue overflow are listed but do not degrade the panel; the
+// Bindings, unavailable channels and the queue overflow are listed but do not degrade openClu; the
 // overflow is one entry whatever its count.
 void test_health_irregularities_counted_not_degraded()
 {
@@ -1208,5 +1238,8 @@ int main(int, char **)
   RUN_TEST(test_esp32_load_result_keeps_locked_io);
   RUN_TEST(test_esp32_a8_mini_channel_locked);
   RUN_TEST(test_kc868_a2v3_factory_channels);
+  RUN_TEST(test_analog_channel_absent_without_ain);
+  RUN_TEST(test_analog_channel_first_ain_found);
+  RUN_TEST(test_analog_channel_ignored_with_adc);
   return UNITY_END();
 }

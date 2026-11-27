@@ -16,6 +16,8 @@
 
 #include <unity.h>
 
+#include "clu_version.h"
+
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
@@ -647,7 +649,7 @@ void test_object_timer_period()
 }
 
 // Z-13: the growth rule of the CLU strBuilder – first block 128 B, then half again or the need,
-// never above the panel bound; 0 when the need itself is over the bound.
+// never above openClu's bound; 0 when the need itself is over the bound.
 void test_text_builder_grows_like_clu_str_builder()
 {
   TEST_ASSERT_EQUAL_UINT32(128u, static_cast<std::uint32_t>(text_builder_grow(0, 20, 16384)));
@@ -660,6 +662,14 @@ void test_text_builder_grows_like_clu_str_builder()
 }
 
 } // namespace
+
+// The three CLU version texts, exactly as the CLU 5.15.24 shows them.
+void test_firmware_version_texts()
+{
+  TEST_ASSERT_EQUAL_STRING("05.15.24-2635", grenton::clu_version::kFirmware);
+  TEST_ASSERT_EQUAL_STRING("5.15.24-2635", grenton::clu_version::kJsonFirmware);
+  TEST_ASSERT_EQUAL_STRING("5.15.24-2635-0-g84d87dde", grenton::clu_version::kShell);
+}
 
 // Runs the tests.
 int main()
@@ -690,5 +700,6 @@ int main()
   RUN_TEST(test_readable_does_not_fit);
   RUN_TEST(test_readable_bounds_fit_fetch_piece);
   RUN_TEST(test_req_vectors_single_values);
+  RUN_TEST(test_firmware_version_texts);
   return UNITY_END();
 }

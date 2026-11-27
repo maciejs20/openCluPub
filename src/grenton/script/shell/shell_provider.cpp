@@ -74,7 +74,7 @@ std::uint32_t addr32(const void *p)
   return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(p));
 }
 
-// Module record of the panel's module list with serial number `sn`, or nullptr.
+// Module record of openClu's module list with serial number `sn`, or nullptr.
 const devices::Module *module_record(const Runtime &rt, std::uint32_t sn)
 {
   if (rt.work == nullptr || sn == 0)
@@ -161,7 +161,7 @@ public:
     return shell_version_text();
   }
 
-  // The serial number of the CLU the panel imitates.
+  // The serial number of the CLU openClu imitates.
   std::uint32_t serial() override
   {
     return runtime().sn;
@@ -562,15 +562,23 @@ public:
   }
 
   // `force_ask`: the emulated module answers FORCE_GET_STATUS (script/modules/bus_requests.cpp).
+  // No module objects in a gatealarm image: no module answers (as for a module not on the list).
   void force_status(std::uint32_t uaddr) override
   {
-    module_force_status(uaddr);
+    if constexpr (kModuleObjects)
+    {
+      module_force_status(uaddr);
+    }
   }
 
   // `reset_tfbus`: the emulated module takes RESET (script/modules/bus_requests.cpp).
+  // No module objects in a gatealarm image: nothing to reset (as for a module not on the list).
   void reset_module(std::uint32_t uaddr) override
   {
-    module_reset(uaddr);
+    if constexpr (kModuleObjects)
+    {
+      module_reset(uaddr);
+    }
   }
 
   // `msg_debug on/off`: the frame print switch of the port 24 server.

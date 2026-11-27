@@ -1,4 +1,5 @@
 {
+ "notifyWarnings": 1,
  "device": {
   "hostname": "openclu",
   "version": "1.9.0",
@@ -9,6 +10,8 @@
   "safe_mode": false,
   "ota_pending": false
  },
+ "faults": [],
+ "faults_more": [],
  "net": {
   "mode": "sta",
   "ssid": "openclu-demo",
@@ -136,6 +139,7 @@
    "backlight_channel",
    "wifi",
    "mqtt",
+   "notify",
    "mqtt_tls",
    "onewire",
    "rs485",

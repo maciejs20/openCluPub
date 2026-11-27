@@ -11,13 +11,16 @@
 
 #include "app/app_config.h"
 #include "bsp/board.h"
+#include "plugins/plugins.h"
+#include "route_count.h"
 #include "web/routes.h"
+#include "web/wifi_setup.h"
 
 namespace web
 {
 
-void register_status(httpd_handle_t server);   // /api/status, /health/*
-constexpr std::uint8_t kStatusRoutes = 3;
+void register_status(httpd_handle_t server);   // /api/status, /health/*, /api/faults/catalog
+constexpr std::uint8_t kStatusRoutes = 4;
 void register_config(httpd_handle_t server);   // /api/config*, /api/wifi/scan (only with Wi-Fi)
 constexpr std::uint8_t kConfigRoutes = board::kFeatures.wifi ? 6 : 4;
 void register_power(httpd_handle_t server);    // /api/power
@@ -40,20 +43,53 @@ void register_screen(httpd_handle_t server);   // /api/screen, /api/screen/wake,
 constexpr std::uint8_t kScreenRoutes = 3;
 void register_tfbus(httpd_handle_t server);    // /api/tfbus (GET), /api/tfbus/reset_guard (POST) – tfbus image only
 constexpr std::uint8_t kTfbusRoutes = 2;
+void register_gate_alarm(httpd_handle_t server); // /api/gate-alarm, /forget, /hub – gatealarm image only
+constexpr std::uint8_t kGateAlarmRoutes = 3;
 
-// Routes the server registers on this board: every group (also the five login routes of the shared web/auth.h), the
-// Grenton, plugin and 1-Wire groups only with the CLU emulation (board::kFeatures.clu), the MQTT group only with it
+// Routes the server registers on this board (lib/core/core_route_count, the same conditions as register_all_routes):
+// every group (also the five login routes of the shared web/auth.h), the Grenton and plugin groups only with the CLU
+// emulation (board::kFeatures.clu), the 1-Wire group only with it and the 1-Wire plugin, the MQTT group only with it
 // and the MQTT plugin, the screen group only with the display feature, the OTA group only on a variant with OTA, the
-// TF-Bus module group only in the tfbus image (board::kFeatures.tfbus_slave), the WebSocket
-// status push only with its feature (board::kFeatures.ws_push, platform kWsPushRoutes).  The table can drift from the
+// TF-Bus module group only in the tfbus image (board::kFeatures.tfbus_slave), the GATE ALARM group only in the
+// gatealarm image (board::kFeatures.gate_alarm), the WebSocket status push only with its feature
+// (board::kFeatures.ws_push, platform kWsPushRoutes), the Wi-Fi setup wizard only with Wi-Fi (platform
+// kWifiSetupRoutes), the fault notifier only with its feature (platform kNotifyRoutes).  The table can drift from the
 // code: http_server.cpp compares it with the successful registrations (LOGE).
-constexpr bool kCluRoutes = board::kFeatures.clu;
-constexpr std::uint8_t kRouteCount =
-    kStatusRoutes + kAuthRoutes + kConfigRoutes + kPowerRoutes + kSystemRoutes + kSelftestRoutes + kCoredumpRoutes +
-    (board::kVariant.ota ? kOtaRoutes + (board::kFeatures.assets ? kOtaAssetsRoutes : 0) : 0) +
-    (kCluRoutes ? kGrentonRoutes + kPluginsRoutes + kOnewireRoutes : 0) +
-    (kCluRoutes && board::kFeatures.mqtt ? kMqttRoutes : 0) + (board::kFeatures.display ? kScreenRoutes : 0) +
-    kMemoryRoutes + (board::kFeatures.tfbus_slave ? kTfbusRoutes : 0) +
-    (board::kFeatures.ws_push ? kWsPushRoutes : 0) + kAssetsRoutes;
+constexpr route_count::Groups kRouteGroups{.status = kStatusRoutes,
+                                            .auth = kAuthRoutes,
+                                            .config = kConfigRoutes,
+                                            .power = kPowerRoutes,
+                                            .system = kSystemRoutes,
+                                            .selftest = kSelftestRoutes,
+                                            .coredump = kCoredumpRoutes,
+                                            .ota = kOtaRoutes,
+                                            .ota_assets = kOtaAssetsRoutes,
+                                            .grenton = kGrentonRoutes,
+                                            .plugins = kPluginsRoutes,
+                                            .onewire = kOnewireRoutes,
+                                            .mqtt = kMqttRoutes,
+                                            .screen = kScreenRoutes,
+                                            .memory = kMemoryRoutes,
+                                            .tfbus = kTfbusRoutes,
+                                            .gate_alarm = kGateAlarmRoutes,
+                                            .wifi_setup = kWifiSetupRoutes,
+                                            .ws_push = kWsPushRoutes,
+                                            .notify = kNotifyRoutes,
+                                            .assets = kAssetsRoutes};
+constexpr route_count::Gates kRouteGates{.ota = board::kVariant.ota,
+                                         .assets = board::kFeatures.assets,
+                                         .clu = board::kFeatures.clu,
+                                         .onewire = board::kFeatures.onewire,
+                                         .mqtt = plugins::kMqttChannels,
+                                         .display = board::kFeatures.display,
+                                         .tfbus_slave = board::kFeatures.tfbus_slave,
+                                         .gate_alarm = board::kFeatures.gate_alarm,
+                                         .wifi = board::kFeatures.wifi,
+                                         .ws_push = board::kFeatures.ws_push,
+                                         .notify = board::kFeatures.notify};
+constexpr std::uint8_t kRouteCount = static_cast<std::uint8_t>(route_count::total(kRouteGroups, kRouteGates));
+static_assert(route_count::total(kRouteGroups, kRouteGates) <= 0xFFu, "kRouteCount fits its uint8_t");
+// cfg::kHttpMaxUriHandlers reserves 4 slots for the notifier (app_config.h cannot include this header).
+static_assert(!board::kFeatures.notify || kNotifyRoutes == 4, "cfg::kHttpMaxUriHandlers counts 4 notifier routes");
 
 } // namespace web

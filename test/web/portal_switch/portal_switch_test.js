@@ -59,6 +59,6 @@ test('every portal part of index.html starts hidden (row label, value, settings 
   assert.strictEqual(tags.length, 4);
   for (const t of tags) assert.match(t, /\bhidden\b/, t);
   assert.ok(tags.some(t => t.includes('id="g-portal"')));
-  assert.ok(tags.some(t => t.includes('href="#g-portal"')));
+  assert.ok(tags.some(t => t.includes('id="stab-portal"')));
   assert.ok(tags.some(t => t.includes('id="s-portal"')));
 });

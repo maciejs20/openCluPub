@@ -169,7 +169,7 @@ void handle_tftp_stop(const FrameContext &ctx)
 
 // Stops TFTP, puts the keys back to the boot state (A-1: stored project key, else the Grenton key), cancels the
 // delayed answers, reloads the scripts, drops the datagrams queued meanwhile (the CLU reboot loses them, Z-585) and
-// answers resp_reset with the panel address by UDP to the packet source
+// answers resp_reset with openClu's address by UDP to the packet source
 // (R6; a TCP frame has the source 0.0.0.0, so that answer is lost like on the CLU); then every TCP connection is
 // closed, as the reboot of the CLU drops them (A-1, operator 2026-10-14 N5).  Grenton task, from handle_frame().
 void handle_reset(const FrameContext &ctx)

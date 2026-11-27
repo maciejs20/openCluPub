@@ -1,8 +1,8 @@
-// Runtime Lua errors of the running project in the panel log and /api/status (Z-880, src/grenton/script/, built only
+// Runtime Lua errors of the running project in openClu's log and /api/status (Z-880, src/grenton/script/, built only
 // with Lua): every loop pass takes the errors the Vm queued (event handlers and resumed coroutines), logs them through
 // the per-source limit of clu_engine_core (error_log_limit) and keeps the count and the last error for
 // grenton::copy_lua_errors().  The CLU itself writes nothing for these errors: coroutine_man_process frees a failed
-// coroutine without a line (dump:250454-250532, 0x8cbe8-0x8cc0a), so the panel log line is panel management, not a
+// coroutine without a line (dump:250454-250532, 0x8cbe8-0x8cc0a), so openClu's log line is panel management, not a
 // CLU-visible output.  Grenton task only, except copy_lua_errors() (any task, under status_mu).
 
 #include "grenton/script/script.h"

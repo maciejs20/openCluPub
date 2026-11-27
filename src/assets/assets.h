@@ -13,7 +13,7 @@
 // free of it and compiles on a board without the assets feature (rule G4 of docs/architektura.md).
 //
 // Upload over the web (POST /api/ota/assets, 0.3.26, assets_update.h): the httpd task rewrites the partition while
-// the panel runs.  Every reader of the mapped data is admitted through a reader gate (ReadGuard; read_copy() and
+// openClu runs.  Every reader of the mapped data is admitted through a reader gate (ReadGuard; read_copy() and
 // entry_size() take it themselves): before the first erase the upload clears the hi-res fonts (the OLED falls back
 // to the low-res font), closes the gate, waits until no reader is inside and unmaps the partition; only after the
 // written image passed the same check as at start is it mapped again, the gate opened and generation() advanced,
@@ -80,5 +80,17 @@ std::uint32_t generation();
 // (logged) when the entry is not usable, the size differs, the read fails or the CRC does not match.  Any task
 // (blocks while another task writes flash; takes the reader gate, false during an upload).
 bool read_copy(const char *name, std::uint8_t *dest, std::size_t size);
+
+// State of the start check as the fault model reads it (diag/faults, display.assetsMissing), without the
+// asset_image types: accepted, not checked yet, an upload in progress (none of them is a fault).
+struct FaultView
+{
+  bool ok = false;
+  bool unchecked = true;
+  bool updating = false;
+};
+
+// The fault view of one status() copy.  Any task.
+FaultView fault_view();
 
 } // namespace assets

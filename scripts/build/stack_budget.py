@@ -905,7 +905,16 @@ if __name__ == "__main__":
     sys.setrecursionlimit(1000000)
     threading.stack_size(512 * 1024 * 1024)
     result = []
-    t = threading.Thread(target=lambda: result.append(main()))
+
+    def run_main():
+        """main() in the big-stack thread; a SystemExit (usage error exit 2, a stop message) is kept for the main
+        thread, because a thread drops it silently."""
+        try:
+            result.append(main())
+        except SystemExit as exc:
+            result.append(exc.code)
+
+    t = threading.Thread(target=run_main)
     t.start()
     t.join()
     sys.exit(result[0] if result else 1)

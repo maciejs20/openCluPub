@@ -1,6 +1,6 @@
 // Identity and keys of the emulated CLU: serial number from the MAC or settings, the factory and
 // project keys (rebuilt when the Secret Key changes), the settings listener and the comparison of
-// the panel address with the address Object Manager gave or om.lua names (D-06).
+// openClu's address with the address Object Manager gave or om.lua names (D-06).
 // Everything except the settings listener callback runs in the grenton task.
 
 #include "grenton/internal/runtime.h"
@@ -12,6 +12,7 @@
 
 #include "app/app_config.h"
 #include "bsp/board.h"
+#include "clu_version.h"
 #include "core/config_store.h"
 #include "core/log.h"
 #include "core/supervisor.h"
@@ -42,16 +43,6 @@ bool fill_random(void *, std::span<std::uint8_t> dest)
   return dest.size() > 0;
 }
 #endif
-
-// Serial number derived from the last four MAC bytes, with the top bit cleared (the CLU serial is
-// a positive 31-bit number) and 0 replaced by 1.  Used when the settings give no serial number.
-std::uint32_t sn_from_mac(const std::uint8_t mac[6])
-{
-  std::uint32_t sn = (static_cast<std::uint32_t>(mac[2]) << 24) | (static_cast<std::uint32_t>(mac[3]) << 16) |
-                     (static_cast<std::uint32_t>(mac[4]) << 8) | mac[5];
-  sn &= 0x7fffffffu;
-  return sn == 0 ? 1u : sn;
-}
 
 // Secret Key derived from the STA MAC, the factory constants and the random device seed of NVS
 // (settings::derive_grenton_pass): stable across restarts while the stored settings are unreadable, and not
@@ -142,43 +133,64 @@ void on_config(std::uint32_t changed)
 
 } // namespace
 
-// The GATE text in GATE mode, else the CLU text of app_config.h.
-const char *firmware_text()
+namespace
 {
-  if constexpr (kGateAvailable)
+
+// The firmware text of the running GATE identity into `text`: the GATE ALARM text in a gatealarm image, the GATE
+// MODBUS text in GATE MODBUS mode; false (text untouched) in CLU mode.
+bool gate_text(const char *&text)
+{
+  if constexpr (kGateAlarm)
+  {
+    text = gate_alarm_firmware_text();
+    return true;
+  }
+  else if constexpr (kGateAvailable)
   {
     if (gate_mode())
     {
-      return gate_firmware_text();
+      text = gate_firmware_text();
+      return true;
     }
   }
-  return cfg::kGrentonFwVer;
+  return false;
+}
+
+} // namespace
+
+// The GATE text in GATE mode, else the CLU text of clu_version.h.
+const char *firmware_text()
+{
+  const char *text = grenton::clu_version::kFirmware;
+  gate_text(text);
+  return text;
 }
 
 // The GATE text in GATE mode, else the CLU JSON form (createJsonBody, without leading zeros).
 const char *json_firmware_text()
 {
-  if constexpr (kGateAvailable)
-  {
-    if (gate_mode())
-    {
-      return gate_firmware_text();
-    }
-  }
-  return cfg::kGrentonJsonFwVer;
+  const char *text = grenton::clu_version::kJsonFirmware;
+  gate_text(text);
+  return text;
 }
 
 // The GATE text in GATE mode, else the CLU shell version.
 const char *shell_version_text()
 {
-  if constexpr (kGateAvailable)
+  const char *text = grenton::clu_version::kShell;
+  gate_text(text);
+  return text;
+}
+
+// kGateAlarmType in a gatealarm image, kGateModbusType in GATE MODBUS mode, else kCluType (config.txt and the
+// discovery answers).
+proto::TypeIdentity gate_type()
+{
+  if constexpr (kGateAlarm)
   {
-    if (gate_mode())
-    {
-      return gate_firmware_text();
-    }
+    return proto::kGateAlarmType;
   }
-  return cfg::kGrentonShellVersion;
+  return gate_mode() ? proto::kGateModbusType : proto::kCluType;
 }
 
 // Registers the settings listener.  Called once from grenton::start().
@@ -230,7 +242,7 @@ void note_ip_from_net()
   check_clu_ip();
 }
 
-// Compares the address from OBJECT:new(0, ip, ...) with the panel address and logs only a change
+// Compares the address from OBJECT:new(0, ip, ...) with openClu's address and logs only a change
 // of the comparison result (D-06).  Called from the grenton task.
 void check_clu_ip()
 {
@@ -256,6 +268,11 @@ namespace
 // settings.  Grenton task.
 void check_identity_restart(const settings::Settings &cfg)
 {
+  if constexpr (kGateAlarm)
+  {
+    // The gatealarm image has no identity setting (FieldSet::identity off): its identity never changes.
+    return;
+  }
   const bool gate_saved = kGateAvailable && settings::identity_is_gate(cfg);
   if (gate_saved != gate_mode())
   {
@@ -296,7 +313,7 @@ void apply_config()
   }
   std::snprintf(rt.pass, sizeof rt.pass, "%s", cfg.grenton_pass);
   rt.enabled = factory_ready() && proto::secret_valid(rt.pass);
-  rt.sn = cfg.grenton_sn != 0 ? cfg.grenton_sn : sn_from_mac(rt.mac);
+  rt.sn = cfg.grenton_sn != 0 ? cfg.grenton_sn : grenton::devices::sn_from_mac(rt.mac);
   if (pass_changed || rt.keys == nullptr)
   {
     rt.pending.armed = false;

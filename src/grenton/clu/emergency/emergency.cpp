@@ -1,4 +1,4 @@
-// CLU emergency mode side effects on the panel (Z-106, F-74): the default a:\EMERGNCY.LUA written when
+// CLU emergency mode side effects on openClu (Z-106, F-74): the default a:\EMERGNCY.LUA written when
 // it is missing, the Lua error history a:\ERROR_LUA.TXT (appended per load error, removed after a
 // normal start, read once when emergency mode starts) and the telnet line of logging_emergency_task
 // every 2 s.  Decisions are in lib/clu/clu_emergency; this file does the file and log calls.
@@ -115,7 +115,7 @@ void remove_lua_error_history()
 // Called after every script load: in emergency mode reads the history once and arms the 2 s telnet
 // line (logging_emergency_task); after a normal start removes a:\ERROR_LUA.TXT and stops the line, as
 // Init_Task does 1 s after its Lua start when the CLU is not in emergency mode (dump 0xdd67e-0xdd698, F-99).
-// The panel loads the scripts again where the CLU restarts, so every load counts as a start.
+// openClu loads the scripts again where the CLU restarts, so every load counts as a start.
 void note_emergency_state(std::uint32_t now)
 {
   Runtime &rt = runtime();

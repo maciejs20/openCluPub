@@ -1,7 +1,7 @@
 #pragma once
 
 // Pure decisions of the Grenton UDP frame handler (port 1234): whether an opened datagram is handled
-// at all, which handler a frame kind goes to, which reply text is built and when the panel stays
+// at all, which handler a frame kind goes to, which reply text is built and when openClu stays
 // silent. Firmware (src/grenton/proto/udp/) reads its state, calls these functions and performs the
 // socket, crypto, Lua and settings calls itself. No hardware, no logging; any thread, no shared state.
 
@@ -72,19 +72,19 @@ enum class FrameHandler : std::uint8_t
   Count,
 };
 
-// Returns the handler of a frame kind (None for kinds the panel does not answer).
+// Returns the handler of a frame kind (None for kinds openClu does not answer).
 FrameHandler handler_for(FrameType type);
 
 // Returns the short English name of a frame kind for the log ("other" for unnamed kinds).
 const char *frame_label(FrameType type);
 
-// true: `dest` is the panel's own current address (both host order): like UDPs_SendReq / UDPs_SendResp
+// true: `dest` is openClu's own current address (both host order): like UDPs_SendReq / UDPs_SendResp
 // (5.15.24 N:145179, N:145252) a req: or resp: frame to it is not sent and nothing executes it (useful-source.c:11539).
 bool own_address(std::uint32_t dest, std::uint32_t own);
 
 // Address the set_clu_ip handler reports when OM's address is not applied: the station address when
-// connected, else the AP address when active, else the panel address unless it is empty or
-// "0.0.0.0"; nullptr when none. An empty station/AP address falls back to the panel address too.
+// connected, else the AP address when active, else openClu's address unless it is empty or
+// "0.0.0.0"; nullptr when none. An empty station/AP address falls back to openClu's address too.
 const char *set_clu_ip_current_ip(bool uplink_up, const char *sta_ip, bool ap_active, const char *ap_ip,
                                   const char *panel_ip);
 

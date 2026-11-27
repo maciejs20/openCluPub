@@ -1,0 +1,12 @@
+{
+  "name": "clu_bewave_map",
+  "version": "0.1.0",
+  "description": "GATE ALARM discovery logic for the beWave hub over MQTT: topic classification and command topics, field-filtered payload parsing with the raw sn text, Satel value mapping with the unknown-value latch, the beWave object to Nr table (devices, profiles, scenes, snapshot and missing state) and its persisted JSON format v1, the hub connection State and LastError machine, command checks and payloads, the coalescing rate-limited command queue and the Mapper tying them together. C++ std and ArduinoJson only, no hardware. Thread safety: no module state; each Table, Link, Queue and Mapper is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  },
+  "dependencies": {
+    "core_text": "*"
+  }
+}

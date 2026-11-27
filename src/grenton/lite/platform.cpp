@@ -117,7 +117,7 @@ bool send_remote(void *, std::uint32_t ip, std::uint32_t session, const char *bo
   return send_remote_call(ip, session, body, lite().engine.qos());
 }
 
-// Firmware text, uptime, the panel clock, the CLU settings, the telnet levels and the emergency flag.
+// Firmware text, uptime, openClu's clock, the CLU settings, the telnet levels and the emergency flag.
 void status_input(void *, runtime::clu_object::StatusInput &in)
 {
   const LiteState &l = lite();
@@ -133,7 +133,7 @@ void status_input(void *, runtime::clu_object::StatusInput &in)
   in.emergency = internal::runtime().emergency_mode;
 }
 
-// Unix time of the panel (0 while not synchronised) and its uptime.
+// Unix time of openClu (0 while not synchronised) and its uptime.
 bool clock(void *, std::int64_t &epoch, std::uint32_t &uptime_s)
 {
   epoch = panel_epoch();
@@ -182,7 +182,7 @@ void console(void *, const char *text)
   LOGD("clu", "%s", text);
 }
 
-// SetDateTime: the wall-clock read in the panel zone (clu_model local_wall_to_utc) set as the system time.
+// SetDateTime: the wall-clock read in openClu's zone (clu_model local_wall_to_utc) set as the system time.
 bool set_wall_time(void *, double wall)
 {
   std::int64_t utc = 0;
@@ -202,7 +202,7 @@ bool set_wall_time(void *, double wall)
   return true;
 }
 
-// NTPServer / TimeZone into the panel settings (clu/clu_host.cpp).
+// NTPServer / TimeZone into openClu's settings (clu/clu_host.cpp).
 bool store_time(void *, const char *ntp_server, std::int64_t time_zone)
 {
   return store_time_config(ntp_server, time_zone);

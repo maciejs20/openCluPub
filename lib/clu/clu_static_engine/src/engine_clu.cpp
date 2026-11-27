@@ -1,5 +1,5 @@
 // The CLU object (class 0) of the static engine (static_engine.h): reads through the shared core (model and status
-// features, clu_status.h), the panel's settings and log through the platform, the setters and methods of
+// features, clu_status.h), openClu's settings and log through the platform, the setters and methods of
 // lLocalCluClass with their argument checks, and its 100 ms timer (clu_timer.h).  The same rules as the Lua CLU object
 // (clu_objects clu.cpp), which uses the same core.
 
@@ -76,7 +76,7 @@ bool Engine::get_clu(int slot, std::uint8_t feature, ss::Value &out)
   return true;
 }
 
-// The setters of the panel features: telnet levels 0..4 (checkinteger), NTPServer (checkstring; 100 characters or
+// The setters of openClu features: telnet levels 0..4 (checkinteger), NTPServer (checkstring; 100 characters or
 // more change nothing and give no value, which a req: answers as nil), TimeZone (checkinteger, a zone outside
 // timezone_lut changes nothing).  `handled` false for any other feature; the result is false for a Lua error.
 bool Engine::set_clu_panel(std::uint8_t feature, const ss::Value &value, bool &handled)
@@ -153,7 +153,7 @@ bool Engine::model_arg_of(std::uint8_t feature, const ss::Value &value, grenton:
   }
 }
 
-// lLocalCluClass setters: the panel features, the model features (reply nil or the number 1, the ZWaveRouting and
+// lLocalCluClass setters: openClu features, the model features (reply nil or the number 1, the ZWaveRouting and
 // QoS cells), any other writable cell.
 bool Engine::set_clu(int slot, std::uint8_t feature, const ss::Value &value, ss::Value &out)
 {

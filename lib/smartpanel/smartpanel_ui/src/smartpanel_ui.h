@@ -20,6 +20,7 @@
 #include "smartpanel_panel.h"
 #include "smartpanel_snap.h"
 #include "oled_renderer.h"
+#include "ms_clock.h"
 
 namespace smartpanel_ui
 {
@@ -188,7 +189,6 @@ private:
   std::uint32_t seen_seq_ = 0;
   FeedbackWindow window_;
 };
-
 
 // Classification of a touch gesture or button press on the screen.
 // WakeDisplay is removed: touches on the SmartPanel view are never wake-only
@@ -415,7 +415,7 @@ inline bool no_clu_blink_on(std::uint32_t now_ms)
 inline bool freedraw_no_clu_screen(bool no_clu, bool window_open, std::uint32_t window_end_ms,
                                    std::uint32_t now_ms)
 {
-  return no_clu && window_open && static_cast<std::int32_t>(now_ms - window_end_ms) >= 0;
+  return no_clu && window_open && ms_clock::reached(now_ms, window_end_ms);
 }
 
 // Resolves the 24-bit RGB LED color for a button based on its snapshot state, active page binding,

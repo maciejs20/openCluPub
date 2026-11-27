@@ -13,10 +13,9 @@ var holdPolling = false;    // OTA or a restart wait runs its own polling loop
 var sleepingSince = null;   // inferred state: this page put the panel to sleep
 var attentionKey = '';
 var movedHint = null;       // {ip, host} after a network restart the panel did not come back from (settings.js)
-var ethDownSince = 0;       // when this page first saw the Ethernet uplink without a link (ms), 0 = link up
 // Polish names of the links of /api/status net.links.
 // Line of the service mode (state block and attention list).
-var SERVICE_TEXT = 'openClu czeka na konfigurację sieci. emulacja CLU, wtyczki i MQTT nie działają, ' +
+var SERVICE_TEXT = 'openClu czeka na konfigurację sieci. Emulacja CLU, wtyczki i MQTT nie działają, ' +
   'dopóki nie zapiszesz ustawień.';
 var LINK_NAMES = { eth: 'Ethernet', wifi_sta: 'Wi-Fi (klient)', wifi_ap: 'Punkt dostępowy' };
 
@@ -48,9 +47,16 @@ function ethLinkState(l, net) {
   return [net.uplink === 'eth' ? 'err' : 'off', `brak kabla albo brak sygnału${flaps}`];
 }
 
+// Signal strength `rssi` (dBm, a negative integer) as page text: the minus sign „−” and a non-breaking space
+// before the unit, e.g. „−50 dBm”.  Used by every line that shows a Wi-Fi signal (status, header pill, network
+// list).
+function fmtDbm(rssi) {
+  return `${String(rssi).replace('-', '\u2212')}\u00a0dBm`;
+}
+
 // LED level and text of the Wi-Fi station link `l` (see linkState).
 function staLinkState(l, net) {
-  const dbm = `${l.rssi}\u00a0dBm`.replace('-', '\u2212');
+  const dbm = fmtDbm(l.rssi);
   const ssid = (l.state === 'up' ? net.ssid : configLoaded && configLoaded.wifi_ssid) || net.ssid || '';
   if (l.state === 'up') return ['', `${ssid} · ${dbm} · ${l.ip}`];
   if (l.state === 'connecting' || l.state === 'no_ip') return ['warn', `łączenie z ${ssid}…`];
@@ -102,8 +108,6 @@ function connLine(c) {
 // Draws the connection line of the header and the screen preview state (also every second, for the
 // "no answer for ..." counter; no requests).
 function renderDevice() {
-  const st = screenState();
-  $('.mark').classList.toggle('lit', st === 'active');
   const conn = $('#conn');
   const setup = typeof authMode !== 'undefined' && authMode === 'setup';
   const fails = setup ? 0 : statusFails;
@@ -141,7 +145,7 @@ function netPill(net) {
   }
   if (net.mode === 'sta') {
     const bars = net.rssi === undefined ? 4 : signalBars(net.rssi);
-    return [bars <= 1 ? 'warn' : 'ok', net.rssi === undefined ? 'Wi-Fi' : `Wi-Fi ${net.rssi} dBm`];
+    return [bars <= 1 ? 'warn' : 'ok', net.rssi === undefined ? 'Wi-Fi' : `Wi-Fi ${fmtDbm(net.rssi)}`];
   }
   if (net.mode === 'ap') return ['warn', 'Punkt dostępowy'];
   return ['warn', 'Wi-Fi: ' + (NET_MODES[net.mode] || net.mode || '–')];
@@ -158,8 +162,8 @@ function grentonPill(g) {
   if (g.lua_emergency) return ['err', name + ': tryb awaryjny'];
   if (!g.project_key_set) return ['warn', 'OM: brak klucza'];
   if (!g.lua_loaded) return ['err', staticEngine(g) ? 'Projekt nie wczytany' : 'Lua nie wczytana'];
-  if (g.lua && g.lua.indexOf('zaślepki') === 0) return ['warn', name + ': zaślepki'];
-  if (missingModules(g.lua) > 0) return ['warn', name + ': moduły spoza listy'];
+  if (g.lua_stubs > 0) return ['warn', name + ': zaślepki'];
+  if (g.lua_missing_modules > 0) return ['warn', name + ': moduły spoza listy'];
   return ['ok', staticEngine(g) ? 'Projekt wczytany' : 'Lua wczytana'];
 }
 
@@ -174,27 +178,6 @@ function renderPills(s) {
   // The MQTT pill only in an image with the MQTT page script (mqtt.js, feature "mqtt").
   if (typeof renderMqttPill === 'function') renderMqttPill(s.mqtt);
   else setPill('pill-mqtt', 'off', '');
-}
-
-// Number of module objects off the panel's module list from the Lua load text ("moduły spoza listy N", or
-// "zaślepki K, spoza listy N" together with stubs),
-// 0 when the text does not name any.
-function missingModules(lua) {
-  const m = /spoza listy (\d+)/.exec(lua || '');
-  return m ? Number(m[1]) : 0;
-}
-
-// Polish text of the sleep inhibit mask.
-function inhibitText(mask) {
-  const named = INHIBIT_NAMES.filter(([bit]) => mask & bit).map(([, n]) => n);
-  const unknownBits = [];
-  for (const [bit] of INHIBIT_NAMES) {
-    mask &= ~bit;
-  }
-  if (mask !== 0) {
-    unknownBits.push(String(mask));
-  }
-  return [...named, ...unknownBits].join(', ');
 }
 
 // Polish count of faults and warnings ("2 usterki i 5 ostrzeżeń"); empty when both are 0.
@@ -253,7 +236,6 @@ function heroPowerLine(st, s) {
   if (st === 'screen_off' && pw.cpu_mhz) {
     line.push(clockText(pw.cpu_mhz, (s.display || {}).pclk_hz, !!(s.net || {}).power_save, pw.cpu_mode));
   }
-  if (pw.inhibit) line.push(`Usypianie wstrzymane: ${inhibitText(pw.inhibit)}.`);
   return line;
 }
 
@@ -316,9 +298,9 @@ function wakeText(s, timer) {
 
 // Opens the settings tab at group `groupId` and focuses field `focusName`.
 function gotoSettings(groupId, focusName) {
-  selectTab('settings');
-  const g = document.getElementById(groupId);
-  if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const tab = settingsTabId(groupId);
+  if (activeTab === 'settings') showSettingsTab(tab);
+  else selectTab('settings/' + tab);
   if (focusName) {
     setTimeout(() => { const el = fieldByName(focusName); if (el) el.focus({ preventScroll: true }); }, 300);
   }
@@ -334,16 +316,9 @@ function isGate(s) {
   return !!(s && s.clu && s.clu.identity === 'gate-modbus');
 }
 
-// GATE identity whose first RS485 bus is missing or failed to start (the panel keeps it enabled, Z-551): the GATE
-// ModbusRTU objects have no line to use.
-function gateIssues(s) {
-  if (!isGate(s)) return [];
-  const bus = (s.rs485 || [])[0];
-  if (bus && bus.state !== 'driver_error' && bus.state !== 'pin_conflict') return [];
-  return [{ level: 'err', title: 'Bramka Modbus bez magistrali RS485',
-    text: bus ? 'Magistrala RS485 rs485-1 nie wystartowała – sprawdź jej piny.'
-      : 'Płytka nie ma magistrali RS485 rs485-1 – dodaj ją na zakładce Płytka.',
-    action: { label: 'Płytka', run: () => selectTab('board') } }];
+// True when the panel runs as CLU_GATE_ALARM (the gatealarm image): no TF-Bus modules, no Modbus.
+function isGateAlarm(s) {
+  return !!(s && s.clu && s.clu.identity === 'gate-alarm');
 }
 
 // Cause of an unmounted storage (api device.storage_fault, firmware fs_recovery::fault_name(), Z-870).
@@ -409,151 +384,275 @@ function safeModeText(sm) {
     'albo po 10 min stabilnej pracy uruchom openClu ponownie. Sprawdź dziennik i zrzut pamięci.';
 }
 
-// Hardware items of the attention list: safe mode, a failed screen and the broken hardware parts (without a screen
-// the display, touch and ui are not faults; a failed screen has its own item).
-function panelHardwareIssues(s) {
-  const dev = s.device || {};
-  const hw = s.hw || {};
-  const disp = displayState(s);
-  const out = [];
-  const sm = dev.safe_mode || {};
-  if (sm.active) {
-    out.push({ level: 'err', title: sm.level === 'rescue' ? 'Tryb ratunkowy' : 'Tryb awaryjny', text: safeModeText(sm),
-      action: { label: 'Otwórz serwis', run: () => selectTab('system') } });
+// Fault catalogue of the firmware (GET /api/faults/catalog, 1.21.0): code -> {code, text, severity, source,
+// selectable}; null until loaded once.  The item title of a fault is its catalogue text (op. 2026-11-25 D15).
+var faultCatalog = null;
+// Attention list area of the items of a fault code area (fault model part 2): device areas under "panel", the CLU
+// emulation and its GATE identities under "clu", the TF-Bus module under "tfbus", the plugins under "plugins".
+var FAULT_PAGE_AREA = { sys: 'panel', storage: 'panel', net: 'panel', portal: 'panel', display: 'panel',
+  board: 'panel', clu: 'clu', gate: 'clu', tfbus: 'tfbus', plugin: 'plugins', mqtt: 'plugins', onewire: 'plugins',
+  rs485: 'plugins', modbus: 'plugins' };
+// Item level of a catalogue severity.
+var FAULT_LEVEL = { critical: 'err', error: 'err', warning: 'warn' };
+
+// Loads the fault catalogue once; a failed load is tried again at the next status poll.
+async function loadFaultCatalog() {
+  if (faultCatalog) return;
+  try {
+    const r = await api('/api/faults/catalog');
+    const map = {};
+    for (const e of (r && r.catalog) || []) map[e.code] = e;
+    faultCatalog = map;
+  } catch {
+    faultCatalog = null;
   }
-  const skip = disp === 'none' ? ['display', 'touch', 'ui'] : (disp === 'failed' ? ['display', 'ui'] : []);
-  if (disp === 'failed' && !(sm.disabled || []).includes('ui')) {
-    out.push({ level: 'err', title: 'Ekran nie działa',
-      text: 'Sterownik ekranu albo zadanie interfejsu nie wystartowało. ' +
-        'openClu działa bez ekranu – autotest poda szczegóły.',
-      action: { label: 'Autotest', run: () => { selectTab('system'); runSelftest(); } } });
-  }
-  const broken = [['display', 'wyświetlacz'], ['touch', 'dotyk'], ['i2c', 'magistrala I²C'],
-    ['expander', 'ekspander'], ['rtc', 'zegar RTC'], ['ui', 'interfejs']]
-    .filter(([k]) => hw[k] === false && !skip.includes(k)).map(([, n]) => n);
-  if (broken.length) {
-    out.push({ level: 'err', title: 'Usterka sprzętu',
-      text: `Nie działa: ${broken.join(', ')}. Uruchom autotest, aby poznać szczegóły.`,
-      action: { label: 'Autotest', run: () => { selectTab('system'); runSelftest(); } } });
-  }
-  // LVGL pool of the screen without room (hw.ui_memory_low): a new screen view may fail to build.
-  if (hw.ui_memory_low === true && !skip.includes('ui')) {
-    out.push({ level: 'warn', title: 'Brak pamięci na ekran',
-      text: 'Pula pamięci interfejsu ekranu jest pełna albo nie udało się jej powiększyć. ' +
-        'Kolejny widok ekranu może się nie zbudować; openClu ponawia próbę co 10 s.' });
-  }
-  // A working board RTC without a valid time is a warning, not a fault (operator 2026-10-23): it clears after the
-  // next SNTP sync or SetDateTime.
-  if (hw.rtc === true && hw.rtc_time_valid === false) {
-    out.push({ level: 'warn', title: 'Zegar RTC bez ważnego czasu',
-      text: 'Układ działa, ale nie ma ważnego czasu (pierwsze uruchomienie, brak baterii albo czas odrzucony). ' +
-        'Czeka na synchronizację NTP lub SetDateTime.' });
+}
+
+// Action that opens the service tab.
+function serviceAction() {
+  return { label: 'Otwórz serwis', run: () => selectTab('system') };
+}
+
+// Action that opens the service tab and runs the self-test.
+function selftestAction() {
+  return { label: 'Autotest', run: () => { selectTab('system'); runSelftest(); } };
+}
+
+// The explanation text and the action of every fault code: code -> (fault, status) -> {text, action}.
+// The title comes from the catalogue; this table only says what happened in detail and what to do.
+var FAULT_DETAIL = {
+  'sys.safeMode': (f, s) => ({ text: safeModeText((s.device || {}).safe_mode || {}), action: serviceAction() }),
+  'sys.rescueMode': (f, s) => ({ text: safeModeText((s.device || {}).safe_mode || {}), action: serviceAction() }),
+  'sys.settingsUnreadable': () => ({
+    text: 'openClu działa na ustawieniach domyślnych, a Secret Key jest wyliczony z adresu MAC. Zapisz ustawienia, '
+      + 'żeby je zachować – zapis zastąpi nieczytelne ustawienia.',
+    action: { label: 'Ustawienia', run: () => gotoSettings('g-grenton', 'clu_pass') } }),
+  'sys.settingsErased': () => ({
+    text: 'Pamięć ustawień (NVS) została wyczyszczona, pliki zostały zachowane. openClu działa na ustawieniach '
+      + 'domyślnych z nowym Secret Key – ustaw sieć, hasło i dodaj CLU w Object Managerze ponownie.',
+    action: { label: 'Ustawienia', run: () => gotoSettings() } }),
+  'sys.nvsLow': () => ({ text: 'Zapis ustawień może się nie udać. Sprawdź stronę „Pamięć”.' }),
+  'sys.settingsFieldsReset': (f, s) => ({
+    text: 'Nieprawidłowe pola: ' + ((s.config || {}).fields_reset || []).join(', ') + '. Pozostałe ustawienia '
+      + 'zostały zachowane. Sprawdź te pola i zapisz ustawienia.',
+    action: { label: 'Ustawienia', run: () => gotoSettings() } }),
+  'sys.crashRestart': (f, s) => ({ text: resetName((s.device || {}).reset_reason) +
+    ((s.diag || {}).crash_streak > 1 ? ` – ${s.diag.crash_streak} awarii z rzędu.` : '.') }),
+  'sys.coredump': () => ({ text: 'Przyda się do analizy przyczyny. Pobierz go, potem usuń.',
+    action: serviceAction() }),
+  'sys.heapLow': (f, s) => ({ text: heapLowText(s.memory || {}) + 'openClu może działać niestabilnie. '
+    + 'Zachowaj dziennik i zgłoś problem.' }),
+  'sys.stackLow': (f, s) => {
+    const t = (s.tasks || []).find(x => x.name === f.source);
+    return { text: `Zadanie ${f.source}` + (t ? ` ma ${fmtBytes(t.stack_free)} wolnego stosu` : '')
+      + ` (próg ${fmtBytes((s.memory || {}).stack_limit || 0)}). Zadanie może się zawiesić – `
+      + 'zachowaj dziennik i zgłoś problem.' };
+  },
+  'sys.webReplyNoMemory': (f, s) => ({ text: `${(s.web || {}).json_overflow || 0} od startu. openClu odpowiedział `
+    + 'błędem zamiast niepełnych danych; sprawdź pamięć.' }),
+  'sys.webRequestNoMemory': (f, s) => ({ text: `${(s.web || {}).json_nomem || 0} od startu. openClu nie zmieścił `
+    + 'przesłanych danych w pamięci; sprawdź pamięć i spróbuj ponownie.' }),
+  'sys.loginLocked': (f, s) => ({ text: `${(s.web || {}).auth_failed || 0} błędnych prób logowania od startu, `
+    + `${(s.web || {}).auth_locked || 0} zablokowane logowania po 5 błędach.` }),
+  'sys.logRawIdf': (f, s) => ({ text: `${(s.diag || {}).log_idf_raw || 0} komunikatów ESP-IDF zapisano jako surowy `
+    + 'wzorzec – zadanie miało za mało wolnego stosu. Zachowaj dziennik i zgłoś problem.' }),
+  'sys.noAdminPassword': () => ({ text: 'Zmiany ustawień nie są chronione. Ustaw hasło administratora.' }),
+  'sys.settingsNoMemory': () => ({ text: 'openClu nie dostał pamięci na model ustawień i działa na ustawieniach '
+    + 'domyślnych. Zachowaj dziennik i uruchom openClu ponownie.' }),
+  'sys.listenerMissing': (f) => ({ text: `Moduł ${f.source} nie przyjmuje zmian ustawień w czasie pracy – `
+    + 'zmiana zadziała po restarcie openClu.', action: serviceAction() }),
+  'sys.timeInvalid': () => ({ text: 'Ani zegar RTC, ani serwer czasu nie dały ważnego czasu. Sprawdź serwer czasu '
+    + 'w projekcie Object Managera (cecha NTPServer CLU) i dostęp openClu do internetu.' }),
+  'storage.unmounted': (f) => ({ text: 'Partycja plików nie zamontowała się: brak skryptów CLU, plików wtyczek '
+    + 'i wartości Storage; zostają tylko pliki generowane. '
+    + (STORAGE_FAULT_TEXT[f.source] || STORAGE_FAULT_TEXT.other) }),
+  'storage.fdExhausted': (f, s) => ({ text: `Od startu ${(s.device || {}).fs_fd_exhausted || 0} razy nie dało się `
+    + 'otworzyć istniejącego pliku, bo wszystkie deskryptory plików były zajęte (nieudanych otwarć łącznie: '
+    + ((s.device || {}).fs_open_failures || 0) + '). Tabela deskryptorów jest w dzienniku. '
+    + 'Uruchom openClu ponownie.' }),
+  'net.noSocket': (f, s) => {
+    const sk = (s.net || {}).sockets || {};
+    return { text: `Usługa nie dostała gniazda: ${SOCKET_SERVICE_NAMES[f.source] || f.source}.`
+      + (sk.max ? ` W użyciu ${sk.used} z ${sk.max} gniazd.` : '') };
+  },
+  'net.ethNoPhy': () => ({ text: 'Sterownik Ethernet nie uruchomił się: układ PHY nie odpowiada. '
+    + 'openClu działa bez sieci przewodowej.' }),
+  'net.ethUnstable': () => ({ text: 'Łącze Ethernet zanika z błędami sygnału. Tak dzieje się po wgraniu programu '
+    + 'przez USB albo po naciśnięciu przycisku RST; pomaga tylko odłączenie zasilania płyty na kilka sekund.' }),
+  'net.ethNoLink': () => ({ text: 'Łącze Ethernet nie ma sygnału. Sprawdź kabel i przełącznik.' }),
+  'net.ethNoIp': () => ({ text: 'Kabel podłączony, serwer DHCP nie odpowiada.',
+    action: { label: 'Ustawienia', run: () => gotoSettings('g-wifi', 'ip_mode') } }),
+  'portal.rejected': (f, s) => ({ text: `Odpowiedź ${portalCause(s.portalHttp)}: sprawdź token i sieci dozwolone `
+    + 'w portalu. Następna próba za 5 min.', action: portalAction() }),
+  'portal.error': (f, s) => ({ text: `${portalCause(s.portalHttp) || 'Błąd'}. openClu ponawia próby coraz rzadziej `
+    + '(do 5 min).', action: portalAction() }),
+  'portal.badSlug': () => ({ text: 'Portal przyjmuje tylko małe litery, cyfry i „-” (do 31 znaków), na początku '
+    + 'litera lub cyfra.', action: { label: 'Nazwa openClu', run: () => gotoSettings('g-wifi', 'hostname') } }),
+  'portal.badAddress': () => ({ text: 'Portal przyjmuje tylko adresy 10.x, 172.16–31.x i 192.168.x – openClu się '
+    + 'nie rejestruje.' }),
+  'display.dead': () => ({ text: 'Sterownik ekranu albo zadanie interfejsu nie wystartowało. openClu działa bez '
+    + 'ekranu – autotest poda szczegóły.', action: selftestAction() }),
+  'display.touchDead': () => ({ text: 'Dotyk nie odpowiada. Uruchom autotest, aby poznać szczegóły.',
+    action: selftestAction() }),
+  'display.uiDead': () => ({ text: 'Zadanie interfejsu ekranu nie działa. Uruchom autotest, aby poznać szczegóły.',
+    action: selftestAction() }),
+  'display.uiMemoryLow': () => ({ text: 'Pula pamięci interfejsu ekranu jest pełna albo nie udało się jej '
+    + 'powiększyć. Kolejny widok ekranu może się nie zbudować; openClu ponawia próbę co 10 s.' }),
+  'display.switchLate': (f, s) => {
+    const ds = s.display || {};
+    const ms = String(Math.round((ds.render_us_max || 0) / 100) / 10).replace('.', ',');
+    return { text: `${ds.switch_late || 0} od startu. Najdłuższe rysowanie klatki ${ms} ms, `
+      + `największy obszar ${ds.area_px_max || 0} px, pełnych klatek ${ds.full_frames || 0}.` };
+  },
+  'display.assetsMissing': (f, s) => ({ text: assetsText(s.assets || {}) }),
+  'display.skinBgFailed': (f, s) => {
+    const b = s.skin_bg || {};
+    return { text: 'Skórka ' + f.source + ': ' + (SKIN_BG_ERROR_TEXT[b.error] || b.error || '–') + ' (prób: '
+      + (b.attempts || 0) + '). Ekran SmartPanela ma czarne tło. Wybierz skórkę ponownie na stronie „Ekran”; '
+      + 'jeśli błąd wraca, wgraj bin/assets.bin przez USB.' };
+  },
+  'display.spNoMemory': () => ({ text: 'Ekran SmartPanela nie dostał pamięci; pokazuje widok serwisowy. '
+    + 'Uruchom openClu ponownie.' }),
+  'board.imageMismatch': (f, s) => ({ text: boardCheckText(f, s), action: boardAction() }),
+  'board.flashLarger': (f, s) => ({ text: boardCheckText(f, s), action: boardAction() }),
+  'board.limitNearFull': (f, s) => ({ text: limitNearFullText(f.source, s.board), action: boardAction() }),
+  'board.i2cDead': () => ({ text: 'Magistrala I²C nie odpowiada. Uruchom autotest, aby poznać szczegóły.',
+    action: selftestAction() }),
+  'board.expanderDead': () => ({ text: 'Ekspander nie odpowiada. Uruchom autotest, aby poznać szczegóły.',
+    action: selftestAction() }),
+  'board.rtcDead': () => ({ text: 'Zegar RTC nie odpowiada. Uruchom autotest, aby poznać szczegóły.',
+    action: selftestAction() }),
+  'board.rtcInvalid': () => ({ text: 'Układ działa, ale nie ma ważnego czasu (pierwsze uruchomienie, brak baterii '
+    + 'albo czas odrzucony), choć czas z sieci jest ważny. Czeka na synchronizację NTP lub SetDateTime.' }),
+  'board.oledDead': () => ({ text: 'Wyświetlacz OLED nie odpowiada. Uruchom autotest, aby poznać szczegóły.',
+    action: selftestAction() }),
+  'board.oledNoMemory': () => ({ text: 'Ekran serwisowy OLED nie dostał pamięci i jest wyłączony. '
+    + 'Uruchom openClu ponownie.' }),
+};
+
+// Action of the startupPortal settings.
+function portalAction() {
+  return { label: 'Ustawienia portalu', run: () => gotoSettings('g-portal', 'portal_url') };
+}
+
+// Action that opens the board tab.
+function boardAction() {
+  return { label: 'Płytka', run: () => selectTab('board') };
+}
+
+// Text of a board boot check fault: the board page's text of the check named by the fault source (board.checks[].id),
+// '' when the status has no such check.
+function boardCheckText(f, s) {
+  const b = s.board || {};
+  const c = (b.checks || []).find(x => x.id === f.source);
+  const item = c ? checkItem(c, b) : null;
+  return item ? item.text : '';
+}
+
+// Text of a nearly full board limit `key`: "Obiekty: 90 z 100 na tej płytce.", '' when the board does not list it.
+function limitNearFullText(key, b) {
+  const row = limitRows(b).find(([k]) => k === key);
+  if (!row) return '';
+  const [, name, bytes, lim] = row;
+  return `${name}: ${limitAmount(lim.used, bytes)} z ${limitAmount(lim.max, bytes)} na tej płytce.`;
+}
+
+// Most UTF-8 bytes of a fault source (firmware faults::kSourceBytes - 1).
+const FAULT_SOURCE_BYTES = 23;
+
+// `text` as a fault source of the firmware: cut to FAULT_SOURCE_BYTES UTF-8 bytes, never inside a character (for
+// matching a source with a status entry).
+function faultSource(text) {
+  let out = '';
+  let bytes = 0;
+  for (const ch of String(text || '')) {
+    const n = new TextEncoder().encode(ch).length;
+    if (bytes + n > FAULT_SOURCE_BYTES) break;
+    out += ch;
+    bytes += n;
   }
   return out;
 }
 
-// Device state items of the attention list, in list order (table-driven, Z-579); `s` is the whole status.
+// The attention item of fault `f` of the status `s` (see faultItems): catalogue title, level, list area, explanation
+// with the source and since when, and the action and choices of the explanation.
+function faultItem(f, s) {
+  const uptime = (s.device || {}).uptime_s;
+  const area = String(f.code).split('.')[0];
+  const cat = (faultCatalog || {})[f.code];
+  const detail = faultDetail(f, s);
+  const age = uptime !== undefined ? fmtDuration(uptime - f.since) : '';
+  const tail = `Źródło: ${f.source}` + (age && age !== '–' ? `, od ${age}` : '') + '.';
+  const item = { level: FAULT_LEVEL[f.severity] || 'warn', title: cat ? cat.text : f.code,
+    area: FAULT_PAGE_AREA[area] || 'panel', text: (detail.text ? detail.text + ' ' : '') + tail };
+  if (detail.action) item.action = detail.action;
+  if (detail.choices) item.choices = detail.choices;
+  return item;
+}
+
+// Explanation of fault `f` from FAULT_DETAIL with the whole status `s`; {} when the code has none or its explanation
+// throws (a status without the section the explanation reads), so one fault never stops the list or the poll (R-16).
+function faultDetail(f, s) {
+  const fn = FAULT_DETAIL[f.code];
+  if (!fn) return {};
+  try {
+    return fn(f, s) || {};
+  } catch {
+    // The item still shows its title, source and age; the missing section is a firmware/page mismatch, not a fault.
+    return {};
+  }
+}
+
+// Attention items of every fault in /api/status faults[] (catalogue order; since 1.22.0 the firmware evaluates every
+// area): title = catalogue text,
+// level from the catalogue severity, area from FAULT_PAGE_AREA, text = the explanation of FAULT_DETAIL, the source and
+// since when, with its action and choices; the instances the board limits left out (faults_more) add "+n" to the last
+// item of their code.  [] without faults[].
+function faultItems(s) {
+  const out = [];
+  const byCode = {};
+  for (const f of s.faults || []) {
+    const item = faultItem(f, s);
+    out.push(item);
+    byCode[f.code] = item;
+  }
+  for (const m of s.faults_more || []) {
+    const item = byCode[m.code];
+    if (item && m.count > 0) item.text += ` +${m.count}`;
+  }
+  return out;
+}
+
+// Information items of the device state that are not faults (table-driven, Z-579); `s` is the whole status.
 const OPENCLU_STATE_RULES = [
-  // Frame switches the screen did not confirm in time (display.switch_late, Z-200); shown only when > 0.
-  {
-    on: (s) => (s.display || {}).switch_late > 0,
-    item: (s) => {
-      const ds = s.display;
-      const ms = String(Math.round((ds.render_us_max || 0) / 100) / 10).replace('.', ',');
-      return { level: 'warn', title: 'Ekran: spóźnione przełączenia klatek',
-        text: `${ds.switch_late} od startu. Najdłuższe rysowanie klatki ${ms} ms, ` +
-          `największy obszar ${ds.area_px_max || 0} px, pełnych klatek ${ds.full_frames || 0}.` };
-    },
-  },
-  // Stored settings that could not be read (corrupt, or from a newer firmware): defaults run, the record is kept.
-  {
-    on: (s) => (s.device || {}).config_unreadable,
-    item: () => ({ level: 'warn', title: 'Nie udało się odczytać zapisanych ustawień',
-      text: 'openClu działa na ustawieniach domyślnych, a Secret Key jest wyliczony z adresu MAC. Zapisz ustawienia, '
-        + 'żeby je zachować – zapis zastąpi nieczytelne ustawienia.',
-      action: { label: 'Ustawienia', run: () => gotoSettings('g-grenton', 'clu_pass') } }),
-  },
-  // NVS erased under existing files at this start (Z-870): settings and keys were lost.
-  {
-    on: (s) => (s.config || {}).nvs_erased,
-    item: () => ({ level: 'err', title: 'Ustawienia zostały skasowane przy starcie',
-      text: 'Pamięć ustawień (NVS) została wyczyszczona, pliki zostały zachowane. openClu działa na ustawieniach '
-        + 'domyślnych z nowym Secret Key – ustaw sieć, hasło i dodaj CLU w Object Managerze ponownie.',
-      action: { label: 'Ustawienia', run: () => gotoSettings() } }),
-  },
-  // Few free NVS entries (Z-870): a settings save may fail.
-  {
-    on: (s) => (s.config || {}).nvs_low,
-    item: () => ({ level: 'warn', title: 'Mało wolnego miejsca w pamięci ustawień (NVS)',
-      text: 'Zapis ustawień może się nie udać. Sprawdź stronę Pamięć.' }),
-  },
-  // Stored settings fields that failed validation run on their defaults until the next save (Z-870).
-  {
-    on: (s) => ((s.config || {}).fields_reset || []).length > 0,
-    item: (s) => ({ level: 'warn', title: 'Część zapisanych ustawień zastąpiono domyślnymi',
-      text: 'Nieprawidłowe pola: ' + s.config.fields_reset.join(', ') + '. Pozostałe ustawienia zostały zachowane. '
-        + 'Sprawdź te pola i zapisz ustawienia.',
-      action: { label: 'Ustawienia', run: () => gotoSettings() } }),
-  },
-  // The storage partition did not mount (Z-864): no Grenton files, plugin files or Storage.
-  {
-    on: (s) => (s.device || {}).storage_mounted === false,
-    item: (s) => ({ level: 'err', title: 'Pamięć plików niedostępna',
-      text: 'Partycja plików nie zamontowała się: brak skryptów CLU, plików wtyczek i wartości Storage. '
-        + (STORAGE_FAULT_TEXT[(s.device || {}).storage_fault] || STORAGE_FAULT_TEXT.other) }),
-  },
-  // An existing file did not open because the descriptor table was full (Z-881): files may look missing.
-  {
-    on: (s) => ((s.device || {}).fs_fd_exhausted || 0) > 0,
-    item: (s) => ({ level: 'err', title: 'Zabrakło deskryptorów plików',
-      text: `Od startu ${s.device.fs_fd_exhausted} razy nie dało się otworzyć istniejącego pliku, bo wszystkie `
-        + 'deskryptory plików były zajęte (nieudanych otwarć łącznie: ' + s.device.fs_open_failures + '). '
-        + 'Tabela deskryptorów jest w logu. Uruchom openClu ponownie.' }),
-  },
   {
     on: (s) => (s.device || {}).ota_pending,
     item: () => ({ level: 'warn', title: 'Nowy firmware czeka na potwierdzenie',
       text: 'Nie wyłączaj i nie restartuj openClu przez około minutę.' }),
   },
   {
-    on: (s) => (s.diag || {}).prev,
-    item: (s) => ({ level: 'warn', title: 'Ostatni restart był awarią',
-      text: resetName((s.device || {}).reset_reason) +
-      (s.diag.crash_streak > 1 ? ` – ${s.diag.crash_streak} awarii z rzędu.` : '.') }),
-  },
-  {
-    on: (s) => s.web && s.web.json_overflow > 0,
-    item: (s) => ({ level: 'warn', title: 'Odpowiedzi strony odrzucone z braku pamięci',
-      text: `${s.web.json_overflow} od startu. openClu odpowiedział błędem zamiast niepełnych danych; ` +
-        'sprawdź pamięć.' }),
-  },
-  {
-    on: (s) => s.web && s.web.json_nomem > 0,
-    item: (s) => ({ level: 'warn', title: 'Zapytania odrzucone z braku pamięci',
-      text: `${s.web.json_nomem} od startu. openClu nie zmieścił przesłanych danych w pamięci; ` +
-        'sprawdź pamięć i spróbuj ponownie.' }),
-  },
-  {
     on: (s) => s.web && s.web.auth_refused > 0,
     item: (s) => ({ level: 'info', title: 'Odrzucone zmiany bez logowania',
       text: `${s.web.auth_refused} od startu (brak lub złe hasło albo zapytanie z innej strony).` }),
   },
-  // Wrong admin passwords and locked logins since start (Z-872, Z-915).
+  // Notifier warnings (/api/status notifyWarnings, only in an image with the notifier): an attention item with a
+  // link to "Powiadomienia", not a fault (the reasons are on that page).
   {
-    on: (s) => s.web && (s.web.auth_failed > 0 || s.web.auth_locked > 0),
-    item: (s) => ({ level: s.web.auth_locked > 0 ? 'warn' : 'info', title: 'Błędne hasła administratora',
-      text: `${s.web.auth_failed} błędnych prób logowania od startu, ${s.web.auth_locked} zablokowane logowania `
-        + 'po 5 błędach.' }),
+    on: (s) => s.notifyWarnings > 0,
+    item: (s) => ({ level: 'warn', title: 'Powiadomienia o usterkach mogą nie dochodzić',
+      text: `${s.notifyWarnings} ${plural(s.notifyWarnings, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')} na stronie `
+        + 'Powiadomienia.',
+      action: { label: 'Otwórz Powiadomienia', run: () => selectTab('notify') } }),
   },
+  // Wrong admin passwords without a locked login (Z-872, Z-915); a locked login is the fault sys.loginLocked.
   {
-    on: (s) => s.coredump && s.coredump.present,
-    item: () => ({ level: 'warn', title: 'Zapisany zrzut pamięci z awarii',
-      text: 'Przyda się do analizy przyczyny. Pobierz go, potem usuń.',
-      action: { label: 'Otwórz serwis', run: () => selectTab('system') } }),
+    on: (s) => s.web && s.web.auth_failed > 0 && !(s.web.auth_locked > 0),
+    item: (s) => ({ level: 'info', title: 'Błędne hasła administratora',
+      text: `${s.web.auth_failed} błędnych prób logowania od startu.` }),
   },
 ];
 
-// Network, clock and system log items of the attention list, after the network issues of netIssues().
+// Network items of the attention list that are not faults.
 const OPENCLU_NET_RULES = [
   {
     on: (s, net) => net.mode === 'ap' && net.uplink !== 'eth',
@@ -561,39 +660,7 @@ const OPENCLU_NET_RULES = [
       text: 'Działa jako punkt dostępowy do konfiguracji.',
       action: { label: 'Wybierz sieć', run: () => gotoSettings('g-wifi', 'wifi_ssid') } }),
   },
-  // Only when the panel is not an access point (the two were one if / else if).
-  {
-    on: (s, net) => !(net.mode === 'ap' && net.uplink !== 'eth') && (net.mode === 'sta' || net.mode === 'eth') &&
-      s.time && !s.time.synced,
-    item: () => ({ level: 'warn', title: 'Zegar nie jest zsynchronizowany',
-      text: 'Sprawdź serwer czasu w projekcie Object Managera (cecha NTPServer CLU) i dostęp openClu do ' +
-        'internetu.' }),
-  },
-  {
-    on: (s) => (s.diag || {}).log_idf_raw > 0,
-    item: (s) => ({ level: 'warn', title: 'Komunikaty systemu bez formatowania',
-      text: `${s.diag.log_idf_raw} komunikatów ESP-IDF zapisano jako surowy wzorzec – ` +
-        'zadanie miało za mało wolnego stosu. Zachowaj dziennik i zgłoś problem.' }),
-  },
-  {
-    on: (s) => (s.diag || {}).heap_low,
-    item: (s) => ({ level: 'warn', title: 'Mało wolnej pamięci RAM',
-      text: heapLowText(s.memory || {}) + 'openClu może działać niestabilnie. Zachowaj dziennik i ' +
-        'zgłoś problem.' }),
-  },
-  {
-    on: (s) => lowStackTasks(s).length > 0,
-    item: (s) => ({ level: 'warn', title: 'Mało wolnego stosu zadania',
-      text: lowStackTasks(s).map(t => `${t.name} ${fmtBytes(t.stack_free)}`).join(', ')
-        + ` (próg ${fmtBytes((s.memory || {}).stack_limit || 0)}). Zadanie może się zawiesić – `
-        + 'zachowaj dziennik i zgłoś problem.' }),
-  },
 ];
-
-// The tasks of a status whose stack is below the board threshold (tasks[].stack_low, LITE 4c).
-function lowStackTasks(s) {
-  return (s.tasks || []).filter(t => t.stack_low);
-}
 
 // Figures of an internal memory shortage against the board thresholds ('' without them: older firmware).
 function heapLowText(mem) {
@@ -608,74 +675,92 @@ function inArea(list, area) {
 }
 
 // Builds the attention list (area, level, Polish title and text, optional action) from a status.
-// Areas: "panel" (device, network, hardware), "grenton" and "plugins"; the last two only from an image with the CLU
-// emulation (a tfbus image has no "grenton" section).
+// Areas: "panel" (device, network, hardware), "clu", "tfbus" and "plugins"; "clu" and "plugins" only from an image
+// with the CLU emulation (a tfbus image has no "clu" section).  Every fault comes only from faults[], each in the
+// area of its code; the other items are information and non-faults.
 function attentionItems(s) {
   const net = s.net || {};
-  const out = panelHardwareIssues(s);
+  const faults = faultItems(s);
+  const out = [];
   addRules(out, OPENCLU_STATE_RULES, s);
   out.push(...netIssues(net), ...portalIssues(s));
   addRules(out, OPENCLU_NET_RULES, s, net);
-  out.push(...assetsIssues(s.assets), ...skinBgIssues(s.skin_bg), ...boardIssues(s.board));
+  out.push(...assetsIssues(s.assets), ...skinBgIssues(s.skin_bg));
   for (const item of out) item.area = 'panel';
-  out.push(...inArea(tfbusIssues(s.tfbus), 'tfbus'));
+  out.unshift(...faults);
   if (!s.clu) return out;
   const grenton = s.clu;
   return out.concat(
     inArea(boardResourceIssues(s.board_resources), 'plugins'),
-    inArea(gateIssues(s), 'clu'),
-    inArea(overflowIssues(s.clu), 'clu'),
-    inArea(grentonIssues(grenton, net, s.memory || {}), 'clu'),
-    inArea(pluginIssues(s.plugins || {}, grenton), 'plugins'),
-    // mqtt.js is embedded only with the mqtt feature (not on LITE, Z-935 D1).
-    inArea(typeof mqttIssues === 'function' ? mqttIssues(s.mqtt) : [], 'plugins'),
-    inArea(oneWireIssues(s.onewire), 'plugins'),
-    inArea(rs485Issues(s.rs485), 'plugins'),
-    inArea(modbusIssues(s.modbus), 'plugins'));
+    inArea(cluInfoItems(grenton), 'clu'),
+    inArea(rs485InfoItems(s.rs485), 'plugins'));
 }
 
 // ---------------------------------------------------------------- TF-Bus module
 
-// Polish texts of the TF-Bus anomalies of /api/status tfbus.anomalies (docs/api.md): [level, title, text].
-var TFBUS_ANOMALIES = {
-  not_started: ['err', 'Moduł TF-Bus nie wystartował',
-    'openClu nie obsługuje magistrali. Przyczyna w /health/ready i w dzienniku (tfbus).'],
-  uart_failed: ['err', 'UART magistrali TF-Bus nie wystartował',
-    'openClu nie odbiera magistrali. Szczegóły w dzienniku (tfbus).'],
-  guard_tripped: ['err', 'Zadziałało zabezpieczenie nadawania TF-Bus',
-    'Nadawanie trwało za długo: linia DE jest trzymana w stanie niskim i openClu nic nie wysyła. ' +
-    'Odblokuj nadawanie w karcie Moduł TF-Bus albo uruchom openClu ponownie.'],
-  no_clu: ['warn', 'Brak odpytywania przez CLU', 'openClu ma adres, ale CLU nie odpytało go od ponad 5 s.'],
-  address_lost: ['warn', 'Moduł TF-Bus stracił adres', 'Adres nadany przez CLU został utracony co najmniej raz.'],
-  xor_rising: ['warn', 'Przybywa błędów XOR na TF-Bus', 'W ciągu ostatniej minuty przyszły ramki z błędną sumą XOR.'],
-  latency_high: ['warn', 'Zbyt wolna odpowiedź na TF-Bus', 'Odpowiedź zaczęła się 15 ms lub później po zapytaniu.'],
-  replies_late: ['warn', 'Odpowiedzi modułu za późno – CLU widzi moduł jako odłączony',
-    'W ciągu ostatniej minuty odpowiedź nie zmieściła się w oknie 15 ms i nie została wysłana.'],
-  stale_requests: ['warn', 'Zapytania CLU przeterminowane na TF-Bus',
-    'W ciągu ostatniej minuty openClu pominął zapytania, za którymi czekały już kolejne bajty; CLU je powtarza.'],
-  line_errors: ['warn', 'Błędy linii TF-Bus',
-    'W ciągu ostatniej minuty wystąpiły błędy ramki, parzystości lub przerwy na linii. ' +
-    'Sprawdź okablowanie i prędkość.'],
-  fifo_overflows: ['warn', 'Przepełnienie odbioru TF-Bus',
-    'W ciągu ostatniej minuty bufor odbioru UART się przepełnił i część bajtów przepadła.'],
-  no_memory: ['err', 'Brak pamięci na model modułu TF-Bus',
-    'Model modułu nie dostał pamięci, więc UART nie wystartował i openClu nie odbiera magistrali. ' +
-    'Uruchom openClu ponownie.'],
-  config_missing: ['warn', 'SmartPanel nie dostał konfiguracji z CLU',
-    'Czas oczekiwania na konfigurację minął; openClu działa na kopii zapisanej wcześniej (może być pusta). ' +
-    'Wyślij konfigurację z Object Managera.'],
-  copy_write_failed: ['warn', 'Nie zapisano kopii konfiguracji SmartPanelu',
-    'Ostatni zapis kopii (NVS) się nie udał; bez CLU openClu użyje poprzedniej kopii. ' +
-    'Szczegóły w dzienniku (tfbus).'],
-  input_dropped: ['warn', 'Ekran SmartPanelu zgubił dotknięcie',
-    'Kolejka dotknięć do modelu modułu była pełna; co najmniej jedno naciśnięcie nie dotarło do modułu.'],
-  screen_no_snapshot: ['err', 'Ekran SmartPanelu nie dostał obrazu',
-    'Model modułu nie podał obrazu ekranu w czasie startu; ekran pokazuje widok serwisowy. ' +
-    'Szczegóły w dzienniku (tfbus).'],
-  uart_errors: ['warn', 'Błędy UART magistrali TF-Bus',
-    'UART nie przyjął całej ramki odpowiedzi albo nie wyczyścił własnego echa. ' +
-    'Szczegóły w dzienniku (tfbus).'],
-};
+// Explanations of the TF-Bus faults (fault model, 1.22.0): the texts of the former anomaly items (the anomaly names
+// stay in /api/status tfbus.anomalies for the module card), the title comes from the catalogue.
+Object.assign(FAULT_DETAIL, {
+  'tfbus.notStarted': () => ({
+    text: 'openClu nie obsługuje magistrali. Przyczyna w /health/ready i w dzienniku (tfbus).' }),
+  'tfbus.uartFailed': () => ({ text: 'openClu nie odbiera magistrali. Szczegóły w dzienniku (tfbus).' }),
+  'tfbus.guardTripped': () => ({
+    text: 'Nadawanie trwało za długo: linia DE jest trzymana w stanie niskim i openClu nic nie wysyła. '
+      + 'Odblokuj nadawanie w karcie Moduł TF-Bus albo uruchom openClu ponownie.' }),
+  'tfbus.noMemory': () => ({
+    text: 'Model modułu nie dostał pamięci, więc UART nie wystartował i openClu nie odbiera magistrali. '
+      + 'Uruchom openClu ponownie.' }),
+  'tfbus.noClu': () => ({ text: 'openClu ma adres, ale CLU nie odpytało go od ponad 5 s.' }),
+  'tfbus.addressLost': () => ({ text: 'Adres nadany przez CLU został utracony co najmniej raz.' }),
+  'tfbus.xorRising': () => ({ text: 'W ciągu ostatniej minuty przyszły ramki z błędną sumą XOR.' }),
+  'tfbus.latencyHigh': () => ({ text: 'Odpowiedź zaczęła się 15 ms lub później po zapytaniu.' }),
+  'tfbus.repliesLate': () => ({
+    text: 'W ciągu ostatniej minuty odpowiedź nie zmieściła się w oknie 15 ms i nie została wysłana; '
+      + 'CLU widzi moduł jako odłączony.' }),
+  'tfbus.staleRequests': () => ({
+    text: 'W ciągu ostatniej minuty openClu pominął zapytania, za którymi czekały już kolejne bajty; '
+      + 'CLU je powtarza.' }),
+  'tfbus.lineErrors': () => ({
+    text: 'W ciągu ostatniej minuty wystąpiły błędy ramki, parzystości lub przerwy na linii. '
+      + 'Sprawdź okablowanie i prędkość.' }),
+  'tfbus.fifoOverflows': () => ({
+    text: 'W ciągu ostatniej minuty bufor odbioru UART się przepełnił i część bajtów przepadła.' }),
+  'tfbus.configMissing': () => ({
+    text: 'Czas oczekiwania na konfigurację minął; openClu działa na kopii zapisanej wcześniej '
+      + '(może być pusta). Wyślij konfigurację z Object Managera.' }),
+  'tfbus.copyWriteFailed': () => ({
+    text: 'Ostatni zapis kopii (NVS) się nie udał; bez CLU openClu użyje poprzedniej kopii. '
+      + 'Szczegóły w dzienniku (tfbus).' }),
+  'tfbus.inputDropped': () => ({
+    text: 'Kolejka dotknięć do modelu modułu była pełna; co najmniej jedno naciśnięcie '
+      + 'nie dotarło do modułu.' }),
+  'tfbus.screenNoSnapshot': () => ({
+    text: 'Model modułu nie podał obrazu ekranu w czasie startu; ekran pokazuje widok serwisowy. '
+      + 'Szczegóły w dzienniku (tfbus).' }),
+  'tfbus.uartErrors': () => ({
+    text: 'UART nie przyjął całej ramki odpowiedzi albo nie wyczyścił własnego echa. '
+      + 'Szczegóły w dzienniku (tfbus).' }),
+  'tfbus.statusNoMemory': () => ({
+    text: 'Moduł działa, ale jego stan nie dostał pamięci – karta Moduł TF-Bus nie pokazuje danych. '
+      + 'Uruchom openClu ponownie.' }),
+});
+
+// Explanations of the GATE MODBUS faults (fault model, 1.22.0): the texts of the former gate items; the GATE ALARM
+// entries are added by gate_alarm.js.
+Object.assign(FAULT_DETAIL, {
+  // The first RS485 bus missing or not started (the panel keeps it enabled, Z-551: the GATE ModbusRTU objects have no
+  // line to use).
+  'gate.modbusNoRs485': (f, s) => ({
+    text: (s.rs485 || [])[0] ? 'Magistrala RS485 rs485-1 nie wystartowała – sprawdź jej piny.'
+      : 'Płytka nie ma magistrali RS485 rs485-1 – dodaj ją na stronie „Płytka”.',
+    action: { label: 'Płytka', run: () => selectTab('board') } }),
+  'gate.modbusServerNoMemory': () => ({
+    text: 'Brak pamięci na mapę rejestrów obiektów ModbusServer – klienci Modbus TCP nie dostają odpowiedzi. '
+      + 'Zmniejsz liczbę obiektów w projekcie albo uruchom openClu ponownie.' }),
+  'gate.floatEmergency': (f) => ({
+    text: `Obiekt Modbus ${f.source} ma typ danych float z szerokością 16 albo 48 bitów, a float wymaga `
+      + '32 albo 64 bitów. Popraw DataWidth w Object Managerze i wyślij projekt ponownie.' }),
+});
 
 // Polish names of the TF-Bus link modes (tfbus.mode).
 var TFBUS_MODES = {
@@ -685,15 +770,6 @@ var TFBUS_MODES = {
 
 // Object Manager names of the TF-Bus module types (tfbus.type, the tfbus_module setting).
 var TFBUS_TYPES = { smartpanel: 'SMART_PANEL_FM_4', io_din8: 'IO_MODULE_DIN_8', din_mini: 'DIGITAL_INPUT_MINI_FM' };
-
-// Attention items of the TF-Bus anomalies; none without the tfbus object (other images).
-function tfbusIssues(t) {
-  if (!t) return [];
-  return (t.anomalies || []).map(a => {
-    const row = TFBUS_ANOMALIES[a] || ['warn', 'Nieprawidłowość TF-Bus', a];
-    return { level: row[0], title: row[1], text: row[2] };
-  });
-}
 
 // Polish state of the TF-Bus UART (tfbus.uart).
 var TFBUS_UART = { up: 'działa', starting: 'uruchamia się', no_memory: 'wyłączony (brak pamięci)',
@@ -757,15 +833,6 @@ var SOCKET_SERVICE_NAMES = {
   telnet_shell: 'telnet 24 (konsola)', mqtt: 'MQTT', clu_tcp: 'CLU TCP 2001', modbus_tcp: 'Modbus TCP'
 };
 
-// Attention item for services that could not get an lwIP socket (net.sockets.services[].failures > 0).
-function socketIssues(sk) {
-  const failed = ((sk && sk.services) || []).filter((e) => e.failures > 0);
-  if (!failed.length) return [];
-  const list = failed.map((e) => `${SOCKET_SERVICE_NAMES[e.name] || e.name} (${e.failures}×)`).join(', ');
-  return [{ level: 'warn', title: 'Brak wolnego gniazda sieciowego',
-    text: `Usługa nie dostała gniazda: ${list}. W użyciu ${sk.used} z ${sk.max} gniazd.` }];
-}
-
 // Whether the firmware has the startupPortal registration: only a build with PLATFORM_STARTUP_PORTAL sends the portal
 // keys of /api/status (portalState ...); a public image has none (G6, Z-932).
 function hasPortal(s) {
@@ -810,69 +877,20 @@ function portalText(s) {
   return word;
 }
 
-// Attention items of the startupPortal registration: a refused or failed registration, a host name or address the
-// portal cannot take (warnings), a portal not found (information); none while it is off, waiting or working.
+// Information item of the startupPortal registration that is not a fault: a portal not found; the refused or
+// failed registrations are faults (portal.*, faults[]).
 function portalIssues(s) {
-  const go = { label: 'Ustawienia portalu', run: () => gotoSettings('g-portal', 'portal_url') };
-  const cause = portalCause(s.portalHttp);
-  switch (s.portalState) {
-  case 'rejected':
-    return [{ level: 'warn', title: 'Portal odrzucił rejestrację openClu',
-      text: `Odpowiedź ${cause}: sprawdź token i sieci dozwolone w portalu. Następna próba za 5 min.`,
-      action: go }];
-  case 'error':
-    return [{ level: 'warn', title: 'Rejestracja w portalu nie powiodła się',
-      text: `${cause || 'Błąd'}. openClu ponawia próby coraz rzadziej (do 5 min).`, action: go }];
-  case 'bad_slug':
-    return [{ level: 'warn', title: 'Nazwa openClu nie pasuje do portalu',
-      text: 'Portal przyjmuje tylko małe litery, cyfry i „-” (do 31 znaków), na początku litera lub cyfra.',
-      action: { label: 'Nazwa openClu', run: () => gotoSettings('g-wifi', 'hostname') } }];
-  case 'bad_address':
-    return [{ level: 'warn', title: 'Adres openClu spoza sieci lokalnej',
-      text: 'Portal przyjmuje tylko adresy 10.x, 172.16–31.x i 192.168.x – openClu się nie rejestruje.' }];
-  case 'not_found':
-    return [{ level: 'info', title: 'Nie znaleziono portalu',
-      text: 'Ani stała nazwa portalu, ani mDNS nie wskazały startupPortal. '
-        + 'Wpisz adres portalu albo wyłącz rejestrację.',
-      action: go }];
-  default:
-    return [];
-  }
+  if (s.portalState !== 'not_found') return [];
+  return [{ level: 'info', title: 'Nie znaleziono portalu',
+    text: 'Ani stała nazwa portalu, ani mDNS nie wskazały startupPortal. '
+      + 'Wpisz adres portalu albo wyłącz rejestrację.',
+    action: portalAction() }];
 }
 
-// Irregularities of the network uplink for the attention list: service mode, an Ethernet PHY that did not answer,
-// an unstable Ethernet link that needs a power cycle (Z-747), Ethernet uplink without a link (the minutes counted
-// from when this page first saw it) or without an address, and services without a socket.
+// Network item of the attention list that is not a fault: the service mode (an operator choice); the Ethernet and
+// socket faults come from faults[] (net.*).
 function netIssues(net) {
-  const out = socketIssues(net.sockets);
-  if (net.service_mode) {
-    out.push({ level: 'warn', title: 'Tryb serwisowy',
-      text: SERVICE_TEXT });
-  }
-  const eth = findLink(net, 'eth');
-  if (eth.fault === 'phy_not_found') {
-    out.push({ level: 'err', title: 'Ethernet: brak układu PHY',
-      text: 'Sterownik Ethernet nie uruchomił się: układ PHY nie odpowiada. openClu działa bez ' +
-        'sieci przewodowej.' });
-    return out;
-  }
-  if (eth.phy_unstable) {
-    out.push({ level: 'err', title: 'Ethernet: łącze niestabilne – wyłącz i włącz zasilanie płyty',
-      text: 'Łącze Ethernet zanika z błędami sygnału. Tak dzieje się po wgraniu programu przez USB albo po ' +
-        'naciśnięciu przycisku RST; pomaga tylko odłączenie zasilania płyty na kilka sekund.' });
-  }
-  const down = net.uplink === 'eth' && eth.state === 'down';
-  if (!down) ethDownSince = 0;
-  else if (!ethDownSince) ethDownSince = Date.now();
-  if (down) {
-    const min = Math.max(1, Math.ceil((Date.now() - ethDownSince) / 60000));
-    out.push({ level: 'err', title: 'Ethernet: brak kabla',
-      text: `Łącze Ethernet nie ma sygnału od ${min}\u00a0min. Sprawdź kabel i przełącznik.` });
-  } else if (net.uplink === 'eth' && (eth.state === 'no_ip' || (eth.state === 'up' && !eth.has_ip))) {
-    out.push({ level: 'warn', title: 'Ethernet bez adresu IP', text: 'Kabel podłączony, serwer DHCP nie odpowiada.',
-      action: { label: 'Ustawienia', run: () => gotoSettings('g-wifi', 'ip_mode') } });
-  }
-  return out;
+  return net.service_mode ? [{ level: 'warn', title: 'Tryb serwisowy', text: SERVICE_TEXT }] : [];
 }
 
 var LEVEL_ORDER = { err: 0, warn: 1, info: 2 };
@@ -942,26 +960,31 @@ const ASSETS_STATE_TEXT = {
   no_partition: 'Tablica partycji nie ma partycji assets – wgraj komplet przez USB (bin/FLASH_USB.txt).',
   map_failed: 'Nie udało się odwzorować partycji assets.',
   invalid: 'Partycja assets nie zawiera poprawnego obrazu – wgraj bin/assets.bin ' +
-    'w Serwis → Aktualizacja firmware albo przez USB.',
+    'na stronie „Serwis” › „Aktualizacja firmware” albo przez USB.',
   damaged: 'Część danych na partycji assets jest uszkodzona i nie jest używana – wgraj bin/assets.bin ponownie.',
   incomplete: 'Brak czcionki albo czcionka z innej wersji firmware – wgraj bin/assets.bin z tej samej kompilacji.',
   updating: 'Trwa wgrywanie bin/assets.bin – do jego końca ekran SmartPanela ma zwykłą czcionkę ' +
     'i jednolite tło.',
 };
 
-// Dashboard entry of the assets partition (fonts and skins, D-47): one warning when the start check was not
-// "ok", with the state text, the image error, the version and the first bad entry; none before the check.
-function assetsIssues(a) {
-  if (!a || a.state === 'ok' || a.state === 'not_checked') return [];
+// Text of an assets partition state other than "ok" (fault display.assetsMissing and the upload in progress): the
+// state text, the image error, the version and the first bad entry, the fonts and skins found.
+function assetsText(a) {
   let text = ASSETS_STATE_TEXT[a.state] || ('Stan: ' + a.state + '.');
   if (a.state === 'invalid') {
     text += ' Błąd obrazu: ' + a.error + (a.error === 'bad_version'
       ? ' (wersja ' + a.version + ', firmware oczekuje ' + a.version_expected + ')' : '') + '.';
   }
   if (a.first_bad) text += ' Pierwszy błędny wpis: ' + a.first_bad + '.';
-  text += ' Czcionki OLED w wysokiej rozdzielczości: ' + a.fonts + ' z 3, skórki: ' + a.skins +
+  return text + ' Czcionki OLED w wysokiej rozdzielczości: ' + a.fonts + ' z 3, skórki: ' + a.skins +
     '. openClu działa, ekran SmartPanela ma zwykłą czcionkę i jednolite tło.';
-  return [{ level: 'warn', title: 'Brak czcionek i skórek SmartPanela', text, area: 'panel' }];
+}
+
+// Dashboard entry of the assets upload in progress (not a fault, op. 2026-11-25 D6); the other states other than
+// "ok" are the fault display.assetsMissing (faults[]).
+function assetsIssues(a) {
+  if (!a || a.state !== 'updating') return [];
+  return [{ level: 'warn', title: 'Brak czcionek i skórek SmartPanela', text: assetsText(a), area: 'panel' }];
 }
 
 // Causes of a failed SmartPanel skin background load (/api/status skin_bg.error, Z-201).
@@ -971,29 +994,22 @@ const SKIN_BG_ERROR_TEXT = {
   decode_failed: 'dekoder JPEG odrzucił obraz',
 };
 
-// Dashboard entry of the skin background (Z-201): a warning when the loader gave up (black background), a note
-// while it retries; none when the background is shown or no image skin is requested.
+// Dashboard note of the skin background while the loader retries (Z-201); a loader that gave up is the fault
+// display.skinBgFailed (faults[]).
 function skinBgIssues(b) {
-  if (!b || !b.skin || b.ready || b.error === 'none') return [];
+  if (!b || !b.skin || b.ready || b.error === 'none' || b.failed) return [];
   const cause = SKIN_BG_ERROR_TEXT[b.error] || b.error;
-  if (b.failed) {
-    return [{ level: 'warn', title: 'Tło skórki SmartPanela nie wczytało się', area: 'panel',
-      text: 'Skórka ' + b.skin + ': ' + cause + ' (prób: ' + b.attempts + '). Ekran SmartPanela ma czarne tło. ' +
-        'Wybierz skórkę ponownie w ustawieniach; jeśli błąd wraca, wgraj bin/assets.bin przez USB.' }];
-  }
   return [{ level: 'info', title: 'Ponowne wczytywanie tła skórki', area: 'panel',
     text: 'Skórka ' + b.skin + ': ' + cause + ' (próba ' + b.attempts + '). openClu spróbuje ponownie.' }];
 }
 
-// Attention item of a voltage channel bound to an AnalogIN of another range: "GPIO34 (0–5 V) jest podpięte do AIN1
-// modułu ANALOG_DIN (0–10 V). Podepnij do AIN5 albo AIN6." (ranges and the fitting inputs from the firmware).
-function rangeIssue(b) {
+// Text of a voltage channel bound to an AnalogIN of another range, e.g. GPIO34 (0-5 V) on AIN1 of an ANALOG_DIN
+// (0-10 V) with the advice to use AIN5 or AIN6 (ranges and the fitting inputs from the firmware).
+function rangeText(b) {
   const pin = (b.target || '').replace(/^esp32\/gpio/, 'GPIO');
   const advice = ainAdvice(b.fit);
-  return { level: 'warn', title: 'Zakres wejścia analogowego',
-    text: `${pin} (0–${fmtVolts(b.channel_range)} V) jest podpięte do ${ainName(b.port)} modułu ANALOG_DIN ` +
-      `(0–${b.port_range} V). ` + (advice ? `Podepnij do ${advice}.` : 'Zmień pełną skalę kanału.'),
-    action: { label: 'Moduły', run: () => selectTab('modules') } };
+  return `${pin} (0–${fmtVolts(b.channel_range)} V) jest podpięte do ${ainName(b.port)} modułu ANALOG_DIN ` +
+    `(0–${b.port_range} V). ` + (advice ? `Podepnij do ${advice}.` : 'Zmień pełną skalę kanału.');
 }
 
 // Polish texts of an expander state that is a fault (GET /api/status -> plugins.expanders[].state).
@@ -1022,71 +1038,24 @@ function noAckText(e) {
 // True while the page asks /api/plugins/state for the facts of a faulty expander (once per page load).
 var expFactsAsked = false;
 
-// Irregularities of the PCF857x expanders and the own I2C buses (docs/clu-plugins.md 14).  Missing memory and an
-// expander that does not answer are faults with the board action; the facts of such an expander are read once from
-// the plugin state when missing.
-function expanderIssues(p, open) {
-  const out = [];
-  const board = { label: 'Płytka', run: () => selectTab('board') };
-  if (p.expanders_no_memory) {
-    out.push({ level: 'err', title: 'Ekspandery bez pamięci',
-      text: 'Zabrakło pamięci na stan ekspanderów PCF857x – część z nich nie działa i nie jest widoczna. ' +
-        'Uruchom openClu ponownie.', action: board });
+// Expander `id` of /api/status plugins.expanders ({id} when missing); asks once for the facts of a silent one.
+function expanderOf(s, id, silent) {
+  const e = ((s.plugins || {}).expanders || []).find(x => x.id === id) || { id };
+  if (silent && !expanderFacts[e.id] && !expFactsAsked) {
+    expFactsAsked = true;
+    api('/api/plugins/state').then(r => noteExpanderFacts(r.expanders)).catch(() => {});
   }
-  for (const e of p.expanders || []) {
-    if (e.state === 'no_ack') {
-      if (!expanderFacts[e.id] && !expFactsAsked) {
-        expFactsAsked = true;
-        api('/api/plugins/state').then(s => noteExpanderFacts(s.expanders)).catch(() => {});
-      }
-      out.push({ level: 'err', title: 'Ekspander nie odpowiada', text: noAckText(e), action: board });
-      continue;
-    }
-    const text = EXPANDER_STATE_TEXT[e.state];
-    if (!text) continue;
-    out.push({ level: 'warn', title: 'Ekspander ' + e.id + ' nie działa',
-      text: (e.name ? e.name + ': ' : '') + text + '.', action: open });
-  }
-  for (const b of p.i2c_buses || []) {
-    if (!b.failed) continue;
-    // A bus not started because its pins conflict (api i2c_buses[].pin_conflict, Z-874 A4-03).
-    const why = b.pin_conflict
-      ? 'Piny SDA/SCL są zajęte przez płytkę (funkcja nie w trybie GPIO) albo inną wtyczkę – '
-        + 'zmień piny magistrali. '
-      : 'Sprawdź piny SDA i SCL magistrali. ';
-    out.push({ level: 'warn', title: 'Magistrala I2C ' + b.id + ' nie wystartowała',
-      text: why + 'Ekspandery na niej są wyłączone.', action: open });
-  }
-  return out;
+  return e;
 }
 
-// Attention items of the Modbus channels (area "plugins"): the channel file not used, no memory for the channels,
-// bound inputs without a valid answer, channels whose last request failed, port bindings that do not fit.
-function modbusIssues(m) {
-  const out = [];
-  if (!m) return out;
-  const plug = { label: 'Pokaż kanały Modbus', run: () => openPluginPane('mb-view') };
-  const fail = { invalid: 'Plik kanałów jest błędny.', other_board: 'Plik kanałów pochodzi z innej płytki.',
-    read_error: 'Nie udało się odczytać pliku kanałów.', no_files: 'Pamięć plików niedostępna.' }[m.config];
-  if (fail) out.push({ level: 'warn', title: 'Kanały Modbus nie działają', text: fail, action: plug });
-  if (m.no_memory) {
-    out.push({ level: 'err', title: 'Kanały Modbus nie działają', text: 'Zabrakło pamięci na stan kanałów.' });
-  }
-  if (m.no_data > 0) {
-    const names = typeof modbusNoDataNames === 'function' ? modbusNoDataNames() : [];
-    out.push({ level: 'warn', title: 'Modbus: kanały bez odpowiedzi', action: plug,
-      text: `${m.no_data} z ${m.channels} kanałów nie mają wartości` +
-        (names.length ? ': ' + names.join(', ') : '.') });
-  }
-  if (m.failing > 0) {
-    out.push({ level: 'warn', title: 'Błędy kanałów Modbus', action: plug,
-      text: `${m.failing} kanał(y) z błędem ostatniego zapytania (od startu ${nf(m.errors)} błędów).` });
-  }
-  if (m.binding_issues > 0) {
-    out.push({ level: 'warn', title: 'Błędne podpięcia kanałów Modbus', action: plug,
-      text: `${m.binding_issues} port(y) wskazują kanał, którego nie ma albo który nie pasuje do portu.` });
-  }
-  return out;
+// Binding issue of /api/status plugins.binding_issues whose "<sn>:<port>" is the fault source, or null.
+function bindingOf(s, source) {
+  return ((s.plugins || {}).binding_issues || []).find(b => `${b.sn}:${b.port}` === source) || null;
+}
+
+// RS485 bus of /api/status rs485[] whose id is the fault source ({} when missing).
+function rs485Of(s, id) {
+  return (s.rs485 || []).find(b => b.id === id) || {};
 }
 
 // Polish texts of an RS485 bus that does not work (rs485[].state) and of its last error (rs485[].last_error).
@@ -1094,27 +1063,9 @@ const RS485_STATE = { driver_error: 'Sterownik UART nie wystartował.', pin_conf
 const RS485_ERROR = {
   timeout: 'brak odpowiedzi', crc: 'błąd CRC', frame: 'błędna ramka', exception: 'wyjątek Modbus',
 };
-// An error younger than this (s) makes the transmission item a warning; older ones stay as information.
+// An error younger than this (s) is the fault rs485.txErrors; older ones stay as information (firmware
+// cfg::kRs485RecentS).
 const RS485_RECENT_S = 600;
-
-// Timeout counters of the previous status (bus id -> timeouts) and which buses grew since then; one step per new
-// status list, so a redraw with the same status does not clear the growth.
-var rs485Poll = { list: null, prev: {}, grown: {} };
-
-// Bus ids whose `timeouts` grew since the previous status: { id: true }.  The first status grows nothing.
-function rs485Growth(list) {
-  if (list !== rs485Poll.list) {
-    const prev = {};
-    rs485Poll.grown = {};
-    for (const b of list || []) {
-      prev[b.id] = b.timeouts;
-      if (rs485Poll.prev[b.id] !== undefined && b.timeouts > rs485Poll.prev[b.id]) rs485Poll.grown[b.id] = true;
-    }
-    rs485Poll.prev = prev;
-    rs485Poll.list = list;
-  }
-  return rs485Poll.grown;
-}
 
 // Age text of a number of seconds for the RS485 items ("40 s", "2 min", "3 h").
 function rs485Age(s) {
@@ -1122,116 +1073,210 @@ function rs485Age(s) {
   return s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h`;
 }
 
-// Attention items of the RS485 buses (area "plugins"): a bus that does not work (error); a GATE slave register map
-// that could not be stored (error); timeouts that grew since
-// the previous status (warning, action "Płytka"); otherwise the transmission errors since start (no answer, CRC,
-// broken frames, Modbus exceptions) with the device and age of the last one.
-function rs485Issues(list) {
-  const out = [];
-  const plug = { label: 'Źródła', run: () => selectTab('plugins') };
-  const board = { label: 'Płytka', run: () => selectTab('board') };
-  const grown = rs485Growth(list);
-  for (const b of list || []) {
-    if (RS485_STATE[b.state]) {
-      out.push({ level: 'err', title: `RS485 ${b.id} nie działa`, text: RS485_STATE[b.state], action: board });
-    }
-    if (b.slave_map_failed) {
-      out.push({ level: 'err', title: `RS485 ${b.id}: mapa rejestrów slave nie zapisana`,
-        text: 'Brak pamięci na mapę rejestrów obiektów ModbusSlaveRTU – master Modbus ich nie odczyta.',
-        action: board });
-    }
-    if (grown[b.id]) {
-      out.push({ level: 'warn', title: `RS485 ${b.id}: brak odpowiedzi`,
-        text: `${nf(b.timeouts)} zapytań bez odpowiedzi, ostatnie ${rs485Age(b.last_error_age_s || 0)} temu ` +
-          `(urządzenie ${b.last_device}).`, action: board });
-      continue;
-    }
-    if (b.last_error === 'none' || b.last_error === undefined) continue;
-    // A recent error is a warning, an older one information.
-    const recent = RS485_RECENT_S > b.last_error_age_s;
-    out.push({ level: recent ? 'warn' : 'info', title: `RS485 ${b.id}: błędy transmisji`,
-      text: `Od startu: ${b.timeouts} bez odpowiedzi, ${b.crc_errors} błędów CRC, ` +
-        `${b.frame_errors} błędnych ramek, ` +
-        `${b.exceptions} wyjątków Modbus. Ostatni: ${RS485_ERROR[b.last_error] || b.last_error} ` +
-        `(urządzenie ${b.last_device}, ${b.last_error_age_s} s temu).`, action: plug });
-  }
-  return out;
+// Transmission counters of a bus since start with its last error, device and age.
+function rs485ErrorText(b) {
+  return `Od startu: ${b.timeouts} bez odpowiedzi, ${b.crc_errors} błędów CRC, ` +
+    `${b.frame_errors} błędnych ramek, ${b.exceptions} wyjątków Modbus. ` +
+    `Ostatni: ${RS485_ERROR[b.last_error] || b.last_error} ` +
+    `(urządzenie ${b.last_device}, ${b.last_error_age_s} s temu).`;
 }
 
-// Irregularities of the plugins for the attention list and the „Źródła” section
-// (docs/clu-plugins.md 5.3): plugin not started, unused plugin files, board file, unavailable
-// channels, expanders and own I2C buses, binding issues and the input queue overflow.
-function pluginIssues(p, g) {
-  const out = [];
-  const open = { label: 'Źródła', run: () => selectTab('plugins') };
-  if (CONFIG_FAIL_TEXT[p.config]) {
-    out.push({ level: 'err', title: 'Wtyczka ESP32 nie wystartowała',
-      text: 'Konfiguracja /plugins/esp32.json: ' + CONFIG_FAIL_TEXT[p.config] + '. Kanały są wyłączone.',
-      action: open });
-  }
-  for (const f of p.files || []) {
-    out.push({ level: 'warn', title: 'Wtyczka ' + f.id + ' nie wystartowała',
-      text: 'Plik /plugins/' + f.id + '.json: ' + (PLUGIN_FILE_TEXT[f.issue] || f.issue) + '. Plik zostaje na dysku.',
-      action: open });
-  }
-  if (CONFIG_FAIL_TEXT[p.board_config]) {
-    out.push({ level: 'warn', title: 'Funkcje płytki w trybie domyślnym',
-      text: 'Konfiguracja płytki: ' + CONFIG_FAIL_TEXT[p.board_config] + '. Działają tryby domyślne.',
-      action: open });
-  }
-  if (p.channels_unavailable > 0) {
-    out.push({ level: 'warn', title: 'Kanał wtyczki niedostępny',
-      text: 'Funkcja płytki zajmuje pin skonfigurowanego kanału. Takich kanałów: ' + p.channels_unavailable +
-        '. Przełącz funkcję na gpio albo wyłącz kanał na stronie Źródła.',
-      action: open });
-  }
-  if (p.adc_errors > 0) {
-    out.push({ level: 'warn', title: 'Kalibracja ADC nie powiodła się',
-      text: 'Kalibracja ADC nie powiodła się – kanał nie wysyła wartości. ' +
-        'Kanałów napięciowych bez odczytu: ' +
-        p.adc_errors + '.',
-      action: open });
-  }
-  out.push(...expanderIssues(p, open));
-  for (const b of p.binding_issues || []) {
-    if (b.issue === 'range_mismatch') {
-      out.push(rangeIssue(b));
-      continue;
-    }
-    out.push({ level: 'warn', title: 'Błędne podpięcie portu ' + b.port,
-      text: 'Moduł ' + b.sn + ', ' + b.port + ' → ' + b.target + ': ' +
-        (BINDING_ISSUE_TEXT[b.issue] || b.issue) + '.',
-      action: { label: 'Moduły', run: () => selectTab('modules') } });
-  }
-  const shown = (p.binding_issues || []).length;
-  if (p.binding_issue_count > shown) {
-    out.push({ level: 'warn', title: 'Więcej błędnych podpięć',
-      text: 'Pozostałe: ' + (p.binding_issue_count - shown) + '.' });
-  }
-  if (p.sampler && p.sampler.missed > 0) {
-    out.push({ level: 'warn', title: 'Pominięte próbki wejść pinów',
-      text: 'Przerwa między odczytami wejść pinów przekroczyła ' +
-        ((p.sampler.tolerance_ms || 0) + p.sampler.period_ms) + ' ms ' + p.sampler.missed + ' razy: zadanie ' +
-        'cluplug nie nadążyło (ostatnio ' + p.sampler.last_late_ms + ' ms po terminie). ' +
-        'Sprawdź obciążenie rdzenia 0.' });
-  }
-  if (g.port_input_overflow > 0) {
-    out.push({ level: 'warn', title: 'Kolejka wejść portów przepełniona',
-      text: 'Zdarzenia wejściowe z wtyczek zostały odrzucone. Przepełnienia: ' + g.port_input_overflow +
-        '. Sprawdź obciążenie zadania clu.' });
-  }
-  if (g.port_updates_lost > 0) {
-    out.push({ level: 'warn', title: 'Utracone zmiany wyjść modułów',
-      text: 'Zmiany wyjść i wejść modułów czekające na zajętą blokadę portów nie zmieściły się ' +
-        'w kolejce: ' + g.port_updates_lost + '. Wyjście może pokazywać starą wartość do następnej ' +
-        'zmiany. Sprawdź obciążenie zadania clu.' });
-  }
-  return out;
+// Information items of the RS485 buses (area "plugins"): transmission errors older than RS485_RECENT_S (the recent
+// ones are the fault rs485.txErrors).
+function rs485InfoItems(list) {
+  const plug = { label: 'Źródła', run: () => selectTab('plugins') };
+  return (list || []).filter(b => b.last_error && b.last_error !== 'none' && b.last_error_age_s >= RS485_RECENT_S)
+    .map(b => ({ level: 'info', title: `RS485 ${b.id}: błędy transmisji`, text: rs485ErrorText(b), action: plug }));
 }
+
+// Actions of the plugin fault items.
+function sourcesAction() {
+  return { label: 'Źródła', run: () => selectTab('plugins') };
+}
+function boardTabAction() {
+  return { label: 'Płytka', run: () => selectTab('board') };
+}
+function modulesAction() {
+  return { label: 'Moduły', run: () => selectTab('modules') };
+}
+function modbusAction() {
+  return { label: 'Pokaż kanały Modbus', run: () => openPluginPane('mb-view') };
+}
+
+// Polish texts of a Modbus channel file that is not used (modbus.config).
+const MODBUS_CONFIG_FAIL = { invalid: 'Plik kanałów jest błędny.',
+  other_board: 'Plik kanałów pochodzi z innej płytki.',
+  read_error: 'Nie udało się odczytać pliku kanałów.', no_files: 'Pamięć plików niedostępna.' };
+
+// Explanations of the plugin, RS485 and Modbus faults (fault model part 2, 1.22.0): the texts and counts of the
+// former page items (the pin conflict names its plugins with claimText of board.js); the MQTT and 1-Wire entries are
+// added by mqtt.js and onewire.js.
+Object.assign(FAULT_DETAIL, {
+  'plugin.esp32Config': (f, s) => {
+    const why = CONFIG_FAIL_TEXT[(s.plugins || {}).config];
+    return { text: why ? `Konfiguracja /plugins/esp32.json: ${why}. Kanały są wyłączone.` : '',
+      action: sourcesAction() };
+  },
+  'plugin.fileRejected': (f, s) => {
+    const file = ((s.plugins || {}).files || []).find(x => x.id === f.source);
+    return { text: file ? `Plik /plugins/${file.id}.json: ${PLUGIN_FILE_TEXT[file.issue] || file.issue}. `
+      + 'Plik zostaje na dysku.' : '', action: sourcesAction() };
+  },
+  'plugin.boardDefaults': (f, s) => ({
+    text: `Konfiguracja płytki: ${CONFIG_FAIL_TEXT[(s.plugins || {}).board_config] || ''}. `
+      + 'Działają tryby domyślne.',
+    action: sourcesAction() }),
+  'plugin.channelUnavailable': (f, s) => ({
+    text: 'Funkcja płytki zajmuje pin skonfigurowanego kanału. Takich kanałów: ' +
+      (s.plugins || {}).channels_unavailable +
+      '. Przełącz funkcję na gpio albo wyłącz kanał na stronie „Źródła”.',
+    action: sourcesAction() }),
+  'plugin.adcCalFailed': (f, s) => ({
+    text: 'Kalibracja ADC nie powiodła się – kanał nie wysyła wartości. Kanałów napięciowych bez odczytu: ' +
+      (s.plugins || {}).adc_errors + '.', action: sourcesAction() }),
+  'plugin.bindingInvalid': (f, s) => {
+    const b = bindingOf(s, f.source);
+    return { text: b ? `Moduł ${b.sn}, ${b.port} → ${b.target}: ${BINDING_ISSUE_TEXT[b.issue] || b.issue}.` : '',
+      action: modulesAction() };
+  },
+  'plugin.rangeMismatch': (f, s) => {
+    const b = bindingOf(s, f.source);
+    return { text: b ? rangeText(b) : '', action: modulesAction() };
+  },
+  'plugin.samplerLate': (f, s) => {
+    const p = (s.plugins || {}).sampler || {};
+    return { text: 'Przerwa między odczytami wejść pinów przekroczyła ' + ((p.tolerance_ms || 0) + p.period_ms) +
+      ' ms ' + p.missed + ' razy: zadanie cluplug nie nadążyło (ostatnio ' + p.last_late_ms + ' ms po terminie). ' +
+      'Sprawdź obciążenie rdzenia 0.' };
+  },
+  'plugin.pinConflict': (f, s) => {
+    const c = ((s.board_resources || {}).conflicts || []).find(x => `GPIO${x.gpio}` === f.source);
+    const who = c ? (c.owners || []).map(claimText).join(', ') : '';
+    return { text: c ? `${f.source} chcą: ${who}. Żadne z nich nie działa.` : '', action: boardTabAction() };
+  },
+  'plugin.expanderNoMemory': () => ({
+    text: 'Zabrakło pamięci na stan ekspanderów PCF857x – część z nich nie działa i nie jest widoczna. ' +
+      'Uruchom openClu ponownie.', action: boardTabAction() }),
+  'plugin.expanderNoAck': (f, s) => ({ text: noAckText(expanderOf(s, f.source, true)), action: boardTabAction() }),
+  'plugin.expanderOff': (f, s) => {
+    const e = expanderOf(s, f.source, false);
+    const text = EXPANDER_STATE_TEXT[e.state];
+    return { text: text ? (e.name ? e.name + ': ' : '') + text + '.' : '', action: sourcesAction() };
+  },
+  'plugin.i2cBusFailed': (f, s) => {
+    const b = ((s.plugins || {}).i2c_buses || []).find(x => x.id === f.source) || {};
+    // A bus not started because its pins conflict (api i2c_buses[].pin_conflict, Z-874 A4-03).
+    const why = b.pin_conflict
+      ? 'Piny SDA/SCL są zajęte przez płytkę (funkcja nie w trybie GPIO) albo inną wtyczkę – '
+        + 'zmień piny magistrali. '
+      : 'Sprawdź piny SDA i SCL magistrali. ';
+    return { text: why + 'Ekspandery na niej są wyłączone.', action: sourcesAction() };
+  },
+  'plugin.esp32NoMemory': () => ({
+    text: 'Zabrakło pamięci na stan wtyczki ESP32 – jej kanały nie działają. Uruchom openClu ponownie.' }),
+  'plugin.configCopyNoMemory': () => ({
+    text: 'Zabrakło pamięci na kopię zapisanej konfiguracji – strona pokazuje ustawienia domyślne, a zapis jest '
+      + 'odrzucany. Uruchom openClu ponownie.' }),
+  'plugin.taskFailed': (f) => ({
+    text: `Zadanie ${f.source} nie wystartowało – wtyczki, które obsługuje, nie działają. `
+      + 'Uruchom openClu ponownie.' }),
+  'rs485.busDead': (f, s) => ({ text: RS485_STATE[rs485Of(s, f.source).state] || '', action: boardTabAction() }),
+  'rs485.slaveMapFailed': () => ({
+    text: 'Brak pamięci na mapę rejestrów obiektów ModbusSlaveRTU – master Modbus ich nie odczyta.',
+    action: boardTabAction() }),
+  'rs485.noReply': (f, s) => {
+    const b = rs485Of(s, f.source);
+    return { text: `${nf(b.timeouts)} zapytań bez odpowiedzi, ostatnie ${rs485Age(b.last_error_age_s || 0)} temu ` +
+      `(urządzenie ${b.last_device}).`, action: boardTabAction() };
+  },
+  'rs485.txErrors': (f, s) => ({ text: rs485ErrorText(rs485Of(s, f.source)), action: sourcesAction() }),
+  'modbus.config': (f, s) => ({ text: MODBUS_CONFIG_FAIL[(s.modbus || {}).config] || '', action: modbusAction() }),
+  'modbus.noMemory': () => ({ text: 'Zabrakło pamięci na stan kanałów.' }),
+  'modbus.noData': (f, s) => {
+    const m = s.modbus || {};
+    const names = typeof modbusNoDataNames === 'function' ? modbusNoDataNames() : [];
+    return { text: `${m.no_data} z ${m.channels} kanałów nie mają wartości` +
+      (names.length ? ': ' + names.join(', ') : '.'), action: modbusAction() };
+  },
+  'modbus.channelErrors': (f, s) => {
+    const m = s.modbus || {};
+    return { text: `${m.failing} ${plural(m.failing, 'kanał', 'kanały', 'kanałów')} `
+      + `z błędem ostatniego zapytania (od startu ${nf(m.errors)} `
+      + `${plural(m.errors, 'błąd', 'błędy', 'błędów')}).`, action: modbusAction() };
+  },
+  'modbus.bindingInvalid': (f, s) => {
+    const n = (s.modbus || {}).binding_issues;
+    return { text: `${n} ${plural(n, 'port wskazuje', 'porty wskazują', 'portów wskazuje')} kanał, którego nie ma `
+      + 'albo który nie pasuje do portu.', action: modbusAction() };
+  },
+});
 
 // One state chip: `level` "ok", "warn" or "bad" (fault), a name and its state.
 function stateChip(level, name, state) {
   return h('li', { class: level === 'ok' ? '' : level }, name, h('span', { text: state }));
+}
+
+// Plural forms of the nouns of the overview state groups (op. 2026-11-21): one, few, many.
+var STATE_GROUP_NOUNS = {
+  clu: ['element CLU', 'elementy CLU', 'elementów CLU'],
+  sources: ['źródło', 'źródła', 'źródeł'],
+};
+
+// Plan of an overview state group (op. 2026-11-21): `levels` = the level of every item ("ok", "off", "warn", "bad"),
+// `forms` = the three plural forms of the group noun.  Returns { faults, rest, text }: `faults` = the indices of the
+// bad items, then of the warn items, each in their order (they stay visible); `rest` = the indices of the other items;
+// `text` = the summary line of the rest, e.g. „Wszystkie 15 źródeł działa” or
+// „9 elementów CLU działa, wyłączone: 1”; '' when there is no rest.  Pure: only the Polish plural rule of
+// plural().
+function stateGroupPlan(levels, forms) {
+  const idx = [...levels.keys()];
+  const faults = idx.filter(i => levels[i] === 'bad').concat(idx.filter(i => levels[i] === 'warn'));
+  const rest = idx.filter(i => levels[i] !== 'bad' && levels[i] !== 'warn');
+  const ok = rest.filter(i => levels[i] !== 'off').length;
+  const off = rest.length - ok;
+  let text = '';
+  if (ok > 0) {
+    const all = !faults.length && !off && ok > 1 ? 'Wszystkie ' : '';
+    text = `${all}${ok} ${plural(ok, ...forms)} ${plural(ok, 'działa', 'działają', 'działa')}`;
+  }
+  if (off > 0) text = text ? `${text}, wyłączone: ${off}` : `Wyłączone: ${off}`;
+  return { faults, rest, text };
+}
+
+// Level of a chip of stateChip(), read from its class (none = "ok").
+function chipLevel(li) {
+  return ['bad', 'warn', 'off'].find(c => li.classList.contains(c)) || 'ok';
+}
+
+// Draws an overview state group into the list `ul` (op. 2026-11-21): the warn and bad chips stay visible and lead,
+// the other chips fold into one summary line; the folded chips stay reachable in a native details right after the
+// list (id "<ul id>-more", created once, so its open state survives the redraws of every status answer).
+function renderStateGroup(ul, chips, forms) {
+  const plan = stateGroupPlan(chips.map(chipLevel), forms);
+  const shown = plan.faults.map(i => chips[i]);
+  const allOff = plan.rest.length > 0 && plan.rest.every(i => chipLevel(chips[i]) === 'off');
+  if (plan.text) shown.push(h('li', { class: allOff ? 'sum off' : 'sum', text: plan.text }));
+  ul.replaceChildren(...shown);
+  let more = document.getElementById(ul.id + '-more');
+  if (!more) {
+    more = h('details', { class: 'states-more', id: ul.id + '-more' }, h('summary', { text: 'Pokaż listę' }),
+      h('ul', { class: ul.className }));
+    ul.after(more);
+  }
+  more.hidden = !plan.rest.length;
+  more.lastElementChild.replaceChildren(...plan.rest.map(i => chips[i]));
+}
+
+// Order of an always-open state list (op. 2026-11-26, card „Sprzęt i zadania”): the indices of `levels` with the
+// bad items first, then the warn items, then the rest, each in their order.  Pure.
+function stateListOrder(levels) {
+  const plan = stateGroupPlan(levels, ['', '', '']);
+  return plan.faults.concat(plan.rest);
+}
+
+// Draws every chip of `chips` into the list `ul`, faults first, without a summary line or a fold (op. 2026-11-26).
+function renderStateList(ul, chips) {
+  ul.replaceChildren(...stateListOrder(chips.map(chipLevel)).map(i => chips[i]));
 }
 
 // State chip of the pin sampling of the cluplug task (Z-752, Z-770): period and sample gaps beyond the tolerance.
@@ -1245,7 +1290,7 @@ function samplerChips(s) {
 // (onewire.js); the irregularities themselves are in the attention list.
 function renderPlugins(p, g, m, o) {
   const cfgOk = !CONFIG_FAIL_TEXT[p.config];
-  $('#p-chips').replaceChildren(
+  renderStateGroup($('#p-chips'), [
     stateChip(cfgOk ? 'ok' : 'bad', 'ESP32', cfgOk ? (p.config === 'ok' ? 'konfiguracja z pliku' : 'bez konfiguracji')
       : 'nie wystartowała'),
     stateChip(p.channels_unavailable ? 'warn' : 'ok', 'Kanały', (p.channels_enabled || 0) + ' w użyciu' +
@@ -1258,7 +1303,7 @@ function renderPlugins(p, g, m, o) {
       g.port_input_overflow > 0 ? 'przepełnienia: ' + g.port_input_overflow : 'bez strat'),
     ...(typeof mqttChips === 'function' ? mqttChips(m) : []),
     ...oneWireChips(o),
-  );
+  ], STATE_GROUP_NOUNS.sources);
 }
 
 var GRENTON_PHASE = { off: 'wyłączona', factory: 'fabryczna', project: 'w projekcie' };
@@ -1273,615 +1318,280 @@ function ipModeText(g) {
 // Polish names of net.ip_config_error (docs/api.md): 1 = applying the address failed, 2 = the stored
 // address cannot be read.
 var IP_CONFIG_ERRORS = {
-  1: 'panel nie zastosował ustawień adresu',
+  1: 'openClu nie zastosował ustawień adresu',
   2: 'zapisany adres jest nieczytelny'
 };
 
-// Module list anomalies of the Grenton snapshot (MD-1): a devices.json the panel could not use (it runs the default
-// list and the next save overwrites the file), 1-Wire sensors removed at start, a skipped outputs refresh and object
-// state without memory.  Appends to `out`.
-function deviceListIssues(g, out) {
-  const modules = { label: 'Moduły', run: () => selectTab('modules') };
-  if (g.devices_file_rejected) {
-    out.push({ level: 'err', title: 'Lista modułów z pliku odrzucona',
-      text: 'Powód: ' + (g.devices_file_reason || 'nieznany') + '. openClu używa domyślnej listy; następny zapis '
-        + 'w zakładce Moduły nadpisze plik.', action: modules });
-  }
-  if (g.devices_file_read_error) {
-    out.push({ level: 'err', title: 'Nie odczytano zapisanej listy modułów',
-      text: 'Powód: ' + (g.devices_file_reason || 'nieznany') + '. openClu używa domyślnej listy; plik pozostaje '
-        + 'nienaruszony, a zapis listy jest zablokowany. Uruchom openClu ponownie.', action: modules });
-  }
-  if (g.sensors_dropped > 0) {
-    out.push({ level: 'warn', title: 'Usunięto czujniki 1-Wire bez modułu-huba: ' + g.sensors_dropped,
-      text: 'Żaden moduł-hub nie miał miejsca. Sprawdź listę i zapisz ją.', action: modules });
-  }
-  if (g.bindings_dropped > 0) {
-    out.push({ level: 'warn',
-      title: 'Po aktualizacji odpięto ' + g.bindings_dropped + ' źródeł od modułu wbudowanego – '
-        + 'podłącz je do nowego modułu',
-      text: 'Kanały tych źródeł zostały w ustawieniach wtyczek. Szczegóły w logu.', action: modules });
-  }
-  if (g.outputs_refresh_skipped) {
-    out.push({ level: 'warn', title: 'Wyjścia modułów nieodświeżone',
-      text: 'Zabrakło pamięci na nowy stan wyjść; zostały poprzednie.' });
-  }
-  if (g.object_alloc_failed) {
-    out.push({ level: 'warn', title: 'Brak pamięci na stan obiektów',
-      text: 'Część obiektów modułów działa bez czasów (przełączanie czasowe, przytrzymanie) '
-        + 'lub z wartościami startowymi.' });
-  }
+// The "clu" section of a status ({} without it).
+function cluOf(s) {
+  return s.clu || {};
 }
 
-// Rules of the Grenton attention entries, in list order (table-driven, Z-579): `on` decides with the "grenton"
-// object `g` of /api/status (and `net`, `mem` where named), `item` builds the entry.  Setup of the module first.
-const GRENTON_SETUP_RULES = [
-  {
-    on: (g) => !g.workspace,
-    item: (g) => ({ level: 'err', title: 'Brak pamięci emulacji CLU',
-      text: 'Nie powstał obszar roboczy. Integracja nie nasłuchuje.' }),
-  },
-  {
-    on: (g) => !g.factory,
-    item: (g) => ({ level: 'err', title: 'Brak stałych fabrycznych CLU',
-      text: 'Bez stałych fabrycznych w obrazie openClu nie odezwie się do Object Managera.' }),
-  },
-  // The integration is always on: off with the factory constants present means no valid Secret Key.
-  {
-    on: (g) => g.factory && !g.enabled,
-    item: (g) => ({ level: 'warn', title: 'Brak Secret Key',
-      text: 'Bez Secret Key openClu nie odezwie się do Object Managera. Wpisz go w ustawieniach.',
-      action: { label: 'Ustawienia', run: () => gotoSettings('g-grenton', 'clu_pass') } }),
-  },
-  {
-    on: (g) => g.key_derived,
-    item: (g) => ({ level: 'warn', title: 'Secret Key ustawiony awaryjnie',
-      text: 'Secret Key ustawiony awaryjnie – wpisz go w Ustawieniach i w Object Managerze'
-        + (g.key_seed_volatile ? ' (klucz zmieni się po restarcie).' : '.'),
-      action: { label: 'Ustawienia', run: () => gotoSettings('g-grenton', 'clu_pass') } }),
-  },
-  {
-    on: (g) => g.enabled && !g.project_key_set,
-    item: (g) => ({ level: 'warn', title: 'Brak klucza projektu', text: 'CLU czeka, aż Object Manager nada klucz.' }),
-  },
-  {
-    on: (g) => !g.files,
-    item: (g) => ({ level: 'err', title: 'Pliki CLU niedostępne',
-      text: 'Pamięć plików nie wstała. Zostają tylko pliki generowane.' }),
-  },
-  {
-    on: (g) => g.fs_formatted,
-    item: (g) => ({ level: 'err', title: 'Pamięć plików sformatowana przy starcie – pliki zresetowane',
-      text: 'Nie dało się jej zamontować, więc została wyczyszczona: skrypty, lista modułów, konfiguracja wtyczek '
-      + 'i korekta termometrów przepadły. Jednorazowo po wgraniu przez USB nowej tablicy partycji to oczekiwane '
-      + '(aktualizacja OTA nigdy nie zmienia plików). Przywróć kopię ustawień (Serwis) i wyślij projekt '
-      + 'z Object Managera.' }),
-  },
-  {
-    // GATE identity: the module list stays empty by design (no modules on a gateway).
-    on: (g) => !g.devices && g.identity !== 'gate-modbus',
-    item: (g) => ({ level: 'err', title: 'Brak modułu w openClu',
-      text: 'Lista modułów TF-Bus jest pusta albo odrzucona. Dodaj moduły w zakładce Moduły i zapisz je.',
-      action: { label: 'Moduły', run: () => selectTab('modules') } }),
-  },
-];
+// Action that opens the module list.
+function modulesAction() {
+  return { label: 'Moduły', run: () => selectTab('modules') };
+}
 
-// The listening ports (after the device list issues).
-const GRENTON_LISTEN_RULES = [
-  {
-    on: (g) => g.workspace && (!g.udp || !g.tftp_listen),
-    item: (g) => ({ level: 'err', title: 'CLU nie nasłuchuje',
-      text: 'Nie otworzył się port UDP 1234 albo TFTP 69.' }),
-  },
-];
+// Action that opens the CLU settings (Secret Key).
+function cluKeyAction() {
+  return { label: 'Ustawienia', run: () => gotoSettings('g-grenton', 'clu_pass') };
+}
 
-// Run time of the scripts, memory, frames, SmartPanel, TCP/UDP and the address of the panel (after the Lua state).
-const GRENTON_RUN_RULES = [
-  {
-    on: (g) => g.gate_tcp_map_failed,
-    item: (g) => {
-      // GATE identity: the register map of the ModbusServer objects could not be built (no memory).
-      return { level: 'err', title: 'ModbusServer nie odpowiada',
-      text: 'Brak pamięci na mapę rejestrów obiektów ModbusServer – klienci Modbus TCP nie dostają odpowiedzi. '
-      + 'Zmniejsz liczbę obiektów w projekcie albo uruchom openClu ponownie.' };
-    },
-  },
-  {
-    on: (g) => g.events_dropped,
-    item: (g) => staticEngine(g)
-      ? { level: 'warn', title: 'Odrzucone zdarzenia', text: 'Pełna kolejka zdarzeń albo brak miejsca na '
-          + 'oczekujące wywołanie innego CLU. Odrzucone: ' + g.events_dropped + '.' }
-      : { level: 'warn', title: 'Zdarzenie bez korutyny', text: 'Brak wolnej korutyny. Odrzucone: '
-          + g.events_dropped + '.' },
-  },
-  {
-    // An event loop of the project (handlers raising each other): each run stopped at the per-pass bound.
-    on: (g) => g.event_pass_limits,
-    item: (g) => ({ level: 'warn', title: 'Zdarzenia w pętli',
-      text: 'Projekt wywołuje zdarzenia w pętli: przerwano ' + g.event_pass_limits + ' razy.' }),
-  },
-  {
-    on: (g) => staticEngine(g) && g.script.load_error && g.script.load_error !== 'none',
-    item: (g) => ({ level: 'err', title: 'Projekt LITE nie wystartował',
-      text: (SCRIPT_LOAD_ERROR[g.script.load_error] || g.script.load_error) + '. Wgraj projekt z Object Managera.' }),
-  },
-  {
-    on: (g) => staticEngine(g) && g.script.anomaly_total > 0,
-    item: (g) => ({ level: 'warn', title: 'Linie projektu niewykonane',
-      text: g.script.anomaly_total + ' ' + plural(g.script.anomaly_total, 'linia', 'linie', 'linii')
-        + ' om.lua lub main.lua poza zakresem silnika LITE – lista w sekcji CLU.' }),
-  },
-  {
-    on: (g) => staticEngine(g) && g.script.text_cut > 0,
-    item: (g) => ({ level: 'warn', title: 'Przycięty tekst',
-      text: 'Tekst zmiennej użytkownika lub odpowiedzi innego CLU przekroczył limit płytki albo zabrakło pamięci '
-        + 'na większy bufor – został przycięty (razy: ' + g.script.text_cut + ').' }),
-  },
-  {
-    on: (g) => staticEngine(g) && g.script.action_errors > 0,
-    item: (g) => ({ level: 'warn', title: 'Błąd akcji zdarzenia',
-      text: 'Akcja z błędnym argumentem przerwała obsługę zdarzenia (razy: ' + g.script.action_errors + ').' }),
-  },
-  {
-    on: (g) => g.events_no_memory,
-    item: (g) => ({ level: 'warn', title: 'Zdarzenie bez pamięci Lua',
-      text: 'Brak pamięci Lua na obsługę zdarzenia – skrypt zajmuje cały przydział. Odrzucone: ' +
-      g.events_no_memory + '.' }),
-  },
-  {
-    on: (g) => g.lua_slice_timeouts,
-    item: (g) => ({ level: 'warn', title: 'Przekroczony czas skryptu',
-      text: 'Zdarzenie Lua działało ponad 10 s bez oddania sterowania i zostało przerwane. Razem: '
-      + g.lua_slice_timeouts + '. Popraw skrypt (pętla bez SYSTEM.Wait).' }),
-  },
-  {
-    on: (g) => g.lua_host_errors,
-    item: (g) => ({ level: 'warn', title: 'Błąd Lua poza skryptem',
-      text: 'Błąd Lua w kroku openClu (tick obiektu, raport klienta, zdarzenie wewnętrzne) – krok pominięty, '
-      + 'panel działa dalej. Razem: ' + g.lua_host_errors + '. Szczegóły w logu.' }),
-  },
-  // Z-880: event handlers stopped by a Lua error (the CLU drops them silently); the last one with its Lua text.
-  {
-    on: (g) => g.lua_errors > 0 && g.lua_last_error,
-    item: (g) => ({ level: 'warn', title: 'Błąd skryptu Lua',
-      text: 'Obsługa zdarzenia przerwana błędem Lua (razem: ' + g.lua_errors + '). Ostatni: '
-      + g.lua_last_error.object + ', ' + fmtDuration(g.lua_last_error.age_s) + ' temu: '
-      + g.lua_last_error.text + '. Kolejne w logu.' }),
-  },
-  {
-    on: (g) => g.tree_name_issues > 0,
-    item: (g) => ({ level: 'warn', title: 'Niepełne nazwy z drzewa projektu',
-      text: 'Komentarze NAME_IO w om.lua: pominięte ' + g.tree_name_issues +
-      '. openClu pokazuje dla nich symbole Lua.' }),
-  },
-  {
-    on: (g) => g.telnet_dropped > 0,
-    item: (g) => ({ level: 'warn', title: 'Dziennik telnet gubił wpisy', text: 'Odrzucone albo przerwane: '
-        + g.telnet_dropped + '.' }),
-  },
-  // Two causes counted apart (Z-187): the script's own limit, or no PSRAM block left on the panel.
-  {
-    on: (g) => g.lua_heap_denied > 0,
-    item: (g) => {
-      const mb = Math.round((g.lua_heap_limit || 0) / (1024 * 1024));
-      const kb = Math.round((g.lua_heap_peak || 0) / 1024);
-      return {
-      level: 'err',
-      title: 'Brak pamięci Lua',
-      text: 'Skrypt przekroczył limit ' + mb + ' MB. Odmowy: ' + g.lua_heap_denied + '. Szczyt: ' + kb + ' KB.'
-      };
-    },
-  },
-  {
-    on: (g) => g.lua_heap_failed > 0,
-    item: (g, net, mem) => {
-      const kb = Math.round((g.lua_heap_peak || 0) / 1024);
-      const freeKb = Math.round(((mem && mem.psram_free) || 0) / 1024);
-      return {
-      level: 'err',
-      title: 'Brak PSRAM dla Lua',
-      text: 'Brak PSRAM dla Lua (odmowy: ' + g.lua_heap_failed + ', szczyt: ' + kb + ' KB, wolne PSRAM: '
-      + freeKb + ' KB)'
-      };
-    },
-  },
-  {
-    on: (g, net, mem) => mem && mem.psram_low,
-    item: (g, net, mem) => ({
-      level: 'warn',
-      title: 'Mało wolnej pamięci PSRAM',
-      text: 'Wolne ' + Math.round((mem.psram_free || 0) / 1024) + ' KB, największy blok '
-      + Math.round((mem.psram_largest || 0) / 1024) + ' KB (próg '
-      + Math.round((mem.psram_low_threshold || 0) / 1024)
-      + ' KB). Skrypty Lua, wtyczki i zapis ustawień obiektów mogą nie dostać pamięci.'
-      }),
-  },
-  {
-    on: (g) => g.file_buffer_no_memory > 0,
-    item: (g) => ({
-      level: 'err',
-      title: 'Brak pamięci na plik',
-      text: 'Zabrakło pamięci na bufor pliku: budowany plik CLU (np. CONFIG.JSON), kopia w powłoce albo odczyt '
-      + 'ustawień obiektów lub Storage (razy: ' + g.file_buffer_no_memory + '). Plik mógł nie zostać zapisany.'
-      }),
-  },
-  {
-    on: (g) => g.frame_no_memory > 0,
-    item: (g) => ({
-      level: 'err',
-      title: 'Brak pamięci na ramkę',
-      text: 'Zabrakło pamięci na odebraną ramkę, odpowiedź resp: albo wywołanie innego CLU (razy: '
-      + g.frame_no_memory + '). Te ramki przepadły.'
-      }),
-  },
-  {
-    on: (g) => g.lua_req,
-    item: (g) => ({ level: 'warn', title: 'Odrzucone wywołanie', text: g.lua_req }),
-  },
-  {
-    on: (g) => g.pool_full > 0,
-    item: (g) => ({ level: 'warn', title: 'Pełna pula obiektów',
-      text: 'OBJECT:new zwróciło nil, bo pula 64 obiektów klasy jest pełna (razy: ' + g.pool_full
-      + '). Tak samo zachowuje się CLU; zmienna obiektu w skrypcie jest pusta.' }),
-  },
-  {
-    on: (g) => g.freedraw_overflow,
-    item: (g) => ({ level: 'warn', title: 'Przepełnienie bufora FreeDraw',
-      text: 'Odrzucono polecenia rysowania powyżej limitu 512 poleceń.' }),
-  },
-  {
-    on: (g) => g.key_store_failed,
-    item: (g) => ({
-      level: 'err',
-      title: 'Klucz projektu niezapisany',
-      text: 'Przy req_start_ftp nie udało się zapisać klucza projektu w pamięci trwałej. TFTP ruszyło jak w CLU, '
-      + 'ale po restarcie openClu wróci do poprzedniego klucza. Wyślij projekt z OM ponownie.'
-      }),
-  },
-  {
-    on: (g) => g.client_reports_cloud > 0,
-    item: (g) => ({
-      level: 'info',
-      title: 'Raporty klientów MQTT',
-      text: 'Klienci zarejestrowani przez mqttRegister dostają raporty przez chmurę producenta CLU, ' +
-        'której openClu nie '
-      + 'obsługuje (A-21). Niewysłane raporty: ' + g.client_reports_cloud + '.'
-      }),
-  },
-  {
-    on: (g) => g.client_reports_dropped > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Niewysłany raport klienta',
-      text: 'Raport clientReport przekroczył 16 KB albo zabrakło pamięci, więc nie poszedł do klienta. '
-      + 'Odrzucone: ' + g.client_reports_dropped + '.'
-      }),
-  },
-  {
-    on: (g) => g.therm_no_scheduler,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Termostat bez harmonogramu',
-      text: 'Pula 64 harmonogramów (Scheduler razem z wbudowanymi harmonogramami termostatów) jest pełna, więc '
-      + 'termostat nie dostał harmonogramu: jego Data, Min i Max zwracają nil, a tryb automatyczny nie działa. '
-      + 'Zmniejsz liczbę harmonogramów w projekcie.'
-      }),
-  },
-  {
-    on: (g) => g.storage_load_failed,
-    item: (g) => ({
-      level: 'err',
-      title: 'Nie wczytano Storage',
-      text: g.storage_save_blocked
-        ? 'Pliku wartości Storage nie dało się odczytać ani odłożyć, więc wartości są puste, '
-        + 'a zapis czeka, żeby nie nadpisać jedynej kopii. Zapis wróci po restarcie openClu albo po zwolnieniu.'
-        : 'Pliku wartości Storage nie dało się odczytać, więc wartości są puste. Uszkodzony plik zachowano jako '
-        + '/user-storage.bad.',
-      // Release of the blocked saves (POST /api/clu/storage/release, Z-874 A3-03).
-      action: g.storage_save_blocked ? { label: 'Zwolnij zapis', run: storageRelease } : undefined,
-      }),
-  },
-  {
-    on: (g) => g.object_settings_failed,
-    item: (g) => ({
-      level: 'err',
-      title: 'Problem z ustawieniami obiektów',
-      text: 'Plik SETTINGS.USR nie wczytał się w całości albo jego zapis się nie udał: ustawienia obiektów '
-      + 'zachowywane przez restart mogły przepaść. openClu ponawia zapis.'
-      }),
-  },
-  {
-    on: (g) => g.frames_not_opened > 0 || g.frames_rejected > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Odrzucone ramki CLU',
-      text: 'Nieotwarte (inny klucz): ' + g.frames_not_opened + ', odrzucone w fazie klucza: '
-      + g.frames_rejected + (g.frames_refused_from ? '; ostatnia od ' + g.frames_refused_from : '')
-      + '. Sprawdź, czy Object Manager używa projektu tego openClu.'
-      }),
-  },
-  {
-    on: (g) => g.req_queue_full > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Utracone odpowiedzi na zapytania',
-      text: 'Kolejka odpowiedzi czekających skryptów była pełna, więc część zapytań Object Managera '
-      + 'została bez odpowiedzi. Utracone: ' + g.req_queue_full + '.'
-      }),
-  },
-  {
-    on: (g) => g.storage_save_failed,
-    item: (g) => ({
-      level: 'err',
-      title: 'Nie zapisano Storage',
-      text: 'Zapis wartości Storage do pliku na openClu się nie udał. openClu ponawia próbę co kilka sekund; '
-      + 'do udanego zapisu zmiany przepadną przy restarcie.'
-      }),
-  },
-  {
-    on: (g) => g.smartpanel_input_dropped > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Utracone dotknięcia SmartPanela',
-      text: 'Kolejka zdarzeń ekranu SmartPanel była pełna, więc część dotknięć (naciśnięć lub gestów) nie '
-      + 'dotarła do skryptu. Zwolnienia przycisków openClu wysyła ponownie. Utracone: '
-      + g.smartpanel_input_dropped + '.'
-      }),
-  },
-  {
-    on: (g) => g.smartpanel_key_undelivered > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Naciśnięcia SmartPanela bez skryptu',
-      text: 'Część naciśnięć przycisków ekranu SmartPanel nie dotarła do skryptu: Lua nie działała albo '
-      + 'projekt nie ma obiektu PANEL_BUTTON o tym numerze. Ekran pokazał wtedy czerwoną ramkę. Liczba: '
-      + g.smartpanel_key_undelivered + '.'
-      }),
-  },
-  {
-    on: (g) => g.smartpanel_key_handler_errors > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Błędy obsługi przycisków SmartPanela',
-      text: 'Skrypt zdarzenia przycisku SmartPanela zakończył się błędem Lua albo nie mógł ruszyć (brak wolnej '
-      + 'korutyny). Ekran pokazał wtedy czerwoną ramkę; treść błędu jest w dzienniku Lua. Liczba: '
-      + g.smartpanel_key_handler_errors + '.'
-      }),
-  },
-  {
-    on: (g) => g.smartpanel_key_remote_failed > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Nieudane wywołania innego CLU z przycisków SmartPanela',
-      text: 'Skrypt przycisku SmartPanela wywołał inne CLU, ale ramki nie dało się wysłać (brak sieci) albo '
-      + 'odpowiedź nie przyszła w czasie sesji. Ekran pokazał wtedy czerwoną ramkę. Liczba: '
-      + g.smartpanel_key_remote_failed + '.'
-      }),
-  },
-  {
-    on: (g) => g.smartpanel_therm_ids_refused > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Odrzucone identyfikatory termostatów SmartPanela',
-      text: 'Strona termostatów SmartPanela ma obiekty z nazwą, których Object_X_Id jest pusty, ma ponad '
-      + '23 znaki albo „CLU” bez „->”, albo którym skrypt próbował wpisać identyfikator niebędący '
-      + 'termostatem (wpis odrzucony, zostaje poprzedni); jak w CLU wykonuje dla nich puste wywołanie, '
-      + 'więc odczyt daje 0. '
-      + 'Szczegóły w dzienniku. '
-      + 'Liczba obiektów: ' + g.smartpanel_therm_ids_refused + '.'
-      }),
-  },
-  {
-    on: (g) => g.smartpanel_therm_req_dropped > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Przepełniona kolejka zapytań SmartPanela',
-      text: 'Kolejka 15 zapytań strony termostatów była pełna, więc część zapytań przepadła (jak w CLU: '
-      + '„BUFFER IS OVERFLOWING”). Utracone: ' + g.smartpanel_therm_req_dropped + '.'
-      }),
-  },
-  // Analog inputs and 1-Wire sensors whose data source does not report (no MQTT channel or 1-Wire sensor
-  // bound, or the source timed out / the sensor is lost): Lua sees the "no data" state of the CLU there
-  // (AnalogIN 0, ONEW_SENSOR -255).
-  {
-    on: (g) => g.value_ports_no_data > 0,
-    item: (g) => {
-      const ports = (g.value_ports || []).map(v => v.type + ' SN ' + v.sn + ' ' + v.port);
-      const more = g.value_ports_no_data - ports.length;
-      return { level: 'warn', title: 'Brak danych na portach pomiarowych',
-      text: 'Bez źródła danych (MQTT, 1-Wire): ' + ports.join(', ') + (more > 0 ? ' i ' + more + ' więcej' : '')
-      + '. Lua widzi stan „brak danych” CLU (wejście analogowe 0, czujnik 1-Wire -255).',
-      action: { label: 'Moduły', run: () => selectTab('modules') } };
-    },
-  },
-  {
-    on: (g) => g.remote_too_long > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Za długie wywołanie innego CLU',
-      text: 'openClu nie wysłał execute(0, …) dłuższego niż ramka UDP. Odrzucone: ' + g.remote_too_long + '.'
-      }),
-  },
-  // 0.2.7: datagrams the network stack refused (e.g. no Wi-Fi transmit memory); the frame is lost like on a busy link.
-  // 0.2.25: TCP channel 2001: the listener stays closed after a failed open (like the CLU, until restart).
-  {
-    on: (g) => g.workspace && g.tcp_listen === false,
-    item: (g) => ({ level: 'err', title: 'Kanał TCP 2001 zamknięty',
-      text: 'Nie otworzył się port TCP 2001. Ramki po TCP nie dotrą do openClu do ponownego uruchomienia.' }),
-  },
-  // 0.2.25: answers the client socket did not take at once (I-22) or frames without memory.
-  {
-    on: (g) => g.tcp_dropped > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Odrzucone ramki TCP',
-      text: 'Kanał TCP 2001 nie wysłał odpowiedzi (pełny bufor klienta) albo nie przyjął ramki (brak pamięci). '
-      + 'Od startu: ' + g.tcp_dropped + '. Szczegóły w dzienniku.'
-      }),
-  },
-  {
-    on: (g) => g.udp_send_failed > 0,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Nie wysłano ramek UDP',
-      text: 'Stos sieciowy odrzucił wysłanie ramek CLU (np. brak pamięci nadawania Wi-Fi). Od startu: '
-      + g.udp_send_failed + '. Szczegóły (errno, wolna pamięć) w dzienniku.'
-      }),
-  },
-  // Nieprawidłowości adresu IP (D-06, F-68)
-  {
-    on: (g) => g.ip_mismatch,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Rozbieżność adresu z om.lua',
-      text: 'Adres zadeklarowany w om.lua (' + (g.clu_ip || '–') + ') różni się od adresu openClu ('
-        + (g.ip || '–')
-          + ').'
-      }),
-  },
-  {
-    on: (g) => g.om_ip_result === 1,
-    item: (g) => ({
-      level: 'info',
-      title: 'Pominięty adres z Object Managera',
-      text: 'Object Manager nadał adres ' + (g.om_req_ip || '') + ', pominięty: tryb adresu '
-          + (IP_MODE_NAMES[g.ip_mode] || g.ip_mode) + '.'
-      }),
-  },
-  {
-    on: (g) => g.om_ip_result === 2,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Odrzucony adres z Object Managera',
-      text: 'Brak dzierżawy DHCP – nie można uzupełnić maski podsieci.'
-      }),
-  },
-  {
-    on: (g) => g.om_ip_result === 3,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Nieprawidłowy adres z Object Managera',
-      text: 'Object Manager nadał niepoprawny adres IP' + (g.om_req_ip ? ' (' + g.om_req_ip + ')' : '') + '.'
-      }),
-  },
-  {
-    on: (g) => g.om_ip_result === 4,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Błąd zapisu adresu z Object Managera',
-      text: 'Nie udało się zapisać adresu w pamięci NVS.'
-      }),
-  },
-  {
-    on: (g) => g.om_ip_result === 5,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Nieprzypisany adres z Object Managera',
-      text: 'Nie udało się przypisać adresu' + (g.om_req_ip ? ' ' + g.om_req_ip : '') +
-      ' (zajęty albo brak odpowiedzi sieci) – openClu został przy poprzednim adresie.'
-      }),
-  },
-  {
-    on: (g) => g.ip_mismatch_reason === 1,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Limit czasu oczekiwania na adres',
-      text: 'Object Manager nadał adres, ale openClu nie uzyskał go w sieci przed upływem limitu czasu.'
-      }),
-  },
-  {
-    on: (g) => g.ip_mismatch_reason === 2,
-    item: (g) => ({
-      level: 'warn',
-      title: 'Brak połączenia po nadaniu adresu',
-      text: `openClu nie ma połączenia z siecią ${boardNetName(boardInfo)} po nadaniu adresu przez Object Manager.`
-      }),
-  },
-  // Listed with Grenton (the address modes of D-06): the "Grenton" tab of the panel screen counts the
-  // same entries as this group (lib/grenton_screen issue_count).
-  {
-    on: (g, net) => net.ip_config_error,
-    item: (g, net) => {
-      const what = IP_CONFIG_ERRORS[net.ip_config_error] || ('kod błędu ' + net.ip_config_error);
-      return { level: 'warn', title: 'Błąd konfiguracji adresu IP',
-      text: what.replace(/^./, ch => ch.toUpperCase()) + '. Sprawdź tryb i adres IP w ustawieniach sieci.',
-      action: { label: 'Ustawienia sieci', run: () => gotoSettings('g-wifi', 'ip_mode') } };
-    },
-  },
-];
-
-// Text of the "not loaded" entry: no project yet, the reason the scripts were rejected, or no interpreter.  LITE has no
-// Lua, so it speaks of the project (Z-902).
-function luaNotLoadedText(g) {
+// Text of the "no project" fault: no project yet, the reason the scripts were rejected, or no interpreter.  LITE has
+// no Lua, so it speaks of the project (Z-902).
+function noProjectText(g) {
   const reload = staticEngine(g) ? 'projekt' : 'Lua';
   // "bez skryptów" = no project yet; any other text is the reason the scripts were rejected.
-  if (g.lua === 'bez skryptów') {
-    return 'openClu nie ma jeszcze skryptów projektu – wyślij projekt z Object Managera.';
-  }
+  if (g.lua === 'bez skryptów') return 'openClu nie ma jeszcze skryptów projektu – wyślij projekt z Object '
+    + 'Managera.';
   if (g.lua) {
-    return g.lua.replace(/^./, ch => ch.toUpperCase()) +
-      '. Popraw projekt i wyślij go ponownie z Object Managera albo przeładuj ' + reload + ' w Serwisie.';
+    return g.lua.replace(/^./, ch => ch.toUpperCase()) + '. Popraw projekt i wyślij go ponownie z Object Managera '
+      + 'albo przeładuj ' + reload + ' na stronie „Serwis”.';
   }
   return staticEngine(g) ? 'Projekt nie wystartował. CLU nie wykona skryptów.'
     : 'Interpreter nie wystartował. CLU nie wykona skryptów.';
 }
 
-// Entries of the loaded scripts: objects without a plugin (stubs) and module objects missing from the device list.
-function luaLoadedIssues(g, out) {
-  if (g.lua && g.lua.indexOf('zaślepki') === 0) {
-    out.push({ level: 'warn', title: 'Obiekty bez wtyczki',
-      text: g.lua.split(',')[0] + '. Obiekt bez wtyczki openClu przyjmuje wywołania, ale nic nie robi.' });
-  }
-  const missing = missingModules(g.lua);
-  if (missing > 0) {
-    out.push({ level: 'warn', title: 'Moduły spoza listy urządzeń',
-      text: 'om.lua tworzy obiekty modułów, których nie ma na liście modułów openClu: ' + missing
-        + '. Jak w CLU obiekt powstaje, a jego cecha Connected ma wartość false. '
-        + (moduleSetLocked() ? 'Zestaw modułów tej płytki jest stały – usuń je z projektu w Object Managerze.'
-          : 'Dodaj moduł na stronie „Moduły” albo usuń go z projektu w Object Managerze.') });
-  }
+// Text of the value ports without data: the listed ports and how many more.
+function valuePortsText(g) {
+  const ports = (g.value_ports || []).map(v => v.type + ' SN ' + v.sn + ' ' + v.port);
+  const more = (g.value_ports_no_data || 0) - ports.length;
+  return 'Bez źródła danych (MQTT, 1-Wire): ' + ports.join(', ') + (more > 0 ? ' i ' + more + ' więcej' : '')
+    + '. Lua widzi stan „brak danych” CLU (wejście analogowe 0, czujnik 1-Wire -255).';
 }
 
-// The Lua state entry: not loaded (with its reason), the GATE emergency of a float Modbus object, the CLU emergency
-// mode, or the entries of the loaded scripts.
-function luaStateIssues(g, out) {
-  if (!g.lua_loaded) {
-    out.push({ level: 'warn', title: staticEngine(g) ? 'Projekt nie jest wczytany' : 'Lua nie jest wczytana',
-      text: luaNotLoadedText(g) });
-  } else if (g.lua_emergency && g.lua_emergency_cause === 'gate_modbus_float') {
-    // GATE identity: a Modbus object (RTU, slave, client or server) with float 16/48 bits sends the gateway into
-    // emergency mode.
-    out.push({ level: 'warn', title: 'Bramka w trybie awaryjnym',
-      text: `Obiekt Modbus ${g.lua || ''} ma typ danych float z szerokością 16 albo 48 bitów, a float wymaga `
-        + '32 albo 64 bitów. Popraw DataWidth w Object Managerze i wyślij projekt ponownie.' });
-  } else if (g.lua_emergency && g.lua_emergency_cause === 'read_error') {
-    // A stored project file existed but could not be read (Z-881): not renamed, one retry 2 s later.
-    out.push({ level: 'err', title: 'Nie udało się odczytać plików projektu',
-      text: 'Pliki projektu są zapisane, ale ich odczyt się nie powiódł, więc działa skrypt awaryjny CLU. '
-        + 'openClu ponawia wczytanie raz po 2 s; jeśli błąd trwa, uruchom openClu ponownie. '
-        + 'Projekt nie został zmieniony.' });
-  } else if (g.lua_emergency) {
-    out.push({ level: 'warn', title: 'CLU w trybie awaryjnym',
-      text: 'Skrypty projektu nie wczytały się. CLU odpowiada na zapytania OM '
-        + '(checkAlive = "emergency", State = 3). Popraw projekt i wyślij go ponownie z Object Managera.' });
-  } else {
-    luaLoadedIssues(g, out);
-  }
-}
+// Explanation and action of every code of the CLU emulation area and of the codes of other areas the CLU rules used
+// to show (formatted storage, PSRAM, address error), with the counts the old items carried (fault model part 2a).
+Object.assign(FAULT_DETAIL, {
+  'clu.notRunning': () => ({ text: 'Zadanie nie wystartowało.' }),
+  'clu.noMemory': () => ({ text: 'Nie powstał obszar roboczy. Integracja nie nasłuchuje.' }),
+  'clu.noFactory': () => ({ text: 'Bez stałych fabrycznych w obrazie openClu nie odezwie się do Object Managera.' }),
+  'clu.noSecretKey': () => ({ text: 'Bez Secret Key openClu nie odezwie się do Object Managera. Wpisz go '
+    + 'w „Ustawienia” › „Widoczność sterownika w Object Manager”.', action: cluKeyAction() }),
+  'clu.keyDerived': (f, s) => ({ text: 'Wpisz Secret Key w „Ustawienia” › „Widoczność sterownika '
+    + 'w Object Manager” i w Object Managerze'
+    + (cluOf(s).key_seed_volatile ? ' (klucz zmieni się po restarcie).' : '.'), action: cluKeyAction() }),
+  'clu.noProjectKey': () => ({ text: 'CLU czeka, aż Object Manager nada klucz.' }),
+  'clu.keyStoreFailed': () => ({ text: 'Przy req_start_ftp nie udało się zapisać klucza projektu w pamięci '
+    + 'trwałej. '
+    + 'TFTP ruszyło jak w CLU, ale po restarcie openClu wróci do poprzedniego klucza. Wyślij projekt z OM '
+    + 'ponownie.' }),
+  'clu.noModules': () => ({ text: 'Lista modułów TF-Bus jest pusta albo odrzucona. Dodaj moduły na stronie '
+    + '„Moduły” '
+    + 'i zapisz je.', action: modulesAction() }),
+  'clu.devicesRejected': (f, s) => ({ text: 'Powód: ' + (cluOf(s).devices_file_reason || 'nieznany') + '. openClu '
+    + 'używa domyślnej listy; następny zapis na stronie „Moduły” nadpisze plik.', action: modulesAction() }),
+  'clu.devicesReadError': (f, s) => ({ text: 'Powód: ' + (cluOf(s).devices_file_reason || 'nieznany') + '. openClu '
+    + 'używa domyślnej listy; plik pozostaje nienaruszony, a zapis listy jest zablokowany. Uruchom openClu ponownie.',
+  action: modulesAction() }),
+  'clu.sensorsDropped': (f, s) => ({ text: 'Usunięte: ' + (cluOf(s).sensors_dropped || 0) + '. Żaden moduł-hub nie '
+    + 'miał miejsca. Sprawdź listę i zapisz ją.', action: modulesAction() }),
+  'clu.bindingsDropped': (f, s) => ({ text: 'Po aktualizacji odpięto ' + (cluOf(s).bindings_dropped || 0)
+    + ' źródeł – podłącz je do nowego modułu. Kanały tych źródeł zostały w ustawieniach wtyczek. '
+    + 'Szczegóły '
+    + 'w dzienniku.', action: modulesAction() }),
+  'clu.outputsStale': () => ({ text: 'Zabrakło pamięci na nowy stan wyjść; zostały poprzednie.' }),
+  'clu.objectNoMemory': () => ({ text: 'Część obiektów modułów działa bez czasów (przełączanie czasowe, '
+    + 'przytrzymanie) lub z wartościami startowymi.' }),
+  'clu.objectLimit': (f, s) => ({ text: `Obiekt „${f.source}” nie powstał: limit `
+    + `${(cluOf(s).limit_overflow || {}).max || '–'} obiektów. Usuń obiekty w OM albo użyj płytki z PSRAM.`,
+  action: boardAction() }),
+  'clu.notListening': (f) => ({ text: f.source === 'tftp69' ? 'Nie otworzył się port TFTP 69.'
+    : 'Nie otworzył się port UDP 1234.' }),
+  'clu.tcpClosed': () => ({ text: 'Nie otworzył się port TCP 2001. Ramki po TCP nie dotrą do openClu do ponownego '
+    + 'uruchomienia.' }),
+  'clu.noProject': (f, s) => ({ text: noProjectText(cluOf(s)) }),
+  'clu.emergency': () => ({ text: 'Skrypty projektu nie wczytały się. CLU odpowiada na zapytania OM '
+    + '(checkAlive = "emergency", State = 3). Popraw projekt i wyślij go ponownie z Object Managera.' }),
+  'clu.projectReadError': () => ({ text: 'Pliki projektu są zapisane, ale ich odczyt się nie powiódł, więc '
+    + 'działa '
+    + 'skrypt awaryjny CLU. openClu ponawia wczytanie raz po 2 s; jeśli błąd trwa, uruchom openClu ponownie. '
+    + 'Projekt nie został zmieniony.' }),
+  'clu.stubObjects': (f, s) => ({ text: 'Obiektów bez wtyczki: ' + (cluOf(s).lua_stubs || 0) + '. Obiekt bez '
+    + 'wtyczki openClu przyjmuje wywołania, ale nic nie robi.' }),
+  'clu.modulesMissing': (f, s) => ({ text: 'om.lua tworzy obiekty modułów, których nie ma na liście modułów '
+    + 'openClu: ' + (cluOf(s).lua_missing_modules || 0) + '. Jak w CLU obiekt powstaje, a jego cecha Connected ma '
+    + 'wartość false. ' + (moduleSetLocked() ? 'Zestaw modułów tej płytki jest stały – usuń je z projektu '
+      + 'w Object Managerze.' : 'Dodaj moduł na stronie „Moduły” albo usuń go z projektu w Object '
+      + 'Managerze.') }),
+  'clu.liteLoadFailed': (f, s) => {
+    const why = (cluOf(s).script || {}).load_error;
+    return { text: (SCRIPT_LOAD_ERROR[why] || why || '–') + '. Wgraj projekt z Object Managera.' };
+  },
+  'clu.liteLinesSkipped': (f, s) => {
+    const n = (cluOf(s).script || {}).anomaly_total || 0;
+    return { text: n + ' ' + plural(n, 'linia', 'linie', 'linii') + ' om.lua lub main.lua poza zakresem silnika '
+      + 'LITE – lista w karcie „CLU”.' };
+  },
+  'clu.liteTextCut': (f, s) => ({ text: 'Tekst zmiennej użytkownika lub odpowiedzi innego CLU przekroczył limit '
+    + 'płytki albo zabrakło pamięci na większy bufor – został przycięty (razy: '
+    + ((cluOf(s).script || {}).text_cut || 0) + ').' }),
+  'clu.liteActionErrors': (f, s) => ({ text: 'Akcja z błędnym argumentem przerwała obsługę zdarzenia (razy: '
+    + ((cluOf(s).script || {}).action_errors || 0) + ').' }),
+  'clu.eventsDropped': (f, s) => {
+    const g = cluOf(s);
+    return { text: (staticEngine(g) ? 'Pełna kolejka zdarzeń albo brak miejsca na oczekujące wywołanie innego CLU.'
+      : 'Brak wolnej korutyny.') + ' Odrzucone: ' + (g.events_dropped || 0) + '.' };
+  },
+  'clu.eventLoop': (f, s) => ({ text: 'Projekt wywołuje zdarzenia w pętli: przerwano '
+    + (cluOf(s).event_pass_limits || 0) + ' razy.' }),
+  'clu.eventNoMemory': (f, s) => ({ text: 'Brak pamięci Lua na obsługę zdarzenia – skrypt zajmuje cały '
+    + 'przydział. '
+    + 'Odrzucone: ' + (cluOf(s).events_no_memory || 0) + '.' }),
+  'clu.scriptTimeout': (f, s) => ({ text: 'Zdarzenie Lua działało ponad 10 s bez oddania sterowania i zostało '
+    + 'przerwane. Razem: ' + (cluOf(s).lua_slice_timeouts || 0) + '. Popraw skrypt (pętla bez SYSTEM.Wait).' }),
+  'clu.luaHostError': (f, s) => ({ text: 'Błąd Lua w kroku openClu (tick obiektu, raport klienta, zdarzenie '
+    + 'wewnętrzne) – krok pominięty, openClu działa dalej. Razem: ' + (cluOf(s).lua_host_errors || 0)
+    + '. Szczegóły w dzienniku.' }),
+  'clu.luaError': (f, s) => {
+    const g = cluOf(s);
+    const last = g.lua_last_error;
+    return { text: 'Obsługa zdarzenia przerwana błędem Lua (razem: ' + (g.lua_errors || 0) + ').' + (last
+      ? ' Ostatni: ' + last.object + ', ' + fmtDuration(last.age_s) + ' temu: ' + last.text + '.' : '')
+      + ' Kolejne w dzienniku.' };
+  },
+  'clu.luaNoMemory': (f, s) => {
+    const g = cluOf(s);
+    return { text: 'Skrypt przekroczył limit ' + fmtBytesWhole(g.lua_heap_limit, 'MB') + '. Odmowy: '
+      + g.lua_heap_denied + '. Szczyt: ' + fmtBytesWhole(g.lua_heap_peak, 'KB') + '.' };
+  },
+  'clu.luaNoPsram': (f, s) => {
+    const g = cluOf(s);
+    return { text: 'Odmowy: ' + g.lua_heap_failed + ', szczyt: ' + fmtBytesWhole(g.lua_heap_peak, 'KB')
+      + ', wolne PSRAM: ' + fmtBytesWhole((s.memory || {}).psram_free, 'KB') + '.' };
+  },
+  'clu.treeNames': (f, s) => ({ text: 'Komentarze NAME_IO w om.lua: pominięte ' + (cluOf(s).tree_name_issues || 0)
+    + '. openClu pokazuje dla nich symbole Lua.' }),
+  'clu.telnetDropped': (f, s) => ({ text: 'Odrzucone albo przerwane: ' + (cluOf(s).telnet_dropped || 0) + '.' }),
+  'clu.fileNoMemory': (f, s) => ({ text: 'Zabrakło pamięci na bufor pliku: budowany plik CLU (np. CONFIG.JSON), '
+    + 'kopia w powłoce albo odczyt ustawień obiektów lub Storage (razy: ' + (cluOf(s).file_buffer_no_memory || 0)
+    + '). Plik mógł nie zostać zapisany.' }),
+  'clu.frameNoMemory': (f, s) => ({ text: 'Zabrakło pamięci na odebraną ramkę, odpowiedź resp: albo wywołanie '
+    + 'innego CLU (razy: ' + (cluOf(s).frame_no_memory || 0) + '). Te ramki przepadły.' }),
+  'clu.callRejected': (f, s) => ({ text: cluOf(s).lua_req || '' }),
+  'clu.poolFull': (f, s) => ({ text: 'OBJECT:new zwróciło nil, bo pula 64 obiektów klasy jest pełna (razy: '
+    + (cluOf(s).pool_full || 0) + '). Tak samo zachowuje się CLU; zmienna obiektu w skrypcie jest pusta.' }),
+  'clu.freedrawOverflow': () => ({ text: 'Odrzucono polecenia rysowania powyżej limitu 512 poleceń.' }),
+  'clu.clientReportDropped': (f, s) => ({ text: 'Raport clientReport przekroczył 16 KB albo zabrakło pamięci, więc '
+    + 'nie poszedł do klienta. Odrzucone: ' + (cluOf(s).client_reports_dropped || 0) + '.' }),
+  'clu.thermNoScheduler': () => ({ text: 'Pula 64 harmonogramów (Scheduler razem z wbudowanymi harmonogramami '
+    + 'termostatów) jest pełna, więc termostat nie dostał harmonogramu: jego Data, Min i Max zwracają nil, a tryb '
+    + 'automatyczny nie działa. Zmniejsz liczbę harmonogramów w projekcie.' }),
+  'clu.storageLoadFailed': (f, s) => {
+    const blocked = cluOf(s).storage_save_blocked;
+    // Release of the blocked saves (POST /api/clu/storage/release, Z-874 A3-03).
+    return { text: blocked ? 'Pliku wartości Storage nie dało się odczytać ani odłożyć, więc wartości '
+      + 'są puste, '
+      + 'a zapis czeka, żeby nie nadpisać jedynej kopii. Zapis wróci po restarcie openClu albo po zwolnieniu.'
+      : 'Pliku wartości Storage nie dało się odczytać, więc wartości są puste. Uszkodzony plik zachowano jako '
+      + '/user-storage.bad.', action: blocked ? { label: 'Zwolnij zapis', run: storageRelease } : undefined };
+  },
+  'clu.storageSaveFailed': () => ({ text: 'Zapis wartości Storage do pliku na openClu się nie udał. openClu ponawia '
+    + 'próbę co kilka sekund; do udanego zapisu zmiany przepadną przy restarcie.' }),
+  'clu.objectSettingsFailed': () => ({ text: 'Plik SETTINGS.USR nie wczytał się w całości albo jego zapis się nie '
+    + 'udał: ustawienia obiektów zachowywane przez restart mogły przepaść. openClu ponawia zapis.' }),
+  'clu.framesRejected': (f, s) => {
+    const g = cluOf(s);
+    return { text: 'Nieotwarte (inny klucz): ' + (g.frames_not_opened || 0) + ', odrzucone w fazie klucza: '
+      + (g.frames_rejected || 0) + (g.frames_refused_from ? '; ostatnia od ' + g.frames_refused_from : '')
+      + '. Sprawdź, czy Object Manager używa projektu tego openClu.' };
+  },
+  'clu.repliesLost': (f, s) => ({ text: 'Kolejka odpowiedzi czekających skryptów była pełna, więc część '
+    + 'zapytań '
+    + 'Object Managera została bez odpowiedzi. Utracone: ' + (cluOf(s).req_queue_full || 0) + '.' }),
+  'clu.spTouchLost': (f, s) => ({ text: 'Kolejka zdarzeń ekranu SmartPanel była pełna, więc część dotknięć '
+    + '(naciśnięć lub gestów) nie dotarła do skryptu. Zwolnienia przycisków openClu wysyła ponownie. Utracone: '
+    + (cluOf(s).smartpanel_input_dropped || 0) + '.' }),
+  'clu.spKeyNoScript': (f, s) => ({ text: 'Część naciśnięć przycisków ekranu SmartPanel nie dotarła do '
+    + 'skryptu: Lua '
+    + 'nie działała albo projekt nie ma obiektu PANEL_BUTTON o tym numerze. Ekran pokazał wtedy czerwoną ramkę. '
+    + 'Liczba: ' + (cluOf(s).smartpanel_key_undelivered || 0) + '.' }),
+  'clu.spKeyErrors': (f, s) => ({ text: 'Skrypt zdarzenia przycisku SmartPanela zakończył się błędem Lua albo nie '
+    + 'mógł ruszyć (brak wolnej korutyny). Ekran pokazał wtedy czerwoną ramkę; treść błędu jest w '
+    + 'dzienniku Lua. '
+    + 'Liczba: ' + (cluOf(s).smartpanel_key_handler_errors || 0) + '.' }),
+  'clu.spRemoteFailed': (f, s) => ({ text: 'Skrypt przycisku SmartPanela wywołał inne CLU, ale ramki nie dało się '
+    + 'wysłać (brak sieci) albo odpowiedź nie przyszła w czasie sesji. Ekran pokazał wtedy czerwoną '
+    + 'ramkę. Liczba: '
+    + (cluOf(s).smartpanel_key_remote_failed || 0) + '.' }),
+  'clu.spThermIdsRefused': (f, s) => ({ text: 'Strona termostatów SmartPanela ma obiekty z nazwą, których '
+    + 'Object_X_Id jest pusty, ma ponad 23 znaki albo „CLU” bez „->”, albo którym skrypt próbował wpisać '
+    + 'identyfikator niebędący termostatem (wpis odrzucony, zostaje poprzedni); jak w CLU wykonuje dla nich puste '
+    + 'wywołanie, więc odczyt daje 0. Szczegóły w dzienniku. Liczba obiektów: '
+    + (cluOf(s).smartpanel_therm_ids_refused || 0) + '.' }),
+  'clu.spThermQueueFull': (f, s) => ({ text: 'Kolejka 15 zapytań strony termostatów była pełna, więc '
+    + 'część zapytań '
+    + 'przepadła (jak w CLU: „BUFFER IS OVERFLOWING”). Utracone: ' + (cluOf(s).smartpanel_therm_req_dropped || 0)
+    + '.' }),
+  'clu.valuePortsNoData': (f, s) => ({ text: valuePortsText(cluOf(s)), action: modulesAction() }),
+  'clu.remoteTooLong': (f, s) => ({ text: 'openClu nie wysłał execute(0, …) dłuższego niż ramka UDP. Odrzucone: '
+    + (cluOf(s).remote_too_long || 0) + '.' }),
+  'clu.tcpDropped': (f, s) => ({ text: 'Kanał TCP 2001 nie wysłał odpowiedzi (pełny bufor klienta) albo nie '
+    + 'przyjął '
+    + 'ramki (brak pamięci). Od startu: ' + (cluOf(s).tcp_dropped || 0) + '. Szczegóły w dzienniku.' }),
+  'clu.udpSendFailed': (f, s) => ({ text: 'Stos sieciowy odrzucił wysłanie ramek CLU (np. brak pamięci nadawania '
+    + 'Wi-Fi). Od startu: ' + (cluOf(s).udp_send_failed || 0) + '. Szczegóły (errno, wolna pamięć) w dzienniku.' }),
+  'clu.ipMismatch': (f, s) => ({ text: 'Adres zadeklarowany w om.lua (' + (cluOf(s).clu_ip || '–') + ') różni się '
+    + 'od adresu openClu (' + (cluOf(s).ip || '–') + ').' }),
+  'clu.omIpRejected': () => ({ text: 'Brak dzierżawy DHCP – nie można uzupełnić maski podsieci.' }),
+  'clu.omIpInvalid': (f, s) => ({ text: 'Object Manager nadał niepoprawny adres IP'
+    + (cluOf(s).om_req_ip ? ' (' + cluOf(s).om_req_ip + ')' : '') + '.' }),
+  'clu.omIpSaveFailed': () => ({ text: 'Nie udało się zapisać adresu w pamięci NVS.' }),
+  'clu.omIpUnassigned': (f, s) => ({ text: 'Nie udało się przypisać adresu'
+    + (cluOf(s).om_req_ip ? ' ' + cluOf(s).om_req_ip : '')
+    + ' (zajęty albo brak odpowiedzi sieci) – openClu został przy poprzednim adresie.' }),
+  'clu.ipWaitTimeout': () => ({ text: 'Object Manager nadał adres, ale openClu nie uzyskał go w sieci przed upływem '
+    + 'limitu czasu.' }),
+  'clu.ipNoLink': () => ({ text: `openClu nie ma połączenia z siecią ${boardNetName(boardInfo)} po nadaniu adresu `
+    + 'przez Object Manager.' }),
+  'clu.portInputOverflow': (f, s) => ({ text: 'Zdarzenia wejściowe z wtyczek zostały odrzucone. Przepełnienia: '
+    + (cluOf(s).port_input_overflow || 0) + '. Sprawdź obciążenie zadania clu.' }),
+  'clu.portUpdatesLost': (f, s) => ({ text: 'Zmiany wyjść i wejść modułów czekające na zajętą blokadę '
+    + 'portów nie '
+    + 'zmieściły się w kolejce: ' + (cluOf(s).port_updates_lost || 0) + '. Wyjście może pokazywać starą '
+    + 'wartość do '
+    + 'następnej zmiany. Sprawdź obciążenie zadania clu.' }),
+  'clu.portQueueNoMemory': () => ({ text: 'Zabrakło pamięci na kolejkę wartości ze źródeł danych (MQTT, 1-Wire, '
+    + 'Modbus): moduły nie dostaną ich wartości do restartu. Uruchom openClu ponownie.' }),
+  'clu.shellClosed': () => ({ text: 'Port 24 konsoli serwisowej nie jest otwarty (brak pamięci albo gniazda). '
+    + 'openClu ponawia próbę; szczegóły w dzienniku.' }),
+  'clu.spThermNoMemory': () => ({ text: 'Strona termostatów SmartPanela nie dostała pamięci i jest wyłączona do '
+    + 'restartu. Uruchom openClu ponownie.' }),
+  'storage.formatted': () => ({ text: 'Pamięci plików nie dało się zamontować, więc została wyczyszczona: '
+    + 'skrypty, '
+    + 'lista modułów, konfiguracja wtyczek i korekta termometrów przepadły. Jednorazowo po wgraniu przez USB nowej '
+    + 'tablicy partycji to oczekiwane (aktualizacja OTA nigdy nie zmienia plików). Przywróć kopię ustawień '
+    + 'na stronie '
+    + '„Serwis” i wyślij projekt z Object Managera.' }),
+  'sys.psramLow': (f, s) => {
+    const mem = s.memory || {};
+    return { text: 'Wolne ' + fmtBytesWhole(mem.psram_free, 'KB') + ', największy blok '
+      + fmtBytesWhole(mem.psram_largest, 'KB') + ' (próg ' + fmtBytesWhole(mem.psram_low_threshold, 'KB')
+      + '). Skrypty Lua, wtyczki i zapis ustawień obiektów mogą nie dostać pamięci.' };
+  },
+  'net.ipConfigError': (f, s) => {
+    const e = (s.net || {}).ip_config_error;
+    const what = IP_CONFIG_ERRORS[e] || ('kod błędu ' + e);
+    return { text: what.replace(/^./, ch => ch.toUpperCase()) + '. Sprawdź tryb i adres IP w „Ustawienia” '
+      + '› „Sieć”.',
+      action: { label: 'Ustawienia sieci', run: () => gotoSettings('g-wifi', 'ip_mode') } };
+  },
+});
 
-// Irregularities of the Grenton module (and the file system it uses, the address of the panel, and the
-// PSRAM its scripts and plugins live in: `mem` is the "memory" object of /api/status) for the attention
-// list.  A module that does not run gives only that entry.
-function grentonIssues(g, net, mem) {
-  if (!g.running) {
-    return [{ level: 'err', title: 'Emulacja CLU nie działa', text: 'Zadanie nie wystartowało.' }];
-  }
+// Information items of the CLU emulation that are not faults: MQTT client reports going to the producer's cloud
+// (A-21) and an Object Manager address skipped by the address mode.  [] without the "clu" section.
+function cluInfoItems(g) {
+  if (!g) return [];
   const out = [];
-  addRules(out, GRENTON_SETUP_RULES, g, net, mem);
-  deviceListIssues(g, out);
-  addRules(out, GRENTON_LISTEN_RULES, g, net, mem);
-  luaStateIssues(g, out);
-  addRules(out, GRENTON_RUN_RULES, g, net, mem);
+  if (g.client_reports_cloud > 0) {
+    out.push({ level: 'info', title: 'Raporty klientów MQTT', text: 'Klienci zarejestrowani przez mqttRegister '
+      + 'dostają raporty przez chmurę producenta CLU, której openClu nie obsługuje (A-21). Niewysłane raporty: '
+      + g.client_reports_cloud + '.' });
+  }
+  if (g.om_ip_result === 1) {
+    out.push({ level: 'info', title: 'Pominięty adres z Object Managera', text: 'Object Manager nadał adres '
+      + (g.om_req_ip || '') + ', pominięty: tryb adresu ' + (IP_MODE_NAMES[g.ip_mode] || g.ip_mode) + '.' });
+  }
   return out;
 }
 
@@ -1994,7 +1704,7 @@ function grentonPortChips(g) {
   const integration = g.enabled === false;
   const tcp = g.tcp_listen ? 'klienci: ' + (g.tcp_clients || 0) + (g.qos_link ? ', łącze QoS' : '') : 'zamknięty';
   return [
-    stateChip(up ? 'ok' : 'bad', 'Moduł', up ? 'wstał' : 'nie wstał'),
+    stateChip(up ? 'ok' : 'bad', 'Emulacja', up ? 'działa' : 'nie wystartowała'),
     stateChip(integration ? 'warn' : 'ok', 'Integracja', integration ? 'nie działa' : 'działa'),
     stateChip(g.files ? 'ok' : 'bad', 'Pliki', g.files ? 'gotowe' : 'niedostępne'),
     stateChip(listening ? 'ok' : 'bad', 'Nasłuch', listening ? 'UDP i TFTP' : 'brak portu'),
@@ -2077,7 +1787,8 @@ function renderGrentonAddresses(g, net) {
 // Draws the Grenton section: state chips (the port 24 console only on a board with it), phase, serial number and
 // addresses, with the console binding from `net` (the irregularities themselves are in the attention list).
 function renderGrenton(g, net) {
-  $('#g-chips').replaceChildren(...grentonPortChips(g), ...grentonScriptChips(g).filter(Boolean));
+  renderStateGroup($('#g-chips'), [...grentonPortChips(g), ...grentonScriptChips(g).filter(Boolean)],
+    STATE_GROUP_NOUNS.clu);
   setText('g-phase', GRENTON_PHASE[g.phase] || g.phase || '–');
   const sn = Number(g.sn);
   setText('g-sn', sn ? sn.toString(16).padStart(8, '0') : '–');
@@ -2107,7 +1818,7 @@ function renderNetHead(net, eth) {
   if (net.mode === 'sta' && net.rssi !== undefined) {
     const b = signalBars(net.rssi);
     bars.className = 'bars big b' + b;
-    setText('signal-val', `${net.rssi} dBm`);
+    setText('signal-val', fmtDbm(net.rssi));
     setText('signal-word', SIGNAL_WORDS[b]);
     return;
   }
@@ -2169,7 +1880,7 @@ function renderDeviceFacts(s) {
   setText('s-build', dev.build_time ? dev.build_time + git : dev.git);
   setText('s-uptime', fmtDuration(dev.uptime_s));
   // Log tail of the previous run replayed at this boot (Z-881): its lines are in the log as "previous boot:".
-  const prevLog = dev.prev_log_lines > 0 ? ` – w logu ${dev.prev_log_lines} wierszy sprzed restartu` : '';
+  const prevLog = dev.prev_log_lines > 0 ? ` – w dzienniku ${dev.prev_log_lines} wierszy sprzed restartu` : '';
   setText('s-reset', resetName(dev.reset_reason) + prevLog);
   setText('s-wake', WAKE_NAMES[pw.wake_cause] || pw.wake_cause);
   const src = TIME_SOURCES[t.source];
@@ -2245,7 +1956,8 @@ function renderStatus(s) {
   if (hasPortal(s)) setText('s-portal', portalText(s));
   if (typeof refreshNetGroup === 'function' && configLoaded) refreshNetGroup();
   if (typeof refreshIdentityRow === 'function' && configLoaded) refreshIdentityRow();
-  if (typeof refreshCpuClockHint === 'function') refreshCpuClockHint(s.power);
+  // The warning count on the "Powiadomienia" entry also while that page is not open (only with the notifier).
+  if (s.notifyWarnings !== undefined) setBadge('notify', s.notifyWarnings);
   // GATE identity: hides the Modbus channels ([data-hide-gate]) and switches the module page to its empty state.
   document.body.classList.toggle('gate', isGate(s));
   // Address apply error: shown only when non-zero.
@@ -2253,7 +1965,7 @@ function renderStatus(s) {
   showOptionalRow('s-ip-err-label', 's-ip-config-error', ipErr !== undefined && ipErr !== 0,
                   IP_CONFIG_ERRORS[ipErr] || ('kod ' + ipErr));
   renderMemoryFacts(s);
-  $('#hw').replaceChildren(...hwChips(s));
+  renderStateList($('#hw'), hwChips(s));
   $('#tasks').replaceChildren(...(s.tasks || []).map(tk => h('div', { class: 'task' },
     h('b', { text: tk.name }), h('span', { class: tk.stack_low ? 'warn-ink' : null,
       text: `rdzeń ${tk.core}, wolny stos ${fmtBytes(tk.stack_free)}`
@@ -2305,7 +2017,8 @@ function cpuClockRows(clock) {
   return [...byMhz.values()].sort((a, b) => a.mhz - b.mhz);
 }
 
-// Draws the time per CPU clock since start; hidden when the image does not report it (esp32, failed parse).
+// Draws the time per CPU clock since start; hidden when the image does not report it (esp32, failed parse).  The
+// lock table cpu.clock.locks is read only through the API (not shown since 1.32.1).
 function renderCpuClock(clock) {
   $('#cpu-clock').hidden = !clock;
   if (!clock) return;
@@ -2386,12 +2099,22 @@ async function pollStatus() {
   // Resumed by visibilitychange, after an operation, or when the first password is set (auth.js applyAuthMode):
   // before it the panel answers /api/status with 401 (R04-11).
   if (holdPolling || document.hidden || authMode === 'setup') return;
+  await loadFaultCatalog();
   try {
     applyStatus(await api('/api/status'));
   } catch {
     statusFails++;
   }
-  renderStatusFrame();
+  try {
+    renderStatusFrame();
+  } finally {
+    scheduleStatusPoll();
+  }
+}
+
+// Arms the next status poll (pollStatus) unless polling is held or the page is hidden; a drawing error of the frame
+// never stops it (R-16).
+function scheduleStatusPoll() {
   if (!holdPolling && !document.hidden) {
     // Without a CPU result the next request comes after one sampling window (CPU_RETRY_MS), not after the full
     // period: the panel stops sampling 10 s after the last request, so slow polling would never see a result.
@@ -2455,7 +2178,7 @@ async function powerAction(action, btn) {
       const go = await ask({
         title: 'openClu nie może zasnąć',
         body: ['Nic by go nie obudziło: dotyk ekranu nie działa, a budzenie timerem jest wyłączone.',
-          'Ustaw „Budź openClu co” w ustawieniach zasilania.'],
+          'Ustaw „Budź openClu co” w „Ustawienia” › „Zasilanie”.'],
         ok: 'Ustawienia zasilania',
       });
       if (go) gotoSettings('g-power', 'wake_interval_s');

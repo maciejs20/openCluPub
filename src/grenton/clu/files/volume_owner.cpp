@@ -46,18 +46,8 @@ void read_owner(char (&out)[clu_volume_owner::kNameCap])
 // when a step failed.
 bool write_owner(const char *identity)
 {
-  File file = LittleFS.open(clu_volume_owner::kOwnerTmpPath, "w");
   const size_t n = std::strlen(identity);
-  if (!file || file.write(reinterpret_cast<const uint8_t *>(identity), n) != n)
-  {
-    if (file)
-    {
-      file.close();
-    }
-    return false;
-  }
-  file.close();
-  if (!LittleFS.rename(clu_volume_owner::kOwnerTmpPath, clu_volume_owner::kOwnerPath))
+  if (!grenton::replace_file(clu_volume_owner::kOwnerPath, identity, n))
   {
     return false;
   }
@@ -160,8 +150,8 @@ bool apply_volume_owner(const char *identity)
       }
     }
     // The volumes exist on every boot (core_fs makes them at its mount; the swap may have moved them away).
-    LittleFS.mkdir("/a");
-    LittleFS.mkdir("/m");
+    LittleFS.mkdir(clu_volume_owner::kVolumeDirA);
+    LittleFS.mkdir(clu_volume_owner::kVolumeDirM);
   }
   if (!write_owner(identity))
   {

@@ -106,8 +106,8 @@ void Queue::set_level(Type type, std::int8_t level)
 }
 
 // Emergency mode of the CLU sets telnet logging on at start (telnsrv_set_dbg_enabled(TRUE),
-// docs/non-free/clu-firmware/code/useful-source.c:16158); `on` false (emergency mode left by a script reload of the
-// panel)
+// docs/non-free/clu-firmware/code/useful-source.c:16158); `on` false (emergency mode left by a script reload of
+// openClu)
 // makes the flag follow the levels again.
 void Queue::force_logging(bool on)
 {

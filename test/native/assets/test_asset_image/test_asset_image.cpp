@@ -380,6 +380,15 @@ void test_upload_http_status()
   TEST_ASSERT_EQUAL_INT(400, asset_image::upload_http_status(Error::BadEntryCrc));
 }
 
+// A null or zero-size output buffer is left untouched (nothing is written).
+void test_upload_error_text_no_buffer()
+{
+  asset_image::upload_error_text(Error::BadMagic, 0, nullptr, 16);
+  char text[4] = {'x', 'y', 'z', '\0'};
+  asset_image::upload_error_text(Error::BadMagic, 0, text, 0);
+  TEST_ASSERT_EQUAL_STRING("xyz", text);
+}
+
 // Polish texts of the upload refusals: the version text names both versions; a short buffer stays terminated.
 void test_upload_error_text()
 {
@@ -507,6 +516,7 @@ int main()
   RUN_TEST(test_check_upload);
   RUN_TEST(test_upload_http_status);
   RUN_TEST(test_upload_error_text);
+  RUN_TEST(test_upload_error_text_no_buffer);
   RUN_TEST(test_upload_accepted);
   RUN_TEST(test_reader_gate);
   return UNITY_END();

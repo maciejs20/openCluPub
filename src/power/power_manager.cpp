@@ -24,6 +24,7 @@
 #include "net/net.h"
 #include "power/deep_sleep/deep_sleep.h"
 #include "ui/ui.h"
+#include "ms_clock.h"
 
 namespace power_manager
 {
@@ -32,7 +33,7 @@ namespace
 {
 
 constexpr const char *kTag = "power";
-constexpr TickType_t kLockWait = pdMS_TO_TICKS(200);
+constexpr TickType_t kLockWait = pdMS_TO_TICKS(cfg::kPowerLockWaitMs);
 
 SemaphoreHandle_t s_mutex = nullptr;
 StaticSemaphore_t s_mutex_buf;
@@ -625,7 +626,7 @@ void tick()
     state = s_policy.update(now);
   }
   apply(state, now);
-  if (s_backlight_pending && static_cast<int32_t>(now - s_backlight_due_ms) >= 0)
+  if (s_backlight_pending && ms_clock::reached(now, s_backlight_due_ms))
   {
     s_backlight_pending = false;
     set_backlight(true, now);

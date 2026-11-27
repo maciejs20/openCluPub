@@ -65,7 +65,7 @@ void Link::sp_frame(const Frame &frame, uint32_t now_ms, Outcome &out) noexcept
   }
   if (!common_request(frame.code(), out))
   {
-    // 0x11, 0x12, 0x16, 0x17, 0x18, 0x30, 0x31: the panel model.
+    // 0x11, 0x12, 0x16, 0x17, 0x18, 0x30, 0x31: openClu's model.
     model_request(frame, now_ms, out);
   }
 }

@@ -1,5 +1,5 @@
 // Pure functions of the CLU Lua environment (see clu_env.h): event vector check, module file names on the
-// panel volumes, the SYSTEM.Wait plan, hook pacing, the module pools and the load diagnostic text.  No state.
+// openClu volumes, the SYSTEM.Wait plan, hook pacing, the module pools and the load diagnostic text.  No state.
 
 #include "clu_env.h"
 #include "remote_call.h"
@@ -51,7 +51,7 @@ bool volume_prefix(const char *path, Volume &volume)
 } // namespace
 
 // Splits "a:\\name" / "m:\\name" into the volume and the upper-case store name.  False for anything the
-// panel store cannot hold (other prefix, empty name, sub-directory, too long).
+// openClu store cannot hold (other prefix, empty name, sub-directory, too long).
 bool module_file(const char *path, Volume &volume, char *name, std::size_t cap)
 {
   if (path == nullptr || name == nullptr || cap == 0)

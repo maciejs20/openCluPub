@@ -1,7 +1,7 @@
 #pragma once
 
-// Purpose: migration of the object settings of versions 0.2.0-0.2.25 (the text file /object-settings.txt of the
-// panel, A-46) into the CLU a:\SETTINGS.USR (settings_usr.h), kept for one version (operator NEW-13, 2026-10-14).
+// Purpose: migration of the object settings of versions 0.2.0-0.2.25 (the text file /object-settings.txt of
+// openClu, A-46) into the CLU a:\SETTINGS.USR (settings_usr.h), kept for one version (operator NEW-13, 2026-10-14).
 // The old file is copied once into one block (PSRAM on the board) before the first start, and every plugin asks
 // for its old line at the first update of an object: a line whose FNV-1a baseline hash equals the hash of the
 // object's om.lua values gives its runtime values back (the rule of the old file), and the plugin stores them in

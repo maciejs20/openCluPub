@@ -10,7 +10,7 @@
 // sector, the first sector last, and the start check of the written image runs; an accepted image is put into use
 // without a restart.  A cut connection or a refused image before the flash phase frees the buffer and keeps the old
 // image in use.  Only a flash failure inside finish() erases the first sector again and leaves the state "invalid":
-// the panel keeps running without fonts and skins until the next upload.
+// openClu keeps running without fonts and skins until the next upload.
 //
 // Threads: the httpd task, one upload at a time (the web OTA lock).  The object holds the whole image in PSRAM until
 // finish() or its end.

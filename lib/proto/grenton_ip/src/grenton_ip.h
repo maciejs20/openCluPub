@@ -9,8 +9,8 @@
 //     mask).
 //  2. OmBindWait: the wait for the net task to bind the address before the answer (the CLU binds first and saves and
 //     answers after the bind, N:144575-144610); frames are held while it waits.
-//  3. PendingIp: the address the panel announces after an applied req_set_clu_ip and its confirmation by net.
-//  4. compare_clu_ip() / clu_ip_log(): the address of OBJECT:new(0, ip, …) in om.lua against the panel address.
+//  3. PendingIp: the address openClu announces after an applied req_set_clu_ip and its confirmation by net.
+//  4. compare_clu_ip() / clu_ip_log(): the address of OBJECT:new(0, ip, …) in om.lua against openClu's address.
 //
 // Threads: the grenton task only (D-06).  No shared state.
 
@@ -140,7 +140,7 @@ private:
 };
 
 // -------------------------------------------------------------------------
-// Address the panel announces after req_set_clu_ip (D-06).
+// Address openClu announces after req_set_clu_ip (D-06).
 //
 //   Event                 | State before | State after / effect
 //   ----------------------|--------------|-----------------------------------------
@@ -164,7 +164,7 @@ enum class IpMismatch : uint8_t
 {
   None = 0,
   Timeout,      // time limit without confirmation by net
-  TimeoutNoNet, // time limit and the panel has no network address
+  TimeoutNoNet, // time limit and openClu has no network address
 };
 
 class PendingIp
@@ -208,19 +208,19 @@ private:
 };
 
 // -------------------------------------------------------------------------
-// Address of OBJECT:new(0, ip, …) in om.lua against the current panel address (D-06).  The scripts load before Wi-Fi
-// connects, so the panel address may still be unknown ("0.0.0.0"); there is no mismatch then - the comparison comes
-// back when the panel gets an address.
+// Address of OBJECT:new(0, ip, …) in om.lua against openClu's current address (D-06).  The scripts load before Wi-Fi
+// connects, so openClu's address may still be unknown ("0.0.0.0"); there is no mismatch then - the comparison comes
+// back when openClu gets an address.
 
 enum class CluIpCompare : uint8_t
 {
   NoCluIp = 0,  // om.lua gave no address (empty text)
-  PanelUnknown, // the panel has no address yet (empty or "0.0.0.0")
+  PanelUnknown, // openClu has no address yet (empty or "0.0.0.0")
   Match,        // equal
   Differ,       // different
 };
 
-// `clu_ip`: address of om.lua as text ("" = none); `panel_ip`: current panel address.
+// `clu_ip`: address of om.lua as text ("" = none); `panel_ip`: the current openClu address.
 CluIpCompare compare_clu_ip(const char *clu_ip, const char *panel_ip);
 
 // Log line on a change of the comparison (only on a change of state, CLAUDE.md §5).

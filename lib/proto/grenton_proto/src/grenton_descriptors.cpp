@@ -94,7 +94,7 @@ void add_module_config(JsonArray &list, const TfbusModule &mod)
 }
 
 // Adds the diagnostic entry of one TF-Bus module (status, reported voltage, error counters) to `list`, like
-// createJsonTfbusDiagnostic (useful-source.c:13616): "banned" is a bool; voltage and fails are the panel's fixed values
+// createJsonTfbusDiagnostic (useful-source.c:13616): "banned" is a bool; voltage and fails are openClu's fixed values
 // (no TF-Bus to measure, I-31); a module without a supply measurement (SMART_PANEL_FM_4, P-3) reports 0.0 V.
 void add_module_diagnostic(JsonArray &list, const TfbusModule &mod)
 {

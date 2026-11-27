@@ -2,20 +2,22 @@
 <!-- Single page of the panel web UI in the espPlatform page shell (sections of web/js/openclu_page.js); the scripts
      in /js/ fill it from the API (docs/api.md).  The web/ files are embedded into the firmware by
      scripts/embed_web.py. -->
-<html lang="pl">
+<html lang="pl" data-look="calm">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b1018">
   <title>openClu</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/clu.ico" type="image/x-icon">
   <script>
-    // Theme before the first paint (espPlatform docs/contract.md 12.1): dark unless "light" or "auto" is stored;
+    // Theme before the first paint (espPlatform docs/contract.md 12.1, six modes of the theme sheet since 0.37.0):
+    // dark unless "light", "auto", "graphite", "ink" or "crystal" is stored; auto is light or dark by the system.
     // util.js keeps meta theme-color on --plate of the theme in effect afterwards.
     try { const m = localStorage.getItem('theme'); const r = document.documentElement;
-      r.dataset.themeMode = m === 'light' || m === 'auto' ? m : 'dark';
-      r.dataset.theme = m === 'light' || (m === 'auto' && !matchMedia('(prefers-color-scheme: dark)').matches)
-        ? 'light' : 'dark'; } catch (e) { /* storage blocked: dark */ }
+      const k = ['light', 'auto', 'graphite', 'ink', 'crystal'].includes(m) ? m : 'dark';
+      r.dataset.themeMode = k;
+      r.dataset.theme = k !== 'auto' ? k : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    } catch (e) { /* storage blocked: dark */ }
 
     // A page file the panel could not serve is asked for again (at most LOAD_TRIES times, a longer pause each
     // time): while the TFTP window is open the panel serves only two web connections and refuses the rest.
@@ -41,8 +43,7 @@
        shell appends the section title, the access state and its button and the theme button. -->
   <header id="shell-head">
     <a class="brand" href="#status" aria-label="openClu – przegląd">
-      <svg class="mark" viewBox="0 0 32 22" aria-hidden="true"><rect x="1" y="1" width="30" height="20" rx="4"/>
-        <rect class="mark-screen" x="5" y="4.5" width="22" height="13" rx="1.5"/></svg>
+      <img class="brand-logo" src="/clu.ico" alt="" width="42" height="42">
       <span class="brand-name">openClu</span>
     </a>
     <span class="head-extra">
@@ -91,6 +92,24 @@
     <!-- ============================================================ PRZEGLĄD -->
     <section id="tab-status" data-section="status" class="tab" aria-labelledby="hero-summary">
       <!-- Focal point first: the overall state; the screen preview is an aside (none without a screen). -->
+      <!-- Wi-Fi setup wizard (espPlatform contract section 26): only on the configuration AP (GET /api/auth apSetup),
+           filled by js/wifi_wizard.js. -->
+      <section class="card wizard" id="wifi-wizard" aria-labelledby="wiz-title" hidden>
+        <h2 id="wiz-title">Połącz openClu z siecią Wi-Fi</h2>
+        <p class="hint">Wybierz sieć i wpisz jej hasło. openClu sprawdzi połączenie, zapisze sieć dopiero po udanej
+          próbie i uruchomi się w niej ponownie.</p>
+        <ul class="nets" id="wiz-nets" hidden></ul>
+        <div class="field w-m">
+          <label for="wiz-ssid">Nazwa sieci</label>
+          <input id="wiz-ssid" type="text" maxlength="32" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field w-m">
+          <label for="wiz-pass">Hasło sieci</label>
+          <input id="wiz-pass" type="password" maxlength="64" autocomplete="off" spellcheck="false">
+        </div>
+        <p class="msg" id="wiz-msg" role="status"></p>
+        <div class="row needs-auth"><button type="button" class="primary" id="wiz-connect">Połącz</button></div>
+      </section>
       <div class="ov" id="ov">
         <div class="ov-state" id="ov-state" data-level="wait">
           <p class="legend">Stan openClu</p>
@@ -123,7 +142,8 @@
         <a href="#ov-cpu" class="narrow-only">Procesor</a>
         <a href="#ov-net">Sieć</a>
         <a href="#ov-mem">RAM i PSRAM</a>
-        <a href="#plugins-diag" data-count="#p-chips li">Stan źródeł <span class="cnt"></span></a>
+        <a href="#plugins-diag" data-count="#p-chips li:not(.sum), #p-chips-more li">Stan źródeł
+          <span class="cnt"></span></a>
         <a href="#ov-hw" data-count="#tasks .task">Sprzęt i zadania <span class="cnt"></span></a>
       </nav>
       <div class="panes ov-panes">
@@ -170,7 +190,8 @@
               <dt id="g-clu-ip-label" hidden>Adres z om.lua</dt>
               <dd id="g-clu-ip" class="num" translate="no" hidden>–</dd>
               <dt id="g-ip-mismatch-label" hidden>Rozbieżność adresu</dt><dd id="g-ip-mismatch" hidden>–</dd>
-              <dt id="g-om-result-label" hidden>Ostatnie req_set_clu_ip</dt><dd id="g-om-result" hidden>–</dd>
+              <dt id="g-om-result-label" hidden>Ostatnie nadanie adresu przez OM</dt>
+              <dd id="g-om-result" hidden>–</dd>
               <dt id="g-lua-label">Lua</dt><dd id="g-lua">–</dd>
             </dl>
             <!-- Project of the static engine (LITE, board without Lua): state, counts, req: and the lines it does not
@@ -235,7 +256,7 @@
             <p class="hint">Średnio z ostatnich <span id="cpu-window">2</span> s; 100% = cały rdzeń;
               „p5 · r0” = priorytet 5, rdzeń 0.
               Czas przerwań wlicza się do przerwanego zadania – koszt odświeżania ekranu
-              (głównie rdzeń 1) pokazuje autotest w Serwisie.</p>
+              (głównie rdzeń 1) pokazuje autotest na stronie „Serwis”.</p>
             <div id="cpu-clock" hidden>
               <h3 class="legend">Taktowanie od startu</h3>
               <div class="tasks" id="cpu-clock-rows"></div>
@@ -308,29 +329,40 @@
       <div class="page-head">
         <div>
           <h1 id="settings-title">Ustawienia</h1>
-          <p class="hint">Zmiany zbiera pasek na dole strony; zapisujesz je jednym przyciskiem. Hasło i plik CA
-            zapisujesz osobno, przy ich polach.</p>
+          <p class="hint">Hasło administratora zapisujesz osobno, przy jego polu.</p>
         </div>
       </div>
       <div class="settings">
-        <!-- Group outline: a sticky row of chips; the current group is highlighted, a changed one has a dot. -->
-        <nav class="toc" id="toc" aria-label="Grupy ustawień">
-          <a href="#g-wifi">Sieć</a>
-          <a href="#g-power" data-feature="display" hidden>Zasilanie</a>
-          <a href="#g-cpu">Procesor</a>
-          <a href="#g-grenton" data-feature="clu" hidden>CLU</a>
-          <a href="#g-mqtt" data-feature="mqtt" hidden>MQTT</a>
-          <a href="#g-tfbus" data-feature="tfbus_slave" hidden>Moduł TF-Bus</a>
-          <a href="#g-portal" data-portal hidden>Portal</a>
-          <a class="needs-auth" href="#g-access">Dostęp</a>
-        </nav>
+        <!-- Group sub-tabs (WAI-ARIA tabs, settings_tabs.js): one group shown at a time; a changed group has a dot.
+             The address is #settings/<group>. -->
+        <div class="chips settings-tabs" id="settings-tabs" role="tablist" aria-label="Grupy ustawień">
+          <button type="button" class="no-lock" role="tab" id="stab-wifi" aria-controls="g-wifi"
+                  aria-selected="false" tabindex="-1" data-tab="wifi">Sieć</button>
+          <button type="button" class="no-lock" role="tab" id="stab-power" aria-controls="g-power"
+                  aria-selected="false" tabindex="-1" data-tab="power" data-feature="display" hidden>Zasilanie</button>
+          <button type="button" class="no-lock" role="tab" id="stab-cpu" aria-controls="g-cpu"
+                  aria-selected="false" tabindex="-1" data-tab="cpu">Procesor</button>
+          <button type="button" class="no-lock" role="tab" id="stab-grenton" aria-controls="g-grenton"
+                  aria-selected="false" tabindex="-1" data-tab="grenton" data-feature="clu" hidden>CLU</button>
+          <button type="button" class="no-lock" role="tab" id="stab-mqtt" aria-controls="g-mqtt"
+                  aria-selected="false" tabindex="-1" data-tab="mqtt" data-feature="mqtt" hidden>MQTT</button>
+          <button type="button" class="no-lock" role="tab" id="stab-gate-alarm" aria-controls="g-gate-alarm"
+                  aria-selected="false" tabindex="-1" data-tab="gate-alarm" data-feature="gate_alarm"
+                  hidden>Bramka alarmowa</button>
+          <button type="button" class="no-lock" role="tab" id="stab-tfbus" aria-controls="g-tfbus"
+                  aria-selected="false" tabindex="-1" data-tab="tfbus" data-feature="tfbus_slave"
+                  hidden>Moduł TF-Bus</button>
+          <button type="button" class="no-lock" role="tab" id="stab-portal" aria-controls="g-portal"
+                  aria-selected="false" tabindex="-1" data-tab="portal" data-portal hidden>Portal</button>
+          <button type="button" class="no-lock needs-auth" role="tab" id="stab-access" aria-controls="g-access"
+                  aria-selected="false" tabindex="-1" data-tab="access">Dostęp</button>
+        </div>
 
         <form id="cfg-form" class="needs-auth" autocomplete="off" novalidate>
           <p class="load-msg" id="cfg-load-msg" role="status"></p>
 
-          <fieldset class="pane group" tabindex="-1" id="g-wifi">
+          <fieldset class="pane group" tabindex="-1" id="g-wifi" role="tabpanel" aria-labelledby="stab-wifi">
             <legend>Sieć <span class="gbadge" hidden></span></legend>
-            <p class="gdesc">Nazwa openClu, łącze sieciowe i adres IP.</p>
             <p class="hint warn" id="net-service-hint" hidden>Tryb serwisowy: zapisz łącze i adres, openClu
               uruchomi się z emulacją CLU.</p>
             <div class="field srow">
@@ -345,7 +377,7 @@
             </div>
             <div class="field srow" id="f-uplink-wrap">
               <div class="sl">
-                <p class="lbl" id="uplink-lbl">Łącze sieciowe <span class="tag restart">po restarcie</span></p>
+                <p class="lbl" id="uplink-lbl">Łącze sieciowe</p>
                 <p class="hint" id="uplink-hint" hidden></p>
               </div>
               <div class="sc">
@@ -381,7 +413,6 @@
             <div class="field srow" data-wifi-row>
               <div class="sl">
                 <label for="f-wifi-pass">Hasło sieci</label> <span class="tag" id="wifi-pass-tag"></span>
-                <p class="hint">Puste – bez zmian.</p>
               </div>
               <div class="sc">
                 <div class="pass">
@@ -493,9 +524,8 @@
             </div>
           </fieldset>
 
-          <fieldset class="pane group" tabindex="-1" id="g-power" data-feature="display" hidden>
+          <fieldset class="pane group" tabindex="-1" id="g-power" role="tabpanel" aria-labelledby="stab-power" data-feature="display" hidden>
             <legend>Zasilanie <span class="gbadge" hidden></span></legend>
-            <p class="gdesc">Wygaszanie ekranu, uśpienie i budzenie openClu.</p>
             <div class="field srow">
               <div class="sl">
                 <label for="f-screen-off">Wygaś ekran po</label>
@@ -549,16 +579,16 @@
           </fieldset>
 
           <!-- CPU clock (1.11.0): on every board; applied at once, no restart. -->
-          <fieldset class="pane group" tabindex="-1" id="g-cpu">
+          <fieldset class="pane group" tabindex="-1" id="g-cpu" role="tabpanel" aria-labelledby="stab-cpu">
             <legend>Procesor <span class="gbadge" hidden></span></legend>
-            <p class="gdesc">Niższe taktowanie zmniejsza pobór prądu; „auto” zmienia je
-              od 80 do 240 MHz według obciążenia. Przy wygaszonym ekranie procesor
-              zwalnia do „auto”, chyba że wybrano 80 MHz. Zmiana działa od razu,
-              bez ponownego uruchomienia.</p>
+            <p class="gdesc">Niższe taktowanie zmniejsza pobór prądu. Zmiana działa od razu, bez restartu.</p>
             <div class="field srow">
               <div class="sl">
                 <label for="f-cpu-clock">Taktowanie procesora</label>
-                <p class="hint" id="cpu-clock-hint" aria-live="polite"></p>
+                <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-cpu-clock"
+                        aria-label="Więcej o taktowaniu procesora">i</button>
+                <p class="more" id="i-cpu-clock" hidden>„auto” zmienia taktowanie od 80 do 240 MHz według
+                  obciążenia. Przy wygaszonym ekranie procesor zwalnia do „auto”, chyba że wybrano 80 MHz.</p>
               </div>
               <div class="sc">
                 <select id="f-cpu-clock" name="cpu_clock">
@@ -571,23 +601,27 @@
             </div>
           </fieldset>
 
-          <fieldset class="pane group" tabindex="-1" id="g-grenton" data-feature="clu" hidden>
-            <legend>CLU <span class="gbadge" hidden></span></legend>
-            <p class="gdesc">openClu jako CLU w projekcie Object Managera.</p>
+          <fieldset class="pane group" tabindex="-1" id="g-grenton" role="tabpanel" aria-labelledby="stab-grenton" data-feature="clu" hidden>
+            <legend>Widoczność sterownika w Object Manager <span class="gbadge" hidden></span></legend>
             <div id="grenton-detail">
-              <div class="field srow">
+              <!-- Serial number (op. 2026-11-26): „Z adresu MAC” sends clu_sn 0 and shows the MAC number as text,
+                   „Własny” sends the typed number; GET /api/config tells the mode by clu_sn_auto (clu_sn.js). -->
+              <div class="field srow" id="f-sn-wrap">
                 <div class="sl">
-                  <label for="f-grenton-sn">Numer seryjny CLU</label>
-                  <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-sn"
-                          aria-label="Więcej o numerze seryjnym">i</button>
-                  <p class="hint">0 – numer z MAC.</p>
-                  <p class="more" id="i-sn" hidden>Na starcie wpisany jest numer z MAC openClu. Możesz go zmienić;
-                    0 przywraca numer z MAC. W projekcie OM musi być unikalny.</p>
+                  <p class="lbl" id="sn-lbl">Numer seryjny CLU</p>
+                  <p class="hint">Numer musi być taki sam jak w projekcie Object Manager. Po zmianie wyszukaj
+                    sterownik ponownie w Object Manager.</p>
                 </div>
                 <div class="sc">
+                  <div class="seg" role="radiogroup" aria-labelledby="sn-lbl" id="f-sn-seg">
+                    <label><input type="radio" name="clu_sn_mode" value="mac"><span>Z adresu MAC</span></label>
+                    <label><input type="radio" name="clu_sn_mode" value="own"><span>Własny</span></label>
+                  </div>
+                  <p class="sn-mac" id="f-sn-mac"><output id="f-sn-mac-num" class="num" translate="no">–</output>
+                    <span class="hint">wyliczony z adresu MAC tej płytki</span></p>
                   <input id="f-grenton-sn" name="clu_sn" type="text" data-number inputmode="numeric"
                          pattern="[0-9]*" maxlength="10" autocomplete="off" spellcheck="false" required
-                         translate="no">
+                         aria-labelledby="sn-lbl" translate="no" hidden>
                 </div>
               </div>
               <div class="field srow">
@@ -595,9 +629,9 @@
                   <label for="f-grenton-pass">Secret Key</label> <span class="tag" id="grenton-pass-tag" hidden></span>
                   <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-key"
                           aria-label="Więcej o Secret Key">i</button>
-                  <p class="hint">8 znaków, jak w OM; widoczny po zalogowaniu.</p>
-                  <p class="more" id="i-key" hidden>Dokładnie 8 znaków drukowalnych, cały czas widoczne. Ten sam
-                    tekst wpisujesz w OM przy dodawaniu CLU.</p>
+                  <p class="hint">Dokładnie 8 znaków, jak w OM; widoczny po zalogowaniu.</p>
+                  <p class="more" id="i-key" hidden>Dokładnie 8 znaków drukowalnych ASCII, bez spacji. Ten sam tekst
+                    wpisujesz w OM przy dodawaniu CLU.</p>
                 </div>
                 <div class="sc">
                   <input id="f-grenton-pass" name="clu_pass" maxlength="8" class="mono" autocomplete="off"
@@ -620,22 +654,12 @@
                   </div>
                 </div>
               </div>
-              <!-- 1-Wire thermometer correction (operator 2026-10-19) only on a board with the onewire feature. -->
-              <div class="field srow" data-feature="onewire" hidden>
-                <div class="sl">
-                  <p class="label">Korekta wskazań termometrów OW</p>
-                  <p class="hint">Obiekty CLU dostają wartość po korekcie (prawdziwe CLU tego nie ma).</p>
-                </div>
-                <div class="sc">
-                  <button type="button" class="link" id="ow-cal-link">Termometry →</button>
-                </div>
-              </div>
             </div>
           </fieldset>
 
           <!-- TF-Bus module of the tfbus image (docs/api.md tfbus_*): the imitated type, its serial number and the line
                rate; all three are taken at start, so a change restarts the panel. -->
-          <fieldset class="pane group" tabindex="-1" id="g-tfbus" data-feature="tfbus_slave" hidden>
+          <fieldset class="pane group" tabindex="-1" id="g-tfbus" role="tabpanel" aria-labelledby="stab-tfbus" data-feature="tfbus_slave" hidden>
             <legend>Moduł TF-Bus <span class="gbadge" hidden></span></legend>
             <p class="gdesc">openClu jako jeden moduł na magistrali TF-Bus CLU.</p>
             <div class="field srow">
@@ -697,9 +721,14 @@
             </div>
           </fieldset>
 
-          <fieldset class="pane group" tabindex="-1" id="g-mqtt" data-feature="mqtt" hidden>
+          <fieldset class="pane group" tabindex="-1" id="g-mqtt" role="tabpanel" aria-labelledby="stab-mqtt" data-feature="mqtt" hidden>
             <legend>MQTT <span class="gbadge" hidden></span></legend>
-            <p class="gdesc">Broker MQTT; kanały ustawiasz na stronie Źródła.</p>
+            <!-- One description per image: channels (mqtt_channels), the alarm gateway (gate_alarm), the notifier only
+                 (tfbus image: no CLU emulation). -->
+            <p class="gdesc"><span data-feature="mqtt_channels" hidden>Broker MQTT; kanały ustawiasz na stronie
+              „Źródła”.</span><span data-feature="gate_alarm" hidden>Broker MQTT, z którego korzysta bramka
+              alarmowa.</span><span data-feature="tfbus_slave" hidden>Broker MQTT; używany tylko do
+              powiadomień.</span></p>
             <p class="hint mq-live" id="mqtt-set-state" role="status" hidden></p>
             <div class="field srow">
               <div class="sl"><label for="f-mqtt-on">Łącz z brokerem MQTT</label></div>
@@ -711,7 +740,12 @@
               <div class="field srow">
                 <div class="sl">
                   <label for="f-mqtt-url">Adres brokera</label>
-                  <p class="hint"><span class="mono">mqtt(s)://host:port</span></p>
+                  <p class="hint"><span class="mono">mqtt://host:port</span></p>
+                  <!-- TLS is not offered on the page (op. 2026-11-26); a stored mqtts:// address is shown as mqtt://
+                       with this notice, and saving the form stores it. -->
+                  <p class="hint warn" id="mqtt-tls-off" role="status" hidden>Zapisany adres używa TLS (mqtts://),
+                    którego strona nie obsługuje. Pokazano go jako mqtt:// – zapis wyłączy TLS. Sprawdź port
+                    brokera.</p>
                 </div>
                 <div class="sc">
                   <input id="f-mqtt-url" name="mqtt_url" maxlength="96" autocomplete="off" spellcheck="false"
@@ -729,7 +763,6 @@
               <div class="field srow">
                 <div class="sl">
                   <label for="f-mqtt-pass">Hasło</label> <span class="tag" id="mqtt-pass-tag"></span>
-                  <p class="hint">Puste – bez zmian.</p>
                 </div>
                 <div class="sc">
                   <div class="pass">
@@ -745,14 +778,14 @@
                   <label for="f-mqtt-prefix">Prefiks tematów</label>
                   <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-prefix"
                           aria-label="Więcej o prefiksie i identyfikatorze">i</button>
-                  <p class="hint">Jeden dla wszystkich tematów. Puste – /cluBridge/&lt;nazwa&gt;; może zaczynać się od
-                    „/”.</p>
+                  <p class="hint">Puste – /cluBridge/&lt;nazwa openClu&gt;.</p>
                   <p class="more" id="i-prefix" hidden>Puste pola: prefiks <span class="mono">/cluBridge/&lt;nazwa
                     openClu&gt;</span>, identyfikator = nazwa openClu. Pod prefiksem: lustra
                     (<span class="mono">in/</span>, <span class="mono">out/</span>,
                     <span class="mono">temp/</span>), dostępność <span class="mono">status</span> („online” /
                     „offline”) i domyślne tematy kanałów <span class="mono">&lt;SN&gt;/&lt;port&gt;/set</span>
-                    i <span class="mono">…/state</span>. Końcowy „/” jest pomijany.</p>
+                    i <span class="mono">…/state</span>. Prefiks może zaczynać się od „/”, końcowy „/”
+                    jest pomijany.</p>
                 </div>
                 <div class="sc">
                   <input id="f-mqtt-prefix" name="mqtt_prefix" maxlength="64" autocomplete="off" spellcheck="false"
@@ -826,7 +859,7 @@
                 <div class="field srow">
                   <div class="sl">
                     <label for="f-mqtt-temps-period">Co ile</label>
-                    <p class="hint" data-dur="mqtt_temps_period_s">10–3600 s · 1 min</p>
+                    <p class="hint" data-dur="mqtt_temps_period_s">10–3600 s.</p>
                   </div>
                   <div class="sc">
                     <div class="unit"><input id="f-mqtt-temps-period" name="mqtt_temps_period_s" type="number"
@@ -835,48 +868,98 @@
                 </div>
               </div>
               </div>
-              <!-- Live example of the topics: prefix being typed, port names of the module list (settings.js). -->
-              <div class="field mq-topics-wrap">
+              <!-- Live example of the topics: prefix being typed, port names of the module list (settings.js); only
+                   with the MQTT channels (not the gatealarm or tfbus image, which have no channels or mirrors). -->
+              <div class="field mq-topics-wrap" data-feature="mqtt_channels" hidden>
                 <p class="hint">Tematy z tym prefiksem:</p>
                 <ul class="mq-topics mono" id="mqtt-topics-ex" translate="no" aria-live="polite"></ul>
-              </div>
-              <!-- TLS rows only on a board with the mqtt_tls feature. -->
-              <div data-feature="mqtt_tls" hidden>
-              <div class="field srow" id="f-mqtt-tls-wrap">
-                <div class="sl">
-                  <label for="f-mqtt-tls">Certyfikat brokera</label>
-                  <p class="hint" id="f-mqtt-tls-hint">Dotyczy tylko adresu mqtts://.</p>
-                </div>
-                <div class="sc">
-                  <select id="f-mqtt-tls" name="mqtt_tls_verify">
-                    <option value="bundle">Zaufane urzędy (ESP-IDF)</option>
-                    <option value="ca">Własny urząd (CA)</option>
-                    <option value="none">Nie sprawdzaj (niezalecane)</option>
-                  </select>
-                </div>
-              </div>
-              <div class="field srow" id="f-mqtt-ca-wrap" hidden>
-                <div class="sl">
-                  <label for="f-mqtt-ca">Certyfikat CA (PEM)</label> <span class="tag" id="mqtt-ca-tag"></span>
-                  <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-ca"
-                          aria-label="Więcej o certyfikacie CA">i</button>
-                  <p class="hint">Zapis od razu, bez paska.</p>
-                  <p class="more" id="i-ca" hidden>Plik tekstowy zaczynający się od „-----BEGIN CERTIFICATE-----”,
-                    do 4 KB. Zapis od razu, bez paska zapisu; klient MQTT łączy się ponownie.</p>
-                </div>
-                <div class="sc">
-                  <input id="f-mqtt-ca" type="file" accept=".pem,.crt,.cer,application/x-pem-file">
-                  <div class="row">
-                    <button type="button" id="f-mqtt-ca-send">Wyślij</button>
-                    <button type="button" class="quiet" id="f-mqtt-ca-del">Usuń</button>
-                  </div>
-                </div>
               </div>
               </div>
             </div>
           </fieldset>
 
-          <fieldset class="pane group" tabindex="-1" id="g-portal" data-portal hidden>
+          <!-- MQTT alarm gateway of the gatealarm image (docs/gate-alarm/alarm.md 7.2): hub prefixes, command
+               switches, scenes, local code. -->
+          <fieldset class="pane group" tabindex="-1" id="g-gate-alarm" role="tabpanel" aria-labelledby="stab-gate-alarm" data-feature="gate_alarm" hidden>
+            <legend>Bramka alarmowa <span class="gbadge" hidden></span></legend>
+            <p class="gdesc">Bramka korzysta z połączenia MQTT ustawionego wyżej – MQTT musi być włączone.
+              Polecenia do centrali są domyślnie wyłączone.</p>
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-ga-pub">Prefiks publikacji centrali</label>
+                <p class="hint">Tematy, które centrala publikuje. Puste – bramka nie ustawiona.</p>
+              </div>
+              <div class="sc">
+                <input id="f-ga-pub" name="gate_alarm_pub_prefix" maxlength="64" autocomplete="off"
+                       spellcheck="false" autocapitalize="off" translate="no" placeholder="centrala/pub…">
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-ga-sub">Prefiks poleceń centrali</label>
+                <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-ga-sub"
+                        aria-label="Więcej o prefiksie poleceń">i</button>
+                <p class="hint">Tematy, które centrala subskrybuje.</p>
+                <p class="more" id="i-ga-sub" hidden>Prawdziwą ochroną poleceń są reguły dostępu brokera do tych
+                  tematów: kto może na nie publikować, ten steruje centralą. Prefiksy bramki i prefiks MQTT nie
+                  mogą się pokrywać.</p>
+              </div>
+              <div class="sc">
+                <input id="f-ga-sub" name="gate_alarm_sub_prefix" maxlength="64" autocomplete="off"
+                       spellcheck="false" autocapitalize="off" translate="no" placeholder="centrala/sub…">
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl"><label for="f-ga-arm">Zezwól na uzbrajanie</label></div>
+              <div class="sc">
+                <label class="switch"><input name="gate_alarm_arm" id="f-ga-arm" type="checkbox"
+                       role="switch"></label>
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl"><label for="f-ga-disarm">Zezwól na rozbrajanie</label></div>
+              <div class="sc">
+                <label class="switch"><input name="gate_alarm_disarm" id="f-ga-disarm" type="checkbox"
+                       role="switch"></label>
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-ga-outputs">Zezwól na sterowanie wyjściami</label>
+                <p class="hint">Wyjścia urządzeń i sceny.</p>
+              </div>
+              <div class="sc">
+                <label class="switch"><input name="gate_alarm_outputs" id="f-ga-outputs" type="checkbox"
+                       role="switch"></label>
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-ga-scenes">Sceny jako wyjścia</label>
+                <p class="hint">Sceny centrali widoczne w Object Managerze.</p>
+              </div>
+              <div class="sc">
+                <label class="switch"><input name="gate_alarm_scenes" id="f-ga-scenes" type="checkbox"
+                       role="switch"></label>
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-ga-code">Kod</label> <span class="tag" id="ga-code-tag"></span>
+                <p class="hint">1–5 cyfr; „-” usuwa zapisany kod.</p>
+              </div>
+              <div class="sc">
+                <div class="pass">
+                  <input id="f-ga-code" name="gate_alarm_code" type="password" maxlength="5" inputmode="numeric"
+                         placeholder="Bez zmian…" autocomplete="new-password" spellcheck="false">
+                  <button type="button" class="reveal" data-no-lock
+                    aria-pressed="false" aria-label="Pokaż kod">Pokaż</button>
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="pane group" tabindex="-1" id="g-portal" role="tabpanel" aria-labelledby="stab-portal" data-portal hidden>
             <legend>Portal <span class="gbadge" hidden></span></legend>
             <p class="gdesc">Rejestracja openClu w startupPortal: kafelek, adres w domenie portalu i kontrola
               działania.</p>
@@ -890,9 +973,8 @@
             <div class="field srow">
               <div class="sl">
                 <label for="f-portal-url">Adres portalu</label>
-                <p class="hint"><span class="mono">http://host[:port]</span>, domyślny port 8098. Puste –
-                openClu szuka
-                  portalu przez mDNS; inaczej łączy się z adresem wpisanym tutaj.</p>
+                <p class="hint"><span class="mono">http://host[:port]</span>, domyślny port 8098. Puste – openClu
+                  szuka portalu sam.</p>
               </div>
               <div class="sc">
                 <input id="f-portal-url" name="portal_url" maxlength="96" autocomplete="off" spellcheck="false"
@@ -902,7 +984,7 @@
             <div class="field srow">
               <div class="sl">
                 <label for="f-portal-token">Token</label> <span class="tag" id="portal-token-tag"></span>
-                <p class="hint">Tylko gdy portal wymaga tokenu. Puste – bez zmian, „-” – usuń.</p>
+                <p class="hint">Tylko gdy portal wymaga tokenu; „-” usuwa zapisany token.</p>
               </div>
               <div class="sc">
                 <div class="pass">
@@ -915,7 +997,7 @@
             </div>
           </fieldset>
 
-          <fieldset class="pane group needs-auth" tabindex="-1" id="g-access">
+          <fieldset class="pane group needs-auth" tabindex="-1" id="g-access" role="tabpanel" aria-labelledby="stab-access">
             <legend>Dostęp <span class="gbadge" hidden></span></legend>
             <p class="gdesc">Hasło administratora chroni każdą zmianę na tej stronie. Zmiana hasła wylogowuje
               inne przeglądarki.</p>
@@ -956,8 +1038,8 @@
         <div class="page-head">
           <div>
             <h1 id="modules-title">Moduły</h1>
-            <p class="hint" data-set="free">Każdy moduł ma własny numer seryjny, inny niż numer CLU openClu.
-              Object Manager zobaczy zmianę po „Odśwież moduły”.</p>
+            <p class="hint" data-set="free">Po każdej zmianie symulowanych modułów lub dodaniu termometrów wykonaj
+              ponowne wyszukiwanie modułów w Object Managerze.</p>
             <p class="hint" data-set="locked">Ta płytka ma stały zestaw modułów i stałe podpięcia portów.
               Object Manager widzi je po „Odśwież moduły”.</p>
           </div>
@@ -967,7 +1049,7 @@
         <section class="pane group-card" aria-labelledby="mod-group-title">
           <div class="ghead">
             <div>
-              <h2 id="mod-group-title">Moduły na magistrali</h2>
+              <h2 id="mod-group-title">Moduły na magistrali wirtualnego CLU</h2>
               <p class="gdesc" data-set="free">Rozwiń moduł, aby podłączyć jego porty.</p>
               <p class="gdesc" data-set="locked">Tylko podgląd: porty, ich źródła i czujniki 1-Wire.</p>
             </div>
@@ -1073,7 +1155,7 @@
             </div>
             <div class="mq-cols mq-in" aria-hidden="true">
               <span>Nazwa</span><span>Temat</span><span>Klucz JSON</span><span>Typ</span><span>Ostatnia wartość</span>
-              <span>Podpięty?</span><span></span>
+              <span>Podpięcie</span><span></span>
             </div>
             <div class="mq-rows needs-auth" id="mqtt-in-rows"></div>
           </section>
@@ -1083,8 +1165,8 @@
               <button type="button" class="quiet needs-auth" id="mqtt-add-out">Dodaj wyjście</button>
             </div>
             <div class="mq-cols mq-out" aria-hidden="true">
-              <span>Nazwa</span><span>Temat</span><span>Struktura JSON + klucz</span><span>Typ</span>
-              <span>Podpięty?</span><span></span>
+              <span>Nazwa</span><span>Temat</span><span>Struktura JSON i klucz</span><span>Typ</span>
+              <span>Podpięcie</span><span></span>
             </div>
             <div class="mq-rows needs-auth" id="mqtt-out-rows"></div>
           </section>
@@ -1097,8 +1179,8 @@
             każdej zmianie; z kluczem (np. <span class="mono">relay.state</span>) jako JSON
             <span class="mono">{"relay":{"state":true}}</span>. Bez własnego tematu:
             <span class="mono">&lt;prefiks&gt;/&lt;SN&gt;/&lt;port&gt;/set</span> (wejście) i
-            <span class="mono">…/state</span> (wyjście).<span data-set="free"> Port wybierasz w zakładce
-            Moduły.</span> Wstrzymany kanał nie
+            <span class="mono">…/state</span> (wyjście).<span data-set="free"> Port wybierasz na stronie
+            „Moduły”.</span> Wstrzymany kanał nie
             przyjmuje i nie wysyła wiadomości.</p>
         </section>
 
@@ -1118,7 +1200,7 @@
             <p class="hint" id="mb-limit" role="status"></p>
             <div class="mq-cols mb-row" aria-hidden="true">
               <span>Nazwa</span><span class="mb-bus">Magistrala</span><span>Urządzenie</span><span>Rejestr</span>
-              <span>Co ile</span><span>Ostatnia wartość</span><span>Podpięty?</span><span></span>
+              <span>Co ile</span><span>Ostatnia wartość</span><span>Podpięcie</span><span></span>
             </div>
             <div class="mq-rows needs-auth" id="mb-rows"></div>
           </section>
@@ -1138,11 +1220,10 @@
       <div class="page-head">
         <div>
           <h1 id="board-page-title">Płytka</h1>
-          <p class="hint">Sprzęt sterownika: wariant, pojemność, magistrale i piny.</p>
         </div>
       </div>
       <nav class="jump" aria-label="Płytka na tej stronie">
-        <a href="#plate">Płytka</a>
+        <a href="#plate">Wariant</a>
         <a href="#cap-pane">Pojemność</a>
         <a href="#bus-sec" data-count="#bus-list .bus, #rs-list .bus, #i2c-card .i2c-row">Magistrale
           <span class="cnt"></span></a>
@@ -1150,7 +1231,6 @@
         <a href="#i2c-pane">Skan I2C</a>
       </nav>
       <section class="plate" id="plate" tabindex="-1" data-level="wait" aria-labelledby="plate-title">
-        <p class="legend">Płytka</p>
         <h2 class="plate-title" id="plate-title"><span class="skel-text">Ładowanie…</span></h2>
         <p class="plate-variant mono" id="plate-variant" translate="no"></p>
         <ul class="attention plate-faults" id="plate-faults" hidden></ul>
@@ -1200,8 +1280,8 @@
         <div class="tbl-wrap">
           <table class="pin-tbl" id="pin-tbl">
             <caption class="sr-only">Możliwości pinów</caption>
-            <thead><tr><th scope="col">GPIO</th><th scope="col">złącze</th><th scope="col">możliwości</th>
-              <th scope="col">stan</th><th scope="col">właściciel / powód</th></tr></thead>
+            <thead><tr><th scope="col">GPIO</th><th scope="col">Złącze</th><th scope="col">Możliwości</th>
+              <th scope="col">Stan</th><th scope="col">Właściciel / powód</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -1240,9 +1320,8 @@
         <div>
           <h1 id="memory-title"><span class="narrow-only">Pamięć</span><span class="wide-only">Zasoby</span></h1>
           <p class="hint"><span class="wide-only">Obciążenie procesora i stosy zadań. </span>Kto zajmuje RAM
-            wewnętrzny, PSRAM i flash. Największe bloki według rozmiaru, mniejsze razem w jednym wierszu;
-            „pozostałe (nieprzypisane)” to zajęta pamięć, której żaden moduł nie zgłosił (sterta systemu,
-            stos sieciowy, małe bloki). Flash i pamięć zajęta przy starcie są zwinięte.</p>
+            wewnętrzny, PSRAM i flash; „pozostałe (nieprzypisane)” to zajęta pamięć, której żaden moduł
+            nie zgłosił (sterta systemu, stos sieciowy, małe bloki).</p>
         </div>
       </div>
       <p class="msg" id="mem-msg" role="status"></p>
@@ -1269,12 +1348,69 @@
       </div>
     </section>
 
+    <!-- ============================================================ ALARM (gatealarm image) -->
+    <section id="tab-alarm" data-section="alarm" class="tab" aria-labelledby="alarm-title" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="alarm-title">Bramka alarmowa</h1>
+          <p class="hint">Obiekty tworzysz w Object Managerze, numer Nr przepisz z tej tabeli.</p>
+          <p class="hint" id="ga-controls"></p>
+        </div>
+      </div>
+      <p class="msg" id="ga-msg" role="status"></p>
+      <div class="panes two">
+        <section class="pane" id="ga-conn" aria-labelledby="ga-conn-title">
+          <h2 id="ga-conn-title">Połączenie z centralą</h2>
+          <div id="ga-conn-body"><p class="hint">Wczytywanie…</p></div>
+        </section>
+        <section class="pane" id="ga-zones" aria-labelledby="ga-zones-title">
+          <h2 id="ga-zones-title">Strefy (SatelZone)</h2>
+          <div id="ga-zones-body"></div>
+        </section>
+        <section class="pane wide" id="ga-scenes" aria-labelledby="ga-scenes-title" hidden>
+          <h2 id="ga-scenes-title">Sceny (SatelOutput 201–256)</h2>
+          <p class="hint">Sceny przyciskowe i warunkowe wyglądają w centrali tak samo.</p>
+          <div id="ga-scenes-body"></div>
+        </section>
+        <section class="pane wide" id="ga-devices" aria-labelledby="ga-devices-title">
+          <h2 id="ga-devices-title">Wejścia i wyjścia</h2>
+          <label class="ga-filter">Filtr <input type="search" id="ga-filter" name="ga-filter" autocomplete="off"
+            spellcheck="false"
+            placeholder="nazwa, typ albo Nr…"></label>
+          <h3>Wejścia (SatelInput)</h3>
+          <div id="ga-inputs-body"></div>
+          <h3>Wyjścia (SatelOutput)</h3>
+          <div id="ga-outputs-body"></div>
+        </section>
+        <section class="pane wide" id="ga-problems" aria-labelledby="ga-problems-title">
+          <h2 id="ga-problems-title">Problemy</h2>
+          <div id="ga-problems-body"></div>
+        </section>
+        <section class="pane wide" id="ga-unsupported" aria-labelledby="ga-unsupported-title" hidden>
+          <h2 id="ga-unsupported-title">Nieobsługiwane obiekty Jablotron</h2>
+          <p class="hint">Te obiekty z projektu działają jako zaślepki: zwracają wartości domyślne.</p>
+          <ul id="ga-unsupported-list"></ul>
+        </section>
+      </div>
+    </section>
+
     <!-- ============================================================ SERWIS -->
+    <!-- "Powiadomienia": the shared notifier page of espPlatform (docs/contract.md 31, js/notify_page.js) draws its
+         cards into #notify-page; the section exists only in an image with the notifier (js/notify_help.js). -->
+    <section id="tab-notify" data-section="notify" class="tab" aria-labelledby="notify-title" hidden>
+      <div class="page-head">
+        <div>
+          <h1 id="notify-title">Powiadomienia</h1>
+          <p class="hint">Komunikaty o usterkach openClu wysyłane przez broker MQTT.</p>
+        </div>
+      </div>
+      <div id="notify-page"></div>
+    </section>
+
     <section id="tab-system" data-section="system" class="tab" aria-labelledby="system-title" hidden>
       <div class="page-head">
         <div>
           <h1 id="system-title">Serwis</h1>
-          <p class="hint">Aktualizacja, kopia ustawień, autotest, dziennik i ponowne uruchomienie.</p>
         </div>
       </div>
       <div class="panes two">
@@ -1286,7 +1422,7 @@
             <label class="drop" id="drop">
               <input type="file" id="ota-file" accept=".bin,application/octet-stream">
               <span class="drop-main" id="drop-main">Upuść tu <b>firmware.bin</b> albo wybierz plik</span>
-              <span class="drop-sub" id="drop-sub">Plik z katalogu bin/ projektu</span>
+              <span class="drop-sub" id="drop-sub">Plik firmware (.bin) tego urządzenia</span>
             </label>
             <div class="progress" id="ota-progress" hidden><span></span></div>
             <p class="msg" id="ota-msg" role="status"></p>
@@ -1342,7 +1478,7 @@
         <section class="pane wide" aria-labelledby="log-title">
           <div class="log-head">
             <h2 id="log-title">Dziennik</h2>
-            <div class="log-tools">
+            <div class="log-controls">
               <div class="log-filter" data-auth-free>
                 <select id="log-level" aria-label="Poziom wpisów">
                   <option value="5">Wszystkie wpisy</option>
@@ -1418,8 +1554,6 @@
       <div class="page-head">
         <div>
           <h1 id="screen-title">Ekran</h1>
-          <p class="hint">Ekran openClu: co pokazuje teraz i w jakim trybie działa. Zmiany trybu zapisuje pasek
-            na dole strony.</p>
         </div>
       </div>
       <div class="panes two screen-page">
@@ -1447,7 +1581,6 @@
         </section>
         <fieldset class="pane group needs-auth" tabindex="-1" id="g-screen" form="cfg-form">
           <legend>Tryb ekranu <span class="gbadge" hidden></span></legend>
-          <p class="gdesc">Co pokazuje ekran openClu i jak wygląda.</p>
           <div class="field srow">
             <div class="sl">
               <label for="f-screen-mode">Tryb ekranu</label>
@@ -1572,9 +1705,10 @@
     // onPageStart() run in registration order.  A script that still fails leaves a note instead of a broken page.
     (function () {
       const SCRIPTS = [
-        'util', 'shell', 'auth', 'push', 'openclu_page', 'status', 'status_push', 'screen', 'settings', 'ota',
+        'util', 'shell', 'auth', 'push', 'notify_texts', 'notify_view', 'notify_page', 'notify_help',
+        'openclu_page', 'status', 'status_push', 'screen', 'settings', 'settings_tabs', 'clu_sn', 'ota',
         'service', 'log', 'memory', 'connect_logic', 'connect', 'modules', 'modules_fixed', 'modvalues', 'plugins',
-        'mqtt', 'modbus', 'onewire', 'board', 'boot'
+        'mqtt', 'modbus', 'onewire', 'board', 'gate_alarm', 'wifi_wizard', 'boot'
       ];
       const starts = [];
       window.onPageStart = fn => { starts.push(fn); };

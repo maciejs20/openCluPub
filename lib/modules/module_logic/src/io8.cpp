@@ -40,6 +40,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "ms_clock.h"
+
 namespace module_logic::io8
 {
 namespace
@@ -543,7 +545,7 @@ void poll_outputs(FeatureHost &host, std::uint32_t now_ms)
     {
       poll_clu_return(host, i, timer, now_ms);
     }
-    if (timer.module_armed && static_cast<std::int32_t>(now_ms - timer.due_ms) >= 0)
+    if (timer.module_armed && ms_clock::reached(now_ms, timer.due_ms))
     {
       timer.module_armed = false;
       drive_dout(host, i, timer.restore);

@@ -8,7 +8,7 @@
 //   command to a module input  <prefix>/<module SN>/<port>/set     (subscribed by an input channel)
 //   availability               <prefix>/status  ("online" / "offline", the last will)
 // The mirror and the temperatures use the same prefix with their own levels (mirror.h).
-// The default prefix is "/cluBridge/<panel host name>" (op. 2026-11-05; before 0.10.0 the vendor name was the first
+// The default prefix is "/cluBridge/<openClu host name>" (op. 2026-11-05; before 0.10.0 the vendor name was the first
 // label).
 //
 // Pure logic: callable from any task (no I/O, no shared state).
@@ -51,8 +51,8 @@ bool display_name_valid(const char *name, std::size_t max_len);
 // `max_len`.  Returns `out`.
 const char *topic_error_text(TopicError error, std::size_t max_len, char *out, std::size_t cap);
 
-// True when `prefix` is a valid topic prefix of the settings (stricter than a channel topic, since the
-// panel appends levels to it): 1..`max_len` characters, printable ASCII without space, no wildcard
+// True when `prefix` is a valid topic prefix of the settings (stricter than a channel topic, since
+// openClu appends levels to it): 1..`max_len` characters, printable ASCII without space, no wildcard
 // ('+', '#'), not ending with '/', no empty level inside ("a//b", "//a").  A leading '/' is allowed (an empty
 // first level, kc868-v3 "/kc868"; operator 2026-10-19); "/" alone is refused.
 bool prefix_valid(const char *prefix, std::size_t max_len);
@@ -61,7 +61,7 @@ bool prefix_valid(const char *prefix, std::size_t max_len);
 // judges the rest; "/" alone and "a//" stay as they are (refused).  Returns true when `prefix` changed.
 bool prefix_normalize(char *prefix);
 
-// True when `id` is a client id the panel accepts: empty (the host name is used) or 1..`max_len`
+// True when `id` is a client id openClu accepts: empty (the host name is used) or 1..`max_len`
 // characters of letters, digits, '-' and '_'.
 bool client_id_valid(const char *id, std::size_t max_len);
 
@@ -69,6 +69,30 @@ bool client_id_valid(const char *id, std::size_t max_len);
 // 1..`max_len` characters of names separated by '.', each name of letters, digits, '-' and '_'
 // ("temperature", "sensor.temp").
 bool field_path_valid(const char *path, std::size_t max_len);
+
+// True when the topic trees of prefixes `a` and `b` overlap (docs/gate-alarm/alarm.md 6.4): they are equal, or one
+// is a topic-level prefix of the other ("a/b" and "a/b/c"; "a/b" and "a/bc" do not overlap).  An empty prefix (not
+// configured) overlaps nothing.
+bool prefixes_overlap(const char *a, const char *b);
+
+// Topic filters the MQTT alarm gateway subscribes under the hub publish prefix <P> (docs/gate-alarm/alarm.md 6.3).
+enum class GateFilter : uint8_t
+{
+  System = 0, // "<P>/system/tx"
+  Devices,    // "<P>/devices/+/tx"
+  Alarms,     // "<P>/alarms/#"
+  Scenes,     // "<P>/scenes/#" (only with scenes on)
+};
+
+// Number of filters in effect: System, Devices and Alarms, plus Scenes when `scenes` is on (the order of GateFilter).
+std::size_t gate_filter_count(bool scenes);
+
+// Writes filter `f` under `prefix` to `out`; false (and `out` empty) when `prefix` is empty or it does not fit `cap`.
+bool gate_filter(char *out, std::size_t cap, const char *prefix, GateFilter f);
+
+// True when the gateway must subscribe anew: the subscribed prefix `cur` (with scenes `cur_scenes`) differs from the
+// configured `next` (with `next_scenes`); null texts count as empty.
+bool gate_subscription_changed(const char *cur, bool cur_scenes, const char *next, bool next_scenes);
 
 // Writes the prefix in effect to `out`: `prefix` when not empty, otherwise "/cluBridge/<host>".
 // Returns false (and `out` empty) when it does not fit in `cap` or is not a valid prefix (prefix_valid).
@@ -85,10 +109,5 @@ bool status_topic(char *out, std::size_t cap, const char *prefix);
 // starts with "-----BEGIN CERTIFICATE-----" and contains "-----END CERTIFICATE-----" after it.  The
 // certificate itself is checked by mbedTLS when the client connects.
 bool ca_pem_valid(const char *data, std::size_t len);
-
-// Length of the UTF-8 character starting at `p` (at most `left` bytes available, `left` >= 1), or 0 when the bytes
-// there are not a valid UTF-8 character (bad lead byte, missing or bad continuation, overlong form, surrogate, above
-// U+10FFFF; RFC 3629).  The one UTF-8 validator of the MQTT texts.
-std::size_t utf8_char_len(const unsigned char *p, std::size_t left);
 
 } // namespace mqtt_model

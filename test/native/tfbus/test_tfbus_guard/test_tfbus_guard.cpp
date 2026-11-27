@@ -18,7 +18,7 @@ void tearDown() {}
 namespace
 {
 
-// The tuning of the panel (app_config.h cfg::kTfbusReplyWindowUs, cfg::kTfbusGuardMarginUs) at the default rate.
+// The tuning of openClu (app_config.h cfg::kTfbusReplyWindowUs, cfg::kTfbusGuardMarginUs) at the default rate.
 Config cfg(bool transmit = true)
 {
   Config c;

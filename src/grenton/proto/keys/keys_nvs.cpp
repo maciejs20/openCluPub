@@ -12,6 +12,7 @@
 
 #include "core/flash_writes.h"
 #include "core/log.h"
+#include "core/nvs_handle.h"
 
 namespace grenton::keys_nvs
 {
@@ -33,8 +34,8 @@ struct Blob
 // Reads the blob of namespace `ns` into `out`; false when none is stored or it cannot be read (logged).
 bool read_pair(const char *ns, proto::KeyPair &out)
 {
-  nvs_handle_t handle;
-  const esp_err_t opened = nvs_open(ns, NVS_READONLY, &handle);
+  core_nvs::Handle handle;
+  const esp_err_t opened = handle.open(ns, core_nvs::Mode::ReadOnly);
   if (opened == ESP_ERR_NVS_NOT_FOUND)
   {
     return false;
@@ -46,8 +47,8 @@ bool read_pair(const char *ns, proto::KeyPair &out)
   }
   Blob blob{};
   size_t len = sizeof blob;
-  const esp_err_t err = nvs_get_blob(handle, kKey, &blob, &len);
-  nvs_close(handle);
+  const esp_err_t err = nvs_get_blob(handle.get(), kKey, &blob, &len);
+  handle.close();
   if (err == ESP_ERR_NVS_NOT_FOUND)
   {
     return false;
@@ -65,17 +66,7 @@ bool read_pair(const char *ns, proto::KeyPair &out)
 // Erases the whole namespace of firmware up to 0.9.x (it held only the key pair); logged on failure.
 void erase_old_namespace()
 {
-  nvs_handle_t handle;
-  if (nvs_open(kOldNamespace, NVS_READWRITE, &handle) != ESP_OK)
-  {
-    return;
-  }
-  esp_err_t err = nvs_erase_all(handle);
-  if (err == ESP_OK)
-  {
-    err = nvs_commit(handle);
-  }
-  nvs_close(handle);
+  const esp_err_t err = core_nvs::erase_namespace(kOldNamespace);
   if (err != ESP_OK)
   {
     LOGW(kTag, "NVS old key namespace erase failed: %s", esp_err_to_name(err));
@@ -111,8 +102,8 @@ bool load(proto::KeyPair &out)
 // Stores `pair` and commits; false (logged) on an NVS error.
 bool save(const proto::KeyPair &pair)
 {
-  nvs_handle_t handle;
-  const esp_err_t opened = nvs_open(kNamespace, NVS_READWRITE, &handle);
+  core_nvs::Handle handle;
+  const esp_err_t opened = handle.open(kNamespace, core_nvs::Mode::ReadWrite);
   if (opened != ESP_OK)
   {
     LOGW(kTag, "NVS open for write failed: %s", esp_err_to_name(opened));
@@ -121,12 +112,12 @@ bool save(const proto::KeyPair &pair)
   Blob blob{};
   std::memcpy(blob.key, pair.key, sizeof blob.key);
   std::memcpy(blob.iv, pair.iv, sizeof blob.iv);
-  esp_err_t err = nvs_set_blob(handle, kKey, &blob, sizeof blob);
+  esp_err_t err = nvs_set_blob(handle.get(), kKey, &blob, sizeof blob);
   if (err == ESP_OK)
   {
-    err = nvs_commit(handle);
+    err = nvs_commit(handle.get());
   }
-  nvs_close(handle);
+  handle.close();
   if (err != ESP_OK)
   {
     LOGW(kTag, "NVS pair write failed: %s", esp_err_to_name(err));
@@ -139,8 +130,8 @@ bool save(const proto::KeyPair &pair)
 // Removes the stored key; true when it is gone (also when none was stored).
 bool clear()
 {
-  nvs_handle_t handle;
-  const esp_err_t opened = nvs_open(kNamespace, NVS_READWRITE, &handle);
+  core_nvs::Handle handle;
+  const esp_err_t opened = handle.open(kNamespace, core_nvs::Mode::ReadWrite);
   if (opened == ESP_ERR_NVS_NOT_FOUND)
   {
     return true;
@@ -150,13 +141,13 @@ bool clear()
     LOGW(kTag, "NVS open for clear failed: %s", esp_err_to_name(opened));
     return false;
   }
-  const esp_err_t err = nvs_erase_key(handle, kKey);
+  const esp_err_t err = nvs_erase_key(handle.get(), kKey);
   esp_err_t committed = ESP_OK;
   if (err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND)
   {
-    committed = nvs_commit(handle);
+    committed = nvs_commit(handle.get());
   }
-  nvs_close(handle);
+  handle.close();
   if ((err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) || committed != ESP_OK)
   {
     const bool erase_failed = err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND;
@@ -171,15 +162,14 @@ bool clear()
 // Stored, Volatile (a new seed that could not be stored: valid for this boot only) – never logs the bytes.
 SeedState device_seed(std::uint8_t (&out)[kSeedLength])
 {
-  nvs_handle_t handle;
-  const esp_err_t opened = nvs_open(kNamespace, NVS_READWRITE, &handle);
+  core_nvs::Handle handle;
+  const esp_err_t opened = handle.open(kNamespace, core_nvs::Mode::ReadWrite);
   if (opened == ESP_OK)
   {
     size_t len = sizeof out;
-    const esp_err_t got = nvs_get_blob(handle, kSeedKey, out, &len);
+    const esp_err_t got = nvs_get_blob(handle.get(), kSeedKey, out, &len);
     if (got == ESP_OK && len == sizeof out)
     {
-      nvs_close(handle);
       return SeedState::Stored;
     }
   }
@@ -187,12 +177,12 @@ SeedState device_seed(std::uint8_t (&out)[kSeedLength])
   esp_err_t err = opened;
   if (opened == ESP_OK)
   {
-    err = nvs_set_blob(handle, kSeedKey, out, sizeof out);
+    err = nvs_set_blob(handle.get(), kSeedKey, out, sizeof out);
     if (err == ESP_OK)
     {
-      err = nvs_commit(handle);
+      err = nvs_commit(handle.get());
     }
-    nvs_close(handle);
+    handle.close();
   }
   if (err != ESP_OK)
   {

@@ -91,7 +91,7 @@ public:
   // Aktywność użytkownika (dotyk, przycisk): wybudza ekran i zeruje liczniki.
   void note_activity(uint32_t now_ms);
 
-  // Requests from the web page, the power API or the panel screen; the result says whether the
+  // Requests from the web page, the power API or openClu's screen; the result says whether the
   // state changed and why not.  While the backlight is external both answer Inhibited.
   RequestResult request_screen_off(uint32_t now_ms);
   RequestResult request_wake(uint32_t now_ms);

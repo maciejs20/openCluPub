@@ -49,7 +49,7 @@ void arm_touch_wake(bool touch)
       return;
     }
     // Wake on the edge opposite to the idle level of the INT line (depends on the GT911 factory
-    // configuration).  The finger must lift first, otherwise the panel wakes at once.
+    // configuration).  The finger must lift first, otherwise openClu wakes at once.
     int idle = -1;
     const uint32_t start = millis();
     while ((idle = gt911::int_idle_level(cfg::kTouchIntSampleMs)) < 0 && millis() - start < cfg::kTouchReleaseWaitMs)

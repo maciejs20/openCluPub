@@ -1,5 +1,5 @@
 // a:\SETTINGS.USR of the panel (A-46 withdrawn in 0.2.26): the MD5 hook of lib object_settings over the ROM MD5, the
-// read of the file at every start of the scripts (l_module_settings_init: a reload is the panel's CLU boot, A-1, so
+// read of the file at every start of the scripts (l_module_settings_init: a reload is openClu's CLU boot, A-1, so
 // changes not flushed yet are lost like at a CLU reset, operator NEW-12), the flush every 15 s with up to 4 tries 1 s
 // apart (l_module_settings_task) written by temp + rename through the file store, and for one version the migration
 // of the old text file /object-settings.txt (NEW-13: staged for the plugins when SETTINGS.USR does not exist, removed

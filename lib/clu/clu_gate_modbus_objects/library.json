@@ -1,0 +1,15 @@
+{
+  "name": "clu_gate_modbus_objects",
+  "version": "0.1.0",
+  "description": "Modbus object classes of the CLU_GATE_MODBUS identity (ModbusRTU master, Modbus RTU slave objects, ModbusClient and ModbusServer over TCP) with the GATE MODBUS registration list (GATE CLU object and GATE Timer from gate_objects first) and the Modbus ports the firmware lends them (feature modbus). Thread safety: not thread-safe, module state; grenton task only.",
+  "dependencies": {
+    "gate_objects": "*",
+    "grenton_runtime": "*",
+    "object_table": "*",
+    "modbus_rtu": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

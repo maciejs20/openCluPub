@@ -1,6 +1,6 @@
 #pragma once
 
-// Polish texts of device states for the panel screen: the wake cause, the reason of the last reset, the crash
+// Polish texts of device states for openClu's screen: the wake cause, the reason of the last reset, the crash
 // escalation state and the startupPortal registration state, which the firmware keeps as English API names
 // (docs/api.md "device", `portalState`).  The web page maps the same names in web/js/util.js (WAKE_NAMES,
 // RESET_NAMES, RESTART_NAMES) and web/js/status.js (PORTAL_STATES); the lists must stay equal.

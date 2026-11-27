@@ -8,7 +8,8 @@
 // boot.js (applyBoard).
 // ---------------------------------------------------------------- board
 
-// Feature chips of the plate in display order: [feature name, Polish label].  "eth" is not a feature name:
+// Feature chips of the plate in display order: [feature name, Polish label].  The names are those of firmware
+// kFeatureNames (lib/core/board_spec board_status.cpp, board::kFeatures fields).  "eth" is not a feature name:
 // it comes from board.net.uplinks (boardFeatures).
 var FEATURE_CHIPS = [['display', 'Ekran'], ['touch', 'Dotyk'], ['smartpanel', 'SmartPanel'], ['wifi', 'Wi-Fi'],
   ['eth', 'Ethernet'], ['mqtt_tls', 'MQTT TLS'], ['onewire', '1-Wire'], ['rs485', 'RS485'], ['modbus', 'Modbus'],
@@ -23,8 +24,12 @@ var LIMIT_ROWS = [['modules', 'Moduły TF-Bus'], ['object_slots', 'Obiekty'], ['
 
 // Bus limits of the one summary line: [limit key, Polish name].
 var BUS_LIMITS = [['uart', 'UART'], ['onewire', '1-Wire'], ['i2c', 'I2C']];
+// Board feature each bus kind needs: a limit of a kind the image does not have is not shown (the gatealarm image has
+// no RS485, 1-Wire or expander buses although the board offers them).
+var BUS_FEATURE = { uart: 'rs485', onewire: 'onewire', i2c: 'i2c_expander' };
 
-// Share of a limit from which it counts as nearly full (warning row and attention item).
+// Share of a limit from which it counts as nearly full (warning row; the attention item is the firmware fault
+// board.limitNearFull, 1.21.0).
 var LIMIT_WARN_RATIO = 0.85;
 
 // Chip family names of board.chip.
@@ -121,20 +126,6 @@ function limitFixed(b, key) {
   return key === 'modules' && !!(b && b.module_set && b.module_set.fixed && !b.module_set.open);
 }
 
-// Attention items of the board (area "panel"): the boot checks, then every limit at or above
-// LIMIT_WARN_RATIO except one a fixed module set fills by design.  [] without a board.
-function boardIssues(b) {
-  if (!b) return [];
-  const out = (b.checks || []).map(c => checkItem(c, b)).filter(Boolean);
-  for (const [key, name, bytes, lim] of limitRows(b)) {
-    if (!limitLevel(lim) || limitFixed(b, key)) continue;
-    out.push({ level: 'warn', title: 'Pojemność prawie wyczerpana',
-      text: `${name}: ${limitAmount(lim.used, bytes)} z ${limitAmount(lim.max, bytes)} na tej płytce.`,
-      action: { label: 'Płytka', run: () => selectTab('board') } });
-  }
-  return out;
-}
-
 // Polish texts of the pin warnings of board_resources (codes of docs/api.md).
 var PIN_WARNING_TEXT = {
   strapping_input: 'pin rozruchowy: przy włączaniu zasilania nie wymuszaj na nim stanu',
@@ -144,28 +135,17 @@ var PIN_WARNING_TEXT = {
 // Titles of the pin warning items of the dashboard.
 var PIN_WARNING_TITLE = { strapping_input: 'Pin rozruchowy jako wejście', no_pull: 'Wejście bez podciągania' };
 
-// Attention items of board_resources (area "plugins"): a fault per pin two plugins claim (both lost it at
-// start), information per pin warning.  [] without the section.
+// Attention items of board_resources (area "plugins"): information per pin warning (a pin two plugins claim is the
+// fault plugin.pinConflict of /api/status faults[] since 1.22.0).  [] without the section.
 function boardResourceIssues(r) {
   if (!r) return [];
   const action = { label: 'Płytka', run: () => selectTab('board') };
-  const out = (r.conflicts || []).map(c => ({ level: 'err', title: `Konflikt pinu GPIO${c.gpio}`, action,
-    text: `GPIO${c.gpio} chcą: ${(c.owners || []).map(claimText).join(', ')}. Żadne z nich nie działa.` }));
+  const out = [];
   for (const w of r.warnings || []) {
     out.push({ level: 'info', title: PIN_WARNING_TITLE[w.code] || w.code, action,
       text: `GPIO${w.gpio} (${claimText(w.owner || '')}): ${PIN_WARNING_TEXT[w.code] || w.code}.` });
   }
   return out;
-}
-
-// Attention item of grenton.limit_overflow (area "grenton"): the first object a board limit refused.
-function overflowIssues(g) {
-  const o = g && g.limit_overflow;
-  if (!o) return [];
-  return [{ level: 'err', title: 'Za dużo obiektów dla tej płytki',
-    text: `Obiekt „${o.name}” nie powstał: limit ${o.max} obiektów. ` +
-      'Usuń obiekty w OM albo użyj płytki z PSRAM.',
-    action: { label: 'Płytka', run: () => selectTab('board') } }];
 }
 
 // Information row of a limit a fixed module set fills by design: the name, the count and „stały zestaw płytki”
@@ -226,7 +206,8 @@ function renderCapacity(b) {
   $('#cap').replaceChildren(...limitRows(b).map(([k, n, bytes, lim]) =>
     (limitFixed(b, k) ? capFixedRow(n, lim) : capRow(n, bytes, lim))));
   const lims = b.limits || {};
-  const buses = BUS_LIMITS.filter(([k]) => lims[k] && lims[k].max > 0)
+  const feats = boardFeatures(b);
+  const buses = BUS_LIMITS.filter(([k]) => lims[k] && lims[k].max > 0 && feats.includes(BUS_FEATURE[k]))
     .map(([k, n]) => `${n} ${nf(lims[k].used)} z ${nf(lims[k].max)}`);
   const line = $('#cap-buses');
   line.hidden = !buses.length;
@@ -305,8 +286,9 @@ function pinInFilter(p, f) {
   return f === 'usable' ? pinBase(p) !== 'reserved' : pinBase(p) === f;
 }
 
-// Capability words of the caps mask (docs/api.md): [bits, word].
-// 256 is a flag (kCapActiveLow, Z-794): the input reads low when active.
+// Capability words of the caps mask (docs/api.md): [bits, word].  Bits of firmware PinCap (espPlatform board_base.h):
+// 1 kCapDin, 2 kCapDout, 4 kCapAin, 8 kCapOneWire, 48 kCapUartTx | kCapUartRx, 64 kCapI2c; 256 is a flag
+// (kCapActiveLow, Z-794): the input reads low when active.
 var CAP_WORDS = [[1, 'we'], [2, 'wy'], [4, 'analog'], [8, '1-Wire'], [48, 'UART'], [64, 'I2C'],
   [256, 'aktywne niskim']];
 
@@ -437,10 +419,10 @@ function busCopy(data) {
   return ((data.buses && data.buses.onewire) || []).map(b => ({ id: b.id, enabled: !!b.enabled, gpio: b.gpio }));
 }
 
-// Most 1-Wire buses this build accepts (buses.max.onewire).
+// Most 1-Wire buses this build accepts (buses.max.onewire); 0 on a board without the onewire feature.
 function busMax() {
   const b = boardView.data && boardView.data.buses;
-  return (b && b.max && b.max.onewire) || 0;
+  return (hasFeature('onewire') && b && b.max && b.max.onewire) || 0;
 }
 
 // Changes of the draft against the saved lists: one per added, removed or changed 1-Wire or own I2C bus and per
@@ -725,7 +707,7 @@ async function saveBuses() {
   if (exBound.length && !(await ask({ title: 'Usunąć ekspander z podpiętymi portami?',
     body: exBound.map(g => `Do kanałów ${g.id} są podpięte: ${g.ports.join(', ')}.`).concat(
       'Podpięcia zostają w liście modułów i zgłoszą nieznany kanał, ' +
-      'dopóki ich nie zmienisz w zakładce Moduły.'),
+      'dopóki ich nie zmienisz na stronie „Moduły”.'),
     ok: 'Usuń i zapisz', danger: true }))) return;
   try {
     const body = { rev: boardView.data.rev, onewire: boardView.edit };
@@ -988,7 +970,7 @@ async function saveBoardFunction(fn, mode, button) {
   var ok = await ask({
     title: 'Zmienić tryb „' + (fn.title || fn.id) + '” na „' + fnModeName(mode) + '”?',
     body: ['openClu zapisze konfigurację płytki i uruchomi się ponownie. Strona i ekran znikną na czas ' +
-      'startu; strona poczeka na openClu i wczyta zakładkę od nowa.'],
+      'startu; strona poczeka na openClu i wczyta stronę od nowa.'],
     ok: 'Zapisz i uruchom ponownie',
   });
   if (!ok) return;
@@ -1054,15 +1036,20 @@ async function rescanI2c(button) {
 
 // ---------------------------------------------------------------- I2C buses and expanders (PUT /api/board/buses)
 
-// Expander chips the PCF857x plugin drives: [chip, Polish name, first address, last address, channels].
+// Expander chips the PCF857x plugin drives: [chip, Polish name, first address, last address, channels]; mirrors
+// firmware board_model::kPcfChips (lib/plugins/plugins_model resource_alloc.h).
 var I2C_CHIPS = [['pcf8574', 'PCF8574', 0x20, 0x27, 8], ['pcf8574a', 'PCF8574A', 0x38, 0x3f, 8],
   ['pcf8575', 'PCF8575', 0x20, 0x27, 16]];
 
 // Speeds offered for an own bus: [Hz, text].
 var I2C_SPEEDS = [[100000, '100 kHz'], [400000, '400 kHz']];
 
-// Most expanders PUT /api/board/buses accepts (docs/api.md).
-var EXP_MAX = 8;
+// Most expanders PUT /api/board/buses accepts: buses.max.expanders of GET /api/board/pins (firmware
+// board_model::kMaxExpanders, 1 on KC868-A8); 0 while not loaded.
+function expMax() {
+  const m = boardView.data && boardView.data.buses && boardView.data.buses.max;
+  return m && m.expanders ? m.expanders : 0;
+}
 
 // Badge of an expander state (/api/plugins/state expanders[].state, board.devices[].state): [level, word].
 var EXP_STATE = { ok: ['', 'działa'], no_ack: ['err', 'nie odpowiada'], pin_conflict: ['err', 'konflikt pinu INT'],
@@ -1336,8 +1323,8 @@ function renderI2cCard() {
   const addBus = h('button', { type: 'button', class: 'quiet needs-auth', text: 'Dodaj magistralę I2C',
     hidden: d.i2c.length >= max, onclick: addI2cBus });
   const addExp = h('button', { type: 'button', class: 'quiet needs-auth', text: 'Dodaj ekspander',
-    disabled: d.expanders.length >= EXP_MAX || (!b.board_bus && !d.i2c.length),
-    title: d.expanders.length >= EXP_MAX ? `najwyżej ${EXP_MAX} ekspanderów` : '', onclick: () => addExpander() });
+    disabled: d.expanders.length >= expMax() || (!b.board_bus && !d.i2c.length),
+    title: d.expanders.length >= expMax() ? `najwyżej ${expMax()} ekspanderów` : '', onclick: () => addExpander() });
   card.replaceChildren(...[
     h('div', { class: 'bus-head' }, h('h3', { text: 'I2C i ekspandery' })),
     b.board_bus ? boardBusBlock(b.board_bus) : null,
@@ -1362,7 +1349,7 @@ function addI2cBus() {
 // Adds an expander to the draft (prefilled from the scan when given) and puts the focus on its name.
 function addExpander(chip, bus, addr) {
   const d = boardView.i2cEdit;
-  if (!d || d.expanders.length >= EXP_MAX) return;
+  if (!d || d.expanders.length >= expMax()) return;
   const b = bus || (boardView.data.buses.board_bus ? 'board' : (d.i2c[0] && d.i2c[0].id));
   const e = { orig: null, name: 'Ekspander ' + (d.expanders.length + 1), chip: chip || 'pcf8574', bus: b,
     addr: null, int: null };
@@ -1381,9 +1368,9 @@ function addExpander(chip, bus, addr) {
 function addAsExpanderButton(addr) {
   const chip = addr >= 0x38 && addr <= 0x3f ? 'pcf8574a' : (addr >= 0x20 && addr <= 0x27 ? 'pcf8574' : null);
   if (!chip || !boardView.i2cEdit || !i2cShown()) return null;
-  const full = boardView.i2cEdit.expanders.length >= EXP_MAX;
+  const full = boardView.i2cEdit.expanders.length >= expMax();
   return h('button', { type: 'button', class: 'link needs-auth', text: 'Dodaj jako ekspander', disabled: full,
-    title: full ? `najwyżej ${EXP_MAX} ekspanderów` : '', onclick: () => addExpander(chip, scanBusId(), addr) });
+    title: full ? `najwyżej ${expMax()} ekspanderów` : '', onclick: () => addExpander(chip, scanBusId(), addr) });
 }
 
 // Bus id the scan pane shows: the chosen one, else the board bus, else the first saved own bus.
@@ -1414,6 +1401,7 @@ function renderScanBusSelect() {
 // ---------------------------------------------------------------- RS485 bus cards (PUT /api/board/buses, 0.2.54)
 
 // Speeds of the "Prędkość" select (b/s), the parity and stop-bit choices: [value, Polish text].
+// RS_BAUDS mirrors firmware board_model kBauds (lib/plugins/plugins_model bus_config.cpp, docs/clu-plugins.md rule 10).
 var RS_BAUDS = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200];
 var RS_PARITY = [['none', 'brak'], ['odd', 'nieparzysta'], ['even', 'parzysta']];
 var RS_STOP = [[1, '1'], [1.5, '1,5'], [2, '2']];

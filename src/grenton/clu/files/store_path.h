@@ -34,4 +34,9 @@ enum class Entry : uint8_t
 // shell part on Lua images (Z-801).  Grenton task.
 Entry entry_at(const char *path);
 
+// Replaces the whole file at the LittleFS path `path` with `n` bytes of `data` through "<path>.tmp" renamed over it
+// (espPlatform file_replace, contract section 30; the rename replaces on LittleFS).  False when the VFS path does not
+// fit or a step failed; no temporary file is left then.  Defined in file_store.cpp.  Grenton task.
+bool replace_file(const char *path, const void *data, size_t n);
+
 } // namespace grenton

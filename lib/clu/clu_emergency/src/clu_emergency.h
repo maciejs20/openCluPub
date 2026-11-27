@@ -55,7 +55,7 @@ enum class FailAction : std::uint8_t
 {
   Emergency,        // emergency mode now, no restart
   RenameAndRestart, // a:\MAIN.LUA → a:\BAD_M.LUA (an old one removed first), then a board restart
-  ReadError,        // panel addition: emergency mode with cause read_error, no rename, no a:\ERROR_LUA.TXT entry,
+  ReadError,        // openClu addition: emergency mode with cause read_error, no rename, no a:\ERROR_LUA.TXT entry,
                     // one delayed load retry (a stored project file existed but could not be read)
 };
 
@@ -63,7 +63,7 @@ enum class FailAction : std::uint8_t
 // Emergency otherwise (no main.lua to rename, or a script that ran 5 s or longer).
 FailAction on_load_failure(bool main_lua_exists, std::uint32_t elapsed_ms);
 
-// The panel's choice after a failed load (Z-881): ReadError when a stored file of the project existed but could not be
+// openClu's choice after a failed load (Z-881): ReadError when a stored file of the project existed but could not be
 // read during the load (`read_error`), whatever else holds - the CLU decisions act only on a missing file; otherwise
 // on_load_failure().
 FailAction after_load_failure(bool read_error, bool main_lua_exists, std::uint32_t elapsed_ms);

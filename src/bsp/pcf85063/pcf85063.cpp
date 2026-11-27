@@ -38,12 +38,12 @@ static_assert(board::kSpec.rtc_chip == board_model::RtcChip::Pcf85063,
 static_assert(reserved_by_spec(kAddr), "the PCF85063 address is not in kI2cReserved of the board spec");
 // CAP_SEL of the board crystal (board spec fact, Z-779; validate() rule 21 makes it set on every rtc board).
 constexpr bool kCap12p5pF = board::kSpec.rtc_load == board_model::RtcLoad::Pf12_5;
-// Control_1 the panel keeps (check_control1() of a clean byte): CAP_SEL per crystal, every other bit 0.
+// Control_1 openClu keeps (check_control1() of a clean byte): CAP_SEL per crystal, every other bit 0.
 constexpr uint8_t kCtrl1Run = kCap12p5pF ? rtc_time::kCtrl1CapSel : uint8_t{ 0 };
 
 // Control_2 (01h) and Offset (02h), PCF85063A datasheet Rev. 7, tables 9-12 (Control_2: AIE b7, AF b6, MI b5, HMI b4,
 // TF b3, COF[2:0] b2-0; reset value 00h = CLKOUT 32.768 kHz) and tables 13-14 (Offset: MODE b7, OFFSET[6:0]; reset
-// value 00h = no correction).  The panel uses no alarm, minute/half-minute interrupt or clock output: Control_2 07h
+// value 00h = no correction).  openClu uses no alarm, minute/half-minute interrupt or clock output: Control_2 07h
 // (COF = 111, CLKOUT held LOW, no current into a load on the pin while running from the backup cell), Offset 00h (the
 // drift is the crystal's own, as checked in docs/testy.md 162.9).
 constexpr uint8_t kControl2Reg = 0x01;
@@ -124,8 +124,8 @@ i2c_bus::Result read(int64_t &epoch, bool &valid)
 
 // See pcf85063.h.  Datasheet procedure (PCF85063A Rev. 7, 8.2.2 STOP bit): STOP set resets the prescaler, the time
 // block is written while the counter stands, STOP clear restarts it; the first second increment then comes 0.507813 to
-// 0.507935 s later.  The release runs even after a failed block write, so the counter never stays stopped by the
-// panel; a failed release is retried once at once (Z-866, rtc_time::run_write_retry()) and a release that still fails
+// 0.507935 s later.  The release runs even after a failed block write, so the counter never stays stopped by
+// openClu; a failed release is retried once at once (Z-866, rtc_time::run_write_retry()) and a release that still fails
 // is logged as a stopped RTC.  The first failed transfer is returned.
 i2c_bus::Result write(int64_t epoch)
 {

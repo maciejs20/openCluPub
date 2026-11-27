@@ -67,7 +67,7 @@ static void expect(grenton::runtime::Vm &vm, const char *expr, const char *expec
 
 // PowerSupplyVoltage->Value on IO_MODULE_DIN_8 (0x1e) and DIGITAL_INPUT_MINI_FM (0x37) reads 0 until the fixed
 // supply report after the load (0.2.22, A-4), then 24 V; a module type without its own class 12 table (0x9e, not
-// in the panel catalogue) keeps the plain cell 0.
+// in openClu's catalogue) keeps the plain cell 0.
 void test_lua_voltage_same_for_every_type()
 {
   const char *om = "m1 = OBJECT:new(2, 0x11, 0x1e, \"00000011\")\n"

@@ -33,6 +33,8 @@
   "config_from_nvs": true,
   "config_unreadable": false
  },
+ "faults": [],
+ "faults_more": [],
  "net": {
   "uplink": "eth",
   "uplink_up": true,

@@ -43,7 +43,7 @@ void setUp() {}
 void tearDown() {}
 
 // R-1: DIN OnChange handler receives sender (userdata) as first argument.
-// sender == nil would mean the panel did not push one.
+// sender == nil would mean openClu did not push one.
 void test_din_onchange_handler_receives_sender()
 {
   grenton::runtime::Vm vm;

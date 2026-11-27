@@ -203,7 +203,7 @@ async function restoreBackup(file) {
 // Restarts the panel after a confirmation and waits until it is back.
 async function reboot() {
   const ok = await ask({ title: 'Uruchomić openClu ponownie?',
-    body: ['openClu będzie niedostępny przez kilka-kilkanaście sekund.'], ok: 'Uruchom ponownie' });
+    body: ['openClu będzie niedostępny przez kilka–kilkanaście sekund.'], ok: 'Uruchom ponownie' });
   if (!ok) return;
   try {
     await api('/api/reboot', { method: 'POST' });
@@ -241,6 +241,7 @@ async function factoryReset() {
     title: 'openClu wraca do ustawień fabrycznych',
     body: ['Za chwilę ta strona przestanie działać. ' +
       'Połącz się z siecią Wi-Fi „openClu-…” i otwórz http://192.168.4.1/.'],
+    ok: 'Zamknij',
     cancel: false,
   });
 }

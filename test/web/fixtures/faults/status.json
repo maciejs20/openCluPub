@@ -9,6 +9,1026 @@
   "safe_mode": false,
   "ota_pending": true
  },
+ "faults": [
+  {
+   "code": "sys.safeMode",
+   "source": "openclu",
+   "severity": "error",
+   "since": 5
+  },
+  {
+   "code": "sys.rescueMode",
+   "source": "openclu",
+   "severity": "error",
+   "since": 6
+  },
+  {
+   "code": "sys.settingsUnreadable",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 7
+  },
+  {
+   "code": "sys.settingsErased",
+   "source": "openclu",
+   "severity": "critical",
+   "since": 8
+  },
+  {
+   "code": "sys.nvsLow",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 9
+  },
+  {
+   "code": "sys.settingsFieldsReset",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 10
+  },
+  {
+   "code": "sys.crashRestart",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 11
+  },
+  {
+   "code": "sys.coredump",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 12
+  },
+  {
+   "code": "sys.heapLow",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 13
+  },
+  {
+   "code": "sys.stackLow",
+   "source": "cluplug",
+   "severity": "warning",
+   "since": 14
+  },
+  {
+   "code": "sys.psramLow",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 15
+  },
+  {
+   "code": "sys.webReplyNoMemory",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 16
+  },
+  {
+   "code": "sys.webRequestNoMemory",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 17
+  },
+  {
+   "code": "sys.loginLocked",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 18
+  },
+  {
+   "code": "sys.logRawIdf",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 19
+  },
+  {
+   "code": "sys.noAdminPassword",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 20
+  },
+  {
+   "code": "sys.settingsNoMemory",
+   "source": "openclu",
+   "severity": "error",
+   "since": 21
+  },
+  {
+   "code": "sys.listenerMissing",
+   "source": "tfbus",
+   "severity": "warning",
+   "since": 22
+  },
+  {
+   "code": "sys.webServerDown",
+   "source": "openclu",
+   "severity": "critical",
+   "since": 23
+  },
+  {
+   "code": "sys.timeInvalid",
+   "source": "openclu",
+   "severity": "warning",
+   "since": 24
+  },
+  {
+   "code": "storage.unmounted",
+   "source": "kept_data",
+   "severity": "critical",
+   "since": 25
+  },
+  {
+   "code": "storage.formatted",
+   "source": "littlefs",
+   "severity": "critical",
+   "since": 26
+  },
+  {
+   "code": "storage.fdExhausted",
+   "source": "littlefs",
+   "severity": "error",
+   "since": 27
+  },
+  {
+   "code": "net.noSocket",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 28
+  },
+  {
+   "code": "net.ethNoPhy",
+   "source": "eth",
+   "severity": "error",
+   "since": 29
+  },
+  {
+   "code": "net.ethUnstable",
+   "source": "eth",
+   "severity": "error",
+   "since": 30
+  },
+  {
+   "code": "net.ethNoLink",
+   "source": "eth",
+   "severity": "error",
+   "since": 31
+  },
+  {
+   "code": "net.ethNoIp",
+   "source": "eth",
+   "severity": "warning",
+   "since": 32
+  },
+  {
+   "code": "net.ipConfigError",
+   "source": "eth",
+   "severity": "warning",
+   "since": 33
+  },
+  {
+   "code": "portal.rejected",
+   "source": "portal",
+   "severity": "warning",
+   "since": 34
+  },
+  {
+   "code": "portal.error",
+   "source": "portal",
+   "severity": "warning",
+   "since": 35
+  },
+  {
+   "code": "portal.badSlug",
+   "source": "portal",
+   "severity": "warning",
+   "since": 36
+  },
+  {
+   "code": "portal.badAddress",
+   "source": "portal",
+   "severity": "warning",
+   "since": 37
+  },
+  {
+   "code": "display.dead",
+   "source": "display",
+   "severity": "critical",
+   "since": 38
+  },
+  {
+   "code": "display.touchDead",
+   "source": "display",
+   "severity": "error",
+   "since": 39
+  },
+  {
+   "code": "display.uiDead",
+   "source": "display",
+   "severity": "error",
+   "since": 40
+  },
+  {
+   "code": "display.uiMemoryLow",
+   "source": "display",
+   "severity": "warning",
+   "since": 41
+  },
+  {
+   "code": "display.switchLate",
+   "source": "display",
+   "severity": "warning",
+   "since": 42
+  },
+  {
+   "code": "display.assetsMissing",
+   "source": "display",
+   "severity": "warning",
+   "since": 43
+  },
+  {
+   "code": "display.skinBgFailed",
+   "source": "wood",
+   "severity": "warning",
+   "since": 44
+  },
+  {
+   "code": "display.spNoMemory",
+   "source": "display",
+   "severity": "error",
+   "since": 45
+  },
+  {
+   "code": "board.imageMismatch",
+   "source": "chip_mismatch",
+   "severity": "error",
+   "since": 46
+  },
+  {
+   "code": "board.flashLarger",
+   "source": "flash_larger_than_variant",
+   "severity": "warning",
+   "since": 47
+  },
+  {
+   "code": "board.limitNearFull",
+   "source": "object_slots",
+   "severity": "warning",
+   "since": 48
+  },
+  {
+   "code": "board.i2cDead",
+   "source": "device",
+   "severity": "error",
+   "since": 49
+  },
+  {
+   "code": "board.expanderDead",
+   "source": "device",
+   "severity": "error",
+   "since": 50
+  },
+  {
+   "code": "board.rtcDead",
+   "source": "device",
+   "severity": "error",
+   "since": 51
+  },
+  {
+   "code": "board.rtcInvalid",
+   "source": "device",
+   "severity": "warning",
+   "since": 52
+  },
+  {
+   "code": "board.oledDead",
+   "source": "device",
+   "severity": "error",
+   "since": 53
+  },
+  {
+   "code": "board.oledNoMemory",
+   "source": "device",
+   "severity": "error",
+   "since": 54
+  },
+  {
+   "code": "clu.notRunning",
+   "source": "clu",
+   "severity": "critical",
+   "since": 55
+  },
+  {
+   "code": "clu.noMemory",
+   "source": "clu",
+   "severity": "error",
+   "since": 56
+  },
+  {
+   "code": "clu.noFactory",
+   "source": "clu",
+   "severity": "error",
+   "since": 57
+  },
+  {
+   "code": "clu.noSecretKey",
+   "source": "clu",
+   "severity": "warning",
+   "since": 58
+  },
+  {
+   "code": "clu.keyDerived",
+   "source": "clu",
+   "severity": "warning",
+   "since": 59
+  },
+  {
+   "code": "clu.noProjectKey",
+   "source": "clu",
+   "severity": "warning",
+   "since": 60
+  },
+  {
+   "code": "clu.keyStoreFailed",
+   "source": "clu",
+   "severity": "error",
+   "since": 61
+  },
+  {
+   "code": "clu.noModules",
+   "source": "clu",
+   "severity": "error",
+   "since": 62
+  },
+  {
+   "code": "clu.devicesRejected",
+   "source": "clu",
+   "severity": "error",
+   "since": 63
+  },
+  {
+   "code": "clu.devicesReadError",
+   "source": "clu",
+   "severity": "error",
+   "since": 64
+  },
+  {
+   "code": "clu.sensorsDropped",
+   "source": "clu",
+   "severity": "warning",
+   "since": 65
+  },
+  {
+   "code": "clu.bindingsDropped",
+   "source": "clu",
+   "severity": "warning",
+   "since": 66
+  },
+  {
+   "code": "clu.outputsStale",
+   "source": "clu",
+   "severity": "warning",
+   "since": 67
+  },
+  {
+   "code": "clu.objectNoMemory",
+   "source": "clu",
+   "severity": "warning",
+   "since": 68
+  },
+  {
+   "code": "clu.objectLimit",
+   "source": "LAMP_KITCHEN",
+   "severity": "error",
+   "since": 69
+  },
+  {
+   "code": "clu.notListening",
+   "source": "udp1234",
+   "severity": "error",
+   "since": 70
+  },
+  {
+   "code": "clu.notListening",
+   "source": "tftp69",
+   "severity": "error",
+   "since": 125
+  },
+  {
+   "code": "clu.tcpClosed",
+   "source": "tcp2001",
+   "severity": "error",
+   "since": 71
+  },
+  {
+   "code": "clu.noProject",
+   "source": "clu",
+   "severity": "critical",
+   "since": 72
+  },
+  {
+   "code": "clu.emergency",
+   "source": "clu",
+   "severity": "critical",
+   "since": 73
+  },
+  {
+   "code": "clu.projectReadError",
+   "source": "clu",
+   "severity": "error",
+   "since": 74
+  },
+  {
+   "code": "clu.stubObjects",
+   "source": "clu",
+   "severity": "warning",
+   "since": 75
+  },
+  {
+   "code": "clu.modulesMissing",
+   "source": "clu",
+   "severity": "warning",
+   "since": 76
+  },
+  {
+   "code": "clu.liteLoadFailed",
+   "source": "clu",
+   "severity": "error",
+   "since": 77
+  },
+  {
+   "code": "clu.liteLinesSkipped",
+   "source": "clu",
+   "severity": "warning",
+   "since": 78
+  },
+  {
+   "code": "clu.liteTextCut",
+   "source": "clu",
+   "severity": "warning",
+   "since": 79
+  },
+  {
+   "code": "clu.liteActionErrors",
+   "source": "clu",
+   "severity": "warning",
+   "since": 80
+  },
+  {
+   "code": "clu.eventsDropped",
+   "source": "clu",
+   "severity": "warning",
+   "since": 81
+  },
+  {
+   "code": "clu.eventLoop",
+   "source": "clu",
+   "severity": "warning",
+   "since": 82
+  },
+  {
+   "code": "clu.eventNoMemory",
+   "source": "lua",
+   "severity": "warning",
+   "since": 83
+  },
+  {
+   "code": "clu.scriptTimeout",
+   "source": "lua",
+   "severity": "warning",
+   "since": 84
+  },
+  {
+   "code": "clu.luaHostError",
+   "source": "lua",
+   "severity": "warning",
+   "since": 85
+  },
+  {
+   "code": "clu.luaError",
+   "source": "lua",
+   "severity": "warning",
+   "since": 86
+  },
+  {
+   "code": "clu.luaNoMemory",
+   "source": "lua",
+   "severity": "error",
+   "since": 87
+  },
+  {
+   "code": "clu.luaNoPsram",
+   "source": "lua",
+   "severity": "error",
+   "since": 88
+  },
+  {
+   "code": "clu.treeNames",
+   "source": "clu",
+   "severity": "warning",
+   "since": 89
+  },
+  {
+   "code": "clu.telnetDropped",
+   "source": "telnet23",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "clu.fileNoMemory",
+   "source": "clu",
+   "severity": "error",
+   "since": 91
+  },
+  {
+   "code": "clu.frameNoMemory",
+   "source": "clu",
+   "severity": "error",
+   "since": 92
+  },
+  {
+   "code": "clu.callRejected",
+   "source": "clu",
+   "severity": "warning",
+   "since": 93
+  },
+  {
+   "code": "clu.poolFull",
+   "source": "clu",
+   "severity": "warning",
+   "since": 94
+  },
+  {
+   "code": "clu.freedrawOverflow",
+   "source": "clu",
+   "severity": "warning",
+   "since": 95
+  },
+  {
+   "code": "clu.clientReportDropped",
+   "source": "clu",
+   "severity": "warning",
+   "since": 96
+  },
+  {
+   "code": "clu.thermNoScheduler",
+   "source": "clu",
+   "severity": "warning",
+   "since": 97
+  },
+  {
+   "code": "clu.storageLoadFailed",
+   "source": "clu",
+   "severity": "error",
+   "since": 98
+  },
+  {
+   "code": "clu.storageSaveFailed",
+   "source": "clu",
+   "severity": "error",
+   "since": 99
+  },
+  {
+   "code": "clu.objectSettingsFailed",
+   "source": "clu",
+   "severity": "error",
+   "since": 100
+  },
+  {
+   "code": "clu.framesRejected",
+   "source": "clu",
+   "severity": "warning",
+   "since": 101
+  },
+  {
+   "code": "clu.repliesLost",
+   "source": "clu",
+   "severity": "warning",
+   "since": 102
+  },
+  {
+   "code": "clu.spTouchLost",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 103
+  },
+  {
+   "code": "clu.spKeyNoScript",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 104
+  },
+  {
+   "code": "clu.spKeyErrors",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 105
+  },
+  {
+   "code": "clu.spRemoteFailed",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 106
+  },
+  {
+   "code": "clu.spThermIdsRefused",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 107
+  },
+  {
+   "code": "clu.spThermQueueFull",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 108
+  },
+  {
+   "code": "clu.valuePortsNoData",
+   "source": "clu",
+   "severity": "warning",
+   "since": 109
+  },
+  {
+   "code": "clu.remoteTooLong",
+   "source": "clu",
+   "severity": "warning",
+   "since": 110
+  },
+  {
+   "code": "clu.tcpDropped",
+   "source": "tcp2001",
+   "severity": "warning",
+   "since": 111
+  },
+  {
+   "code": "clu.udpSendFailed",
+   "source": "udp1234",
+   "severity": "warning",
+   "since": 112
+  },
+  {
+   "code": "clu.ipMismatch",
+   "source": "clu",
+   "severity": "warning",
+   "since": 113
+  },
+  {
+   "code": "clu.omIpRejected",
+   "source": "clu",
+   "severity": "warning",
+   "since": 114
+  },
+  {
+   "code": "clu.omIpInvalid",
+   "source": "clu",
+   "severity": "warning",
+   "since": 115
+  },
+  {
+   "code": "clu.omIpSaveFailed",
+   "source": "clu",
+   "severity": "warning",
+   "since": 116
+  },
+  {
+   "code": "clu.omIpUnassigned",
+   "source": "clu",
+   "severity": "warning",
+   "since": 117
+  },
+  {
+   "code": "clu.ipWaitTimeout",
+   "source": "clu",
+   "severity": "warning",
+   "since": 118
+  },
+  {
+   "code": "clu.ipNoLink",
+   "source": "clu",
+   "severity": "warning",
+   "since": 119
+  },
+  {
+   "code": "clu.portInputOverflow",
+   "source": "clu",
+   "severity": "warning",
+   "since": 120
+  },
+  {
+   "code": "clu.portUpdatesLost",
+   "source": "clu",
+   "severity": "warning",
+   "since": 121
+  },
+  {
+   "code": "clu.portQueueNoMemory",
+   "source": "clu",
+   "severity": "error",
+   "since": 122
+  },
+  {
+   "code": "clu.shellClosed",
+   "source": "telnet24",
+   "severity": "warning",
+   "since": 123
+  },
+  {
+   "code": "clu.spThermNoMemory",
+   "source": "smartpanel",
+   "severity": "warning",
+   "since": 124
+  },
+  {
+   "code": "plugin.esp32Config",
+   "source": "esp32",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "plugin.fileRejected",
+   "source": "pcf1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.boardDefaults",
+   "source": "board",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.channelUnavailable",
+   "source": "esp32",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.adcCalFailed",
+   "source": "esp32",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.bindingInvalid",
+   "source": "100000003:din1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.bindingInvalid",
+   "source": "100000003:dout2",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.rangeMismatch",
+   "source": "100000005:ain0",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.samplerLate",
+   "source": "cluplug",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.pinConflict",
+   "source": "GPIO6",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "plugin.expanderNoMemory",
+   "source": "expanders",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "plugin.expanderNoAck",
+   "source": "pcf1",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "plugin.expanderOff",
+   "source": "pcf2",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.i2cBusFailed",
+   "source": "i2c1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.esp32NoMemory",
+   "source": "esp32",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "plugin.configCopyNoMemory",
+   "source": "modbus",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "plugin.taskFailed",
+   "source": "cluio",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "mqtt.settingsInvalid",
+   "source": "mqtt",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "mqtt.noBroker",
+   "source": "mqtt",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "mqtt.flapping",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.mirrorNoMemory",
+   "source": "mqtt",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "mqtt.tlsInsecure",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.channelsConfig",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.channelsNoData",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.fieldMissing",
+   "source": "Salon temperatura",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.decodeErrors",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.messagesLost",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.bindingInvalid",
+   "source": "mqtt",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "mqtt.pluginNoMemory",
+   "source": "mqtt",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "onewire.busDead",
+   "source": "ow2",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "onewire.config",
+   "source": "onewire",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.sensorLost",
+   "source": "28FF000000000001",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.calFailed",
+   "source": "onewire",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.crcErrors",
+   "source": "ow1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.tooMany",
+   "source": "ow1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.duplicateRom",
+   "source": "ow1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.bindingInvalid",
+   "source": "onewire",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "onewire.pluginNoMemory",
+   "source": "onewire",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "rs485.busDead",
+   "source": "rs485-1",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "rs485.slaveMapFailed",
+   "source": "rs485-1",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "rs485.noReply",
+   "source": "rs485-2",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "rs485.txErrors",
+   "source": "rs485-1",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "modbus.config",
+   "source": "modbus",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "modbus.noMemory",
+   "source": "modbus",
+   "severity": "error",
+   "since": 90
+  },
+  {
+   "code": "modbus.noData",
+   "source": "modbus",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "modbus.channelErrors",
+   "source": "modbus",
+   "severity": "warning",
+   "since": 90
+  },
+  {
+   "code": "modbus.bindingInvalid",
+   "source": "modbus",
+   "severity": "warning",
+   "since": 90
+  }
+ ],
+ "faults_more": [
+  {
+   "code": "sys.stackLow",
+   "count": 3
+  },
+  {
+   "code": "plugin.bindingInvalid",
+   "count": 1
+  }
+ ],
  "net": {
   "mode": "sta",
   "ssid": "openclu-demo",
@@ -122,7 +1142,9 @@
    "max": 400,
    "name": "DOU8435",
    "count": 3
-  }
+  },
+  "lua_stubs": 3,
+  "lua_missing_modules": 2
  },
  "cpu": {
   "window_ms": 2000,
@@ -501,5 +1523,84 @@
    }
   ],
   "warnings": []
+ },
+ "onewire": {
+  "enabled": true,
+  "level": "err",
+  "config": "loaded",
+  "lost": 2,
+  "binding_issues": 2,
+  "calibration": {
+   "enabled": true,
+   "pending": false,
+   "no_memory": true,
+   "file": "loaded"
+  },
+  "lost_sensors": [
+   {
+    "sn": 200000001,
+    "source": "bus",
+    "rom": "28FF000000000001",
+    "bus": "ow1"
+   }
+  ],
+  "buses": [
+   {
+    "id": "ow1",
+    "gpio": 13,
+    "state": "ok",
+    "lost": 1,
+    "crc_errors": 3,
+    "too_many": true,
+    "duplicate_roms": 1
+   },
+   {
+    "id": "ow2",
+    "gpio": 14,
+    "state": "no_devices",
+    "lost": 0,
+    "crc_errors": 0,
+    "too_many": false,
+    "duplicate_roms": 0
+   }
+  ]
+ },
+ "rs485": [
+  {
+   "id": "rs485-1",
+   "state": "driver_error",
+   "timeouts": 2,
+   "crc_errors": 1,
+   "frame_errors": 0,
+   "exceptions": 0,
+   "last_error": "crc",
+   "last_error_age_s": 40,
+   "last_device": 7,
+   "slave": true,
+   "slave_map_failed": true
+  },
+  {
+   "id": "rs485-2",
+   "state": "ok",
+   "timeouts": 12,
+   "crc_errors": 0,
+   "frame_errors": 0,
+   "exceptions": 0,
+   "last_error": "timeout",
+   "last_error_age_s": 3,
+   "last_device": 4,
+   "slave": false,
+   "slave_map_failed": false
+  }
+ ],
+ "modbus": {
+  "channels": 6,
+  "bound": 5,
+  "no_data": 2,
+  "failing": 3,
+  "binding_issues": 1,
+  "errors": 1,
+  "no_memory": true,
+  "config": "invalid"
  }
 }

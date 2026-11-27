@@ -1,6 +1,6 @@
 #pragma once
 
-// Fits a Lua error text into a fixed buffer of the panel (req: detail, load error, log line) so that its cause stays
+// Fits a Lua error text into a fixed buffer of openClu (req: detail, load error, log line) so that its cause stays
 // visible.  Lua 5.3 coroutine.wrap prefixes the position of every level to an error that passes through it
 // (auxwrap, luaL_where), so a deep recursion gives about 200 "(req):1: " prefixes before "C stack overflow"; a plain
 // cut keeps only the prefixes.  The fit keeps the start and the end, joined by " … ".

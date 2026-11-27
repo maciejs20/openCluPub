@@ -233,7 +233,7 @@ void log_store(core_clock::StoreResult res, i2c_bus::Result bus, int64_t now)
     LOGW(kTag, "rtc: %s write failed: %s", kRtcChipName, i2c_bus::result_name(bus));
     break;
   case core_clock::StoreResult::BelowBound:
-    LOGW(kTag, "rtc: system time %lld below the valid bound, not written to the RTC (Z-782)",
+    LOGW(kTag, "rtc: system time %lld below the valid bound, not written to the RTC",
          static_cast<long long>(now));
     break;
   }

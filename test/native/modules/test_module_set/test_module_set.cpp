@@ -25,7 +25,7 @@ using devices::ValidationResult;
 namespace
 {
 
-constexpr uint32_t kPanelSn = 100000002;
+constexpr uint32_t kCluSn = 100000002;
 
 // Port bindings and module set of an unlocked test board: an IO_MODULE_DIN_8 with din0 bound, then a mini.
 constexpr board_model::FixedBinding kOpenBindings[] = { { "din0", "esp32/gpio6" } };
@@ -91,7 +91,7 @@ const char *target_of(const List &list, uint8_t m, const char *id)
 // Applies `doc` as a client write (check_rev) onto `base`.
 ValidationResult put(const List &base, const JsonDocument &doc, List &out)
 {
-  return devices::apply_json(kPanelSn, base, doc.as<JsonObjectConst>(), out);
+  return devices::apply_json(kCluSn, base, doc.as<JsonObjectConst>(), out);
 }
 
 // Serialises `list` into `doc` (the body a page would send back unchanged).
@@ -110,7 +110,7 @@ void expect(Error error, const char *field, const ValidationResult &got)
 // The default list of the locked board with one sensor bound on the mini (`base`).
 void locked_with_sensor(List &base)
 {
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument doc;
   body_of(base, doc);
   JsonObject s = doc["modules"].add<JsonObject>();
@@ -146,13 +146,13 @@ void test_board_without_set_keeps_configurable_list()
   devices::set_module_set(board_spec::waveshare_s3_lcd43::kSpec.module_set);
   TEST_ASSERT_EQUAL_UINT(0, devices::module_set().count);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   TEST_ASSERT_EQUAL_UINT(0, base.count);
   JsonDocument doc;
   body_of(base, doc);
   JsonObject din = doc["modules"].to<JsonArray>().add<JsonObject>();
   din["type"] = "IO_MODULE_DIN_8";
-  din["sn"] = devices::default_sn(kPanelSn, 1);
+  din["sn"] = devices::default_sn(kCluSn, 1);
   din["name"] = "Wejścia";
   din["ports"]["din0"] = "esp32/gpio6";
   JsonObject added = doc["modules"].add<JsonObject>();
@@ -172,13 +172,13 @@ void test_locked_default_list_is_the_board_table()
 {
   devices::set_module_set(kLockedSet, devices::kFixedSetHooks);
   List list;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, list).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, list).ok());
   TEST_ASSERT_EQUAL_UINT(2, list.count);
   TEST_ASSERT_EQUAL_STRING("IO_MODULE_DIN_8", list.modules[0].type);
   TEST_ASSERT_EQUAL_STRING("IO_MODULE_DIN_8", list.modules[0].name);
-  TEST_ASSERT_EQUAL_UINT32(devices::default_sn(kPanelSn, 1), list.modules[0].sn);
+  TEST_ASSERT_EQUAL_UINT32(devices::default_sn(kCluSn, 1), list.modules[0].sn);
   TEST_ASSERT_EQUAL_STRING("DIGITAL_INPUT_MINI_FM", list.modules[1].type);
-  TEST_ASSERT_EQUAL_UINT32(devices::default_sn(kPanelSn, 2), list.modules[1].sn);
+  TEST_ASSERT_EQUAL_UINT32(devices::default_sn(kCluSn, 2), list.modules[1].sn);
   char id[8];
   char want[8];
   for (unsigned i = 0; i < 8; ++i)
@@ -193,7 +193,7 @@ void test_locked_default_list_is_the_board_table()
   TEST_ASSERT_EQUAL_STRING("", target_of(list, 0, "voltage"));
   TEST_ASSERT_EQUAL_STRING("", target_of(list, 1, "din0"));
   TEST_ASSERT_EQUAL_STRING("", target_of(list, 1, "din1"));
-  TEST_ASSERT_TRUE(devices::validate(kPanelSn, list).ok());
+  TEST_ASSERT_TRUE(devices::validate(kCluSn, list).ok());
 }
 
 // Locked board, file load: other modules are dropped, the locked table replaces changed bindings and names, and a
@@ -208,13 +208,13 @@ void test_locked_file_load_is_brought_to_the_set()
                 "{\"type\":\"ANALOG_DIN\",\"sn\":555,\"name\":\"A\"},"
                 "{\"type\":\"ONE_WIRE\",\"sn\":3000000001,\"hub\":555,\"name\":\"1W\","
                 "\"ports\":{\"temp\":\"onewire/28b4c73bb222074a\"}}]}",
-                static_cast<unsigned long>(devices::default_sn(kPanelSn, 1)));
+                static_cast<unsigned long>(devices::default_sn(kCluSn, 1)));
   JsonDocument doc;
   TEST_ASSERT_TRUE(deserializeJson(doc, json) == DeserializationError::Ok);
   devices::OrphanFix orphans;
   List out;
   TEST_ASSERT_TRUE(
-      devices::apply_json(kPanelSn, List{}, doc.as<JsonObjectConst>(), out, false, &orphans).ok());
+      devices::apply_json(kCluSn, List{}, doc.as<JsonObjectConst>(), out, false, &orphans).ok());
   TEST_ASSERT_EQUAL_UINT(3, out.count);
   TEST_ASSERT_EQUAL_UINT32(7, out.rev);
   TEST_ASSERT_EQUAL_STRING("IO_MODULE_DIN_8", out.modules[0].name);
@@ -232,7 +232,7 @@ void test_locked_write_refuses_changes()
 {
   devices::set_module_set(kLockedSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   List next;
   JsonDocument doc;
   body_of(base, doc);
@@ -300,7 +300,7 @@ void test_unlocked_set_keeps_user_bindings()
 {
   devices::set_module_set(kOpenSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   TEST_ASSERT_EQUAL_STRING("esp32/gpio6", target_of(base, 0, "din0"));
   JsonDocument doc;
   List next;
@@ -313,7 +313,7 @@ void test_unlocked_set_keeps_user_bindings()
   List loaded;
   JsonDocument file;
   body_of(next, file);
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
   TEST_ASSERT_EQUAL_STRING("esp32/gpio7", target_of(loaded, 0, "din0"));
   TEST_ASSERT_EQUAL_STRING("Mini", loaded.modules[1].name);
   body_of(base, doc);
@@ -339,7 +339,7 @@ void test_open_set_takes_extra_modules()
 {
   devices::set_module_set(kGrowSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   TEST_ASSERT_EQUAL_UINT8(1, base.count);
   TEST_ASSERT_EQUAL_STRING("esp32/gpio40", target_of(base, 0, "dout0"));
   TEST_ASSERT_EQUAL_STRING("esp32/gpio17", target_of(base, 0, "din1"));
@@ -389,7 +389,7 @@ void test_locked_bindings_cannot_change()
 {
   devices::set_module_set(kGrowSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument doc;
   List next;
   body_of(base, doc);
@@ -410,7 +410,7 @@ void test_locked_bindings_cannot_change()
   file["modules"][0]["ports"]["dout3"] = "esp32/gpio5";
   devices::OrphanFix orphans;
   List loaded;
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
   TEST_ASSERT_EQUAL_STRING("esp32/gpio16", target_of(loaded, 0, "din0"));
   TEST_ASSERT_EQUAL_STRING("esp32/gpio5", target_of(loaded, 0, "dout3"));
   JsonDocument out;
@@ -433,7 +433,7 @@ void test_locked_name_must_match_table()
 {
   devices::set_module_set(kLockedOpenSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   TEST_ASSERT_EQUAL_STRING("INTERNAL_IO_MODULE_DIN_8", base.modules[0].name);
   TEST_ASSERT_EQUAL_STRING("INTERNAL_MINI", base.modules[1].name);
   JsonDocument doc;
@@ -451,7 +451,7 @@ void test_locked_open_set_refuses_unlisted_port()
 {
   devices::set_module_set(kLockedOpenSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument doc;
   List next;
   body_of(base, doc);
@@ -472,7 +472,7 @@ void test_locked_open_set_sensor_on_user_hub_free()
 {
   devices::set_module_set(kLockedOpenSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument doc;
   body_of(base, doc);
   add_to(doc, "ANALOG_DIN", 777, "Hub");
@@ -503,7 +503,7 @@ void test_locked_open_set_sensor_on_user_hub_free()
 void load_with_migration(const JsonDocument &doc, List &out, devices::FixedMigration &mig)
 {
   devices::OrphanFix orphans;
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, doc.as<JsonObjectConst>(), out, false, &orphans,
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, doc.as<JsonObjectConst>(), out, false, &orphans,
                                        devices::kAllTypes, &mig)
                        .ok());
 }
@@ -514,7 +514,7 @@ void test_locked_migration_reports_changes()
 {
   devices::set_module_set(kLockedOpenSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument file;
   body_of(base, file);
   devices::FixedMigration mig;
@@ -546,7 +546,7 @@ void test_locked_migration_cap_keeps_full_count()
 {
   devices::set_module_set(kLockedOpenSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument file;
   body_of(base, file);
   const uint8_t ports = base.modules[0].port_count;
@@ -570,7 +570,7 @@ void test_kc868_a2v3_spec_set()
 {
   devices::set_module_set(board_spec::kc868_a2v3::kSpec.module_set, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   TEST_ASSERT_EQUAL_UINT8(1, base.count);
   TEST_ASSERT_EQUAL_STRING("esp32/gpio40", target_of(base, 0, "dout0"));
   TEST_ASSERT_EQUAL_STRING("esp32/gpio39", target_of(base, 0, "dout1"));
@@ -597,20 +597,20 @@ void test_open_set_file_load_keeps_extra_modules()
 {
   devices::set_module_set(kGrowSet, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument file;
   body_of(base, file);
   file["modules"][0]["name"] = "Board";
   add_to(file, "ANALOG_DIN", 777, "A");
   devices::OrphanFix orphans;
   List loaded;
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
   TEST_ASSERT_EQUAL_UINT8(2, loaded.count);
   TEST_ASSERT_EQUAL_STRING("Board", loaded.modules[0].name);
   TEST_ASSERT_EQUAL_STRING("ANALOG_DIN", loaded.modules[1].type);
   TEST_ASSERT_EQUAL_UINT32(777, loaded.modules[1].sn);
   file["modules"].remove(0);
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, file.as<JsonObjectConst>(), loaded, false, &orphans).ok());
   TEST_ASSERT_EQUAL_UINT8(2, loaded.count);
   TEST_ASSERT_EQUAL_STRING("IO_MODULE_DIN_8", loaded.modules[0].name);
   TEST_ASSERT_EQUAL_STRING("esp32/gpio40", target_of(loaded, 0, "dout0"));
@@ -624,7 +624,7 @@ void test_closed_set_refuses_extra_modules()
   closed.open = false;
   devices::set_module_set(closed, devices::kFixedSetHooks);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   JsonDocument doc;
   List next;
   body_of(base, doc);
@@ -632,7 +632,7 @@ void test_closed_set_refuses_extra_modules()
   expect(Error::FixedModules, "modules[1]", put(base, doc, next));
   devices::OrphanFix orphans;
   List loaded;
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, doc.as<JsonObjectConst>(), loaded, false, &orphans).ok());
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, doc.as<JsonObjectConst>(), loaded, false, &orphans).ok());
   TEST_ASSERT_EQUAL_UINT8(1, loaded.count);
 }
 
@@ -705,8 +705,8 @@ void test_empty_set_without_hooks_same_results()
       TEST_ASSERT_NULL(devices::module_set_hooks().sensors_kept);
     }
     List base;
-    TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
-    results[pass][0] = devices::validate(kPanelSn, base);
+    TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
+    results[pass][0] = devices::validate(kCluSn, base);
     JsonDocument doc;
     body_of(base, doc);
     JsonObject added = doc["modules"].add<JsonObject>();
@@ -716,7 +716,7 @@ void test_empty_set_without_hooks_same_results()
     List loaded;
     devices::OrphanFix orphans;
     results[pass][1] =
-        devices::apply_json(kPanelSn, List{}, doc.as<JsonObjectConst>(), loaded, false, &orphans);
+        devices::apply_json(kCluSn, List{}, doc.as<JsonObjectConst>(), loaded, false, &orphans);
     counts[pass][0] = loaded.count;
     List written;
     results[pass][2] = put(base, doc, written);
@@ -742,17 +742,17 @@ void test_set_without_hooks_applies_no_rule()
 {
   devices::set_module_set(kLockedSet);
   List base;
-  TEST_ASSERT_TRUE(devices::default_list(kPanelSn, base).ok());
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, base).ok());
   TEST_ASSERT_EQUAL_UINT(0, base.count);
   JsonDocument doc;
   body_of(base, doc);
   JsonObject din = doc["modules"].to<JsonArray>().add<JsonObject>();
   din["type"] = "IO_MODULE_DIN_8";
-  din["sn"] = devices::default_sn(kPanelSn, 1);
+  din["sn"] = devices::default_sn(kCluSn, 1);
   din["name"] = "Inna";
   List loaded;
   devices::OrphanFix orphans;
-  TEST_ASSERT_TRUE(devices::apply_json(kPanelSn, List{}, doc.as<JsonObjectConst>(), loaded, false, &orphans).ok());
+  TEST_ASSERT_TRUE(devices::apply_json(kCluSn, List{}, doc.as<JsonObjectConst>(), loaded, false, &orphans).ok());
   TEST_ASSERT_EQUAL_UINT(1, loaded.count);
   TEST_ASSERT_EQUAL_STRING("Inna", loaded.modules[0].name);
   List written;

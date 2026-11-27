@@ -1,6 +1,6 @@
 // Grenton files on LittleFS (D-05): volumes a: and m: as directories /a and /m of the file
 // system (with the subdirectories the port 24 shell creates), devices.json and user-storage.txt in its
-// root, the CLU log /a/LOG.TXT, and the files the panel generates instead of storing them (CONFIG.JSON,
+// root, the CLU log /a/LOG.TXT, and the files openClu generates instead of storing them (CONFIG.JSON,
 // DIAGNOSTIC_PACK.JSON, ...).
 // Serves TFTP through the tftp::Reader / tftp::Writer adapters.  The file system itself is
 // mounted by core_fs (D-25); this store only checks that it is.
@@ -19,24 +19,31 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 #include "app/app_config.h"
 #include "bsp/board.h"
 #include "core/file_close.h"
+#include "file_replace.h"
 #include "core/flash_writes.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "cjson_print.h"
+#include "clu_volume_owner.h"
 #include "core/psram.h"
 #include "core/supervisor.h"
 #include "task_loop.h"
 
 namespace grenton
 {
+
+// The file system dirs created at mount start with the CLU volume dirs (one source: clu_volume_owner).
+static_assert(std::string_view(cfg::kFsDirs[0]) == clu_volume_owner::kVolumeDirA &&
+              std::string_view(cfg::kFsDirs[1]) == clu_volume_owner::kVolumeDirM);
 namespace
 {
 constexpr const char *kTag = "clu";
-// Largest file the panel builds (CONFIG.JSON, CONFIG.TXT, DIAGNOSTIC_PACK.JSON, CLOUD-PUBLIC.CRT): board limit; its
+// Largest file openClu builds (CONFIG.JSON, CONFIG.TXT, DIAGNOSTIC_PACK.JSON, CLOUD-PUBLIC.CRT): board limit; its
 // buffer is taken per operation (PSRAM first) and a missing block refuses the operation (logged by the caller).
 constexpr size_t kGeneratedCap = cfg::kGrentonGeneratedFileMaxBytes;
 constexpr const char *kCluLogPath = "/a/LOG.TXT";
@@ -133,19 +140,29 @@ bool note_done(bool ok, size_t bytes)
 }
 } // namespace
 
+// See store_path.h: VFS path of `path`, then the checked temp write and rename of espPlatform file_replace.
+bool replace_file(const char *path, const void *data, size_t n)
+{
+  char vfs[file_replace::kPathMax];
+  return core_fs::vfs_path(path, vfs, sizeof vfs) &&
+         file_replace::write_replace(vfs, data, n) == file_replace::Result::Ok;
+}
+
 // Builds "/a/<name><suffix>" or "/m/<name><suffix>" in `dst`.  Returns false when it does not fit
 // in `cap` (nothing useful is written then).
 bool join_path(char *dst, size_t cap, tftp::Volume volume, const char *name, const char *suffix)
 {
-  const char *root = volume == tftp::Volume::M ? "/m/" : "/a/";
-  const size_t root_n = std::strlen(root);
+  const char *dir = volume == tftp::Volume::M ? clu_volume_owner::kVolumeDirM : clu_volume_owner::kVolumeDirA;
+  const size_t dir_n = std::strlen(dir);
+  const size_t root_n = dir_n + 1;
   const size_t name_n = name == nullptr ? 0 : std::strlen(name);
   const size_t suffix_n = suffix == nullptr ? 0 : std::strlen(suffix);
   if (root_n + name_n + suffix_n + 1 > cap)
   {
     return false;
   }
-  std::memcpy(dst, root, root_n);
+  std::memcpy(dst, dir, dir_n);
+  dst[dir_n] = '/';
   if (name_n > 0)
   {
     std::memcpy(dst + root_n, name, name_n);
@@ -733,7 +750,7 @@ size_t FileStore::remove_project_files()
     shell_copy_abort();
     shell_close();
   }
-  size_t failed = remove_dir_files("/a") + remove_dir_files("/m");
+  size_t failed = remove_dir_files(clu_volume_owner::kVolumeDirA) + remove_dir_files(clu_volume_owner::kVolumeDirM);
   if (core_fs::present("/user-storage.txt") && !note_done(LittleFS.remove("/user-storage.txt"), 0))
   {
     ++failed;
@@ -755,28 +772,14 @@ bool FileStore::write_file(tftp::Volume volume, const char *name, const char *da
 {
   char final_path[kPathCap];
   char tmp_path[kPathCap];
+  // The temp name must fit too: the replace builds it from the final path.
   if (!mounted_ || data == nullptr || !join_path(final_path, sizeof final_path, volume, name, nullptr) ||
-      !join_path(tmp_path, sizeof tmp_path, volume, name, ".tmp"))
+      !join_path(tmp_path, sizeof tmp_path, volume, name, file_replace::kTempSuffix))
   {
     return false;
   }
-  File file = LittleFS.open(tmp_path, "w");
-  if (!file || file.write(reinterpret_cast<const uint8_t *>(data), size) != size)
-  {
-    if (file)
-    {
-      file.close();
-    }
-    LittleFS.remove(tmp_path);
-    return false;
-  }
-  file.close();
-  const bool ok = note_done(LittleFS.rename(tmp_path, final_path), size);
-  if (!ok)
-  {
-    // A failed rename must not leave the temporary file counting against the store.
-    LittleFS.remove(tmp_path);
-  }
+  // A failed step removes the temporary file, so it never counts against the store (Z-920 checked close).
+  const bool ok = note_done(replace_file(final_path, data, size), size);
   recount();
   return ok;
 }
@@ -1012,21 +1015,8 @@ bool FileStore::save_label(tftp::Volume volume, const char *label)
   {
     return !core_fs::present(path) || LittleFS.remove(path);
   }
-  char tmp[kPathCap];
-  std::snprintf(tmp, sizeof tmp, "%s.tmp", path);
-  File file = LittleFS.open(tmp, "w");
   const size_t n = std::strlen(label);
-  if (!file || file.write(reinterpret_cast<const uint8_t *>(label), n) != n)
-  {
-    if (file)
-    {
-      file.close();
-    }
-    LittleFS.remove(tmp);
-    return false;
-  }
-  file.close();
-  return note_done(LittleFS.rename(tmp, path), n);
+  return note_done(replace_file(path, label, n), n);
 }
 
 // Reads the label text of `volume` into `dst` (NUL-terminated); false without a label.
@@ -1103,10 +1093,11 @@ void FileStore::recount()
     return;
   }
   size_t log = 0;
-  char path[kPathCap] = "/a";
+  char path[kPathCap];
+  std::snprintf(path, sizeof path, "%s", clu_volume_owner::kVolumeDirA);
   const size_t a_total = sum_dir(path, 2, true, log);
   size_t m_log = 0;
-  std::snprintf(path, sizeof path, "/m");
+  std::snprintf(path, sizeof path, "%s", clu_volume_owner::kVolumeDirM);
   const size_t m_total = sum_dir(path, 2, true, m_log);
   usage_.recounted(a_total, m_total, log);
 }

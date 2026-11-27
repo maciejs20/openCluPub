@@ -26,6 +26,7 @@
 #include "bsp/board.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
+#include "plugins/host/json_file.h"
 #include "core/psram.h"
 #include "core/rtos_lock.h"
 
@@ -40,9 +41,13 @@ constexpr const char *kTag = "cluplug";
 constexpr char kDir[] = "/plugins";
 constexpr char kJsonSuffix[] = ".json";
 
-// Types of the registry (docs/clu-plugins.md 4.2): the built-in ESP32 plugin, the MQTT, 1-Wire and Modbus plugins.
-const char *const kKnownTypes[] = {kEsp32PluginId, mqtt_model::kPluginId, onewire_model::kPluginId,
-                                   modbus_model::kPluginId};
+// Types of the registry (docs/clu-plugins.md 4.2): the built-in ESP32 plugin, the MQTT channel plugin (only where the
+// board links it, not in the gatealarm image: an instance file of type "mqtt" in an image without it is an unknown
+// type; the ESP32 id stands in for the slot, the list takes no null), 1-Wire and Modbus plugins.  /plugins/mqtt.json
+// itself is never classified (owned_elsewhere): a leftover one in the gatealarm image stays on disk unread and
+// unlisted, and works again after a return to a full image (an update keeps the data).
+const char *const kKnownTypes[] = {kEsp32PluginId, kMqttChannels ? mqtt_model::kPluginId : kEsp32PluginId,
+                                   onewire_model::kPluginId, modbus_model::kPluginId};
 
 // Saved configuration, allocated once at start (PSRAM first); nullptr until then or without memory.
 Esp32Config *s_saved = nullptr;
@@ -87,32 +92,11 @@ BoardConfigState read_esp32(Esp32Config &out, bool &legacy)
 {
   legacy = false;
   out = defaults();
-  if (!core_fs::is_mounted())
-  {
-    return BoardConfigState::NoFiles;
-  }
-  if (!core_fs::present(kEsp32Path))
-  {
-    return BoardConfigState::Missing;
-  }
-  File file = LittleFS.open(kEsp32Path, "r");
-  if (!file)
-  {
-    LOGE(kTag, "%s: open failed", kEsp32Path);
-    return BoardConfigState::ReadError;
-  }
   JsonDocument doc(psram::json());
-  const DeserializationError err = deserializeJson(doc, file);
-  file.close();
-  if (err == DeserializationError::NoMemory)
+  const BoardConfigState read = load_json_file(kEsp32Path, doc, kTag, "channels off");
+  if (read != BoardConfigState::Loaded)
   {
-    LOGE(kTag, "%s: no memory to parse", kEsp32Path);
-    return BoardConfigState::ReadError;
-  }
-  if (err)
-  {
-    LOGW(kTag, "%s: not JSON (%s), channels off", kEsp32Path, err.c_str());
-    return BoardConfigState::Invalid;
+    return read;
   }
   const Esp32ConfigResult r = esp32_config_parse(doc.as<JsonVariantConst>(), board::kSpec.id,
                                                  board::kSpec.pins, board::kSpec.pin_count,
@@ -308,6 +292,7 @@ Esp32Config load_plugin_files()
   if (mem == nullptr)
   {
     LOGE(kTag, "esp32 config copy alloc failed: the web page shows the defaults, saves are refused");
+    note_start_fault(StartFault::Esp32CopyNoMemory);
   }
   else
   {
@@ -315,7 +300,7 @@ Esp32Config load_plugin_files()
   }
   list_directory();
   s_listed.store(true, std::memory_order_release);
-  // "missing" reads like an error, but it is the normal state of a panel that never saved a plugin
+  // "missing" reads like an error, but it is the normal state of an openClu device that never saved a plugin
   // configuration: all channels stay off (defaults).
   if (state == BoardConfigState::Missing)
   {

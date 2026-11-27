@@ -8,10 +8,8 @@
 #include <algorithm>
 #include <cstdio>
 
-#include "io_din8/io_din8.h"
 #include "lua_report.h"
 #include "thermostat/thermostat.h"
-#include "value_io/value_io.h"
 
 #include "bsp/board.h"
 #include "grenton/proto/telnet/telnet_shell_server.h"
@@ -39,7 +37,10 @@ void fill_script_counters(const runtime::Vm *vm, Snapshot &next)
   next.client_reports_dropped += vm != nullptr ? vm->client_reports_too_long() : 0;
   next.therm_no_scheduler = clu_objects::thermostat::scheduler_missing();
   // Object state allocation failures of io_din8 / value_io (MD-1).
-  next.object_alloc_failed = modules_objects::io_din8::io_alloc_failed() || modules_objects::value_io::alloc_failed();
+  if constexpr (kModuleObjects)
+  {
+    next.object_alloc_failed = module_objects_alloc_failed();
+  }
 }
 
 // Port 24 state of the snapshot.

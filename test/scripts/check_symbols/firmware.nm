@@ -17,3 +17,4 @@
 420001e0 T _ZN10net_broker16parse_broker_urlEPKcRNS_9BrokerUrlE
 3c000000 R kVersion
          U lua_undefined_reference
+42000200 T _ZN7plugins12mqtt_session4initEj

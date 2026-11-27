@@ -14,10 +14,12 @@ hold no colour literal (`test/web/style_tokens`). The full history of the former
 | Section | Hash | Place | Shown | Session |
 |---|---|---|---|---|
 | Przegląd | `#status` | tab | always | no |
-| Moduły | `#modules` | tab | feature `clu` | yes |
-| Źródła | `#plugins` | tab | feature `clu` | yes |
+| Moduły | `#modules` | tab | feature `clu`, not `gate_alarm` | yes |
+| Źródła | `#plugins` | tab | feature `clu`, not `gate_alarm` | yes |
 | Ustawienia | `#settings` | tab | always | yes |
 | Płytka | `#board` | Więcej | feature `clu` | yes |
+| Alarm | `#alarm` | Więcej | feature `gate_alarm` (1.20.0; the shell takes four tab entries) | yes |
+| Powiadomienia | `#notify` | Więcej | feature `notify` (1.24.0; shared espPlatform page, not on LITE) | yes |
 | Ekran | `#screen` | Więcej | feature `display` | yes |
 | Pamięć | `#memory` | Więcej | always | no |
 | Serwis | `#system` | Więcej | always | yes |
@@ -34,7 +36,7 @@ zmienić” hints, no disabled-with-reason controls.
 
 ## Header
 
-The shell header holds openClu's brand mark (the screen lights amber while the panel is busy), the host with the
+The shell header holds openClu's brand logo (the green cluBridge icon `web/clu.ico`, 42 px, 32 px below 560 px), the host with the
 connection line (`.conn`: LED + „Łączenie…” / address, „Ponów teraz” after a lost connection) and the status pills
 (network, OM, MQTT; from 960 px, compact from 960 to 1199 px: an ok pill shows only its LED, its text stays
 for screen readers; off on the phone layout). On a narrow phone the version is hidden and the host line takes at most 35 %.
@@ -75,6 +77,53 @@ for screen readers; off on the phone layout). On a narrow phone the version is h
   (`--console`, dark in both themes) with a 5:3 glass; a note covers the glass when there is no image; touch on the
   canvas only with a session.
 
+- **Powiadomienia** (1.24.0): the cards come from the shared espPlatform page (`notify_view.js`,
+  `notify_page.js`); openClu adds only the page head and the field help (`notify_help.js`): an "i" button after the
+  label or heading toggles a `.notify-more` block with the `.more` left rule. Notifier warnings reach the overview as
+  one `warn` attention item with a link to the page and as the nav badge from `/api/status` `notifyWarnings`.
+- **Alarm** (`gate_alarm.js`, 1.20.0): the connection pane is a `.facts` list (State with its reason, LastError
+  with its meaning, hub, times as „… temu”) with one counter line; zones, scenes, inputs, outputs and problems reuse
+  the `.pin-tbl` table (Nr as the row head in mono, the number the installer copies into OM); a missing entry is a
+  warn badge „brakuje” with a quiet „Zapomnij” (`.needs-auth`). The page head carries the OM hint and the line of
+  enabled controls. No new colour or token.
+
+## AI slop: definition and checklist (op. 2026-11-21)
+
+Slop is what lands on the page by default instead of being decided for the installer at the wall or during
+commissioning: words, shapes or colour that tell nothing new about the state of the device, or that contradict the
+page's own vocabulary and tokens. A healthy device should read quiet, a fault should lead, and every sentence should
+carry a fact the user needs. The checklist below is applied to every page change (`web/`); a finding in the shared
+shell (`platform/`) goes to espPlatform as a request, a removal of an element goes to the operator.
+
+Copy:
+
+- C1 Table-of-contents sentence: a page lead or group description that only lists the titles of what follows.
+- C2 Mechanics narration: text explaining how the page works (save bar, „i” buttons) that the control already shows.
+- C3 Duplicated help: a hint and its „i” text, or two places of one view, say the same sentence; or contradict.
+- C4 Overlong helper: a row hint above one line, a group description above one sentence; details go behind „i”.
+- C5 Stale reference: a button, page or state named in a text that the page does not have (the save button reads
+  „Zapisz” since the shared save bar, espPlatform 0.10.2).
+- C6 Vocabulary drift: two words for one thing. One set: openClu (never „panel”), 1-Wire (never „OW”), dziennik
+  (never „log”), a section is a page referred to as „na stronie „Płytka””, a place inside it as „Ustawienia” › „CLU”;
+  status words działa / nie działa / nie wystartowała / wyłączona, no slang („wstał”); no English leftovers.
+- C7 Case and punctuation drift: sentence case for labels and column heads, a sentence ends with a period, ranges
+  with an en dash, Polish quotes „…”.
+- C8 Numbers: unit with every number (non-breaking space), `pl-PL` grouping (3600, 86 400), the minus sign „−” for
+  negative values (−50 dBm), tabular figures for live values.
+- C9 Placeholder leftover: a static text the script replaces that shows a sample value while the field is empty.
+- C10 Question or chatty label (a column „Podpięty?”), hedging where the device knows the fact.
+
+Visual:
+
+- V1 Decoration without meaning: gradient, glow, blur (glass), resting shadow, colour that marks no state or action.
+- V2 One housing for everything: card in card, cards with nothing to say, a coloured edge on a healthy block, a wall
+  of identical green state chips where nothing leads.
+- V3 Values outside the tokens: radius, size or weight literals where a token exists (999 px pills, 11 px text).
+- V4 Spaced capitals and heavy weights used as decoration.
+- V5 Ornamental icons or emoji, one icon for two meanings.
+- V6 One word repeated as title, eyebrow and jump chip of one view.
+- V7 Dead, duplicated or generic controls (a button reading „OK” where the action has a name).
+
 ## Decisions
 
 - op. 2026-11-07: the shared espPlatform look replaces the light-first „installation plate” record; dark default with
@@ -90,3 +139,48 @@ for screen readers; off on the phone layout). On a narrow phone the version is h
 - op. 2026-11-09 (Z-936): built-in board modules are locked per module, not per page: on an open set (KC868-A2v3) the
   user's modules after the built-in one stay editable; the explanation („Moduł wbudowany płytki”) is the focal point
   of the opened built-in row, before the ports; empty ports are counted, not drawn.
+- op. 2026-11-21 (slop audit): openClu's own column heads, legends and strip cell words read `--th-case`, its tags
+  and pills `--r-tag`, the sticky settings outline `--head-blur` (espPlatform 0.36.0 tokens), each with the present
+  value as fallback, so nothing changes on espPlatform 0.23.1 and the calm look, once the operator opts in, reaches
+  the product's own rules too; the pin filter chips use `--r-chip` instead of 999 px, the strip cell words
+  `--fs-legend` instead of 11 px. Copy follows checklist C1-C10 above; section references, status words and number
+  formats as listed in C6 and C8.
+- op. 2026-11-21: C1 table-of-contents sentences are removed: the page leads of „Płytka”, „Serwis” and „Ekran” and
+  the group descriptions of Sieć, Zasilanie and Tryb ekranu; a page head may be the h1 alone, a group may start with
+  its first row.
+- op. 2026-11-21: overview state groups (CLU chips, „Stan źródeł”, „Sprzęt i zadania”) fold the ok chips into one
+  summary line per area („Wszystkie 15 źródeł działa”, Polish plural forms; switched-off items counted apart as
+  „wyłączone: N”, never as working). Warn and bad chips are never folded: they stay visible and lead, bad first, and
+  the summary then counts only the rest („9 elementów CLU działa”). The folded chips stay reachable in a native
+  `details.states-more` („Pokaż listę”) right under the list. The plan is the pure `stateGroupPlan()` of
+  `web/js/status.js` (page test `test/web/state_groups`); the TF-Bus card keeps its two chips.
+- op. 2026-11-21 (accepted exception): the screen preview keeps the viewer line „Klikanie w podgląd wymaga
+  zalogowania.” (`index.html`, `.touch-hint[data-auth-only="viewer"]`) although the session lock has no „log in to
+  change” hints: a tap on the canvas sends a touch to the device, so the line says why nothing happens. Audits do not
+  flag it.
+- 2026-11-21 (merge of espPlatform 0.36.0): the page sets `data-look="calm"`, so the `--th-case`, `--r-tag` and
+  `--head-blur` reads of the slop audit now take the calm values; the calm rule for the settings outline only makes
+  its fill opaque.
+- op. 2026-11-21: the board plate has no legend; its jump chip on „Płytka” reads „Wariant” (the plate shows the board,
+  its variant, image, chip and memory), so „Płytka” is no longer h1, chip and eyebrow at once.
+- op. 2026-11-21: a secret field says „Bez zmian…” once, as its placeholder; the row hint does not repeat it.
+- op. 2026-11-21: no protocol or build-tree names in labels: the CLU card row is „Ostatnie nadanie adresu przez OM”
+  (result of the last address OM assigned, `om_ip_result`), the firmware drop line is the shared „Plik firmware (.bin)
+  tego urządzenia”.
+- op. 2026-11-26: the header brand mark is the cluBridge icon recoloured green (`web/clu.ico`, PNG in an ICO
+  container, the embedded type espPlatform serves), like espCluBridge's header; the drawn screen mark and its amber
+  busy state are gone; the favicon is unchanged.
+- op. 2026-11-26 (1.29.0, after the KC868-A2v3 test): „Sprzęt i zadania” is an always-open list (faults first, no
+  summary line, no „Pokaż listę”); the other state groups keep their fold. Module cards show no supply voltage; a
+  built-in module has one fact line „Moduł wbudowany, bez możliwości modyfikacji.” and no add hint (the add button
+  is in the page header); „Edytuj nazwę i numer” of a user module is a link on the row's header bar, its click
+  never folds the row. The CLU section is „Widoczność sterownika w Object Manager” without a subtitle. The CLU
+  serial number has a „Ustaw sam z MAC” switch (the switch pattern of „Sieć otwarta”) that greys the field. Duration
+  hints show one unit. No TLS controls on the page; a stored `mqtts://` address gets a warning hint under the
+  address field. Removed as noise: the sleep-inhibit sentence, the port refresh line, the restart tag of „Łącze
+  sieciowe”, the CPU clock hint.
+- op. 2026-11-26 (1.30.0): the settings groups are real sub-tabs (the platform `.chips` row, WAI-ARIA tabs, address
+  `#settings/<group>`), one group shown at a time inside the one form; the changed-group dot sits on the tab; the
+  sticky anchor chips and their scroll-spy are gone. The CLU serial number is one field with the segmented choice
+  „Z adresu MAC” | „Własny” (the `.seg` pattern of „Łącze sieciowe”); the MAC number is plain text, the input exists
+  only in „Własny” mode.

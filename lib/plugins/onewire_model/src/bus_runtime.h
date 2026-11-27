@@ -22,7 +22,7 @@ namespace onewire_model
 // Plugin id (file name, target prefix "onewire/<rom>").
 inline constexpr char kPluginId[] = "onewire";
 
-// Most sensors on the bus of the panel: 20 per hub (operator request with plan step 4.5; the CLU limit
+// Most sensors on the bus of openClu: 20 per hub (operator request with plan step 4.5; the CLU limit
 // is 160 for the whole controller, F-82; the module list limit is Z-172).
 constexpr std::size_t kSensorCap = 20;
 

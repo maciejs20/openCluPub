@@ -46,6 +46,9 @@ Linker script and memory map
                 0x42000180                _ZN7grenton5startEv
  .text._ZNK7plugins8Registry4findEv
                 0x420001a0       0x20 .pio/build/x/src/plugins/registry.cpp.o
+ .text._ZN7plugins12mqtt_session4initEj
+                0x42000200       0x20 .pio/build/x/src/plugins/mqtt/mqtt_session.cpp.o
+                0x42000200                _ZN7plugins12mqtt_session4initEj
  .data._ZTVN13modbus_model6ClientE
                 0x3fc90000       0x8 .pio/build/x/src/x.cpp.o
                 0x3fc90000                _ZTVN13modbus_model6ClientE

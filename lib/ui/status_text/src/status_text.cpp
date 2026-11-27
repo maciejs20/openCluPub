@@ -1,4 +1,4 @@
-// Polish texts of device states for the panel screen (status_text.h): lookup tables of the wake
+// Polish texts of device states for openClu's screen (status_text.h): lookup tables of the wake
 // causes, reset reasons and restart reasons, the same as the lists of the web page.
 
 #include "status_text.h"

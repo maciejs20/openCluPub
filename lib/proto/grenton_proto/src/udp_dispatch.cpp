@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstring>
 
+#include "ms_clock.h"
+
 namespace grenton::proto
 {
 namespace
@@ -20,7 +22,7 @@ struct FrameRow
   const char *label;
 };
 
-// Frame kinds the panel handles; every other kind has no handler and the label "other".
+// Frame kinds openClu handles; every other kind has no handler and the label "other".
 constexpr FrameRow kFrames[] = {
     {FrameType::Resp, FrameHandler::Resp, "resp"},
     {FrameType::ReqDiscoveryClu, FrameHandler::Discovery, "discovery"},
@@ -105,7 +107,7 @@ bool own_address(std::uint32_t dest, std::uint32_t own)
   return dest == own;
 }
 
-// Station, then AP, then the panel address (F-68).
+// Station, then AP, then openClu's address (F-68).
 const char *set_clu_ip_current_ip(bool uplink_up, const char *sta_ip, bool ap_active, const char *ap_ip,
                                   const char *panel_ip)
 {
@@ -265,7 +267,7 @@ bool req_note_clears_on_answer(const char *note)
 // Reopen when closed and the retry time is reached.
 bool udp_reopen_due(bool open, std::uint32_t now, std::uint32_t retry_at)
 {
-  return !open && static_cast<std::int32_t>(now - retry_at) >= 0;
+  return !open && ms_clock::reached(now, retry_at);
 }
 
 // NotOpened and Rejected only.

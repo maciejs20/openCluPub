@@ -413,11 +413,7 @@ void write_channels(const Config &cfg, JsonArray out)
 // Common fields, then the channel array.
 bool fill_config(const Config &cfg, const char *board_id, JsonDocument &scratch)
 {
-  scratch.clear();
-  scratch["type"] = kPluginId;
-  scratch["name"] = static_cast<const char *>(cfg.name);
-  scratch["schema"] = kSchema;
-  scratch["board"] = board_id;
+  plugins::write_file_header(scratch, kPluginId, cfg.name, kSchema, board_id);
   write_channels(cfg, scratch["channels"].to<JsonArray>());
   return !scratch.overflowed();
 }
@@ -425,16 +421,11 @@ bool fill_config(const Config &cfg, const char *board_id, JsonDocument &scratch)
 // The filled document serialised into `out`.
 std::size_t write_config(const Config &cfg, const char *board_id, JsonDocument &scratch, char *out, std::size_t cap)
 {
-  if (!fill_config(cfg, board_id, scratch) || cap == 0)
+  if (!fill_config(cfg, board_id, scratch))
   {
     return 0;
   }
-  const std::size_t need = measureJson(scratch);
-  if (need + 1 > cap)
-  {
-    return 0;
-  }
-  return serializeJson(scratch, out, cap);
+  return plugins::serialize_fit(scratch, out, cap);
 }
 
 // Field by field (the structures have padding, so no memcmp).

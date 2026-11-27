@@ -13,7 +13,7 @@
 //   v 51–100    -> v + 4·v/100    (AIN5–6: v + 3·v/100)
 //   v > 100     -> v + 5·v/1001   (AIN5–6: v + 5·v/501)
 // rounded half away from zero, unit 0.01 V; full scale AIN1–4 1005 (10.05 V), AIN5–6 505 (5.05 V).  AIN7 is the
-// module supply (fixed 24.0 V on the panel, A-4) and never takes a channel.  v is the integer quotient
+// module supply (fixed 24.0 V on openClu, A-4) and never takes a channel.  v is the integer quotient
 // raw × scale / 1024 (truncated): only that gives the documented full scale 505 of AIN5–6 (1023 × 501 / 1024 =
 // 500.5; 500 -> 504.99 -> 505, while 500.5 -> 505.5 -> 506); the corrections are kept as fractions until the one
 // final rounding.

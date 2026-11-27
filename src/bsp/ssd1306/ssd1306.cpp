@@ -1,4 +1,4 @@
-// SSD1306 service OLED driver (ssd1306.h, Z-793): sends the command and data streams of lib/ui/oled_service_view
+// SSD1306 service OLED driver (ssd1306.h, Z-793): sends the command and data streams of lib/diag/diag_oled_service_view
 // (datasheet start sequence, address window, page-order frame, off sequence) to board::kDisplay.oled_addr over
 // i2c_bus.  No decisions here: what to show and when to switch off is the oled_service_view Controller.
 

@@ -79,7 +79,7 @@ struct IdentifiedFrame
 {
   FrameType type = FrameType::None;
   size_t offset = 0;
-  // A known type the panel does not answer (A-21; req_reload_scripts, which OM sends instead of req_reset,
+  // A known type openClu does not answer (A-21; req_reload_scripts, which OM sends instead of req_reset,
   // D-11). Kept apart from "unknown garbage" for the log.
   bool ignored = false;
 };

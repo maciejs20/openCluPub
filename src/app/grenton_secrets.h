@@ -1,6 +1,6 @@
 #pragma once
 
-// Grenton data of the panel, kept IN the repository (operator decision 2026-10-13): copy this file as
+// Grenton data of openClu, kept IN the repository (operator decision 2026-10-13): copy this file as
 // src/app/grenton_secrets.h, fill it and commit it.  Wi-Fi and the admin password come only from the settings at run
 // time (Z-931).  Without this file the firmware still builds: the Grenton integration does not start
 // and every telnet port 24 login is refused.

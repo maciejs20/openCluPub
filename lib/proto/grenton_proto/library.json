@@ -2,9 +2,16 @@
   "name": "grenton_proto",
   "version": "0.1.0",
   "description": "UDP frames and cryptography of the CLU protocol. AES is an interface: the library links no cipher implementation and holds no factory constants. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
-  "keywords": ["grenton", "protocol"],
+  "keywords": [
+    "grenton",
+    "protocol"
+  ],
   "build": {
     "srcDir": "src",
     "includeDir": "src"
+  },
+  "dependencies": {
+    "core_text": "*",
+    "core_ms_clock": "*"
   }
 }

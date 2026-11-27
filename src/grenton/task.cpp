@@ -43,6 +43,7 @@
 #include "tcp_channel.h"
 #include "tftp_trace.h"
 #include "tftp_window.h"
+#include "ms_clock.h"
 
 namespace grenton::internal
 {
@@ -74,18 +75,17 @@ std::uint32_t host_now_ms()
   return static_cast<std::uint32_t>(millis());
 }
 
-// Unix time of the panel, or 0 while the clock is not synchronised.
+// Unix time of openClu, or 0 while the clock is not synchronised.
 std::int64_t panel_epoch()
 {
   const time_t now = time(nullptr);
-  // The panel clock bound (Z-784, the same in net): an earlier time means the clock was never set.
+  // openClu's clock bound (Z-784, the same in net): an earlier time means the clock was never set.
   if (now < core_clock::kMinValidEpoch)
   {
     return 0;
   }
   return static_cast<std::int64_t>(now);
 }
-
 
 // Peer of a datagram source for the TFTP server (address and port as received, only compared).
 static tftp::Peer tftp_peer(const sockaddr_in &addr)
@@ -266,7 +266,7 @@ static void step_handle_operator_requests()
   }
 }
 
-// Notes the panel IP from the network module.
+// Notes openClu IP from the network module.
 static void step_note_ip()
 {
   note_ip_from_net();
@@ -441,7 +441,7 @@ static void step_tftp_socket(std::uint32_t now)
     }
     return;
   }
-  if (s_tftp_fd < 0 && s_tftp_open_failed && static_cast<std::int32_t>(now - s_tftp_retry_at) < 0)
+  if (s_tftp_fd < 0 && s_tftp_open_failed && !ms_clock::reached(now, s_tftp_retry_at))
   {
     sockets::want_tftp(true);
     return;

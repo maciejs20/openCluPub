@@ -1,6 +1,6 @@
 // Tests of the CPU clock setting of the settings page (web/js/settings.js, web/index.html #g-cpu, 1.11.0): the select
-// offers exactly 80/160/240/auto, the stored value is shown, a change is sent as {"cpu_clock": ...}, and the hint
-// names the clock of the last status (the range under auto, the MHz of a fixed clock).
+// offers exactly 80/160/240/auto, the stored value is shown, a change is sent as {"cpu_clock": ...}, and there
+// is no hint under the select (op. 2026-11-26).
 // Run from the project root: node --test test/web/cpu_setting/cpu_setting_test.js
 'use strict';
 
@@ -18,6 +18,7 @@ function page() {
   elements.portal_token = { value: '' };
   const texts = {};
   const ctx = loadPage(['settings'], {
+    document: { getElementById: () => null },
     $: () => ({ checked: false, hidden: false }),
     $$: () => [],
     setText: (id, v) => { texts[id] = v; },
@@ -58,20 +59,8 @@ test('a changed value is sent as cpu_clock, an unchanged one not at all', () => 
   assert.deepStrictEqual({ ...ctx.changedFields() }, { cpu_clock: '80' });
 });
 
-test('the hint under auto names the range', () => {
-  const { ctx, texts } = page();
-  ctx.refreshCpuClockHint({ cpu_mode: 'auto', cpu_mhz: 80 });
-  assert.strictEqual(texts['cpu-clock-hint'], 'Teraz: auto (80–240 MHz).');
-});
-
-test('the hint of a fixed clock names its MHz', () => {
-  const { ctx, texts } = page();
-  ctx.refreshCpuClockHint({ cpu_mode: '160', cpu_mhz: 160 });
-  assert.strictEqual(texts['cpu-clock-hint'], 'Teraz: 160 MHz.');
-});
-
-test('the hint is empty without a known clock', () => {
+test('no hint under the select: the select itself shows the clock (op. 2026-11-26)', () => {
   const { ctx } = page();
-  assert.strictEqual(ctx.cpuClockHint(undefined), '');
-  assert.strictEqual(ctx.cpuClockHint({ cpu_mode: '?' }), '');
+  assert.strictEqual(typeof ctx.refreshCpuClockHint, 'undefined');
+  assert.strictEqual(fs.readFileSync('web/index.html', 'utf8').includes('cpu-clock-hint'), false);
 });

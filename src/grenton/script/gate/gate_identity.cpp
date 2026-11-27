@@ -6,11 +6,8 @@
 
 #include "grenton/script/script.h"
 
-#include <esp_system.h>
-
 #include "clu_registry.h"
-#include "core/supervisor.h"
-#include "gate_objects.h"
+#include "gate_modbus_objects.h"
 
 namespace grenton::internal
 {
@@ -24,27 +21,10 @@ bool register_gate_classes()
                                     gate_objects::kRegistrationCount);
 }
 
-// First start after boot: a panic or watchdog reset counts as an exception, any other reset as a power-on; every
-// later load is a configuration reload (Z-539: which events the GATE counts as which is not stated).
+// The GATE start cause (gate_objects::start_cause, shared with the GATE ALARM identity) from the boot reset.
 void note_gate_start(bool first_after_boot)
 {
-  gate_objects::StartCause cause = gate_objects::StartCause::ConfigReload;
-  if (first_after_boot)
-  {
-    switch (supervisor::reset_reason())
-    {
-    case ESP_RST_PANIC:
-    case ESP_RST_INT_WDT:
-    case ESP_RST_TASK_WDT:
-    case ESP_RST_WDT:
-      cause = gate_objects::StartCause::Exception;
-      break;
-    default:
-      cause = gate_objects::StartCause::PowerOn;
-      break;
-    }
-  }
-  gate_objects::set_start_cause(cause);
+  gate_objects::set_start_cause(gate_objects::start_cause(first_after_boot, boot_after_crash()));
 }
 
 // The GATE MODBUS firmware text of gate_objects.

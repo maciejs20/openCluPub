@@ -70,7 +70,7 @@ constexpr uint32_t kSn = 0x01020304;
 constexpr uint8_t kMac[6] = {0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
 constexpr char kSecret[] = "TestKey!";
 
-// Deterministic random source shared by the OM side and the panel side of the device.js run.
+// Deterministic random source shared by the OM side and the openClu side of the device.js run.
 struct Rng
 {
   unsigned tick = 1;

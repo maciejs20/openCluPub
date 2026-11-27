@@ -18,10 +18,23 @@
 // (board stack table) exist only from start() to stop(); stop() frees them in the reverse order of start(), so a
 // switched-off plugin leaves no block behind that would split the free heap.
 //
-// Threads: every function from the cluio task only, except the event handler (client task).
+// Data sink (alarm gateway of the gatealarm image, docs/gate-alarm/alarm.md 6.2): with a sink set, every received
+// message (its first part) goes to the sink in the client task and only Connected, Disconnected and Error are queued;
+// the sink only copies (no parsing, no logging, a bounded lock).
+//
+// Notifier port (feature notify, platform/docs/contract.md §31): the handler records the ids of acknowledged QoS 1
+// messages (MQTT_EVENT_PUBLISHED) in a ring in internal RAM (mqtt_model::AckSet, cfg::kMqttAckSlots), and copies a
+// message of the notifier answer topic into a one-message slot (cfg::kNotifyAnswerMax, allocated by start(), freed by
+// stop()) before the data sink and the queue, so the alarm gateway's sink never sees answers. The slot and its topic
+// are guarded by a mutex the handler only tries (0 ticks); a busy lock, a full slot, a longer or a split answer is
+// dropped and counted. Without the feature none of it is linked.
+//
+// Threads: every function from the cluio task only, except the event handler and the data sink (client task);
+// connected(), acked() and dropped_answers() from any task.
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include "app/app_config.h"
 #include "mqtt_runtime.h"
@@ -83,6 +96,23 @@ enum class StartResult : uint8_t
   Config,   // esp-mqtt refused the configuration or the start
 };
 
+// One received message as the client delivers it to a data sink (valid only during the call).
+struct DataView
+{
+  const char *topic = nullptr;   // not NUL-terminated
+  int topic_len = 0;
+  const char *payload = nullptr; // not NUL-terminated
+  int len = 0;                   // bytes of this part
+  bool retain = false;           // retain flag of the PUBLISH
+  bool fragmented = false;       // the client split the message (total length differs from this part)
+};
+
+// Data sink: called in the client task for the first part of every received message.
+using DataSink = void (*)(const DataView &view);
+
+// Sets the data sink (nullptr = Data events are queued as before).  Only while no client runs (before start()).
+void set_data_sink(DataSink sink);
+
 // Creates the event queue and starts a client (Config when one is already running).
 StartResult start(const StartConfig &config);
 
@@ -108,5 +138,28 @@ bool publish(const char *topic, const char *payload, int qos, bool retain);
 
 // Events lost because the queue was full, since the start.  Any task.
 uint32_t dropped_events();
+
+// True while the client is connected to the broker.  Any task.
+bool connected();
+
+// Notifier port: queues a QoS 1, retain false message (written at once like publish()); the message id (> 0), or a
+// negative value when refused (no client, not connected, outbox full, socket error).  `topic` at most
+// cfg::kMqttTopicMax characters.
+int publish_qos1(std::string_view topic, std::string_view payload);
+
+// Notifier port: true when the broker acknowledged message `id` (one of the last cfg::kMqttAckSlots).  Any task.
+bool acked(int id);
+
+// Notifier port: the topic whose messages go to the answer slot ("" or nullptr = none).  Ignored without a client
+// (the owner sets it again after every connect).  false when it is longer than cfg::kMqttTopicMax or the slot lock
+// stayed busy.
+bool set_answer_topic(const char *topic);
+
+// Notifier port: moves the waiting answer into `buf` (`capacity` >= cfg::kNotifyAnswerMax); its length, or -1 when
+// none waits, the lock is busy or there is no client.
+int take_answer(char *buf, std::size_t capacity);
+
+// Notifier answers dropped (slot full or busy, too long, split) since the boot.  Any task.
+uint32_t dropped_answers();
 
 } // namespace plugins::mqtt

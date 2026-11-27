@@ -1,0 +1,10 @@
+{
+  "name": "diag_oled_service_view",
+  "version": "0.1.0",
+  "description": "SSD1306 OLED service screen of a board with the oled_service feature: lines, layout, SSD1306 page format and the 5-minute lit window. No hardware; not thread-safe, one owner task (the app loop).",
+  "keywords": ["oled", "ui"],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

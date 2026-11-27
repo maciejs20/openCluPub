@@ -5,7 +5,7 @@
 // "not enough memory" error.
 //
 // Two kinds of refusal are counted apart (0.1.263): denied() – growth past the limit; failed() – the
-// backend (PSRAM on the panel) had no block although the limit allowed it.  The dashboard tells them apart.
+// backend (PSRAM on openClu) had no block although the limit allowed it.  The dashboard tells them apart.
 //
 // Point 1: when ptr == nullptr, Lua 5.3 passes the type code in osize, not a size (lmem.c), so the old
 // size is 0 then.
@@ -21,7 +21,7 @@
 namespace grenton::runtime
 {
 
-// Allocator functions the budget counts on (psram_allocate etc. on the panel, malloc in native tests).
+// Allocator functions the budget counts on (psram_allocate etc. on openClu, malloc in native tests).
 struct HeapBackend
 {
   void *(*allocate)(std::size_t size) = nullptr;

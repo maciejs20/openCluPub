@@ -42,6 +42,7 @@
 // 2026-10-13).
 #if __has_include("app/grenton_secrets.h")
 #include "app/grenton_secrets.h"
+#include "ms_clock.h"
 #endif
 #ifndef SECRET_TELNET_SHELL_LOGIN
 #define SECRET_TELNET_SHELL_LOGIN ""
@@ -271,7 +272,7 @@ void update_listener(std::uint32_t now)
   {
     return;
   }
-  if (s_listen_failed && static_cast<std::int32_t>(now - s_listen_retry_at) < 0)
+  if (s_listen_failed && !ms_clock::reached(now, s_listen_retry_at))
   {
     return;
   }

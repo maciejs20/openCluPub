@@ -1,0 +1,9 @@
+{
+  "name": "core_route_count",
+  "version": "0.1.0",
+  "description": "Count of the HTTP routes an openClu image registers, from the route count of each group and the board features that gate it (R-3). Header only, constexpr, no hardware, no state: any task.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

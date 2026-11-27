@@ -6,6 +6,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string_view>
+
+#include "utf8.h"
 
 namespace mqtt_model
 {
@@ -40,56 +43,6 @@ TopicError ascii_check(unsigned char c)
     return TopicError::Wildcard;
   }
   return TopicError::Ok;
-}
-
-// Length of the sequence started by the non-ASCII byte `lead` and the allowed range of its second byte
-// (RFC 3629 table: excludes overlong forms, surrogates and code points above U+10FFFF).  Returns 0 for a
-// byte that cannot start a sequence.
-std::size_t utf8_lead(unsigned char lead, unsigned char &lo, unsigned char &hi)
-{
-  lo = 0x80;
-  hi = 0xBF;
-  if (lead >= 0xC2 && lead <= 0xDF)
-  {
-    return 2;
-  }
-  if (lead >= 0xE0 && lead <= 0xEF)
-  {
-    lo = lead == 0xE0 ? 0xA0 : 0x80;
-    hi = lead == 0xED ? 0x9F : 0xBF;
-    return 3;
-  }
-  if (lead >= 0xF0 && lead <= 0xF4)
-  {
-    lo = lead == 0xF0 ? 0x90 : 0x80;
-    hi = lead == 0xF4 ? 0x8F : 0xBF;
-    return 4;
-  }
-  return 0;
-}
-
-// Decodes the multi-byte sequence at `p` into `cp`.  Returns its length, 0 when it is malformed
-// (a NUL inside a sequence counts as truncation, since it fails the continuation range).
-std::size_t utf8_sequence(const unsigned char *p, uint32_t &cp)
-{
-  unsigned char lo = 0;
-  unsigned char hi = 0;
-  const std::size_t n = utf8_lead(p[0], lo, hi);
-  if (n == 0 || p[1] < lo || p[1] > hi)
-  {
-    return 0;
-  }
-  // Payload bits of the lead byte: 5, 4 or 3 for a 2-, 3- or 4-byte sequence.
-  cp = p[0] & (0x7Fu >> n);
-  for (std::size_t i = 1; i < n; ++i)
-  {
-    if ((p[i] & 0xC0) != 0x80)
-    {
-      return 0;
-    }
-    cp = (cp << 6) | (p[i] & 0x3Fu);
-  }
-  return n;
 }
 
 // Writes the snprintf result into `out`; on truncation or error empties `out` and returns false.
@@ -135,7 +88,7 @@ namespace
 {
 
 // Checks every character of the NUL-terminated `p`: ASCII directly (wildcards refused unless
-// `wildcards_ok`), multi-byte sequences through utf8_sequence().  Returns the first problem or Ok.
+// `wildcards_ok`), multi-byte sequences through core_text::utf8_next().  Returns the first problem or Ok.
 TopicError chars_check(const unsigned char *p, bool wildcards_ok)
 {
   while (*p != 0)
@@ -150,9 +103,11 @@ TopicError chars_check(const unsigned char *p, bool wildcards_ok)
       ++p;
       continue;
     }
+    // RFC 3629 decode of espPlatform core_text; the NUL end fails a continuation like a truncated sequence.
+    const std::string_view rest(reinterpret_cast<const char *>(p));
+    std::size_t n = 0;
     uint32_t cp = 0;
-    const std::size_t n = utf8_sequence(p, cp);
-    if (n == 0)
+    if (!core_text::utf8_next(rest, n, cp))
     {
       return TopicError::BadUtf8;
     }
@@ -290,6 +245,21 @@ bool field_path_valid(const char *path, std::size_t max_len)
   return prev != '.';
 }
 
+// Equal, or the shorter one followed by '/' starts the longer one; empty texts never overlap.
+bool prefixes_overlap(const char *a, const char *b)
+{
+  if (a == nullptr || b == nullptr || a[0] == '\0' || b[0] == '\0')
+  {
+    return false;
+  }
+  const std::size_t la = std::strlen(a);
+  const std::size_t lb = std::strlen(b);
+  const char *shorter = la <= lb ? a : b;
+  const char *longer = la <= lb ? b : a;
+  const std::size_t n = la <= lb ? la : lb;
+  return std::strncmp(shorter, longer, n) == 0 && (longer[n] == '\0' || longer[n] == '/');
+}
+
 // The configured prefix wins; an empty one becomes "/cluBridge/<host>" (op. 2026-11-05).
 bool effective_prefix(char *out, std::size_t cap, const char *prefix, const char *host)
 {
@@ -330,6 +300,40 @@ bool status_topic(char *out, std::size_t cap, const char *prefix)
   return fits(std::snprintf(out, cap, "%s/status", prefix), out, cap);
 }
 
+// Three filters, four with scenes.
+std::size_t gate_filter_count(bool scenes)
+{
+  return scenes ? 4u : 3u;
+}
+
+// Suffix of each filter after the prefix.
+bool gate_filter(char *out, std::size_t cap, const char *prefix, GateFilter f)
+{
+  if (out == nullptr || cap == 0)
+  {
+    return false;
+  }
+  static const char *const kSuffix[] = {"/system/tx", "/devices/+/tx", "/alarms/#", "/scenes/#"};
+  const auto i = static_cast<std::size_t>(f);
+  if (prefix == nullptr || prefix[0] == '\0' || i >= sizeof kSuffix / sizeof kSuffix[0])
+  {
+    out[0] = '\0';
+    return false;
+  }
+  if (!fits(std::snprintf(out, cap, "%s%s", prefix, kSuffix[i]), out, cap))
+  {
+    out[0] = '\0';
+    return false;
+  }
+  return true;
+}
+
+// Prefix text or scenes switch differ.
+bool gate_subscription_changed(const char *cur, bool cur_scenes, const char *next, bool next_scenes)
+{
+  return cur_scenes != next_scenes || std::strcmp(cur != nullptr ? cur : "", next != nullptr ? next : "") != 0;
+}
+
 // Text check, then the BEGIN line at the start and an END line after it.
 bool ca_pem_valid(const char *data, std::size_t len)
 {
@@ -360,31 +364,6 @@ bool ca_pem_valid(const char *data, std::size_t len)
     }
   }
   return false;
-}
-
-// ASCII is one byte; a lead byte gives the length and the range of the second byte (utf8_lead), the rest must be
-// continuation bytes, all within `left`.
-std::size_t utf8_char_len(const unsigned char *p, std::size_t left)
-{
-  if (p[0] < 0x80)
-  {
-    return 1;
-  }
-  unsigned char lo = 0;
-  unsigned char hi = 0;
-  const std::size_t n = utf8_lead(p[0], lo, hi);
-  if (n == 0 || left < n || p[1] < lo || p[1] > hi)
-  {
-    return 0;
-  }
-  for (std::size_t i = 2; i < n; ++i)
-  {
-    if ((p[i] & 0xC0) != 0x80)
-    {
-      return 0;
-    }
-  }
-  return n;
 }
 
 } // namespace mqtt_model

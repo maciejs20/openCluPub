@@ -9,7 +9,8 @@
     "smartpanel_panel": "*",
     "smartpanel_sensor": "*",
     "object_table": "*",
-    "grenton_runtime": "*"
+    "grenton_runtime": "*",
+    "core_ms_clock": "*"
   },
   "build": {
     "srcDir": "src",

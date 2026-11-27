@@ -1,5 +1,5 @@
-// Tests of the product lists app/platform_lists.h and lib/core/crash_parts (Z-927): every enumerator's number and name
-// equal the table of 0.5.62, literally, so stored RTC data and logs cannot change silently.  A list change that is
+// Tests of the product lists app/platform_lists.h and lib/core/core_crash_parts (Z-927): every enumerator's number and
+// name equal the table of 0.5.62, literally, so stored RTC data and logs cannot change silently.  A list change that is
 // meant has to change this table too.  Run: .claude/skills/openclu-coding/test.sh test_platform_lists
 
 #include <unity.h>
@@ -39,6 +39,7 @@ constexpr Row kWantTasks[] = {
     {"CluIo", "cluio", 6, "cfg::kTaskCluIo.priority"},
     {"Tfbus", "tfbus", 7, "cfg::kTaskTfbus.priority"},
     {"Portal", "portal", 8, "cfg::kTaskPortal.priority"},
+    {"MqttIo", "mqttio", 9, "cfg::kTaskMqttIo.priority"},
 };
 
 constexpr Row kWantStages[] = {
@@ -77,6 +78,9 @@ constexpr Row kWantStages[] = {
     {"OledScreen", "oled", 32, ""},
     {"Services", "services", 33, ""},
     {"AdminMigrate", "admin_migrate", 34, ""},
+    {"Faults", "faults", 35, ""},
+    {"NotifyPass", "notify_pass", 36, ""},
+    {"MqttIo", "mqttio", 37, ""},
 };
 
 constexpr Row kWantRestarts[] = {
@@ -95,6 +99,7 @@ constexpr Row kWantRestarts[] = {
     // Appended by espPlatform after the product list (PLATFORM_OWN_RESTART_REASONS, espPlatform 0.10.5, R01-01).
     {"CrashRetry", "crash_retry", 12, "Other"},
     {"WifiLost", "wifi_lost", 13, "Other"},
+    {"WifiSetup", "wifi_setup", 14, "User"}, // espPlatform 0.31.0: the Wi-Fi setup wizard stored the network
 };
 
 constexpr Row kWantServices[] = {
@@ -166,7 +171,7 @@ template <std::size_t N> constexpr int rows(const Row (&)[N])
 void test_tasks_equal_table()
 {
   check_rows(kWantTasks, rows(kWantTasks), kTasks, rows(kTasks));
-  TEST_ASSERT_EQUAL_INT(9, static_cast<int>(supervisor::Task::Count));
+  TEST_ASSERT_EQUAL_INT(10, static_cast<int>(supervisor::Task::Count));
 }
 
 // Stack list of the memory page: the tasks of 0.5.69 without the TF-Bus sniffer (removed in 0.16.0), in its order,
@@ -185,6 +190,7 @@ void test_known_stacks_equal_table()
       {"cfg::kTaskMqttClient.name", "cfg::kTaskMqttClient.stack_bytes", 0, "true"},
       {"cfg::kTaskTfbus.name", "cfg::kTaskTfbus.stack_bytes", 0, "cfg::kTaskTfbusBuilt"},
       {"cfg::kTaskPortal.name", "cfg::kTaskPortal.stack_bytes", 0, "true"},
+      {"cfg::kTaskMqttIo.name", "cfg::kTaskMqttIo.stack_bytes", 0, "cfg::kTaskMqttIoBuilt"},
   };
   check_rows(kWant, rows(kWant), kStacks, rows(kStacks));
 }
@@ -193,14 +199,14 @@ void test_known_stacks_equal_table()
 void test_stages_equal_table()
 {
   check_rows(kWantStages, rows(kWantStages), kStages, rows(kStages));
-  TEST_ASSERT_EQUAL_INT(35, static_cast<int>(supervisor::Stage::Count));
+  TEST_ASSERT_EQUAL_INT(38, static_cast<int>(supervisor::Stage::Count));
 }
 
 // Restart reason numbers, names and escalation classes.
 void test_restart_reasons_equal_table()
 {
   check_rows(kWantRestarts, rows(kWantRestarts), kRestarts, rows(kRestarts));
-  TEST_ASSERT_EQUAL_INT(14, static_cast<int>(supervisor::RestartReason::Count));
+  TEST_ASSERT_EQUAL_INT(15, static_cast<int>(supervisor::RestartReason::Count));
 }
 
 // Socket service numbers (the order of /api/status), API ids and planned maxima.

@@ -19,15 +19,18 @@ var FIELD_NAMES = {
   screen_mode: 'tryb ekranu', smartpanel_skin: 'wygląd SmartPanel',
   mqtt_enabled: 'włączenie MQTT', mqtt_url: 'adres brokera', mqtt_user: 'użytkownik MQTT', mqtt_pass: 'hasło MQTT',
   mqtt_prefix: 'prefiks tematów', mqtt_client_id: 'identyfikator klienta', mqtt_keepalive_s: 'keepalive MQTT',
-  mqtt_tls_verify: 'certyfikat brokera', mqtt_timeout_s: 'brak danych MQTT',
+  mqtt_timeout_s: 'brak danych MQTT',
   mqtt_mirror_outputs: 'lustro wyjść', mqtt_mirror_inputs: 'lustro wejść',
   mqtt_temps_enabled: 'lustro temperatur', mqtt_temps_period_s: 'co ile temperatury',
   tfbus_module: 'typ modułu TF-Bus', tfbus_sn: 'numer seryjny modułu TF-Bus', tfbus_baud: 'prędkość TF-Bus',
   tfbus_temp_c: 'temperatura SmartPanelu', tfbus_light: 'jasność SmartPanelu',
   portal_enabled: 'rejestracja w portalu', portal_url: 'adres portalu', portal_token: 'token portalu',
+  gate_alarm_pub_prefix: 'prefiks publikacji centrali', gate_alarm_sub_prefix: 'prefiks poleceń centrali',
+  gate_alarm_arm: 'uzbrajanie', gate_alarm_disarm: 'rozbrajanie', gate_alarm_outputs: 'sterowanie wyjściami',
+  gate_alarm_scenes: 'sceny jako wyjścia', gate_alarm_code: 'kod bramki',
 };
 // Secrets: GET never returns them, an empty field means "no change".
-var SECRET_FIELDS = ['wifi_pass', 'mqtt_pass', 'portal_token'];
+var SECRET_FIELDS = ['wifi_pass', 'mqtt_pass', 'portal_token', 'gate_alarm_code'];
 
 // True when `name` is handled like a password: a secret field, or the Secret Key while GET /api/config gave only its
 // `clu_pass_set` flag (not logged in, WB-2): empty = unchanged, only a typed value is sent.
@@ -41,7 +44,7 @@ var NETWORK_FIELDS = ['hostname', 'wifi_ssid', 'wifi_pass', 'ip_mode', 'ip_addr'
 // Fields whose change restarts the panel (docs/api.md, `restart: net_uplink`, `restart: identity`).
 var RESTART_FIELDS = ['net_uplink', 'ap_mode', 'clu_identity', 'tfbus_module', 'tfbus_sn', 'tfbus_baud'];
 // Polish names of the Object Manager identities (clu_identity, grenton.identity of /api/status).
-var IDENTITY_NAMES = { clu: 'CLU z modułami', 'gate-modbus': 'Bramka Modbus' };
+var IDENTITY_NAMES = { clu: 'CLU z modułami', 'gate-modbus': 'Bramka Modbus', 'gate-alarm': 'Bramka alarmowa' };
 // Confirmation of an identity change (accepted design, stage 28).
 var IDENTITY_TEXT = 'Po zapisaniu openClu uruchomi się ponownie i Object Manager zobaczy inne urządzenie. ' +
   'Projekt trzeba wykryć w OM od nowa. W trybie bramki moduły TF-Bus nie działają, ' +
@@ -53,22 +56,39 @@ var configBar = null;
 
 // ---------------------------------------------------------------- field checks
 
+// Message of a topic prefix field (mqtt_text prefix_valid after one trailing '/' is removed; empty allowed): ''
+// when valid.
+function prefixMessage(v) {
+  const p = mqttPrefixNorm(v);
+  const ok = p === '' || (MQTT_PREFIX_RE.test(p) && !/[+#]/.test(p) && p !== '/' && !/\/$|\/\//.test(p)
+    && p.length <= 64);
+  return ok ? '' : 'Znaki ASCII bez spacji, „+” i „#”, bez pustych poziomów („//”), nie sam „/”.';
+}
+
 // Dotted IPv4 without leading zeros (lib/settings_model ipv4_valid, strict).
 var IPV4_RE = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 var HOSTNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,30}[A-Za-z0-9])?$/;
 var NTP_RE = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;
 var PRINTABLE_RE = /^[\x20-\x7e]*$/;
 var HEX64_RE = /^[0-9A-Fa-f]{64}$/;
+// Value of setting `name` as loaded, in the form the page sends: clu_sn stored as 0 (GET /api/config gives the MAC
+// number with clu_sn_auto) counts as 0.
+function loadedValue(name) {
+  return name === 'clu_sn' && configLoaded.clu_sn_auto === true ? 0 : configLoaded[name];
+}
+
 var SECRET_KEY_RE = /^[\x21-\x7e]{8}$/;
 var IP_HINT = 'np. 192.0.2.50';
 // MQTT (lib/mqtt_text): broker URL with the port, an exact topic prefix, a client id.
-var MQTT_URL_RE = /^mqtts?:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]{0,61}[A-Za-z0-9])?:([1-9]\d{0,4})$/;
+var MQTT_URL_RE = /^mqtt:\/\/[A-Za-z0-9](?:[A-Za-z0-9.-]{0,61}[A-Za-z0-9])?:([1-9]\d{0,4})$/;
 // startupPortal registry URL: http://host[:port][/] without a path (lib/net/net_portal_reg parse_registry_url).
 var PORTAL_URL_RE = /^http:\/\/[A-Za-z0-9.-]{1,63}(?::([1-9]\d{0,4}))?\/?$/;
 // Bearer token: printable ASCII without space, at most 64 characters ("-" removes the stored one).
 var PORTAL_TOKEN_RE = /^[\x21-\x7e]{0,64}$/;
 var MQTT_PREFIX_RE = /^[\x21-\x7e]+$/;
 var MQTT_CLIENT_RE = /^[A-Za-z0-9_-]*$/;
+// Gateway code (lib/settings_model settings_gate_alarm.cpp): empty (no change), 1-5 digits, or "-" (removes it).
+var GATE_CODE_RE = /^(?:\d{0,5}|-)$/;
 
 // The prefix as the firmware stores it: one trailing '/' collapsed ("/kc868/" -> "/kc868"; lib/mqtt_text
 // prefix_normalize), "/" alone and "a//" unchanged.
@@ -98,6 +118,41 @@ function optionalIpv4(v) {
   return v === '' || IPV4_RE.test(v) ? '' : `Poprawny adres IPv4 (${IP_HINT}) albo puste pole.`;
 }
 
+// Page mirrors of the settings limits (lib/core/settings_model settings_model.h; docs/api.md).  Each names its
+// firmware constant; scripts/test/settings_limits.py checks the values against the firmware and index.html.
+const SCREEN_OFF_MIN_S = 10;          // settings::kScreenOffMinS
+const SCREEN_OFF_MAX_S = 86400;       // settings::kScreenOffMaxS
+const DEEP_SLEEP_MIN_S = 30;          // settings::kDeepSleepMinS
+const DEEP_SLEEP_MAX_S = 604800;      // settings::kDeepSleepMaxS
+const WAKE_INTERVAL_MIN_S = 60;       // settings::kWakeIntervalMinS
+const WAKE_INTERVAL_MAX_S = 604800;   // settings::kWakeIntervalMaxS
+const CLU_SN_MAX = 2147483647;        // settings::kCluSnMax
+const TFBUS_SN_MAX = 4294967294;      // settings::kTfbusSnBroadcast - 1 (the broadcast number is never a module's)
+const TFBUS_BAUD_MIN = 9600;          // settings::kTfbusBaudMin
+const TFBUS_BAUD_MAX = 250000;        // settings::kTfbusBaudMax
+const TFBUS_TEMP_MIN = -200;          // settings::kTfbusTempMin (0.1 °C)
+const TFBUS_TEMP_MAX = 500;           // settings::kTfbusTempMax (0.1 °C)
+const TFBUS_LIGHT_MAX = 1000;         // settings::kTfbusLightMax (0.1 %)
+const MQTT_KEEPALIVE_MIN_S = 10;      // settings::kMqttKeepaliveMinS
+const MQTT_KEEPALIVE_MAX_S = 3600;    // settings::kMqttKeepaliveMaxS
+const MQTT_TIMEOUT_MAX_S = 86400;     // settings::kMqttTimeoutMaxS
+const MQTT_TEMPS_PERIOD_MIN_S = 10;   // settings::kMqttTempsPeriodMinS
+const MQTT_TEMPS_PERIOD_MAX_S = 3600; // settings::kMqttTempsPeriodMaxS
+const PORTAL_URL_MAX = 96;            // portal_reg::kUrlMax (lib/net/net_portal_reg)
+
+// A whole number as the messages write it: from 10 000 up the thousands are separated by `sep` (Polish style),
+// smaller numbers stay ungrouped ("9600").
+function groupNum(n, sep = ' ') {
+  const text = String(Math.abs(n));
+  const grouped = Math.abs(n) >= 10000 ? text.replace(/\B(?=(\d{3})+$)/g, sep) : text;
+  return (n < 0 ? '−' : '') + grouped;
+}
+
+// A value kept in tenths written with one decimal comma ("-200" -> "−20,0").
+function tenths(n) {
+  return (n < 0 ? '−' : '') + (Math.abs(n) / 10).toFixed(1).replace('.', ',');
+}
+
 // Checks of single fields: name -> function(value, form) returning '' or a Polish message.  The rules
 // and ranges are those of lib/settings_model (docs/api.md), so the panel rejects nothing the page let
 // through; the server's answer still decides.
@@ -108,15 +163,22 @@ var FIELD_CHECKS = {
     ? '' : '8–63 znaki ASCII albo 64 znaki szesnastkowe. Sieć bez hasła – zaznacz „Sieć otwarta”.',
   ntp_server: v => v === '' ? 'Wpisz serwer czasu.'
     : (NTP_RE.test(v) ? '' : 'Nazwa hosta albo adres IPv4: litery, cyfry, kropka i myślnik.'),
-  screen_off_s: v => rangeOrZero(v, 10, 86400, '0 (nigdy) albo 10–86 400 s'),
-  deep_sleep_s: v => rangeOrZero(v, 30, 604800, '0 (nigdy) albo 30–604 800 s'),
-  wake_interval_s: v => rangeOrZero(v, 60, 604800, '0 (tylko dotyk) albo 60–604 800 s'),
-  clu_sn: v => rangeOrZero(v, 1, 2147483647, '0 (numer z MAC) albo 1–2 147 483 647'),
+  screen_off_s: v => rangeOrZero(v, SCREEN_OFF_MIN_S, SCREEN_OFF_MAX_S,
+    `0 (nigdy) albo ${groupNum(SCREEN_OFF_MIN_S)}–${groupNum(SCREEN_OFF_MAX_S)} s`),
+  deep_sleep_s: v => rangeOrZero(v, DEEP_SLEEP_MIN_S, DEEP_SLEEP_MAX_S,
+    `0 (nigdy) albo ${groupNum(DEEP_SLEEP_MIN_S)}–${groupNum(DEEP_SLEEP_MAX_S)} s`),
+  wake_interval_s: v => rangeOrZero(v, WAKE_INTERVAL_MIN_S, WAKE_INTERVAL_MAX_S,
+    `0 (tylko dotyk) albo ${groupNum(WAKE_INTERVAL_MIN_S)}–${groupNum(WAKE_INTERVAL_MAX_S)} s`),
+  // 0 is sent only by the choice „Z adresu MAC” (the field is disabled then and not checked).
+  clu_sn: v => inRange(v, 1, CLU_SN_MAX, `1–${groupNum(CLU_SN_MAX)} albo wybierz „Z adresu MAC”`),
   clu_pass: v => (v !== '' && !SECRET_KEY_RE.test(v) ? 'Dokładnie 8 znaków drukowalnych ASCII, bez spacji.' : ''),
-  tfbus_sn: v => inRange(v, 1, 4294967294, '1–4 294 967 294'),
-  tfbus_baud: v => inRange(v, 9600, 250000, '9600–250 000 bit/s'),
-  tfbus_temp_c: v => inRange(v, -200, 500, '−20,0–50,0 °C, jedno miejsce po przecinku'),
-  tfbus_light: v => inRange(v, 0, 1000, '0,0–100,0 %, jedno miejsce po przecinku'),
+  tfbus_sn: v => inRange(v, 1, TFBUS_SN_MAX, `1–${groupNum(TFBUS_SN_MAX)}`),
+  tfbus_baud: v => inRange(v, TFBUS_BAUD_MIN, TFBUS_BAUD_MAX,
+    `${groupNum(TFBUS_BAUD_MIN)}–${groupNum(TFBUS_BAUD_MAX)} bit/s`),
+  tfbus_temp_c: v => inRange(v, TFBUS_TEMP_MIN, TFBUS_TEMP_MAX,
+    `${tenths(TFBUS_TEMP_MIN)}–${tenths(TFBUS_TEMP_MAX)} °C, jedno miejsce po przecinku`),
+  tfbus_light: v => inRange(v, 0, TFBUS_LIGHT_MAX,
+    `${tenths(0)}–${tenths(TFBUS_LIGHT_MAX)}%, jedno miejsce po przecinku`),
   ip_addr: v => {
     if (v === '') return `Wpisz adres IPv4 (${IP_HINT}).`;
     const n = IPV4_RE.test(v) ? ipv4Number(v) : 0;
@@ -134,24 +196,25 @@ var FIELD_CHECKS = {
   mqtt_url: (v, f) => {
     if (v === '') return f.elements.mqtt_enabled.checked ? 'Włączone MQTT wymaga adresu brokera.' : '';
     const m = MQTT_URL_RE.exec(v);
-    return m && Number(m[1]) <= 65535 ? '' : 'mqtt://host:port albo mqtts://host:port, port 1–65 535.';
+    return m && Number(m[1]) <= 65535 ? '' : 'mqtt://host:port, port 1–65 535 (bez TLS).';
   },
   mqtt_user: v => PRINTABLE_RE.test(v) ? '' : 'Tylko znaki ASCII.',
   mqtt_pass: v => PRINTABLE_RE.test(v) ? '' : 'Tylko znaki ASCII.',
-  mqtt_prefix: v => {
-    const p = mqttPrefixNorm(v);
-    const ok = p === '' || (MQTT_PREFIX_RE.test(p) && !/[+#]/.test(p) && p !== '/' && !/\/$|\/\//.test(p)
-      && p.length <= 64);
-    return ok ? '' : 'Znaki ASCII bez spacji, „+” i „#”, bez pustych poziomów („//”), nie sam „/”.';
-  },
+  mqtt_prefix: v => prefixMessage(v),
+  gate_alarm_pub_prefix: v => prefixMessage(v),
+  gate_alarm_sub_prefix: v => prefixMessage(v),
+  gate_alarm_code: v => GATE_CODE_RE.test(v) ? '' : '1–5 cyfr albo „-” (usuwa kod).',
   mqtt_client_id: v => MQTT_CLIENT_RE.test(v) ? '' : 'Litery, cyfry, „-” i „_”.',
-  mqtt_keepalive_s: v => Number.isInteger(v) && v >= 10 && v <= 3600 ? '' : 'Dozwolone 10–3600 s.',
-  mqtt_timeout_s: v => Number.isInteger(v) && v >= 0 && v <= 86400 ? '' : 'Dozwolone 0–86400 s.',
-  mqtt_temps_period_s: v => Number.isInteger(v) && v >= 10 && v <= 3600 ? '' : 'Dozwolone 10–3600 s.',
+  mqtt_keepalive_s: v => Number.isInteger(v) && v >= MQTT_KEEPALIVE_MIN_S && v <= MQTT_KEEPALIVE_MAX_S
+    ? '' : `Dozwolone ${groupNum(MQTT_KEEPALIVE_MIN_S)}–${groupNum(MQTT_KEEPALIVE_MAX_S)} s.`,
+  mqtt_timeout_s: v => Number.isInteger(v) && v >= 0 && v <= MQTT_TIMEOUT_MAX_S
+    ? '' : `Dozwolone 0–${groupNum(MQTT_TIMEOUT_MAX_S, '\u00a0')}\u00a0s.`,
+  mqtt_temps_period_s: v => Number.isInteger(v) && v >= MQTT_TEMPS_PERIOD_MIN_S && v <= MQTT_TEMPS_PERIOD_MAX_S
+    ? '' : `Dozwolone ${groupNum(MQTT_TEMPS_PERIOD_MIN_S)}–${groupNum(MQTT_TEMPS_PERIOD_MAX_S)} s.`,
   portal_url: v => {
     if (v === '') return '';
     const m = PORTAL_URL_RE.exec(v);
-    const ok = m && v.length <= 96 && (!m[1] || Number(m[1]) <= 65535);
+    const ok = m && v.length <= PORTAL_URL_MAX && (!m[1] || Number(m[1]) <= 65535);
     return ok ? '' : 'http://host albo http://host:port, bez ścieżki.';
   },
   portal_token: v => PORTAL_TOKEN_RE.test(v) ? '' : 'Do 64 znaków ASCII bez spacji.',
@@ -213,16 +276,22 @@ function tenthsText(v) {
 // (data-tenths) or trimmed text.
 function fieldValue(el) {
   if (el.type === 'checkbox') return el.checked;
+  if (el.name === 'clu_sn') return cluSnValue(el);
   if ('tenths' in el.dataset) return tenthsOf(el.value);
   if (el.type === 'number' || 'number' in el.dataset) return el.value === '' ? NaN : Number(el.value);
   return el.value.trim();
+}
+
+// True for a form control that holds a firmware setting: named, and not a page-only control (the serial number mode).
+function isSettingControl(el) {
+  return !!el.name && el.name !== CLU_SN_MODE;
 }
 
 // Fills the form from a GET /api/config answer; hides the fields of settings it does not contain.
 function fillForm(cfg) {
   const f = form();
   for (const el of f.elements) {
-    if (!el.name) continue;
+    if (!isSettingControl(el)) continue;
     const known = el.name in cfg || SECRET_FIELDS.includes(el.name) || (el.name + '_set') in cfg;
     // The whole setting row goes when the firmware does not know the setting.
     const wrap = el.closest('.srow') || el.closest('.field, .switch');
@@ -233,14 +302,20 @@ function fillForm(cfg) {
     else if ('tenths' in el.dataset) el.value = tenthsText(cfg[el.name]);
     else el.value = cfg[el.name];
   }
+  fillCluSn(cfg);
+  // No TLS on the page (op. 2026-11-26): a stored mqtts:// address shows as mqtt://, so saving turns TLS off.
+  if (f.elements.mqtt_url && 'mqtt_url' in cfg) f.elements.mqtt_url.value = mqttPlainUrl(cfg.mqtt_url);
   f.elements.wifi_pass.value = '';
   f.elements.wifi_pass.disabled = false;
   f.elements.mqtt_pass.value = '';
   f.elements.portal_token.value = '';
+  // The gateway card exists on every page; an older page copy without it is skipped.
+  if (f.elements.gate_alarm_code) f.elements.gate_alarm_code.value = '';
   $('#wifi-open').checked = false;
   setTag('wifi-pass-tag', cfg.wifi_pass_set, 'ustawione', 'brak');
   setTag('mqtt-pass-tag', cfg.mqtt_pass_set, 'ustawione', 'brak');
   setTag('portal-token-tag', cfg.portal_token_set, 'ustawiony', 'brak');
+  setTag('ga-code-tag', cfg.gate_alarm_code_set, 'ustawiony', 'brak');
   fillSecretKey(cfg);
   $$('[aria-invalid]', f).forEach(el => setFieldError(el, ''));
   refreshForm();
@@ -273,7 +348,7 @@ async function loadConfig(quiet = false) {
     fillForm(configLoaded);
     msg.textContent = '';
     blockConfigForm(false);
-    loadMqttCa();
+    loadMqttChannels();
   } catch (e) {
     // Never read: the fields hold the defaults of the page, not the panel's values, so they stay locked.
     if (!configLoaded) blockConfigForm(true);
@@ -282,23 +357,6 @@ async function loadConfig(quiet = false) {
         h('button', { type: 'button', class: 'link', text: 'Spróbuj ponownie', onclick: () => loadConfig() }));
     }
   }
-}
-
-// Clock range of the cpu_clock value "auto" (cpu_clock::kAutoMinMhz..kAutoMaxMhz of espPlatform): a read under auto
-// gives only the clock of that moment, so the hint names the range.
-var CPU_AUTO_RANGE = '80–240 MHz';
-
-// Hint under the CPU clock select from power of GET /api/status: "Teraz: auto (80–240 MHz)" under auto,
-// "Teraz: N MHz" for a fixed clock, "" without a known clock (no status yet or the state could not be read).
-function cpuClockHint(power) {
-  const p = power || {};
-  if (p.cpu_mode === 'auto') return `Teraz: auto (${CPU_AUTO_RANGE}).`;
-  return p.cpu_mhz ? `Teraz: ${p.cpu_mhz} MHz.` : '';
-}
-
-// Writes the CPU clock hint from the power section of the last status (called by status.js on every status).
-function refreshCpuClockHint(power) {
-  setText('cpu-clock-hint', cpuClockHint(power));
 }
 
 // Locks (`on`) or unlocks every group of the settings form; a disabled fieldset keeps the own disabled
@@ -316,7 +374,7 @@ function changedFields() {
     const v = fieldValue(el);
     if (secretLike(el.name)) {
       if (v) out[el.name] = v;
-    } else if (v !== configLoaded[el.name]) {
+    } else if (v !== loadedValue(el.name)) {
       out[el.name] = v;
     }
   }
@@ -324,7 +382,7 @@ function changedFields() {
   return out;
 }
 
-// Hints of the time fields: the entered value as a human duration ("60 s · 1 min"), the meaning of 0
+// Hints of the time fields: the entered value as a human duration ("1 min"), the meaning of 0
 // where 0 is allowed, and the allowed range (the hint's first text) while the field is empty or wrong.
 function updateDurations() {
   for (const hint of $$('[data-dur]')) {
@@ -335,8 +393,8 @@ function updateDurations() {
     let text = hint.dataset.base;
     if (el.value !== '' && v === 0 && hint.dataset.zero) text = hint.dataset.zero;
     else if (el.value !== '' && Number.isInteger(v) && v > 0 && !fieldMessage(el)) {
-      const secs = v.toLocaleString('pl-PL') + ' s';
-      text = v < 60 ? secs : `${secs} · ${fmtDuration(v)}`;
+      // One unit only (op. 2026-11-26): "45 s", "1 min", "1 min 30 s", "2 h 5 min"; never "60 s · 1 min".
+      text = fmtDuration(v);
     }
     hint.textContent = text;
   }
@@ -394,7 +452,7 @@ function refreshSaveBar(changed) {
     const set = el && el.closest('fieldset');
     if (set) perGroup[set.id] = (perGroup[set.id] || 0) + 1;
   }
-  $$('.toc a').forEach(a => a.toggleAttribute('data-changed', !!perGroup[a.getAttribute('href').slice(1)]));
+  settingsTabButtons().forEach(b => b.toggleAttribute('data-changed', !!perGroup['g-' + b.getAttribute('data-tab')]));
   $$('fieldset.group').forEach(set => {
     const badge = $('.gbadge', set);
     const c = perGroup[set.id] || 0;
@@ -429,29 +487,29 @@ function refreshForm() {
   refreshTfbusModules();
   refreshScreenGroup();
   refreshMqttGroup();
-  markCurrentGroup();
+  syncCluSn();
+  refreshSettingsTabs();
 }
 
 // ---------------------------------------------------------------- MQTT group
 
-var mqttCaPresent = null; // /plugins/mqtt-ca.pem on the panel (GET /api/plugins/config?id=mqtt); null = unknown
 var mqttChannels = [];    // channels of GET /api/plugins/config?id=mqtt (the feedback warning of the temperatures)
 var mqttModules = null;   // GET /api/clu/devices (the mirror example); null = unknown
 
-// Shows the certificate choice only for an mqtts:// address and the CA upload only in mode "ca"; the
-// hint of "Nie sprawdzaj" warns that the dashboard will show it.
+// TLS on the page (op. 2026-11-26): the page offers no TLS.  Returns the address `url` with a leading "mqtts://"
+// replaced by "mqtt://" (host and port kept), any other text unchanged.  Pure.
+function mqttPlainUrl(url) {
+  return typeof url === 'string' && /^mqtts:\/\//.test(url) ? 'mqtt://' + url.slice(8) : url;
+}
+
+// Shows the notice of a stored TLS address (the loaded mqtt_url starts with mqtts://; fillForm() shows it as
+// mqtt://, so saving the form turns TLS off) and refreshes the publish example.
 function refreshMqttGroup() {
   const f = form();
   if (!f.elements.mqtt_url) return;
-  const tls = /^mqtts:\/\//.test(f.elements.mqtt_url.value.trim());
-  const mode = f.elements.mqtt_tls_verify.value;
-  $('#f-mqtt-tls').disabled = !tls;
-  $('#f-mqtt-ca-wrap').hidden = !tls || mode !== 'ca';
-  setText('f-mqtt-tls-hint', !tls ? 'Dotyczy tylko adresu mqtts://.'
-    : mode === 'none' ? 'Połączenie szyfrowane, ale broker nie jest sprawdzany – pulpit pokaże ostrzeżenie.'
-      : mode === 'ca' ? 'Broker musi mieć certyfikat wystawiony przez wysłany niżej urząd.'
-        : 'Broker musi mieć certyfikat publicznego urzędu certyfikacji.');
-  setTag('mqtt-ca-tag', !!mqttCaPresent, 'wysłany', mqttCaPresent === null ? 'nieznany' : 'brak');
+  const stored = configLoaded && configLoaded.mqtt_url;
+  const note = $('#mqtt-tls-off');
+  if (note) note.hidden = !(typeof stored === 'string' && stored !== mqttPlainUrl(stored));
   refreshMqttPublish();
 }
 
@@ -525,51 +583,20 @@ function refreshMqttPublish() {
   warn.textContent = loop ? `Ten temat publikuje sam openClu – kanał „${name}” odbierze własne odczyty.` : '';
 }
 
-// Reads whether the CA file is on the panel, the MQTT channels and the module list (quietly: an older firmware has
-// no MQTT plugin).  Only on an image with the MQTT plugin (board feature "mqtt", which needs the CLU emulation and its
-// routes); before the first status nothing is asked (applyBoard calls it again).
-async function loadMqttCa() {
-  if (!boardInfo || !boardFeatures(boardInfo).includes('mqtt')) {
-    mqttCaPresent = null;
-    return;
-  }
+// Reads the MQTT channels and the module list (quietly: an older firmware has no MQTT plugin).  Only on an image with
+// the MQTT channel plugin (derived board feature "mqtt_channels": MQTT with the CLU emulation and its routes, not the
+// gatealarm image without channels, not the tfbus image whose broker serves only the notifications); before the first
+// status nothing is asked (applyBoard calls it again).
+async function loadMqttChannels() {
+  const features = boardInfo ? boardFeatures(boardInfo) : [];
+  if (!features.includes('mqtt_channels')) return;
   try {
     const cfg = await api('/api/plugins/config?id=mqtt');
-    mqttCaPresent = !!cfg.ca_present;
     mqttChannels = Array.isArray(cfg.channels) ? cfg.channels : [];
   } catch (_) {
-    mqttCaPresent = null;
+    mqttChannels = [];
   }
   mqttModules = await api('/api/clu/devices').catch(() => null);
-  refreshMqttGroup();
-}
-
-// Sends the chosen PEM file (`remove`: an empty body removes the certificate) and reloads the state.
-async function sendMqttCa(remove) {
-  const input = $('#f-mqtt-ca');
-  let text = '';
-  if (!remove) {
-    const file = input.files && input.files[0];
-    if (!file) { toast('Wybierz plik certyfikatu.', 'err'); return; }
-    if (file.size > 4096) { toast('Plik za duży – do 4 KB.', 'err'); return; }
-    text = await file.text();
-    if (text.indexOf('-----BEGIN CERTIFICATE-----') !== 0) {
-      toast('To nie jest certyfikat PEM (-----BEGIN CERTIFICATE-----).', 'err', 7000);
-      return;
-    }
-  } else if (!(await ask({ title: 'Usunąć certyfikat CA?',
-    body: ['Połączenie mqtts:// w trybie „własny urząd” ' +
-    'przestanie działać.'], ok: 'Usuń', danger: true }))) {
-    return;
-  }
-  try {
-    const r = await api('/api/plugins/mqtt/ca', { method: 'PUT', plain: text });
-    mqttCaPresent = !!r.ca_present;
-    input.value = '';
-    toast(remove ? 'Certyfikat usunięty.' : 'Certyfikat wysłany.');
-  } catch (e) {
-    toast('Nie zapisano certyfikatu: ' + e.message, 'err', 7000);
-  }
   refreshMqttGroup();
 }
 
@@ -601,7 +628,10 @@ function validateForm() {
     setFieldError(el, text);
     if (text && !first) first = el;
   }
-  if (first) first.focus();
+  if (first) {
+    revealSettingsField(first);
+    first.focus();
+  }
   return !first;
 }
 
@@ -654,59 +684,6 @@ async function saveConfig() {
   }
 }
 
-// ---------------------------------------------------------------- group outline
-
-// Group picked in the outline: it stays marked while it is on screen, even when the page end stops the scroll
-// before its top reaches the scroll padding (F18: „MQTT” clicked used to mark „Dostęp”).  Cleared by user
-// scrolling.
-var tocPicked = null;
-
-// Marks the group at the top of the view in the outline (list or chip row) and keeps its chip in view
-// in the scrolling row.  The current group is the picked one while visible, else the last one whose top passed
-// the scroll padding; at the end of the page it is the last group.
-function markCurrentGroup() {
-  if (activeTab !== 'settings') return;
-  const sets = $$('#cfg-form fieldset');
-  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-  let current = sets[0];
-  for (const s of sets) {
-    if (!s.hidden && s.getBoundingClientRect().top <= pad + 1) current = s;
-  }
-  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-  if (atEnd) current = sets[sets.length - 1];
-  if (tocPicked && !tocPicked.hidden) {
-    const r = tocPicked.getBoundingClientRect();
-    if (r.top < window.innerHeight && r.bottom > pad) current = tocPicked;
-  }
-  const toc = $('#toc');
-  for (const a of $$('a', toc)) {
-    const on = a.getAttribute('href') === '#' + current.id;
-    if (on && a.getAttribute('aria-current') !== 'true' && toc.scrollWidth > toc.clientWidth) {
-      toc.scrollLeft = a.offsetLeft - (toc.clientWidth - a.offsetWidth) / 2;
-    }
-    a.setAttribute('aria-current', String(on));
-  }
-}
-
-// Follows the scroll position (at most once per frame) for the outline (page start).
-function initToc() {
-  let queued = false;
-  $('#toc').addEventListener('click', e => {
-    const a = e.target.closest('a[href^="#"]');
-    tocPicked = a ? document.getElementById(a.getAttribute('href').slice(1)) : null;
-  });
-  // Any scroll the user starts himself ends the pick (wheel, touch, keys).
-  const unpick = () => { tocPicked = null; };
-  for (const ev of ['wheel', 'touchstart', 'keydown']) window.addEventListener(ev, unpick, { passive: true });
-  window.addEventListener('scroll', () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; markCurrentGroup(); });
-  }, { passive: true });
-  window.addEventListener('resize', markCurrentGroup);
-  markCurrentGroup();
-}
-
 // ---------------------------------------------------------------- Wi-Fi networks
 
 var scanBusy = false;
@@ -723,8 +700,8 @@ function networkItem(n) {
   const bars = h('span', { class: 'bars b' + n.bars, 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'));
   const net = (lastStatus && lastStatus.net) || {};
   const current = net.mode !== 'ap' && !!net.ssid && net.ssid === n.ssid;
-  const meta = `${current ? 'połączona · ' : ''}${n.rssi}\u00a0dBm · ${n.secure ? 'zabezpieczona' : 'otwarta'}`;
-  const b = h('button', { type: 'button', 'aria-pressed': 'false', title: `${n.ssid} – ${n.rssi} dBm` },
+  const meta = `${current ? 'połączona · ' : ''}${fmtDbm(n.rssi)} · ${n.secure ? 'zabezpieczona' : 'otwarta'}`;
+  const b = h('button', { type: 'button', 'aria-pressed': 'false', title: `${n.ssid} – ${fmtDbm(n.rssi)}` },
     bars, h('span', { class: 'ssid', text: n.ssid, translate: 'no' }),
     h('span', { class: 'meta' + (current ? ' current' : ''), text: meta }));
   b.dataset.ssid = n.ssid;

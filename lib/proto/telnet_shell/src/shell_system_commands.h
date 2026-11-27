@@ -5,10 +5,10 @@
 // dump:460804), `mount` (Shell_mount dump:460714), `testcr` (Shell_crypttest dump:460899), `set_key`
 // (Shell_setSecretKey dump:461102), `setsn` (Shell_setSN dump:461236), `test` (Shell_test dump:461456), `gen_cert`
 // (Shell_gen_certs dump:461824), `msg_debug` (Shell_msg_debug dump:461522), `stat_debug` (production CLU only,
-// operator capture F-100) and `killme` (Shell_killme dump:461741).  What the panel cannot do (bootloader mode, a new
+// operator capture F-100) and `killme` (Shell_killme dump:461741).  What openClu cannot do (bootloader mode, a new
 // RAM disk, certificate generation, Z-Wave) answers with the text the CLU prints when that operation fails; `sendto`
 // sends its UDP test datagrams, `msg_debug` prints the frames, `mount` finds m: as the
-// CLU RAM disk, `tftpd` starts and stops the panel TFTP server, `reset` and `killme` restart the panel, `setsn` and
+// CLU RAM disk, `tftpd` starts and stops openClu's TFTP server, `reset` and `killme` restart openClu, `setsn` and
 // `set_key` write the settings of the web page.  Single-threaded: the task that owns the session.
 
 #include "shell_commands.h"

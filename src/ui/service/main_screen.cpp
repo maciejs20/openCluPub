@@ -1,4 +1,4 @@
-// Main screen of the panel: the status bar and the tabs Start, Grenton, Diagnostyka and System.
+// Main screen of openClu: the status bar and the tabs Start, Grenton, Diagnostyka and System.
 // Builds the widgets once and refreshes their texts from the module snapshots every
 // cfg::kUiStatusRefreshMs.  ui task only (LVGL); actions go to the modules through their APIs.
 
@@ -308,7 +308,7 @@ void on_confirmed_ip_mode(lv_event_t *e)
   const settings::IpModeDecision decision = settings::evaluate_ip_mode_choice(s_pending_ip_mode_idx, *current);
   JsonDocument patch(psram::json());
   patch["ip_mode"] = decision.mode;
-  // Choosing „Grenton” drops a stale OM address, so the panel takes DHCP (rescue after a wrong OM address).
+  // Choosing „Grenton” drops a stale OM address, so openClu takes DHCP (rescue after a wrong OM address).
   if (decision.clear_om)
   {
     patch["om_ip_addr"] = "";
@@ -388,7 +388,7 @@ void on_ip_mode_changed(lv_event_t *)
 
 // ---------------- budowa ----------------
 
-// Builds the status bar: host name, clock, signal bars and the panel address.
+// Builds the status bar: host name, clock, signal bars and openClu's address.
 void build_top_bar(lv_obj_t *scr)
 {
   lv_obj_t *bar = lv_obj_create(scr);
@@ -705,7 +705,7 @@ void refresh_power()
   char buf[160];
   if (p.backlight_external)
   {
-    // Decision 2026-10-10: a bound module output owns the screen; the panel does not turn it off.
+    // Decision 2026-10-10: a bound module output owns the screen; openClu does not turn it off.
     snprintf(buf, sizeof(buf), "Ekran sterowany wyjściem z projektu CLU\nWygaszanie ekranu openClu wyłączone");
   }
   else if (off_s == 0)
@@ -952,7 +952,7 @@ static void service_refresh()
   {
     if (s != nullptr)
     {
-      grenton_status_refresh(*s, n);
+      grenton_status_refresh(*s);
     }
   }
   if constexpr (board::kFeatures.tfbus_slave)

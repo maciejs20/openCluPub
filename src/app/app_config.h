@@ -115,6 +115,46 @@ constexpr uint32_t kAoutRampPassMs = 10;
 constexpr uint32_t kCluPlugShutdownWaitMs = 2000;
 // Poll period of that wait.
 constexpr uint32_t kCluPlugShutdownPollMs = 10;
+// Fault model (operator 2026-11-25, D1): one evaluation pass per second in the app loop; faults are reported to people
+// (dashboard, notifications), so a second is far below any reaction time and keeps the pass cost negligible.
+constexpr uint32_t kFaultsPeriodMs = 1000;
+// Wait for the fault snapshot mutex: the holder only copies the entry table (at most 64 entries of 32 B); 5 ms like
+// the other view locks, a busy lock gives the reader the previous answer or "unknown".
+constexpr uint32_t kFaultsLockWaitMs = 5;
+// Fault notifier (platform/docs/contract.md §31, §8; feature notify): the policy tick, the 15 s of the source, short
+// against the shortest gather window (60 s) and the minute of the allowed hours.
+constexpr uint32_t kNotifyTickMs = 15000;
+// Longest wait of POST test for the owner task: 1 s of the source, several owner passes, well below the request
+// watchdog guard.
+constexpr uint32_t kNotifyTestWaitMs = 1000;
+// Wait for the notifier's settings and publish locks: the same as the settings store lock (kConfigStoreLockWaitMs, a
+// holder only copies or swaps a block).
+constexpr uint32_t kNotifyLockWaitMs = 1000;
+// No notification before this uptime: the longest start of a subsystem whose fault would be a false alarm is the
+// network link and the display, bounded by the start watchdog window kWdtSetupTimeoutMs (60 s, Wi-Fi and LCD init).
+constexpr uint32_t kNotifySettleMs = 60000;
+// Broker acknowledgements (PUBACK) the MQTT client remembers for the notifier port: the notifier has one message in
+// flight at a time (the delivery queue) and asks for its id at least every owner pass (20 ms); 8 ids leave room for the
+// retained status and other messages acknowledged in between.  The alarm gateway can publish its whole outbox
+// (board::kGateAlarm.command_queue QoS 1 commands) in one pass before the notifier looks, so its acks come on top
+// (R-7; 0 outside the gatealarm class).
+constexpr std::size_t kMqttAckSlots = 8 + board::kGateAlarm.command_queue;
+// Largest notifier answer the MQTT client keeps for the owner task (one message): the generic answer is a ref of 64
+// characters, a detail of 200 (notify_transport cuts fields to 200), an error code and the JSON keys and quotes; 400 B
+// holds that with margin. A longer or fragmented answer is dropped and counted.
+constexpr std::size_t kNotifyAnswerMax = 400;
+// D16 (operator 2026-11-25): neither RTC nor SNTP time counts as a fault only 300 s after boot, which covers the first
+// SNTP sync after a cold start including DHCP retries (D6 transient faults).
+constexpr uint32_t kTimeInvalidGraceS = 300;
+// Share of a board limit from which it counts as nearly full [per mille]: the page's LIMIT_WARN_RATIO 0.85 moved into
+// firmware (D14).
+constexpr uint16_t kBoardLimitWarnPermille = 850;
+// rs485.noReply (D14, supervisor 2026-11-25): the timeouts of a bus rose within the last 5 s; the 1.21.0 page compared
+// two status polls STATUS_PERIOD_MS 5000 apart, so the item stays as long as it did on the page.
+constexpr uint32_t kRs485NoReplyWindowMs = 5000;
+// rs485.txErrors (D14, supervisor 2026-11-25): a transmission error younger than 600 s is a fault, an older one only
+// information on the page (the 1.21.0 page constant RS485_RECENT_S, the same age as cfg::kMqttRecentS).
+constexpr uint32_t kRs485RecentS = 600;
 // Wait for the mutex that guards the channel state copy shown in the web UI (publish from the
 // cluplug task, read from the HTTP handler).  The holder only copies a few integers.
 constexpr uint32_t kCluPlugViewLockWaitMs = 5;
@@ -137,6 +177,19 @@ constexpr size_t kBoardConfigTextMax = 256;
 constexpr TaskSpec kTaskCluIo{"cluio", kStacks.cluio, 1, 0, kPsramStacks};
 // Period of the cluio loop.  20 ms: an MQTT message reaches the module port within about one period.
 constexpr uint32_t kCluIoPeriodMs = 20;
+// mqttio task: the broker session of an image without the CLU emulation (the tfbus image), used only by the fault
+// notifier (operator 2026-11-25, Q3; plugins/mqtt/notify_link.cpp), period kCluIoPeriodMs.  The same body as the
+// cluio MQTT step without channels (settings copy, session, notifier pass), so the cluio size of the board's stack
+// table (6 KB); core 0, priority 1 like cluio.  Stack in PSRAM where the board places stacks there: the task never
+// calls connect() (esp-mqtt connects in mqtt_task, internal RAM, Z-878); the notifier's LittleFS writes are allowed on
+// a PSRAM stack (docs/architektura.md "Bez mapowania pamięci flash").  Built only without the CLU emulation; shared
+// code reads kTaskMqttIoBuilt.
+constexpr TaskSpec kTaskMqttIo{"mqttio", kStacks.cluio, 1, 0, kPsramStacks};
+constexpr bool kTaskMqttIoBuilt = board::kFeatures.mqtt && !board::kFeatures.clu;
+static_assert(!kTaskMqttIoBuilt || board::kFeatures.notify, "the mqttio session serves only the notifier");
+// Wait of the mqttio task and the status readers for the link's status lock: a reader copies one MqttStatus, well under
+// a millisecond; a missed lock skips one publication (the next loop publishes again) or returns the idle status.
+constexpr uint32_t kMqttLinkLockWaitMs = 20;
 // Task of the esp-mqtt client (created by esp_mqtt_client_start(), not by the firmware): stack and
 // priority are passed in the client configuration.  The core is not configurable in this SDK
 // (CONFIG_MQTT_TASK_CORE_SELECTION_ENABLED is off), so `core` is -1 (no affinity).  Size from the board's stack table
@@ -178,13 +231,79 @@ constexpr size_t kCluPlugWriteMaxBytes =
 // Received events waiting for the cluio task (each about 360 B, queue in PSRAM).  A full queue drops the event and
 // counts it.  At most 16.
 constexpr size_t kMqttEventQueueMax = 16;
+// The alarm gateway of the gatealarm image (no channels) queues only Connected, Disconnected and Error (its data goes
+// to the slot store, docs/gate-alarm/alarm.md 6.2): 4 events cover a reconnect burst (error, disconnect, connect).
+constexpr size_t kMqttGateEventQueueLen = 4;
 constexpr size_t kMqttEventQueueLen =
-    2 * board::kLimits.mqtt_channels < kMqttEventQueueMax ? 2 * board::kLimits.mqtt_channels : kMqttEventQueueMax;
+    board::kFeatures.gate_alarm ? kMqttGateEventQueueLen
+    : 2 * board::kLimits.mqtt_channels < kMqttEventQueueMax ? 2 * board::kLimits.mqtt_channels
+                                                            : kMqttEventQueueMax;
+// MQTT alarm gateway (docs/gate-alarm/alarm.md 6.2): one latest-state slot per topic.  Longest payload: about twice
+// the largest beWave device message seen (545 B); longest topic: prefix (64) + "/alarms/" (8) + name limit of the
+// board + "/tx" (3) + 1 = 172 B with 96-byte names; slots: every device, profile and scene topic, the stale duplicate
+// topics and the system topic (233 with the board plan of 128 + 32 + 56 + 16 + 1).
+constexpr size_t kGateAlarmPayloadMax = 1024;
+constexpr size_t kGateAlarmTopicMax = 64 + 8 + board::kGateAlarm.name_bytes + 3 + 1;
+constexpr size_t kGateAlarmSlots = static_cast<size_t>(board::kGateAlarm.devices) + board::kGateAlarm.zones +
+                                   board::kGateAlarm.scenes + board::kGateAlarm.stale_topics + 1;
+// Longest command payload the Grenton task posts to the hub: the payloads verified live on the hub 2026-11-22
+// (docs/gate-alarm/alarm.md 4.1: {"on_off":1}, {"on_off":0}, {"action":"START"}, {"action":"ARM"},
+// {"action":"DISARM"}), the longest 19 B; 24 leaves room without padding the outbox (board::kGateAlarm.command_queue
+// entries).  A longer one is refused.
+constexpr size_t kGateAlarmCommandMax = 24;
+// Wait for the slot store lock: the client task copies one message (about 1 KB) and the Grenton task takes one; a
+// missed lock drops the message and counts it (the next retained snapshot restores it).
+constexpr uint32_t kGateAlarmLockWaitMs = 5;
+// GATE ALARM runtime of the grenton task (docs/gate-alarm/alarm.md 3.3, 3.4, 4.1, 5.1, D13):
+// State 1 falls to 0 without a live system message for 3 x the 31 s interval seen on the hub [BW].
+constexpr uint32_t kGateAlarmLiveTimeoutMs = 93000;
+// A snapshot is complete after this quiet time: the retained burst takes about 3 ms [BW]; 2 s leaves room for broker
+// latency (hypothesis of spec 3.4, to be verified on the hub, Z-594).
+constexpr uint32_t kGateAlarmSnapshotQuietMs = 2000;
+// A command is counted unconfirmed when its value did not follow within this time: the hub confirms within
+// milliseconds [BW].
+constexpr uint32_t kGateAlarmUnconfirmedMs = 5000;
+// Commands per target per second (spec D13).
+constexpr uint8_t kGateAlarmPerTargetPerS = 2;
+// Slots taken from the gateway store per grenton loop pass: each message is parsed (about 1 KB of JSON), so a
+// snapshot burst of up to kGateAlarmSlots messages is spread over passes and the watchdog is fed between them
+// (233 slots in about 15 passes of cfg::kGrentonLoopMaxMs).
+constexpr size_t kGateAlarmSlotsPerPass = 16;
+// Wait of the web page for the grenton task to answer a GATE ALARM request (forget, hub confirmation, map restore):
+// the task takes it in its next loop pass (at most kGrentonLoopMaxMs plus one Lua slice and one map file write).
+constexpr uint32_t kGateAlarmRequestWaitMs = 2000;
+// Poll period of that wait.
+constexpr uint32_t kGateAlarmRequestPollMs = 10;
+// Lock wait for the GATE ALARM view, status, map copy and request slot (the grenton task holds the lock while it
+// serialises the view, a few ms).
+constexpr uint32_t kGateAlarmViewLockWaitMs = 50;
+// Largest map file /gate-alarm/map.json (and the "gate_alarm_map" of a backup): a device entry is about 70 B plus its
+// name and type, a zone or scene entry about 50 B plus its name; with the board plan (128 devices, 88 zones and scenes,
+// names up to name_bytes shown, full names usually shorter) the observed hub (77 devices) needs about 10 KB.  A
+// larger table is not saved (logged once, shown on the dashboard).
+constexpr size_t kGateAlarmMapFileMax = 48u << 10;
+// Wait before a failed map save is tried again (R-2): a busy LittleFS or a short lack of file descriptors passes within
+// seconds; 10 s keeps a lasting failure to six flash write attempts per minute.
+constexpr uint32_t kGateAlarmMapRetryMs = 10000;
+// Jablotron objects listed as "not supported" on the page (GET /api/gate-alarm "unsupported"): the stubs exist only
+// for old projects (docs/gate-alarm/alarm.md 2.6), a handful at most; 16 names keep the list on the stack (64 B).
+constexpr size_t kGateAlarmUnsupportedMax = 16;
+// Largest web view of the table (bewave_map::view_json, GET /api/gate-alarm): per device up to about 420 B plus five
+// copies of a display name (an input and an output entry with name and type, one problem entry); per zone or scene
+// about 430 B plus a name, the arming text, three problem entries and its stale topics (each up to name_bytes); the
+// unsupported list (kGateAlarmUnsupportedMax om.lua names of up to 64 B); 768 B of header, counters and controls.
+// The worst case is far above a real hub (77 devices, a few profiles), but the buffer lives in PSRAM.
+constexpr size_t kGateAlarmViewMax =
+    static_cast<size_t>(board::kGateAlarm.devices) * (420u + 5u * board::kGateAlarm.name_bytes) +
+    (static_cast<size_t>(board::kGateAlarm.zones) + board::kGateAlarm.scenes) *
+        (430u + (5u + board::kGateAlarm.stale_topics) * board::kGateAlarm.name_bytes) +
+    kGateAlarmUnsupportedMax * 70u + 768u;
 // Events handled in one cluio loop, so a flood cannot starve the watchdog feed.
 constexpr size_t kMqttEventsPerLoop = 8;
 // Receive and send buffer of the client (internal RAM, the client allocates them while MQTT is on).  Board limits
-// (board::kLimits.buffers, Z-742): 1 024 B each on the S3 boards, 512 B on the KC868-A8; each holds the longest frame
-// of the topic and payload above (checked in plugins/mqtt/mqtt_client.cpp).
+// (board::kLimits.buffers, Z-742): 1 024 B each on the S3 boards, 512 B on the KC868-A8, receive 1 536 B in the
+// gatealarm class; each holds the longest frame of the topic and payload above (checked in
+// plugins/mqtt/mqtt_client.cpp, and of the alarm gateway in plugins/mqtt/mqtt_gate.cpp).
 constexpr int kMqttInBufferBytes = board::kLimits.buffers.mqtt_in_buffer_bytes;
 constexpr int kMqttOutBufferBytes = board::kLimits.buffers.mqtt_out_buffer_bytes;
 // Internal free RAM below which a switched-on MQTT plugin does not start its session (board limit, Z-742): the
@@ -218,7 +337,7 @@ constexpr uint32_t kMqttSendLoopMs = 40;
 // A rejected payload or a refused publish keeps the plugin at "warn" and on the dashboard this long after the last
 // one (live test M03: a counter since the start never cleared).
 constexpr uint32_t kMqttRecentS = 600;
-// Repeated connections that mean the broker keeps dropping the panel (live test M04: a second client with the same
+// Repeated connections that mean the broker keeps dropping openClu (live test M04: a second client with the same
 // client id): at least this many connections within the window.
 constexpr uint8_t kMqttFlapConnects = 4;
 constexpr uint32_t kMqttFlapWindowMs = 300000;
@@ -371,7 +490,7 @@ constexpr int32_t kTaskAliveMs = 5000;
 constexpr uint32_t kRestartLogDrainMs = 100;
 // Restart and deep sleep (Z-581): how long the shutdown path waits for the ui task to stop the RGB panel.  The ui
 // task checks the request at the top of every pass and passes come every cfg::kUiPeriodMaxMs at most (screen off:
-// cfg::kUiScreenOffPollMs), so one pass fits; on a timeout the restart goes on with the panel running.
+// cfg::kUiScreenOffPollMs), so one pass fits; on a timeout the restart goes on with openClu running.
 constexpr uint32_t kRestartDisplayStopMs = 100;
 // Pixel clock change vs panel stop: wait for the other side's driver call (a few microseconds of register writes).
 constexpr uint32_t kDisplayPanelLockWaitMs = 20;
@@ -390,7 +509,18 @@ constexpr uint8_t kTouchFailReleaseReads = 5;
 constexpr uint8_t kTouchBackoffAfter = 3;
 constexpr uint32_t kTouchBackoffMs = 1000;
 static_assert(kTouchBackoffAfter <= kTouchFailReleaseReads, "the back-off starts before or with the forced release");
+// Pause after the log flush before deep sleep: the flush only queues the last lines, this gives the console UART time
+// to send them (no recorded measurement, Z-598).
 constexpr uint32_t kSleepLogDrainMs = 50;
+// Mutex waits of the settings store, the CH422G expander and the power manager.  Each bounds how long a caller waits
+// for the current holder before it gives up and reports the failure; the values date from the first import
+// (CH422G: 0.2.30) and have no recorded measurement of the longest holder (Z-598).
+constexpr uint32_t kConfigStoreLockWaitMs = 1000;
+// The notifier's lock wait and settle time follow the values they are taken from (see kNotifyLockWaitMs).
+static_assert(kNotifyLockWaitMs == kConfigStoreLockWaitMs, "notifier lock wait differs from the settings lock");
+static_assert(kNotifySettleMs == kWdtSetupTimeoutMs, "notifier settle time differs from the start window");
+constexpr uint32_t kCh422gLockWaitMs = 200;
+constexpr uint32_t kPowerLockWaitMs = 200;
 // An HTTP request has its own task watchdog user with the same limit kWdtTimeoutMs.  Every received piece of a body
 // feeds it, a receive timeout does not: a stalled body is refused before another wait would reach the limit (Z-236),
 // after one kHttpRecvTimeoutS with these values, so kHttpBodyRecvRetries never counts here.
@@ -407,7 +537,7 @@ constexpr uint8_t kCrashPartThreshold = 2;
 // Crashes of the web server -> no web server and the access point only.
 constexpr uint8_t kCrashWebOffThreshold = 4;
 // Crashes in a row of any kind -> Rescue: every optional part off, rescue web routes, factory AP, and the firmware's
-// own restarts refused (only OTA and the user's reboot restart the panel).
+// own restarts refused (only OTA and the user's reboot restart openClu).
 constexpr uint32_t kCrashRescueThreshold = 8;
 // Fault restarts in a row (internal memory shortage, Lua panic) -> Rescue.
 constexpr uint8_t kSwRestartRescueThreshold = 6;
@@ -542,7 +672,7 @@ constexpr size_t kLogApiMaxEntries = 100; // wpisów w jednej odpowiedzi /api/lo
 // TX ring of the driver in internal RAM: 1024 B like the UART0 console ring (SRAM reduction of 2026-10-14); a full ring
 // never makes a producer wait, the console task sends the line again after kLogUsbRoomWaitMs.
 constexpr size_t kLogUsbTxBuffer = 1024;
-// RX ring of the driver: the panel reads nothing from the port, but the IDF 5.5.4 driver refuses an RX ring of 64 B or
+// RX ring of the driver: openClu reads nothing from the port, but the IDF 5.5.4 driver refuses an RX ring of 64 B or
 // less ("RX buffer prepared is so small, should larger than 64"); 128 B is the smallest round size above that.
 constexpr size_t kLogUsbRxBuffer = 128;
 // Wait of the console task before it sends a line again that the full USB TX ring did not take: about one 64 B USB
@@ -788,7 +918,7 @@ constexpr uint32_t kWifiScanActiveMinMs = 100;
 constexpr uint8_t kWifiScanHomeDwellMs = 30;
 // Reconnect by scan (espPlatform 0.9.8), op. 2026-11-02: on.  After a lost link the net task scans every channel at
 // once and joins the strongest access point of the network, instead of Arduino's reconnect, which skips some drop
-// reasons (34 MISSING_ACKS) and left the panel offline until the next kWifiRetryPeriodMs retry (up to a minute).
+// reasons (34 MISSING_ACKS) and left openClu offline until the next kWifiRetryPeriodMs retry (up to a minute).
 // Backoff after a failed attempt 5 s, doubled up to kWifiRetryPeriodMs; an attempt without a connection after 20 s
 // has failed (a WPA2 join with DHCP takes a few seconds; the platform's fixture values).
 constexpr bool kWifiReconnectByScan = true;
@@ -815,7 +945,21 @@ constexpr size_t kApSsidSuffixLen = 4;
 constexpr size_t kApSsidMax = 32;
 static_assert(std::char_traits<char>::length(kApSsidPrefix) + kApSsidSuffixLen <= kApSsidMax,
               "setup network name longer than an SSID");
+// Configuration AP channel: the default and the tie channel of the espPlatform channel survey (its wifi_ap reads
+// cfg::kApChannel, contract value); 6 is one of the non-overlapping 2.4 GHz channels 1, 6, 11 the survey picks from.
 constexpr uint8_t kApChannel = 6;
+// Channel survey before the configuration AP starts (espPlatform 0.29.0, contract section 25; op. 2026-11-21, as
+// espCluBridge): the AP starts on the least used of channels 1, 6, 11; one active scan of about 1.6 s (13 channels x
+// kWifiScanMsPerChannel) before the AP comes up.
+constexpr bool kApChannelSurvey = true;
+// AP map entries (espPlatform 0.32.0, contract section 27; op. 2026-11-21, as espCluBridge): 32 BSSIDs cover a dense
+// block of flats, about 1.4 KB; the map lives in PSRAM, so a board without PSRAM keeps none (the scans of 0.31.0).
+constexpr uint8_t kApMapSize = board::kFeatures.psram ? 32 : 0;
+// One AP statistics line per minute while a client is on the configuration AP (op. 2026-11-21, as espCluBridge: finds
+// the cause of setup network stalls on hardware).
+constexpr uint32_t kApStatsPeriodMs = 60000;
+// The driver's buffer and power save statistics after each AP statistics line (op. 2026-11-21, as espCluBridge).
+constexpr bool kApStatsDump = true;
 constexpr uint32_t kNetShutdownWaitMs = 1500;
 // startupPortal self-registration (src/net/startup_portal/, rule "startup-portal.md" ESP32 devices): every HTTP call
 // has one deadline for connect, send and read - the registration at most 3 s, the discovery ping 1.5 s (the
@@ -893,7 +1037,7 @@ constexpr uint8_t kGrentonTcpConnMax = board::kLimits.buffers.tcp_conns;
 // TCP frame channel 2001: the largest frame read at once (the CLU reads up to 64 KiB, proto::tcp::kRecvMax); a larger
 // one is read and dropped (counted).  Board limit (board::kLimits.buffers.tcp_frame_bytes).
 constexpr std::size_t kGrentonTcpFrameMaxBytes = board::kLimits.buffers.tcp_frame_bytes;
-// Largest file the panel builds (CONFIG.JSON, CONFIG.TXT, DIAGNOSTIC_PACK.JSON, CLOUD-PUBLIC.CRT); the build buffer is
+// Largest file openClu builds (CONFIG.JSON, CONFIG.TXT, DIAGNOSTIC_PACK.JSON, CLOUD-PUBLIC.CRT); the build buffer is
 // taken per operation.  Board limit (board::kLimits.buffers.generated_file_bytes).
 constexpr std::size_t kGrentonGeneratedFileMaxBytes = board::kLimits.buffers.generated_file_bytes;
 // Telnet log port 23: bytes of the log queue in the workspace (the CLU's 10 000 B, telnetlog::kQueueBytes, on the PSRAM
@@ -903,6 +1047,9 @@ constexpr std::size_t kGrentonTelnetQueueBytes = board::kLimits.buffers.telnet_q
 constexpr uint32_t kGrentonTelnetListenRetryMs = 5000;
 // Telnet ports 23 and 24: keepalive probe interval and count after the 60 s idle (lwIP defaults, as the QoS link keeps
 // them; RTCS values unproven, Z-573): a dead client is dropped after about 60 + 9 x 75 s = 12.25 min.
+// Keepalive idle time of a telnet session (CLU fact, F-101: TELNETSRV_task sets keepalive 1 on its socket,
+// dump:382290-382470; read as 60 s idle like the QoS link, kQosKeepIdleS, hypothesis, operator 2026-10-14 N6, Z-573).
+constexpr int kGrentonTelnetKeepIdleS = 60;
 constexpr int kGrentonTelnetKeepIntvlS = 75;
 constexpr int kGrentonTelnetKeepCount = 9;
 // Telnet ports 23 and 24: received bytes read from the client in one loop step (the rest waits in lwIP).
@@ -938,22 +1085,20 @@ constexpr std::size_t kGrentonPendingUpdatesMax = 16;
 // least every kGrentonLoopMaxMs and the apply writes one small file; 3 s leaves the HTTP request well under the
 // request watchdog.  Not measured (Z-933).
 constexpr uint32_t kGrentonDevicesWaitMs = 3000;
+// Poll step of the HTTP handler waiting for that reply: short against kGrentonDevicesWaitMs (150 polls) so the reply
+// is sent soon after the grenton task posts it, long enough to leave the CPU to that task (no recorded measurement,
+// Z-598).
+constexpr uint32_t kGrentonDevicesPollMs = 20;
+static_assert(kGrentonDevicesPollMs < kGrentonDevicesWaitMs, "the wait polls at least once");
 // Time limit of a req_set_clu_ip bind (R18: frames held and the answer waiting for the net task, ARP probe 500-750 ms)
 // and of the confirmation of the OM address by net (D-06).  P-03: OM sends set_key about 1 s after the answer, to the
 // NEW address, so the address must be ready before; 4 s is more than the probe and the bind need.
 constexpr uint32_t kGrentonPendingIpTimeoutMs = 4000;
-// P-19b, 2026-10-08: CLU220000001->FirmwareVersion. Zera z przodu zostają.
-constexpr const char *kGrentonFwVer = "05.15.24-2635";
-// fwVer of the JSON files and of `diagnostic_pack`: "%u.%u.%u-%02u%02u%c" of createJsonBody without leading zeros
-// (operator 2026-10-13, done in 0.5.1); real CLU 5.15.24 `diagnostic_pack` 2026-10-18.
-constexpr const char *kGrentonJsonFwVer = "5.15.24-2635";
-// Port 24 `ver` / `version` text (SW_VERSION_FULL); real CLU 5.15.24 capture 2026-10-18 (AC-8.2).
-constexpr const char *kGrentonShellVersion = "5.15.24-2635-0-g84d87dde";
 // Load budget of user.lua, om.lua and the synchronous part of OnInit (D-10, D-31): 5000 ms, operator decision
 // 2026-10-12 (was 1409 ms = 2 x 704 ms of P-22, 2026-10-08).  The CLU has no limit (F-43).
 constexpr uint32_t kGrentonLuaLoadMaxMs = 5000;
 // D-10: a coroutine (req:, event, OnInit, resume after SYSTEM.Wait) running without yielding is aborted
-// after this time. A panel limit: the CLU has none (dump:250454).  Operator decision 2026-10-12 (D-31):
+// after this time. An openClu limit: the CLU has none (dump:250454).  Operator decision 2026-10-12 (D-31):
 // 10000 ms (was 5000 ms); the hook keeps the task watchdog fed every kGrentonLuaPaceMs.
 constexpr uint32_t kGrentonLuaSliceMs = 10000;
 // D-31: while Lua runs without yielding the hook feeds the grenton watchdog entry and blocks one tick at least
@@ -962,7 +1107,7 @@ constexpr uint32_t kGrentonLuaPaceMs = 100;
 static_assert(kGrentonLuaPaceMs < kWdtTimeoutMs / 2, "the Lua hook feeds the watchdog well within its limit");
 // One run of the Lua event queue stops after this many events or this much time, the rest runs in the next loop
 // pass (an om.lua whose handlers raise each other, e.g. an OnValueChange ping-pong, would otherwise hold the clu task
-// for ever).  openClu limits, not CLU behaviour: the same event count as the static engine
+// for ever).  openClu's limits, not CLU behaviour: the same event count as the static engine
 // (kGrentonStaticEventsPerPass); the time well below kWdtTimeoutMs, the loop feeds between passes.
 constexpr uint16_t kGrentonLuaEventsPerPass = 128;
 constexpr uint32_t kGrentonLuaEventPassMs = 2000;
@@ -1001,15 +1146,15 @@ constexpr uint16_t kGrentonStaticWaitTextBytes = kGrentonStaticTextStep;
 constexpr int kGrentonMaxCoroutines = board::kLimits.coroutines;
 // Finished req: answers that wait at once for their send (board limit req_answer_slots, Z-515).
 constexpr int kGrentonReqAnswerSlots = board::kLimits.req_answer_slots;
-// req: frames whose Lua answer waits (SYSTEM.Wait, execute to another CLU): the panel remembers the
+// req: frames whose Lua answer waits (SYSTEM.Wait, execute to another CLU): openClu remembers the
 // sender of each until the answer is ready.  openClu limit, not a CLU measurement (Workspace in PSRAM);
 // above it the answer is not sent and the log names the req:.
 constexpr std::size_t kGrentonDeferredReqMax = 32;
 // Operator, 2026-10-08: limit sterty Lua. CLU limitu nie ma (l_alloc = sys_realloc),
 // ale na panelu tę samą PSRAM dzieli LVGL. P-22: szczyt 1 901 216 B na fiksturach.
 constexpr std::size_t kGrentonLuaHeapMaxBytes = board::kLimits.lua_heap_bytes;
-// openClu bound of one clientReport text, NUL included (Z-13).  The CLU grows its report without a
-// limit; on the panel the report and each client's last copy live in the Lua heap
+// openClu's bound of one clientReport text, NUL included (Z-13).  The CLU grows its report without a
+// limit; on openClu the report and each client's last copy live in the Lua heap
 // (kGrentonLuaHeapMaxBytes), so one runaway report (e.g. a huge text feature) must not take it all.
 // 16 KB is many times the report of the 31 CLU features OM registers (under 1 KB).  Above it clientRegister raises a
 // Lua error and a changed report is not sent (counted on the dashboard).
@@ -1129,8 +1274,13 @@ constexpr uint16_t kHttpPort = 80;
 // routes instead of GET /api/auth: 4 new routes, about 17 B each, Z-915); the platform static_assert
 // keeps kHttpUriSpare slots free (Z-933: no hand-counted number here).
 // Each slot costs about 4 B of internal RAM in httpd and 13 B of the route tables (platform http_util.cpp); the slot of
-// /api/ws exists only with its feature, so a board without it keeps 56.
-constexpr uint16_t kHttpMaxUriHandlers = board::kFeatures.ws_push ? 57 : 56;
+// /api/ws exists only with its feature, so a board without it keeps 57 (1.21.0).  1.17.0: +2 slots for GET and POST
+// /api/wifi/setup of the Wi-Fi setup wizard (espPlatform contract section 26) on a board with Wi-Fi.  1.21.0: +1 slot
+// for GET /api/faults/catalog (fault catalogue), so kHttpUriSpare stays free.  1.23.0: +web::kNotifyRoutes (4) for
+// the fault notifier's GET status and catalogue and POST settings and test, only with its feature (none on LITE);
+// since 1.32.3 web::kRouteCount counts them and src/web/routes_product.h asserts the 4 (R-3).
+constexpr uint16_t kHttpMaxUriHandlers = (board::kFeatures.ws_push ? 58 : 57) + (board::kFeatures.wifi ? 2 : 0) +
+                                         (board::kFeatures.notify ? 4 : 0);
 // Slots kept free for new routes: http_server.cpp asserts kRouteCount + kHttpUriSpare <= kHttpMaxUriHandlers.
 constexpr uint16_t kHttpUriSpare = 6;
 // Open client sockets of the web server: board limit (board::kLimits.buffers.http_clients): 6 on the PSRAM boards
@@ -1166,7 +1316,7 @@ constexpr uint32_t kHttpPaceMaxPauseMs = 100;
 // its build.
 constexpr uint32_t kStatusCacheMs = 250;
 // Browser lifetime in seconds of a page file asked for with the current ?v= (asset_cache); 0 = every file revalidates
-// by its ETag.  0 keeps the caching the panel always had; no reload on a board was measured to justify a longer one.
+// by its ETag.  0 keeps the caching openClu always had; no reload on a board was measured to justify a longer one.
 constexpr uint32_t kAssetMaxAgeS = 0;
 // Streamed JSON replies (Z-743, board limits): the chunk buffer of one reply and the most bytes the /api/status reply
 // cache keeps (0 = no cache: every request streams a new reply).
@@ -1260,10 +1410,26 @@ constexpr size_t kHttpMaxJsonBody = 4096;
 // 0.2.56) and the board, ESP32 and 1-Wire files (kCluPlugFileMaxBytes each).  Read into PSRAM.
 // The size is the board limit (board::kLimits); it equals kHttpBackupBodyBytes (every file at its maximum), and a
 // board limit below it would refuse a backup above that limit.
-constexpr size_t kHttpBackupBodyBytes =
-    kHttpMaxJsonBody + kMqttFileMaxBytes + kModbusFileMaxBytes + 3 * kCluPlugFileMaxBytes;
+// The gatealarm image adds its map file (kGateAlarmMapFileMax, "gate_alarm_map", D12).
+constexpr size_t kHttpBackupBodyBytes = kHttpMaxJsonBody + kMqttFileMaxBytes + kModbusFileMaxBytes +
+                                        3 * kCluPlugFileMaxBytes +
+                                        (board::kFeatures.gate_alarm ? kGateAlarmMapFileMax : 0u);
+// The largest backup this image itself writes (M2): the settings, the board and ESP32 plugin files, the MQTT channel
+// file only with MQTT channels (not in the gatealarm image), the 1-Wire file with 1-Wire, the Modbus file with RS485
+// and Modbus, the map in the gatealarm image, and 512 B for the member names and separators of the backup document
+// ("plugins", "board", "esp32", ... about 100 B, rounded up).
+constexpr size_t kHttpBackupFramingBytes = 512;
+constexpr size_t kHttpOwnBackupBytes =
+    kHttpMaxJsonBody + 2 * kCluPlugFileMaxBytes +
+    (board::kFeatures.mqtt && board::kFeatures.clu && !board::kFeatures.gate_alarm ? kMqttFileMaxBytes : 0u) +
+    (board::kFeatures.onewire ? kCluPlugFileMaxBytes : 0u) +
+    (board::kFeatures.rs485 && board::kFeatures.modbus ? kModbusFileMaxBytes : 0u) +
+    (board::kFeatures.gate_alarm ? kGateAlarmMapFileMax : 0u) + kHttpBackupFramingBytes;
 constexpr size_t kHttpMaxConfigBody = board::kLimits.http_config_body_bytes;
-static_assert(kHttpMaxConfigBody <= kHttpBackupBodyBytes, "board http_config_body_bytes above the backup size");
+static_assert(kHttpMaxConfigBody <= kHttpBackupBodyBytes + kHttpBackupFramingBytes,
+              "board http_config_body_bytes above the backup size");
+static_assert(!board::kFeatures.gate_alarm || kHttpMaxConfigBody >= kHttpOwnBackupBytes,
+              "gatealarm: the config body must take the image's own largest backup (settings, plugin files, map)");
 // Receive timeouts in a row before a body is refused; with 5 s / 10 s the stall check (Z-236) ends it earlier.
 constexpr uint32_t kHttpBodyRecvRetries = 3;
 // Whole-body receive deadline (A2-05, Z-861): the bounded receive timeouts alone let a client that sends a byte every

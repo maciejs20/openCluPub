@@ -2,7 +2,7 @@
 
 // Number conversions of the original firmware, shared by the value_events files: the Cortex-M VCVT
 // instructions behind the C casts `(uint_32)double` and `(int16_t)double` saturate instead of being
-// undefined, so the panel reproduces that.  Pure functions, any thread.
+// undefined, so openClu reproduces that.  Pure functions, any thread.
 
 #include <cstdint>
 

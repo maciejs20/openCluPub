@@ -1,4 +1,4 @@
-// The Storage boxes (class 44) in the hidden file /user-storage.txt of the panel (the CLU keeps them in its GFS flash
+// The Storage boxes (class 44) in the hidden file /user-storage.txt of openClu (the CLU keeps them in its GFS flash
 // area), for both project engines (the shared store of clu_engine_core storage_store.h): the budget of the store
 // (operator NEW-4: cfg::kGrentonStorageMaxBytes), the load at start of the binary snapshot or, for one version, of the
 // old text format (NEW-13), and the save after every change (a retry after a failure waits

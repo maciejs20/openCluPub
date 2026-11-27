@@ -1,4 +1,4 @@
-// Native tests of the self-test decisions (lib/diag/selftest_plan): the optional checks per board and the Ethernet
+// Native tests of the self-test decisions (lib/diag/diag_selftest_plan): the optional checks per board and the Ethernet
 // verdict with its detail text.
 // Run: bash .claude/skills/openclu-coding/test.sh test_selftest_plan
 #include <unity.h>

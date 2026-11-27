@@ -1,12 +1,14 @@
 // Status routes of the web API (docs/api.md):
-// GET /api/status   - full panel state (web page, diagnostics)
+// GET /api/status   - full openClu state (web page, diagnostics)
+// GET /api/faults/catalog - the fault catalogue of this image (api_faults.cpp)
 // GET /health/live  - 200 {"status":"ok"} without login and without data: the process lives and serves HTTP (the
 //                     startupPortal health probe, rule "startup-portal.md" ESP32 devices)
 // GET /health/ready - 200 {"status":"ready"|"degraded"} / 503 {"status":"not-ready"};
 //                     "reason" = the first problem of the highest severity (for alerts), the internal memory
 //                     figures and the task stacks
-// The handlers only read ready snapshots - no buses and no writes.  The Grenton, plugin and board resource sections
-// and the matching /health/ready checks exist only in an image with the CLU emulation (board::kFeatures.clu, G3).
+// The health handlers live in api_health.cpp.  The handlers only read ready snapshots - no buses and no writes.
+// The Grenton, plugin and board resource sections and the matching /health/ready checks exist only in an image with
+// the CLU emulation (board::kFeatures.clu, G3).
 // /api/status is streamed in sections (Z-743) and, on a board with a reply cache, answers from it under load (Z-726,
 // cfg::kStatusCacheMs, cfg::kStatusCacheBytes).  The same builder writes the document of the WebSocket status push
 // (ws_push_status(), board feature ws_push, operator 2026-11-02).
@@ -17,7 +19,6 @@
 #include <nvs.h>
 
 #include <atomic>
-#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -32,11 +33,15 @@
 #include "web/api_time.h"
 #include "web/api_board.h"
 #include "web/api_mqtt.h"
+#include "plugins/mqtt/notify_link.h"
 #include "web/api_onewire.h"
 #include "web/api_rs485.h"
 #include "web/json_reply.h"
+#include "web/plugin_json.h"
 #include "web/api_modbus.h"
 #include "web/api_screen.h"
+#include "web/api_health.h"
+#include "web/api_faults.h"
 #include "web/ws_push.h"
 #include "core/build_info.h"
 #include "core/boot_marker/boot_marker.h"
@@ -48,13 +53,13 @@
 #include "core/log.h"
 #include "core/supervisor.h"
 #include "core/sockets.h"
-#include "diag/oled_service/oled_service.h"
 #include "grenton/grenton.h"
 #include "grenton/smartpanel/smartpanel_status.h"
 #include "board_status.h"
 #include "bsp/board.h"
 #include "core/board_status.h"
 #include "net/net.h"
+#include "notify/notify_glue.h"
 #include "power/power_manager.h"
 #include "psram_health.h"
 #include "web/api_memory_figures.h"
@@ -435,8 +440,7 @@ void fill_device_flags(JsonObject o, const grenton::Snapshot &g)
 // Called from the httpd task; the snapshot is protected by status_mu in grenton.cpp.
 [[gnu::noinline]] void fill_grenton(JsonObject root, JsonObject o)
 {
-  const grenton::Snapshot fresh = grenton::status();
-  const grenton::Snapshot &g = s_grenton_last.update(fresh.read_ok, fresh);
+  const grenton::Snapshot &g = held_grenton_status();
   // The active Object Manager identity ("clu" or "gate-modbus"); the first object refused by the board's object
   // slots on the last load, else null.
   o["identity"] = grenton::identity_name();
@@ -576,6 +580,8 @@ void fill_device_flags(JsonObject o, const grenton::Snapshot &g)
   o["ip_mismatch_reason"] = g.ip_mismatch_reason;
   o["lua"] = static_cast<const char *>(g.lua);
   o["lua_req"] = static_cast<const char *>(g.lua_req);
+  o["lua_stubs"] = g.lua_stubs;
+  o["lua_missing_modules"] = g.lua_missing_modules;
   // The project engine (LITE stage 10): state on either engine; counts and anomalies only of the static engine.
   fill_script(o["script"].to<JsonObject>());
 }
@@ -602,7 +608,10 @@ void fill_clu_usage(board_model::BoardRuntime &rt, const char **states)
   rt.usage.lua_heap_peak = g.lua_heap_peak;
   rt.usage.coroutines = use.coroutines;
   rt.usage.coroutines_peak = use.coroutines_peak;
-  rt.usage.mqtt_channels = plugins::mqtt_status().channels;
+  if constexpr (plugins::kMqttChannels)
+  {
+    rt.usage.mqtt_channels = plugins::mqtt_status().channels;
+  }
   if constexpr (board::kFeatures.rs485 && board::kFeatures.modbus)
   {
     rt.usage.modbus_channels = plugins::modbus_status().channels;
@@ -650,19 +659,7 @@ void fill_expander_issues(JsonObject o, JsonArray bindings)
 {
   const std::size_t issues = plugins::expander_binding_issue_count();
   o["binding_issue_count"] = o["binding_issue_count"].as<int>() + static_cast<int>(issues);
-  for (std::size_t i = 0; i < issues; ++i)
-  {
-    plugins::BindingIssueView v;
-    if (!plugins::expander_binding_issue_at(i, v))
-    {
-      break;
-    }
-    JsonObject b = bindings.add<JsonObject>();
-    b["sn"] = v.sn;
-    b["port"] = static_cast<const char *>(v.port != nullptr ? v.port : "");
-    b["target"] = static_cast<const char *>(v.target);
-    b["issue"] = plugins::binding_issue_name(v.issue);
-  }
+  write_issue_list(bindings, issues, plugins::expander_binding_issue_at);
   o["expanders_no_memory"] = plugins::expander_no_memory();
   JsonArray list = o["expanders"].to<JsonArray>();
   const psram::Array<plugins::ExpanderView> view = psram::make_array<plugins::ExpanderView>(1);
@@ -718,36 +715,7 @@ void fill_expander_issues(JsonObject o, JsonArray bindings)
   const std::size_t issues = plugins::binding_issue_count();
   o["binding_issue_count"] = static_cast<int>(issues);
   JsonArray bindings = o["binding_issues"].to<JsonArray>();
-  for (std::size_t i = 0; i < issues; ++i)
-  {
-    plugins::BindingIssueView v;
-    if (!plugins::binding_issue_at(i, v))
-    {
-      break;
-    }
-    JsonObject b = bindings.add<JsonObject>();
-    b["sn"] = v.sn;
-    b["port"] = static_cast<const char *>(v.port != nullptr ? v.port : "");
-    b["target"] = static_cast<const char *>(v.target);
-    b["issue"] = plugins::binding_issue_name(v.issue);
-    if (v.issue == plugins::BindingIssue::RangeMismatch)
-    {
-      b["port_range"] = v.port_v;
-      b["channel_range"] = static_cast<double>(v.channel_mv) / 1000.0;
-      // The inputs this channel would fit, for the advice on the page ("ain4", "ain5").
-      JsonArray fit = b["fit"].to<JsonArray>();
-      const uint8_t mask = plugins::ain_fit_mask(v.channel_mv);
-      for (uint8_t a = 0; a < plugins::kAinBindableCount; ++a)
-      {
-        if ((mask & (1u << a)) != 0)
-        {
-          char id[8];
-          std::snprintf(id, sizeof id, "ain%u", static_cast<unsigned>(a));
-          fit.add(static_cast<const char *>(id));
-        }
-      }
-    }
-  }
+  write_issue_list(bindings, issues, plugins::binding_issue_at, write_range_mismatch);
   if constexpr (board::kFeatures.i2c_expander)
   {
     fill_expander_issues(o, bindings);
@@ -832,7 +800,7 @@ void release_status_cache(void *)
   {
     reset.add(static_cast<const char *>(rep.names[i]));
   }
-  // NVS erased under existing files at this start (Z-870): settings and keys of this panel were lost.
+  // NVS erased under existing files at this start (Z-870): settings and keys of this openClu were lost.
   o["nvs_erased"] = boot_marker::state() == boot_mark::State::NvsErased;
   // Few free NVS entries left (Z-870): a rewrite of the settings record may fail.  Absent when NVS gives no figure.
   nvs_stats_t st;
@@ -884,17 +852,61 @@ void release_status_cache(void *)
   doc["clu"]["secret_key_set"] = grenton_key_set();
 }
 
-// The plugin sections of /api/status (CLU emulation only): "plugins", "mqtt", "onewire", "rs485" and, with RS485 and
-// Modbus, "modbus", each written at once.  httpd task.
+// The "gate_alarm" section (gatealarm image only, docs/api.md): State, LastError, the reason of State 0, the hub and
+// map flags, the Jablotron stub flag and the counters of the GATE ALARM runtime; {"running":false} until the grenton
+// task published a status or while the lock wait ran out.  httpd task.
+[[gnu::noinline]] void fill_gate_alarm(JsonObject o)
+{
+  if constexpr (grenton::kGateAlarm)
+  {
+    grenton::GateAlarmStatus st;
+    if (!grenton::gate_alarm_status(st) || !st.running)
+    {
+      o["running"] = false;
+      return;
+    }
+    o["running"] = true;
+    o["state"] = st.state;
+    o["last_error"] = st.last_error;
+    o["reason"] = grenton::gate_alarm_reason_text(st.reason);
+    o["snapshot_complete"] = st.snapshot_complete;
+    o["hub_confirmed"] = st.hub_confirmed;
+    o["hub_seen"] = st.hub_seen;
+    o["other_hub"] = st.other_hub;
+    o["map_damaged"] = st.map_damaged;
+    o["map_save_failed"] = st.map_save_failed;
+    o["jablotron_in_use"] = st.jablotron_in_use;
+    JsonObject c = o["counters"].to<JsonObject>();
+    c["messages"] = st.messages;
+    c["unknown_topics"] = st.unknown;
+    c["unknown"] = st.unknown_values;
+    c["oversize"] = st.oversize;
+    c["over_capacity"] = st.over_capacity;
+    c["sent"] = st.sent;
+    c["coalesced"] = st.coalesced;
+    c["refused"] = st.refused;
+    c["dropped"] = st.dropped;
+    c["unconfirmed"] = st.unconfirmed;
+  }
+}
+
+// The plugin sections of /api/status (CLU emulation only): "plugins", "mqtt" (with MQTT), "onewire" (with 1-Wire),
+// "rs485" and, with RS485 and Modbus, "modbus", each written at once.  httpd task.
 [[gnu::noinline]] void fill_plugin_sections(JsonReply &r)
 {
   JsonDocument &d = r.doc();
   fill_plugins(d["plugins"].to<JsonObject>());
   r.put();
-  fill_mqtt_status(d["mqtt"].to<JsonObject>());
-  r.put();
-  fill_onewire_status(d["onewire"].to<JsonObject>());
-  r.put();
+  if constexpr (plugins::kMqttChannels)
+  {
+    fill_mqtt_status(d["mqtt"].to<JsonObject>());
+    r.put();
+  }
+  if constexpr (board::kFeatures.onewire)
+  {
+    fill_onewire_status(d["onewire"].to<JsonObject>());
+    r.put();
+  }
   fill_rs485(d["rs485"].to<JsonArray>());
   r.put();
   if constexpr (board::kFeatures.rs485 && board::kFeatures.modbus)
@@ -913,6 +925,15 @@ void release_status_cache(void *)
   JsonDocument &d = r.doc();
   fill_device(d["device"].to<JsonObject>());
   r.put();
+  // The active fault instances of the last evaluation pass (diag/faults, 1.21.0) and the ones the limits left out.
+  fill_faults(r);
+  // Notifier warnings (platform contract section 31): the badge count of the notifications page, only with the
+  // notifier.
+  if constexpr (board::kFeatures.notify)
+  {
+    d["notifyWarnings"] = notify_glue::warning_count();
+    r.put();
+  }
   fill_net(d["net"].to<JsonObject>());
   r.put();
   // The portal keys exist only in a build with the startupPortal registration (G6, Z-932).
@@ -955,6 +976,12 @@ void release_status_cache(void *)
     tfbus::fill_summary(d["tfbus"].to<JsonObject>());
     r.put();
   }
+  // The GATE ALARM gateway only in the gatealarm image (G3: key absent elsewhere).
+  if constexpr (grenton::kGateAlarm)
+  {
+    fill_gate_alarm(d["gate_alarm"].to<JsonObject>());
+    r.put();
+  }
   // Empty while invalid, only "busy" when the result lock stayed busy (Z-165); the request keeps the sampling
   // running (Z-200).
   cpu_load::fill_cpu(d["cpu"].to<JsonObject>(), cpu_core_label);
@@ -970,6 +997,12 @@ void release_status_cache(void *)
   if constexpr (board::kFeatures.clu)
   {
     fill_plugin_sections(r);
+  }
+  // The notifier's broker session of the tfbus image (operator 2026-11-25): "mqtt" with the session fields only.
+  if constexpr (cfg::kTaskMqttIoBuilt)
+  {
+    plugins::notify_link::fill_status(d["mqtt"].to<JsonObject>());
+    r.put();
   }
   fill_auth_coredump(d);
   fill_config(d["config"].to<JsonObject>());
@@ -1028,358 +1061,13 @@ void ws_push_status(JsonReply &r)
   build_status(r);
 }
 
-namespace
-{
-
-// ---------------- /health ----------------
-
-enum class Severity : uint8_t
-{
-  Ok = 0,
-  Degraded,
-  Critical, // not-ready, HTTP 503
-};
-
-// Worst severity found by /health/ready and the reason of the first check with that severity.
-struct Evaluation
-{
-  Severity worst = Severity::Ok;
-  const char *reason = "";
-  // Storage of a formatted reason: it lives as long as the evaluation, so `reason` never points at a finished
-  // check's local buffer.
-  char reason_buf[64] = {};
-
-  // Keeps `why` (a string literal or other static text) when `s` is worse than anything reported so far.
-  void report(Severity s, const char *why)
-  {
-    if (s > worst)
-    {
-      worst = s;
-      reason = why;
-    }
-  }
-
-  // Formats the reason into reason_buf and keeps it when `s` is worse than anything reported so far.
-  [[gnu::format(printf, 3, 4)]] void report_fmt(Severity s, const char *fmt, ...)
-  {
-    if (s <= worst)
-    {
-      return;
-    }
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(reason_buf, sizeof reason_buf, fmt, args);
-    va_end(args);
-    worst = s;
-    reason = reason_buf;
-  }
-};
-
-// GET /health/live: always 200 {"status":"ok"} while the HTTP server answers; no login (the startupPortal probe
-// cannot log in) and nothing else in the body.
-esp_err_t handle_live(httpd_req_t *req)
-{
-  JsonDocument doc(psram::json());
-  doc["status"] = "ok";
-  return send_json(req, 200, doc);
-}
-
-// True when the display and touch checks of /health/ready apply: a board with a display whose image has a screen.
-bool display_checks_apply()
-{
-  if constexpr (board::kFeatures.display)
-  {
-    return ui_display_state::ready_check_hw(ui::display_state());
-  }
-  else
-  {
-    return false;
-  }
-}
-
-// Check "board" of /health/ready: the boot check of the board (chip, flash, partitions) has no error result; an error
-// means partitions are not mounted, so the panel works in a reduced range (degraded).
-void check_board(JsonObject checks, Evaluation &ev)
-{
-  const bool board_ok = !board_status::report().has_error();
-  checks["board"] = board_ok;
-  if (!board_ok)
-  {
-    ev.report(Severity::Degraded, "board: obraz nie pasuje do płytki (pamięć flash, partycje albo układ)");
-  }
-}
-
-// Check "rtc" of /health/ready (every board; true without the `rtc` feature): the board RTC answered at the last access
-// (boot read or the last write); a failure is Degraded (the clock then waits for SNTP, Z-776, A-110).  A working chip
-// without a valid time is not a fault and does not degrade readiness (operator 2026-10-23): only a dashboard warning.
-void check_rtc(JsonObject checks, Evaluation &ev, const bsp::Status &b)
-{
-  const bool ok = !b.has_rtc || b.rtc;
-  checks["rtc"] = ok;
-  if (!ok)
-  {
-    ev.report(Severity::Degraded, "rtc: zegar RTC płytki nie odpowiada");
-  }
-}
-
-// Check "oled" of /health/ready (every board; true without the `oled_service` feature): the SSD1306 service OLED
-// answered at its last transfer (the start at boot, then its frames and the final off, Z-793); a missing or failed
-// panel is Degraded (the panel itself works, only the 5-minute service screen is lost).
-void check_oled(JsonObject checks, Evaluation &ev, const bsp::Status &b)
-{
-  const bool answers = !b.has_oled || b.oled;
-  // A panel that answered but whose screen got no work memory stays dark for this boot (Z-864, audit A6-05).
-  bool screen_failed = false;
-  if constexpr (board::kFeatures.oled_service)
-  {
-    screen_failed = oled_service::failed();
-  }
-  checks["oled"] = answers && !screen_failed;
-  if (!answers)
-  {
-    ev.report(Severity::Degraded, "oled: wyświetlacz OLED nie odpowiada");
-  }
-  else if (screen_failed)
-  {
-    ev.report(Severity::Degraded, "oled: ekran serwisowy wyłączony – brak pamięci");
-  }
-}
-
-// Check "nvs" of /health/ready (every board, Z-870): the NVS was not erased under existing files at this start;
-// an erase lost the settings and keys (Degraded until the next start, when the markers are written again).
-void check_nvs(JsonObject checks, Evaluation &ev)
-{
-  const bool erased = boot_marker::state() == boot_mark::State::NvsErased;
-  checks["nvs"] = !erased;
-  if (erased)
-  {
-    ev.report(Severity::Degraded, "nvs: ustawienia skasowane przy starcie");
-  }
-}
-
-// Check "storage" of /health/ready (every board): the LittleFS storage partition is mounted; without it the Grenton
-// files, plugin files and Storage are unavailable (Degraded, Z-864, audit A1-02).
-void check_storage(JsonObject checks, Evaluation &ev)
-{
-  const bool mounted = core_fs::is_mounted();
-  checks["storage"] = mounted;
-  if (!mounted)
-  {
-    // The reason carries the fault name (Z-870), e.g. "kept_data": files kept, not formatted.
-    ev.report_fmt(Severity::Degraded, "storage: pamięć plików niedostępna (%s)",
-                  fs_recovery::fault_name(core_fs::fault()));
-  }
-}
-
-// Checks "i2c" and "expander" of /health/ready, only where the board has the part (bsp::Status has_* flags): the board
-// I2C bus did not start, or the CH422G expander does not answer (it is retried by the app loop).  Degraded each.
-void check_board_i2c(JsonObject checks, Evaluation &ev, const bsp::Status &b)
-{
-  if (b.has_i2c)
-  {
-    checks["i2c"] = b.i2c;
-    if (!b.i2c)
-    {
-      ev.report(Severity::Degraded, "i2c: magistrala I2C płytki nie działa");
-    }
-  }
-  if (b.has_expander)
-  {
-    checks["expander"] = b.expander;
-    if (!b.expander)
-    {
-      ev.report(Severity::Degraded, "expander: ekspander CH422G nie odpowiada");
-    }
-  }
-}
-
-// Plugin checks of /health/ready (Degraded each): a plugin that did not start, MQTT without a broker, a 1-Wire or
-// RS485 bus that does not work.
-void check_plugins(JsonObject checks, Evaluation &ev)
-{
-  const plugins::PluginHealth plug = plugins::health();
-  checks["plugins"] = !plug.degraded;
-  if (plug.not_started)
-  {
-    ev.report(Severity::Degraded, "plugins: wtyczka nie wystartowała – konfiguracja odrzucona");
-  }
-  // MQTT switched on but not working (invalid settings or no broker connection).
-  const plugins::MqttStatus mqtt = plugins::mqtt_status();
-  checks["mqtt"] = mqtt.level != mqtt_model::Level::Err;
-  if (mqtt.level == mqtt_model::Level::Err)
-  {
-    ev.report(Severity::Degraded, "mqtt: brak połączenia z brokerem");
-  }
-  // 1-Wire switched on but its bus does not work (no pin, pin conflict, driver, no device, bus error).
-  const plugins::OneWireStatus onewire = plugins::onewire_status();
-  checks["onewire"] = onewire.level != onewire_model::Level::Err;
-  if (onewire.level == onewire_model::Level::Err)
-  {
-    ev.report(Severity::Degraded, "onewire: magistrala 1-Wire nie działa");
-  }
-  // An enabled RS485 bus without its driver (UART error, pin conflict).
-  const bool rs485_ok = rs485_ready();
-  checks["rs485"] = rs485_ok;
-  if (!rs485_ok)
-  {
-    ev.report(Severity::Degraded, "rs485: magistrala RS485 nie działa");
-  }
-}
-
-// First reason why the Grenton integration is degraded (task_loop::ready_issue); nullptr when none applies.  httpd
-// task.
-const char *grenton_ready_reason(const grenton::Snapshot &g)
-{
-  grenton::ScriptReport report;
-  grenton::copy_script_report(report);
-  grenton::task_loop::ReadyInput in;
-  in.enabled = g.enabled;
-  in.running = g.running;
-  in.emergency = g.lua_emergency != grenton::EmergencyCause::None;
-  in.loaded = g.lua_loaded;
-  in.load_failed = std::strcmp(report.load_error, "none") != 0;
-  in.project_key_set = g.project_key_set;
-  in.udp = g.udp;
-  in.key_store_failed = g.key_store_failed;
-  switch (grenton::task_loop::ready_issue(in))
-  {
-  case grenton::task_loop::ReadyIssue::Off:
-    return "clu: integracja wyłączona – brak stałych fabrycznych albo Secret Key";
-  case grenton::task_loop::ReadyIssue::NotRunning:
-    return "clu: zadanie emulacji CLU nie działa";
-  case grenton::task_loop::ReadyIssue::Emergency:
-    return "clu: skrypt awaryjny CLU (błąd ładowania)";
-  case grenton::task_loop::ReadyIssue::NoProject:
-    return "clu: żaden projekt ani skrypt awaryjny nie działa";
-  case grenton::task_loop::ReadyIssue::NoUdp:
-    return "clu: gniazdo UDP protokołu CLU nie działa";
-  case grenton::task_loop::ReadyIssue::KeyStore:
-    return "clu: zapis klucza projektu nieudany";
-  case grenton::task_loop::ReadyIssue::None:
-    break;
-  }
-  return nullptr;
-}
-
-// Check "clu" of /health/ready (WB-5, D-12; named "grenton" before 0.10.0): Degraded with the first reason that
-// applies – the integration off
-// (no factory constants or Secret Key), the Grenton task not running, the CLU emergency script, nothing running or no
-// UDP socket (Z-893), the project key not stored.  Reads the held snapshot (s_grenton_last, updated here like
-// fill_grenton) so a busy status lock is not "not running"; before the first status publish the snapshot reads not
-// running (degraded, never 503).  httpd task.
-[[gnu::noinline]] void check_grenton(JsonObject checks, Evaluation &ev)
+// See web/api_health.h: the Grenton snapshot read now, or the last good copy when the read timed out (Z-152); shared
+// by fill_grenton and the /health/ready "clu" check.  httpd task only.
+const grenton::Snapshot &held_grenton_status()
 {
   const grenton::Snapshot fresh = grenton::status();
-  const grenton::Snapshot &g = s_grenton_last.update(fresh.read_ok, fresh);
-  const char *reason = grenton_ready_reason(g);
-  checks["clu"] = reason == nullptr;
-  if (reason != nullptr)
-  {
-    ev.report(Severity::Degraded, reason);
-  }
+  return s_grenton_last.update(fresh.read_ok, fresh);
 }
-
-// Display and touch checks of /health/ready (Critical each), only on an image with a screen: a screen UI left out
-// by the crash escalation is not a display fault.  `b` is the board status.
-void check_display(JsonObject checks, Evaluation &ev, const bsp::Status &b)
-{
-  const bool safe = supervisor::disabled(supervisor::Subsystem::Ui);
-  // On a no-display image (display.state == "none") these checks are skipped and always pass.
-  const bool hw_checks = display_checks_apply();
-  checks["display"] = !hw_checks || b.display || safe;
-  if (hw_checks && !safe && !b.display)
-  {
-    ev.report(Severity::Critical, "display: wyświetlacz nie działa");
-  }
-  checks["touch"] = !hw_checks || b.touch || safe;
-  if (hw_checks && !safe && !b.touch)
-  {
-    ev.report(Severity::Critical, "touch: panel dotykowy nie odpowiada");
-  }
-}
-
-// GET /health/ready: runs the checks; 503 on a critical problem, otherwise ready or degraded.
-esp_err_t handle_ready(httpd_req_t *req)
-{
-  JsonDocument doc(psram::json());
-  Evaluation ev;
-  JsonObject checks = doc["checks"].to<JsonObject>();
-  const bsp::Status b = bsp::status();
-  // Anything the crash escalation left out is "degraded".
-  const bool limited = supervisor::safe_mode();
-  // The order of the checks is the order of the reasons at the same severity.
-  check_display(checks, ev, b);
-  checks["safe_mode"] = !limited;
-  if (limited)
-  {
-    ev.report(Severity::Degraded, "safe_mode: tryb awaryjny po serii awarii – część funkcji wyłączona");
-  }
-  const bool heap_low = supervisor::heap_low();
-  checks["memory"] = !heap_low;
-  if (heap_low)
-  {
-    ev.report(Severity::Degraded, "memory: mało wolnej pamięci wewnętrznej");
-  }
-  const bool stack_low = supervisor::stack_low();
-  checks["stack"] = !stack_low;
-  if (stack_low)
-  {
-    ev.report(Severity::Degraded, "stack: zadanie ma mało wolnego stosu");
-  }
-  const bool auth = settings::admin_password_set(config_store::get());
-  checks["auth"] = auth;
-  if (!auth)
-  {
-    ev.report(Severity::Degraded, "auth: brak hasła administratora");
-  }
-  const bool ota_pending = supervisor::ota_pending_verify();
-  checks["firmware_confirmed"] = !ota_pending;
-  if (ota_pending)
-  {
-    ev.report(Severity::Degraded, "firmware: nowa wersja czeka na potwierdzenie");
-  }
-  // The plugin and Grenton checks only with the CLU emulation.
-  if constexpr (board::kFeatures.clu)
-  {
-    check_plugins(checks, ev);
-    check_grenton(checks, ev);
-  }
-
-  check_board(checks, ev);
-  check_storage(checks, ev);
-  check_nvs(checks, ev);
-  check_board_i2c(checks, ev, b);
-  check_rtc(checks, ev, b);
-  check_oled(checks, ev, b);
-  // The TF-Bus module (tfbus image only): a UART that did not start or a tripped transmit guard degrades the panel.
-  if constexpr (board::kFeatures.tfbus_slave)
-  {
-    const char *tf = tfbus::fault();
-    checks["tfbus"] = tf == nullptr;
-    if (tf != nullptr)
-    {
-      ev.report(Severity::Degraded, tf);
-    }
-  }
-
-  doc["status"] = ev.worst == Severity::Ok ? "ready" : (ev.worst == Severity::Degraded ? "degraded" : "not-ready");
-  doc["reason"] = ev.reason;
-  doc["version"] = build_info::version();
-  doc["build"] = build_info::git_rev();
-  doc["uptime_s"] = uptime::seconds();
-  // Memory figures and the task stacks (LITE stage 4c), the same keys as /api/status.
-  fill_internal_memory(doc["memory"].to<JsonObject>());
-  supervisor::fill_tasks(doc["tasks"].to<JsonArray>());
-  // The project engine's state with its anomaly list (LITE stage 10), the same object as grenton.script; only with the
-  // CLU emulation.
-  if constexpr (board::kFeatures.clu)
-  {
-    fill_script(doc["script"].to<JsonObject>());
-  }
-  return send_json(req, ev.worst == Severity::Critical ? 503 : 200, doc);
-}
-
-} // namespace
 
 // Registers the status routes (before register_assets).
 void register_status(httpd_handle_t server)
@@ -1388,6 +1076,7 @@ void register_status(httpd_handle_t server)
       {"/api/status", HTTP_GET, handle_status, nullptr},
       {"/health/live", HTTP_GET, handle_live, nullptr},
       {"/health/ready", HTTP_GET, handle_ready, nullptr},
+      {"/api/faults/catalog", HTTP_GET, handle_fault_catalog, nullptr},
   };
   for (const httpd_uri_t &r : routes)
   {

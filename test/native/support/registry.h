@@ -4,6 +4,7 @@
 // as on a board with the SmartPanel feature (the firmware passes the same registration from src/grenton).
 // Single-threaded tests.
 
+#include "clu_builtin.h"
 #include "clu_registry.h"
 #include "smartpanel_objects.h"
 
@@ -14,7 +15,7 @@ namespace test_support
 inline bool register_all_classes()
 {
   static constexpr clu_registry::Registration kExtra[] = {smartpanel::register_plugin};
-  return clu_registry::register_all(kExtra, sizeof kExtra / sizeof kExtra[0]);
+  return clu_builtin::register_all(kExtra, sizeof kExtra / sizeof kExtra[0]);
 }
 
 } // namespace test_support

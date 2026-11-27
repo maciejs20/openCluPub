@@ -1,6 +1,6 @@
 # openClu – instrukcja użytkownika
 
-Instrukcja dotyczy openClu 1.15.0.
+Instrukcja dotyczy openClu 1.32.5.
 
 openClu to niezależny projekt hobbystyczny, niezwiązany z producentem systemu Grenton. Działa na co dzień
 w instalacji autora, ale nie ma gwarancji pełnej poprawności.
@@ -116,9 +116,10 @@ MQTT i pozostałe źródła), działają obok emulacji. OM i skrypty Lua ich nie
 | pełny | `full` | pełna emulacja CLU z interpreterem Lua i wszystkimi źródłami dostępnymi na płytce | ESP32-S3 z PSRAM |
 | LITE | `lite` | emulacja CLU bez interpretera Lua: projekt z OM przetwarza statyczny silnik, zestaw modułów jest stały | klasyczny ESP32 bez PSRAM (Kincony KC868-A8) |
 | moduł TF-Bus | `tfbus` | openClu nie udaje CLU, tylko jeden **moduł** TF-Bus podłączony do prawdziwego CLU | ESP32-S3 z nadajnikiem RS485 na płytce |
+| bramka alarmowa | `gatealarm` | openClu udaje bramkę `CLU_GATE_ALARM` z obiektami Satel zasilanymi z centrali beWave przez MQTT (rozdz. 6.9) | ESP32-S3 z PSRAM (DevKitC, Waveshare RS485-CAN, KC868-A2v3) |
 
-Nazwa środowiska kompilacji ma postać `<płytka>-n<flash>[r<psram>][-tfbus]`, np. `waveshare-s3-lcd43-n16r8`
-albo `waveshare-s3-rs485can-n16r8-tfbus`.
+Nazwa środowiska kompilacji ma postać `<płytka>-n<flash>[r<psram>][-tfbus|-gatealarm]`, np.
+`waveshare-s3-lcd43-n16r8` albo `waveshare-s3-rs485can-n16r8-tfbus`.
 
 LITE nie obsługuje między innymi: interpretera Lua i `user.lua`, obiektów wirtualnych, zapytań `req:` spoza
 statycznej gramatyki i ramek TCP powyżej 2 KB (odstępstwa A-100…A-107). Zmienne użytkownika w LITE działają.
@@ -255,13 +256,14 @@ Szczegóły: [HARDWARE.md](../HARDWARE.md) i [targets.md](targets.md).
 | Płytka | Środowisko | Rodzaj obrazu | Układ, flash, PSRAM | Ekran | Sieć |
 |---|---|---|---|---|---|
 | Waveshare ESP32-S3-Touch-LCD-4.3 | `waveshare-s3-lcd43-n16r8` (domyślne) | pełny | ESP32-S3, 16 MB / 8 MB | 4,3″ 800×480 RGB, dotyk GT911 | Wi-Fi |
-| ESP32-S3-DevKitC-1 N16R8 | `esp32s3-devkit-n16r8` | pełny | ESP32-S3, 16 MB / 8 MB | brak | Wi-Fi |
-| Waveshare ESP32-S3-RS485-CAN | `waveshare-s3-rs485can-n16r8`, `waveshare-s3-rs485can-n16r8-tfbus` | pełny, moduł TF-Bus | ESP32-S3R8, 16 MB / 8 MB | brak | Wi-Fi |
-| Kincony KC868-A2v3 | `kc868-a2v3-n16r8` | pełny | ESP32-S3, 16 MB / 8 MB | OLED 128×64 (ekran serwisowy) | Ethernet W5500 |
+| ESP32-S3-DevKitC-1 N16R8 | `esp32s3-devkit-n16r8`, `esp32s3-devkit-n16r8-gatealarm` | pełny, bramka alarmowa | ESP32-S3, 16 MB / 8 MB | brak | Wi-Fi |
+| Waveshare ESP32-S3-RS485-CAN | `waveshare-s3-rs485can-n16r8`, `waveshare-s3-rs485can-n16r8-tfbus`, `waveshare-s3-rs485can-n16r8-gatealarm` | pełny, moduł TF-Bus, bramka alarmowa | ESP32-S3R8, 16 MB / 8 MB | brak | Wi-Fi |
+| Kincony KC868-A2v3 | `kc868-a2v3-n16r8`, `kc868-a2v3-n16r8-gatealarm` | pełny, bramka alarmowa | ESP32-S3, 16 MB / 8 MB | OLED 128×64 (ekran serwisowy) | Ethernet W5500 |
 | Kincony KC868-A8 V1.4 | `kc868a8-n4` | LITE | ESP32, 4 MB / brak | brak | Ethernet LAN8720 |
 
 Na sprzęcie sprawdzone są Kincony KC868-A2v3 i Waveshare ESP32-S3-Touch-LCD-4.3. Obrazy dla ESP32-S3-DevKitC-1,
-Waveshare RS485-CAN i KC868-A8 są tylko kompilowane i sprawdzane testami automatycznymi.
+Waveshare RS485-CAN i KC868-A8 oraz wszystkie obrazy bramki alarmowej są tylko kompilowane i sprawdzane testami
+automatycznymi.
 
 ### 4.1 Co openClu obsługuje na każdej płytce
 
@@ -271,7 +273,8 @@ Waveshare RS485-CAN i KC868-A8 są tylko kompilowane i sprawdzane testami automa
 | Wi-Fi i punkt dostępowy konfiguracji | tak | tak | tak | – | – |
 | Ethernet | – | – | – | W5500 (SPI) | LAN8720 (RMII) |
 | MQTT | tak | tak | tak | tak | tak |
-| MQTT z TLS | tak | tak | tak | tak | – |
+| MQTT z TLS (tylko przez API, strona oferuje `mqtt://`) | tak | tak | tak | tak | – |
+| powiadomienia o usterkach przez MQTT (rozdz. 6.10) | tak | tak | tak | tak | – |
 | 1-Wire, ekspander I2C | tak | tak | tak | tak | tak |
 | RS485, Modbus, wartość ADC | tak | tak | tak | tak | – |
 | interpreter Lua | tak | tak | tak | tak | – (silnik statyczny) |
@@ -369,11 +372,11 @@ Kompilacja:
 `build_all.sh` wypisuje jedną linię na płytkę (OK/FAIL, zużycie RAM i flash). Wszystkie płytki, także
 `kc868a8-n4`, powinny dać OK.
 
-Gotowe obrazy trafiają do `bin/<lite|full|tfbus>/<env>/<wersja>/`:
+Gotowe obrazy trafiają do `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/`:
 
 - `firmware.bin` – do aktualizacji przez sieć,
-- bootloader, tablica partycji, `assets.bin` (czcionki i grafika ekranu), `target.json`, `FLASH_USB.txt` – komplet
-  do wgrania przez USB,
+- bootloader, tablica partycji, `assets.bin` (czcionki i grafika ekranu), `flash_args`, `upload.sh`, `target.json`,
+  `FLASH_USB.txt` – komplet do wgrania przez USB,
 - `firmware.elf` – do analizy zrzutów pamięci po awarii.
 
 Numer wersji pochodzi z pierwszego nagłówka `CHANGELOG.md`. Obraz nie zawiera żadnej sieci Wi-Fi ani hasła.
@@ -412,7 +415,7 @@ i jest obowiązkowy.
 | lista płytek i wersji w `bin/` | `python3 platform/scripts/flash/flash.py --list` |
 | USB | `python3 platform/scripts/flash/flash.py waveshare-s3-lcd43-n16r8 --port /dev/ttyUSB0` |
 | USB, wybrana wersja | `... --version 1.9.0` |
-| przez sieć | `OPENCLU_ADMIN_PASSWORD=<hasło> python3 platform/scripts/flash/flash.py <env> --ota 192.168.1.50` |
+| przez sieć | `OPENCLU_ADMIN_PASSWORD=<hasło> python3 platform/scripts/flash/flash.py <env> --ota 192.0.2.50` |
 | tylko sprawdzenie | dodaj `--dry-run` |
 
 Najczęściej używane opcje:
@@ -427,7 +430,9 @@ Najczęściej używane opcje:
 
 Pełna lista opcji jest w [targets.md](targets.md). Bez `--erase-all` ustawienia, hasła i pliki projektu zostają.
 
-Można też użyć samego `esptool` z plikami z katalogu wersji. Adresy i parametry są w pliku `FLASH_USB.txt`.
+Katalog wersji jest kompletnym zestawem: `./upload.sh --port <port>` uruchomiony w nim wgrywa dokładnie pliki z
+`flash_args` (opcja `--baud`, domyślnie 921600) i niczego nie kasuje poza tym, co te pliki zajmują. Można też użyć
+samego `esptool` z plikami z katalogu wersji. Adresy i parametry są w pliku `FLASH_USB.txt`.
 
 ### 5.3 Pierwsze uruchomienie
 
@@ -445,7 +450,7 @@ Można też użyć samego `esptool` z plikami z katalogu wersji. Adresy i parame
 5. Punkt dostępowy wyłącza się 120 s po tym, jak hasło administratora jest ustawione, a openClu połączyło się ze
    swoją siecią. Wyłącza się także wtedy, gdy ktoś jest do niego podłączony.
 6. Znajdź nowy adres openClu w sieci (np. na liście urządzeń routera) i otwórz go w przeglądarce, np.
-   `http://192.168.1.50`. Na płytce z ekranem adres pokazuje ekran serwisowy. openClu zgłasza routerowi nazwę
+   `http://192.0.2.50`. Na płytce z ekranem adres pokazuje ekran serwisowy. openClu zgłasza routerowi nazwę
    `openclu` (zmienisz ją w Ustawienia → Sieć → „Nazwa w sieci”). Jeśli router rozwiązuje nazwy urządzeń z DHCP,
    zadziała też `http://openclu`. openClu nie rozgłasza nazwy przez mDNS, więc adres `openclu.local` nie działa.
 
@@ -494,9 +499,9 @@ Zapora sieciowa komputera musi przepuszczać ruch OM w sieci lokalnej. Wykrywani
 na portach dynamicznych). Najprościej zezwolić programowi OM na ruch UDP w sieci prywatnej.
 
 1. Zaloguj się i w zakładce **Ustawienia → CLU** sprawdź **Numer seryjny CLU** i **Secret Key**. Numer seryjny
-   jest domyślnie wyliczony z adresu MAC. Można wpisać własny (liczba od 1 do 2147483647), a 0 przywraca numer
-   z MAC. W projekcie OM numer musi być unikalny. Secret Key to dokładnie 8 znaków. Pełni rolę klucza z naklejki
-   prawdziwego CLU: OM poprosi o niego przy dodawaniu CLU. Można go zmienić.
+   jest domyślnie wyliczony z adresu MAC („Z adresu MAC”). Wybierz „Własny”, żeby wpisać inny (liczba od 1 do
+   2147483647). Numer musi być unikalny i taki sam jak w projekcie OM; po zmianie wyszukaj CLU w OM ponownie. Secret Key to
+   dokładnie 8 znaków. Pełni rolę klucza z naklejki prawdziwego CLU: OM poprosi o niego przy dodawaniu CLU. Można go zmienić.
 2. Komputer z OM musi być w tej samej podsieci co openClu.
 3. W OM uruchom wyszukiwanie CLU. openClu odpowiada jak CLU `CLU_ZWAVE_2`.
 4. Dodaj znalezione CLU do projektu i wpisz Secret Key. OM przekaże klucz projektu, który openClu zapamiętuje.
@@ -596,8 +601,8 @@ wysyłana temperatura = a · odczyt + b
 `a` to nachylenie (od 0,5 do 1,5), `b` to przesunięcie w °C (od −10 do +10). Oba mają do sześciu miejsc po
 przecinku. Oryginalne CLU takiej korekty nie ma.
 
-1. W zakładce **Źródła**, w części „Termometry 1-Wire i symulowane z MQTT”, włącz przełącznik **Korekta wskazań** i zapisz. Ten sam
-   przełącznik jest w Ustawienia → CLU jako „Korekta wskazań termometrów OW”, z odnośnikiem „Termometry →”.
+1. W zakładce **Źródła**, w części „Termometry 1-Wire i symulowane z MQTT”, włącz przełącznik **Korekta wskazań** i
+   zapisz.
 2. W tabeli termometrów pojawią się kolumny `a`, `b` i „włączona”. Wpisz współczynniki przy czujniku, zaznacz
    „włączona” i zapisz. Wiersz korekty ma każdy termometr znaleziony na magistrali.
 
@@ -718,14 +723,16 @@ Na KC868-A2v3 mały ekran OLED pokazuje stan serwisowy przez 5 minut po starcie 
 
 Strona działa bez internetu (także przez punkt dostępowy), na komputerze i telefonie, w motywie jasnym i ciemnym.
 Ma cztery zakładki główne: **Przegląd, Moduły, Źródła, Ustawienia**, oraz grupę „Ustawienia i diagnostyka” (na
-telefonie „Więcej”): **Płytka, Ekran, Pamięć** (na szerokim ekranie „Zasoby”), **Serwis**. Zakładka jest częścią
-adresu, np. `http://192.168.1.50/#modules`.
+telefonie „Więcej”): **Płytka, Powiadomienia, Ekran, Pamięć** (na szerokim ekranie „Zasoby”), **Serwis**. Zakładka
+jest częścią adresu, np. `http://192.0.2.50/#modules`. Płytka bez ekranu nie ma zakładki Ekran, a obraz bez
+powiadomień (KC868-A8) zakładki Powiadomienia.
 
-W obrazie „moduł TF-Bus” nie ma zakładek Moduły, Źródła i Płytka. Zostają Przegląd, Ustawienia, Ekran (na płytce
-z ekranem), Pamięć i Serwis.
+W obrazie „moduł TF-Bus” nie ma zakładek Moduły, Źródła i Płytka. Zostają Przegląd, Ustawienia, Powiadomienia, Ekran
+(na płytce z ekranem), Pamięć i Serwis. Obraz bramki alarmowej nie ma zakładek Moduły i Źródła, a ma zakładkę Alarm
+(rozdz. 6.9).
 
 W nagłówku zawsze widać stan dostępu i jeden przycisk: „Zaloguj się” albo „Wyloguj”. Motyw strony (jasny, ciemny
-albo zgodny z systemem) przełącza przycisk **Motyw**.
+albo zgodny z systemem) przełącza przycisk w nagłówku.
 
 ### 6.1 Przegląd (`#status`)
 
@@ -756,11 +763,11 @@ w sieci Wi-Fi” z przyciskiem **Wybierz sieć**. Dopóki nie wyślesz projektu 
 ![Moduły – lista modułów na magistrali](img/ok-modules-1280.png)
 ![Moduły na telefonie](img/ok-modules-390.png)
 
-„Moduły na magistrali”: lista symulowanych modułów TF-Bus z typem, numerem seryjnym i portami. Tu dodaje się,
-usuwa i nazywa moduły oraz łączy ich porty ze źródłami. Porty mają nazwy jak w OM („DOUT 1”), a przy każdym widać
-bieżący stan. Moduł wbudowany jest pokazany jako karta „Moduł wbudowany płytki” ze znacznikiem „wbudowany”; jego
-podłączone porty są tabelą z kolumnami „Element CLU”, „Stan”, „Nazwa w projekcie”, odnośnikiem „Źródło” i „Pin
-płytki”.
+„Moduły na magistrali wirtualnego CLU”: lista symulowanych modułów TF-Bus z typem, numerem seryjnym i portami. Tu
+dodaje się, usuwa i nazywa moduły oraz łączy ich porty ze źródłami. Porty mają nazwy jak w OM („DOUT 1”), a przy
+każdym widać bieżący stan. Moduł wbudowany jest pokazany jako karta „Moduł wbudowany płytki” ze znacznikiem
+„wbudowany”; jego podłączone porty są tabelą z kolumnami „Element CLU”, „Stan”, „Nazwa w projekcie”, odnośnikiem
+„Źródło” i „Pin płytki”.
 Moduł-hub ma linię „Termometry: n z 20” z odnośnikiem „Termometry →” do zakładki Źródła.
 
 ![Moduły na płytce KC868-A2v3 z modułem wbudowanym](img/kc868-a2v3-modules-1280.png)
@@ -781,6 +788,11 @@ Wyjście po starcie jest wyłączone, a potem jego stan ustawia projekt Lua.
 
 ![Ustawienia](img/ok-settings-1280.png)
 ![Ustawienia na telefonie](img/ok-settings-390.png)
+
+Grupy ustawień są podzakładkami: Sieć, Zasilanie, Procesor, CLU, MQTT, Bramka alarmowa, Moduł TF-Bus i Dostęp.
+Naraz widać jedną grupę, a podzakładki grup, których płytka nie ma, są ukryte. Adres zawiera grupę, np.
+`#settings/mqtt`. Kropka na podzakładce oznacza niezapisane zmiany tej grupy; przycisk „Zapisz” zapisuje wszystkie
+grupy naraz. Gdy zapis odrzuci pole z innej grupy, strona otwiera tę grupę i ustawia w niej fokus.
 
 Zapisane hasła nigdy nie są pokazywane. Strona informuje tylko, że są ustawione. Ustawienia oznaczone „po
 restarcie” działają po ponownym uruchomieniu.
@@ -814,14 +826,17 @@ restarcie” działają po ponownym uruchomieniu.
 Strefy czasowej i serwera NTP nie ma w Ustawieniach: ustawia je projekt Object Managera (cechy CLU `TimeZone`
 i `NTPServer`) przy wczytaniu skryptów.
 
-**CLU**
+**CLU** (nagłówek „Widoczność sterownika w Object Manager”)
+
+![Ustawienia CLU](img/ok-settings-clu-1280.png)
 
 | Ustawienie | Co robi |
 |---|---|
-| Numer seryjny CLU | Numer, pod którym OM widzi openClu. 0 przywraca numer z MAC. |
-| Secret Key | 8 znaków, które wpisujesz w OM przy dodawaniu CLU. Widoczny po zalogowaniu. |
-| Tożsamość w Object Managerze | „CLU z modułami” albo „Bramka Modbus” (rozdz. 5.5). |
-| Korekta wskazań termometrów OW | Włącza korektę termometrów 1-Wire (rozdz. 5.6). |
+| Numer seryjny CLU | Numer, pod którym OM widzi openClu. „Z adresu MAC” pokazuje numer wyliczony z adresu MAC płytki, „Własny” daje pole na numer 1–2 147 483 647. Numer musi być taki sam jak w projekcie OM; po zmianie wyszukaj CLU w OM ponownie. |
+| Secret Key | Dokładnie 8 znaków, które wpisujesz w OM przy dodawaniu CLU. Widoczny po zalogowaniu. |
+| Tożsamość w Object Managerze | „CLU z modułami” albo „Bramka Modbus” (rozdz. 5.5). Tylko na płytkach, które oferują oba. |
+
+Włącznik korekty termometrów 1-Wire jest w zakładce Źródła (rozdz. 5.6).
 
 **Moduł TF-Bus** (tylko obraz „moduł TF-Bus”)
 
@@ -834,10 +849,12 @@ i `NTPServer`) przy wczytaniu skryptów.
 
 **MQTT**
 
+![Ustawienia MQTT](img/ok-settings-mqtt-1280.png)
+
 | Ustawienie | Co robi |
 |---|---|
 | Łącz z brokerem MQTT | Włącza połączenie z brokerem. |
-| Adres brokera, Użytkownik, Hasło | Dane brokera. Adres `mqtts://` oznacza połączenie szyfrowane (nie na KC868-A8). |
+| Adres brokera, Użytkownik, Hasło | Dane brokera. Adres ma postać `mqtt://host:port`. |
 | Prefiks tematów | Wspólny początek wszystkich tematów. Puste pole daje `/cluBridge/<nazwa openClu>`. |
 | Identyfikator klienta | Nazwa, pod którą openClu przedstawia się brokerowi. Puste pole daje nazwę openClu. |
 | Keepalive | Odstęp sygnału podtrzymania połączenia: 10–3600 s. |
@@ -845,8 +862,10 @@ i `NTPServer`) przy wczytaniu skryptów.
 | Lustro wejść | Publikuje stan wejść (DIN, AnalogIN, napięcie modułów) pod prefiksem, w poddrzewie `in/`. |
 | Lustro wyjść | Publikuje stan wyjść (DOUT, AnalogOUT) w poddrzewie `out/`. |
 | Lustro temperatur, Co ile | Publikuje temperatury czujników 1-Wire w poddrzewie `temp/`, co podany czas (10–3600 s). |
-| Certyfikat brokera | Jak sprawdzać certyfikat przy TLS: „Zaufane urzędy (ESP-IDF)”, „Własny urząd (CA)” albo „Nie sprawdzaj (niezalecane)”. |
-| Certyfikat CA (PEM) | Certyfikat własnego urzędu. „Wyślij” zapisuje go w openClu, „Usuń” kasuje. |
+
+Strona nie oferuje szyfrowania połączenia z brokerem: przyjmuje tylko adresy `mqtt://`. Zapisany wcześniej adres
+`mqtts://` strona pokazuje jako `mqtt://` z ostrzeżeniem, a zapis formularza wyłącza TLS. Firmware nadal obsługuje
+`mqtts://` ustawiony przez API (rozdz. 7).
 
 Pod prefiksem jest też temat dostępności `status` („online” / „offline”) i domyślne tematy kanałów
 `<SN>/<port>/set` oraz `<SN>/<port>/state`.
@@ -887,6 +906,70 @@ zgłoszone (mniejsze)”. Karty „Flash” i „Pamięć zajęta przy starcie�
 - **Ponowne uruchomienie i reset** – „Uruchom ponownie”, „Przeładuj Lua”, „Zapomnij projekt…”, „Przywróć
   fabryczne…” oraz zrzut pamięci z awarii („Pobierz”, „Usuń”), widoczny tylko wtedy, gdy zrzut istnieje.
 
+### 6.9 Bramka alarmowa (`#alarm`, obraz `gatealarm`, od 1.20.0)
+
+Obraz bramki alarmowej przedstawia się w Object Managerze jako `CLU_GATE_ALARM` i odwzorowuje obiekty Satel na
+centralę alarmową beWave, z którą rozmawia przez broker MQTT. Lua, skrypty użytkownika, cechy użytkownika i GATE
+`Timer` działają jak w bramce GATE MODBUS. Ten obraz nie ma modułów TF-Bus ani stron „Moduły” i „Źródła”; strona
+„Płytka” pokazuje tylko płytkę, piny i limity. Ten obraz sprawdzono dotąd tylko testami automatycznymi, nie
+z prawdziwą centralą ani z OM.
+
+1. **Wgranie.** Wgraj obraz z katalogu `bin/gatealarm/<płytka>-n16r8-gatealarm/<wersja>/` (rozdz. 5.2). Obraz
+   ma stałą tożsamość: ustawienia `clu_identity` w nim nie ma.
+2. **MQTT.** W „Ustawienia” › „MQTT” włącz MQTT i wpisz adres brokera, do którego centrala beWave wysyła swój stan.
+3. **Prefiksy i przełączniki.** W „Ustawienia” › „Bramka alarmowa” wpisz prefiks publikacji centrali `<P>` (tematy
+   `<P>/system/tx`, `<P>/devices/<id>/tx`, `<P>/alarms/<nazwa>/tx`) i prefiks poleceń `<S>` (tematy `…/rx`).
+   Uzbrajanie, rozbrajanie, sterowanie wyjściami i sceny są domyślnie wyłączone; włącz tylko to, czego używasz.
+   Polecenia wymagają lokalnego kodu (1–5 cyfr); kod podany w obiekcie Satel musi się z nim zgadzać, inaczej
+   `LastError` = 1.
+4. **Tabela numerów.** Strona „Alarm” pokazuje połączenie z centralą (nazwa, firmware, MAC, ostatnia wiadomość,
+   liczniki), strefy (profile uzbrojenia, Nr 1–32), sceny (Nr 201–256, gdy włączone), wejścia i wyjścia urządzeń
+   (Nr = numer urządzenia w centrali, 1–256), problemy i nieobsługiwane obiekty. Obiekty tworzysz w Object
+   Managerze: `Satel`, `SatelZone`, `SatelInput`, `SatelOutput`; numer Nr przepisz z tej tabeli. Numer strefy
+   i sceny zostaje przy zmianie nazwy w centrali.
+5. **Brakujące wpisy.** Obiekt, którego centrala już nie zgłasza, ma znacznik „brakuje” i zachowuje numer, aż
+   naciśniesz „Zapomnij” (wymaga logowania).
+6. **Inna centrala.** Gdy wiadomości przychodzą z innej centrali niż zapamiętana, obiekty mają `State` = 0
+   i `LastError` = 3; przycisk „Potwierdź tę centralę” (wymaga logowania) przyjmuje nową.
+7. **Czego nie ma.** Obiekty Jablotron działają tylko jako zaślepki (wartości domyślne, bez skutku) i są
+   wypisane jako nieobsługiwane. Nie ma uzbrajania z pominięciem wejść (bypass) ani czasu na wyjście.
+8. **Bezpieczeństwo.** Każdy, kto może publikować na brokerze pod `<S>`, może sterować centralą: ogranicz prawa
+   na brokerze (ACL) do openClu. Stan bramki (`GET /api/gate-alarm`) jest czytelny bez logowania, jak cała strona
+   – z niego widać, czy alarm jest uzbrojony.
+
+### 6.10 Powiadomienia (`#notify`)
+
+![Powiadomienia](img/ok-notify-1280.png)
+
+openClu wysyła komunikaty o swoich usterkach przez broker MQTT, np. do bramki SMS. Wysyła tylko usterki: nie wysyła
+komunikatów o starcie, o powrocie do normy ani cyklicznych. Strona działa na płytkach z MQTT poza KC868-A8, a
+zmiany na niej wymagają zalogowania. Błąd samej ścieżki powiadomień (broker niedostępny, brak odbiorcy) jest
+ostrzeżeniem na tej stronie i na stronie Przegląd, a nie powiadomieniem.
+
+Powiadomienie idzie na temat `<prefiks>/notify`, a odbiorca może odpowiedzieć na `<prefiks>/notify/result`. Obraz
+publiczny wysyła tylko ten ogólny format.
+
+Strona ma dwie podzakładki. „Ustawienia”:
+
+| Pole | Co robi |
+|---|---|
+| Wysyłanie powiadomień | Wyłączone: żadnych powiadomień, także testowych. Usterki dalej widać na stronie Przegląd. |
+| Nazwa w powiadomieniu | Nazwa urządzenia w treści, 1–20 znaków; odróżnia wiadomości z kilku openClu. |
+| Limit dzienny | Najwięcej powiadomień na dobę ze wszystkich wag razem, 0–100; 0 wyłącza wysyłanie. |
+| Długość jak SMS | Najdłuższa treść w segmentach po 160 znaków, 1–5. Usterki, które się nie mieszczą, są zliczone jako „+N innych”. |
+| Prefiks tematów MQTT | Początek tematu powiadomień, 1–47 znaków. Broker jest ten sam co w ustawieniach MQTT. |
+| Odbiorca | Jeden odbiorca wszystkich powiadomień, także testowego: identyfikator po stronie odbiorcy, 1–32 znaków `a-z 0-9 _ -`, wysyłany w polu „to”. |
+| Czeka na odpowiedź odbiorcy | Włączone: openClu czeka do 90 s na odpowiedź na `<prefiks>/notify/result` i pokazuje ją w dzienniku. |
+
+Tabela „Kategorie usterek” daje każdej wadze (Krytyczna, Błąd, Ostrzeżenie) osobne ustawienia: włączenie, jedno okno
+dozwolonych godzin (`GG:MM-GG:MM`, `00:00-24:00` to cała doba), czas zbierania usterek w jedną wiadomość, odstęp
+przypomnień o trwającej usterce (0 – bez przypomnień) i limit dzienny. Poza oknem powiadomienia czekają na jego
+początek. Podzakładka „Kategorie powiadamiania” wymienia wszystkie usterki, które openClu rozpoznaje; każdą można
+wyłączyć albo przenieść do innej wagi.
+
+Niżej strona pokazuje kolejkę oczekujących powiadomień, dziennik ostatnich 100 powiadomień i przycisk „Wyślij test”.
+Test pomija godziny, zbieranie i przypomnienia, ale wlicza się do limitu dziennego.
+
 ---
 
 ## 7. API w skrócie
@@ -918,11 +1001,12 @@ Pełny opis: [api.md](api.md). Zasady:
 | GET | `/api/memory` | dane strony Pamięć |
 | GET | `/api/screen` | obraz ekranu |
 | GET | `/api/ws` | WebSocket z bieżącym stanem |
+| GET / POST | `/api/notify`, `/api/notify/settings`, `/api/notify/test` | powiadomienia o usterkach: stan, zmiana ustawień, test (nie ma ich w obrazie LITE) |
 
 Przykład:
 
 ```
-curl http://192.168.1.50/health/ready
+curl http://192.0.2.50/health/ready
 ```
 
 ---

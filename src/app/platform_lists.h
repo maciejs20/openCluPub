@@ -15,7 +15,8 @@
 //  App: Arduino loopTask (supervision, power).  CluPlug: Lane::Fast plugins (GPIO, ADC), core 0.  CluIo: Lane::Slow
 //  plugins (MQTT, 1-Wire, RS485), core 0.  Tfbus: TF-Bus module link (UART, link, transmit guard), core 1; the entry
 //  exists in every image (one RtcDiag layout, Q2), only the tfbus image registers it.  Portal: startupPortal HTTP
-//  exchange off the net task (Z-853, 0.5.26), core 0; slot 8.
+//  exchange off the net task (Z-853, 0.5.26), core 0; slot 8.  MqttIo: the notifier's broker session of an image
+//  without the CLU emulation (tfbus, operator 2026-11-25), core 0; only that image registers it.
 #define PLATFORM_TASKS(X)                                                                                              \
   X(App, "app", cfg::kTaskLowPriority)                                                                                 \
   X(Ui, "ui", cfg::kTaskUi.priority)                                                                                   \
@@ -25,7 +26,8 @@
   X(CluPlug, "cluplug", cfg::kTaskCluPlug.priority)                                                                    \
   X(CluIo, "cluio", cfg::kTaskCluIo.priority)                                                                          \
   X(Tfbus, "tfbus", cfg::kTaskTfbus.priority)                                                                          \
-  X(Portal, "portal", cfg::kTaskPortal.priority)
+  X(Portal, "portal", cfg::kTaskPortal.priority)                                                                      \
+  X(MqttIo, "mqttio", cfg::kTaskMqttIo.priority)
 
 // X(enumerator, name): supervisor::Stage.
 #define PLATFORM_STAGES(X)                                                                                             \
@@ -64,6 +66,9 @@
   X(OledScreen, "oled")                        /* app loop: SSD1306 service screen refresh or off (Z-793) */           \
   X(Services, "services")                      /* app loop: starting the plugins and Grenton (espPlatform 0.9.29) */   \
   X(AdminMigrate, "admin_migrate")             /* setup: hashing a clear admin password of firmware <= 0.10.x */       \
+  X(Faults, "faults")                          /* app loop: one fault evaluation pass (D1, operator 2026-11-25) */     \
+  X(NotifyPass, "notify_pass")                 /* cluio: one fault notifier pass (answer, subscribe, send) */          \
+  X(MqttIo, "mqttio")                          /* mqttio: one broker session step or client start/stop (tfbus) */      \
 
 // X(enumerator, name, crash_escalation::Restart class): supervisor::RestartReason.
 #define PLATFORM_RESTART_REASONS(X)                                                                                    \
@@ -99,7 +104,8 @@
 // X(name, stack bytes, built): tasks of the stack list of the memory page, in its order.  Built: whether the firmware
 // of this board has the task at all (Z-766): the ui task only with a display, the same switch as its start in app.cpp;
 // logcon only with a log console, board::kConsole, applog::start_console();
-// tfbus only in the tfbus image, cfg::kTaskTfbusBuilt.  httpd, loopTask and mqtt_task are created by
+// tfbus only in the tfbus image, cfg::kTaskTfbusBuilt; mqttio only with MQTT without the CLU emulation,
+// cfg::kTaskMqttIoBuilt.  httpd, loopTask and mqtt_task are created by
 // ESP-IDF / Arduino with these sizes (web/http_server.cpp, the SDK loop task, the esp-mqtt configuration).  portal:
 // every board; `running` only from the first startupPortal exchange on (net/startup_portal, Z-853).
 #define PLATFORM_KNOWN_STACKS(X)                                                                                       \
@@ -113,4 +119,5 @@
   X("loopTask", cfg::kLoopTaskStackBytes, true)                                                                        \
   X(cfg::kTaskMqttClient.name, cfg::kTaskMqttClient.stack_bytes, true)                                                 \
   X(cfg::kTaskTfbus.name, cfg::kTaskTfbus.stack_bytes, cfg::kTaskTfbusBuilt)                                           \
-  X(cfg::kTaskPortal.name, cfg::kTaskPortal.stack_bytes, true)
+  X(cfg::kTaskPortal.name, cfg::kTaskPortal.stack_bytes, true)                                                       \
+  X(cfg::kTaskMqttIo.name, cfg::kTaskMqttIo.stack_bytes, cfg::kTaskMqttIoBuilt)

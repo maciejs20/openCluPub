@@ -1,0 +1,1418 @@
+{
+ "catalog": [
+  {
+   "code": "sys.safeMode",
+   "text": "Tryb awaryjny po serii awarii",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.rescueMode",
+   "text": "Tryb ratunkowy, bez autorestartu",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.settingsUnreadable",
+   "text": "Ustawienia nieczytelne, domyslne",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.settingsErased",
+   "text": "Ustawienia skasowane przy starcie",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.nvsLow",
+   "text": "Malo miejsca w pamieci ustawien",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.settingsFieldsReset",
+   "text": "Czesc ustawien zastapiona domyslnymi",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.crashRestart",
+   "text": "Ostatni restart byl awaria",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.coredump",
+   "text": "Zapisany zrzut pamieci z awarii",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.heapLow",
+   "text": "Malo wolnej pamieci RAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.stackLow",
+   "text": "Malo wolnego stosu zadania",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "sys.psramLow",
+   "text": "Malo wolnej pamieci PSRAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.webReplyNoMemory",
+   "text": "Odpowiedzi WWW odrzucone, brak RAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.webRequestNoMemory",
+   "text": "Zapytania WWW odrzucone, brak RAM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.loginLocked",
+   "text": "Logowanie zablokowane po 5 bledach",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.logRawIdf",
+   "text": "Komunikaty systemu bez formatowania",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.noAdminPassword",
+   "text": "Brak hasla administratora",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": false
+  },
+  {
+   "code": "sys.settingsNoMemory",
+   "text": "Brak pamieci na ustawienia",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.listenerMissing",
+   "text": "Zmiana ustawien wymaga restartu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.webServerDown",
+   "text": "Serwer WWW nie wystartowal",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "sys.timeInvalid",
+   "text": "Brak waznego czasu (RTC ani NTP)",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "storage.unmounted",
+   "text": "Pamiec plikow niedostepna",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "storage.formatted",
+   "text": "Pamiec plikow sformatowana przy starcie",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "storage.fdExhausted",
+   "text": "Brak wolnych deskryptorow plikow",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "net.noSocket",
+   "text": "Brak wolnego gniazda sieciowego",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "net.ethNoPhy",
+   "text": "Ethernet: brak ukladu PHY",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "net.ethUnstable",
+   "text": "Ethernet niestabilny, odlacz zasilanie",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "net.ethNoLink",
+   "text": "Ethernet: brak kabla",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "net.ethNoIp",
+   "text": "Ethernet bez adresu IP (DHCP)",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "net.ipConfigError",
+   "text": "Blad konfiguracji adresu IP",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "portal.rejected",
+   "text": "Portal odrzucil rejestracje",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "portal.error",
+   "text": "Rejestracja w portalu nieudana",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "portal.badSlug",
+   "text": "Nazwa openClu niezgodna z portalem",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "portal.badAddress",
+   "text": "Adres openClu spoza sieci LAN",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "display.dead",
+   "text": "Ekran nie dziala",
+   "severity": "critical",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "display.touchDead",
+   "text": "Panel dotykowy nie odpowiada",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "display.uiDead",
+   "text": "Interfejs ekranu nie dziala",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "display.uiMemoryLow",
+   "text": "Brak pamieci na widok ekranu",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "display.switchLate",
+   "text": "Ekran: spoznione klatki",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "display.assetsMissing",
+   "text": "Brak czcionek i skorek SmartPanela",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "display.skinBgFailed",
+   "text": "Tlo skorki SmartPanela nie wczytane",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "display.spNoMemory",
+   "text": "Ekran SmartPanela bez pamieci",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.imageMismatch",
+   "text": "Obraz nie pasuje do plytki",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.flashLarger",
+   "text": "Flash wieksza niz obraz",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.limitNearFull",
+   "text": "Pojemnosc plytki prawie wyczerpana",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.i2cDead",
+   "text": "Magistrala I2C plytki nie dziala",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.expanderDead",
+   "text": "Ekspander CH422G nie odpowiada",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.rtcDead",
+   "text": "Zegar RTC plytki nie odpowiada",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.rtcInvalid",
+   "text": "Zegar RTC bez waznego czasu",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.oledDead",
+   "text": "Wyswietlacz OLED nie odpowiada",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "board.oledNoMemory",
+   "text": "Ekran OLED wylaczony, brak pamieci",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.notRunning",
+   "text": "Emulacja CLU nie dziala",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.noMemory",
+   "text": "Brak pamieci emulacji CLU",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.noFactory",
+   "text": "Brak stalych fabrycznych CLU",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.noSecretKey",
+   "text": "Brak Secret Key",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.keyDerived",
+   "text": "Secret Key ustawiony awaryjnie",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.noProjectKey",
+   "text": "Brak klucza projektu z OM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.keyStoreFailed",
+   "text": "Klucz projektu niezapisany",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.noModules",
+   "text": "Brak modulow w openClu",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.devicesRejected",
+   "text": "Lista modulow odrzucona",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.devicesReadError",
+   "text": "Lista modulow nieodczytana",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.sensorsDropped",
+   "text": "Usunieto czujniki 1-Wire bez huba",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.bindingsDropped",
+   "text": "Odpieto zrodla od modulu wbudowanego",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.outputsStale",
+   "text": "Wyjscia modulow nieodswiezone",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.objectNoMemory",
+   "text": "Brak pamieci na stan obiektow",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.objectLimit",
+   "text": "Za duzo obiektow dla tej plytki",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.notListening",
+   "text": "CLU nie nasluchuje (UDP/TFTP)",
+   "severity": "error",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "clu.tcpClosed",
+   "text": "Kanal TCP 2001 zamkniety",
+   "severity": "error",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "clu.noProject",
+   "text": "Zaden projekt CLU nie dziala",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.emergency",
+   "text": "CLU w trybie awaryjnym",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.projectReadError",
+   "text": "Nie odczytano plikow projektu",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.stubObjects",
+   "text": "Obiekty bez wtyczki openClu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.modulesMissing",
+   "text": "Moduly spoza listy urzadzen",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.liteLoadFailed",
+   "text": "Projekt LITE nie wystartowal",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.liteLinesSkipped",
+   "text": "Linie projektu niewykonane",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.liteTextCut",
+   "text": "Przyciety tekst w projekcie",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.liteActionErrors",
+   "text": "Bledy akcji zdarzen projektu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.eventsDropped",
+   "text": "Odrzucone zdarzenia CLU",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.eventLoop",
+   "text": "Zdarzenia projektu w petli",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.eventNoMemory",
+   "text": "Zdarzenie bez pamieci Lua",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.scriptTimeout",
+   "text": "Przekroczony czas skryptu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.luaHostError",
+   "text": "Blad Lua poza skryptem",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.luaError",
+   "text": "Blad skryptu Lua",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.luaNoMemory",
+   "text": "Brak pamieci Lua",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.luaNoPsram",
+   "text": "Brak PSRAM dla Lua",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.treeNames",
+   "text": "Niepelne nazwy z drzewa projektu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.telnetDropped",
+   "text": "Dziennik telnet gubil wpisy",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "clu.fileNoMemory",
+   "text": "Brak pamieci na plik CLU",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.frameNoMemory",
+   "text": "Brak pamieci na ramke CLU",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.callRejected",
+   "text": "Odrzucone wywolanie CLU",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.poolFull",
+   "text": "Pelna pula obiektow",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.freedrawOverflow",
+   "text": "Przepelnienie bufora FreeDraw",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.clientReportDropped",
+   "text": "Niewyslany raport klienta",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.thermNoScheduler",
+   "text": "Termostat bez harmonogramu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.storageLoadFailed",
+   "text": "Nie wczytano Storage",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.storageSaveFailed",
+   "text": "Nie zapisano Storage",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.objectSettingsFailed",
+   "text": "Problem z ustawieniami obiektow",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.framesRejected",
+   "text": "Odrzucone ramki CLU",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.repliesLost",
+   "text": "Utracone odpowiedzi na zapytania",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.spTouchLost",
+   "text": "SmartPanel: utracone dotkniecia",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.spKeyNoScript",
+   "text": "SmartPanel: przyciski bez skryptu",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.spKeyErrors",
+   "text": "SmartPanel: bledy obslugi przyciskow",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.spRemoteFailed",
+   "text": "SmartPanel: nieudane wywolania CLU",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.spThermIdsRefused",
+   "text": "SmartPanel: odrzucone id termostatow",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.spThermQueueFull",
+   "text": "SmartPanel: pelna kolejka zapytan",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "clu.valuePortsNoData",
+   "text": "Brak danych na portach pomiarowych",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.remoteTooLong",
+   "text": "Za dlugie wywolanie innego CLU",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.tcpDropped",
+   "text": "Odrzucone ramki TCP 2001",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "clu.udpSendFailed",
+   "text": "Nie wyslano ramek UDP",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "clu.ipMismatch",
+   "text": "Adres rozny od om.lua",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.omIpRejected",
+   "text": "Odrzucony adres z Object Managera",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.omIpInvalid",
+   "text": "Bledny adres z Object Managera",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.omIpSaveFailed",
+   "text": "Blad zapisu adresu z OM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.omIpUnassigned",
+   "text": "Nieprzypisany adres z OM",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.ipWaitTimeout",
+   "text": "Limit czasu oczekiwania na adres",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.ipNoLink",
+   "text": "Brak polaczenia po nadaniu adresu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.portInputOverflow",
+   "text": "Kolejka wejsc portow przepelniona",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.portUpdatesLost",
+   "text": "Utracone zmiany wyjsc modulow",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.portQueueNoMemory",
+   "text": "Brak wartosci ze zrodel danych",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "clu.shellClosed",
+   "text": "Konsola telnet 24 zamknieta",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "clu.spThermNoMemory",
+   "text": "SmartPanel: termostat bez pamieci",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.esp32Config",
+   "text": "Wtyczka ESP32 nie wystartowala",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.fileRejected",
+   "text": "Plik wtyczki odrzucony",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.boardDefaults",
+   "text": "Funkcje plytki w trybie domyslnym",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.channelUnavailable",
+   "text": "Kanal wtyczki niedostepny",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.adcCalFailed",
+   "text": "Kalibracja ADC nieudana",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.bindingInvalid",
+   "text": "Bledne podpiecie portu",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "plugin.rangeMismatch",
+   "text": "Zakres wejscia analogowego niezgodny",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "plugin.samplerLate",
+   "text": "Pominiete probki wejsc pinow",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.pinConflict",
+   "text": "Konflikt pinu GPIO",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.expanderNoMemory",
+   "text": "Ekspandery bez pamieci",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.expanderNoAck",
+   "text": "Ekspander nie odpowiada",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.expanderOff",
+   "text": "Ekspander nie dziala",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.i2cBusFailed",
+   "text": "Magistrala I2C nie wystartowala",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.esp32NoMemory",
+   "text": "Wtyczka ESP32 bez pamieci",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "plugin.configCopyNoMemory",
+   "text": "Brak pamieci na kopie konfiguracji",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "plugin.taskFailed",
+   "text": "Zadanie wtyczek nie wystartowalo",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.settingsInvalid",
+   "text": "MQTT: bledne ustawienia brokera",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.noBroker",
+   "text": "Brak polaczenia z brokerem MQTT",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.flapping",
+   "text": "Broker MQTT rozlacza openClu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.mirrorNoMemory",
+   "text": "Lustro MQTT nie dziala, brak RAM",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.tlsInsecure",
+   "text": "MQTT: certyfikat nie sprawdzany",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.channelsConfig",
+   "text": "Kanaly MQTT nie dzialaja",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.channelsNoData",
+   "text": "Kanaly MQTT bez danych",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.fieldMissing",
+   "text": "Kanal MQTT: brak pola JSON",
+   "severity": "warning",
+   "source": "channel",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.decodeErrors",
+   "text": "Odrzucone wiadomosci MQTT",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.messagesLost",
+   "text": "MQTT gubi wiadomosci",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.bindingInvalid",
+   "text": "Bledne podpiecia kanalow MQTT",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "mqtt.pluginNoMemory",
+   "text": "MQTT wylaczone, brak pamieci",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "onewire.busDead",
+   "text": "Magistrala 1-Wire nie dziala",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "onewire.config",
+   "text": "Wtyczka 1-Wire nie dziala",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "onewire.sensorLost",
+   "text": "Zgubione czujniki 1-Wire",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "onewire.calFailed",
+   "text": "Korekta termometrow 1-Wire nie dziala",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "onewire.crcErrors",
+   "text": "1-Wire: bledy CRC",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "onewire.tooMany",
+   "text": "1-Wire: za duzo urzadzen",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "onewire.duplicateRom",
+   "text": "1-Wire: czujnik na dwoch magistralach",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "onewire.bindingInvalid",
+   "text": "Bledne podpiecia czujnikow 1-Wire",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "onewire.pluginNoMemory",
+   "text": "1-Wire wylaczone, brak pamieci",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "rs485.busDead",
+   "text": "Magistrala RS485 nie dziala",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "rs485.slaveMapFailed",
+   "text": "RS485: mapa slave niezapisana",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "rs485.noReply",
+   "text": "RS485: brak odpowiedzi urzadzenia",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "rs485.txErrors",
+   "text": "RS485: bledy transmisji",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "modbus.config",
+   "text": "Kanaly Modbus nie dzialaja",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "modbus.noMemory",
+   "text": "Modbus: brak pamieci na kanaly",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "modbus.noData",
+   "text": "Modbus: kanaly bez odpowiedzi",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "modbus.channelErrors",
+   "text": "Bledy kanalow Modbus",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "modbus.bindingInvalid",
+   "text": "Bledne podpiecia kanalow Modbus",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.notStarted",
+   "text": "Modul TF-Bus nie wystartowal",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.uartFailed",
+   "text": "UART TF-Bus nie wystartowal",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.guardTripped",
+   "text": "TF-Bus: zabezpieczenie nadawania",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.noMemory",
+   "text": "TF-Bus: brak pamieci na model",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.noClu",
+   "text": "TF-Bus: CLU nie odpytuje modulu",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.addressLost",
+   "text": "TF-Bus: modul stracil adres",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.xorRising",
+   "text": "TF-Bus: przybywa bledow XOR",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.latencyHigh",
+   "text": "TF-Bus: zbyt wolna odpowiedz",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.repliesLate",
+   "text": "TF-Bus: odpowiedzi za pozno",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.staleRequests",
+   "text": "TF-Bus: przeterminowane zapytania",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.lineErrors",
+   "text": "TF-Bus: bledy linii",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.fifoOverflows",
+   "text": "TF-Bus: przepelnienie odbioru",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.configMissing",
+   "text": "SmartPanel bez konfiguracji z CLU",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.copyWriteFailed",
+   "text": "Kopia konfiguracji niezapisana",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.inputDropped",
+   "text": "SmartPanel zgubil dotkniecie",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.screenNoSnapshot",
+   "text": "Ekran SmartPanela bez obrazu",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.uartErrors",
+   "text": "TF-Bus: bledy UART",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "tfbus.statusNoMemory",
+   "text": "TF-Bus: stan modulu niedostepny",
+   "severity": "warning",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "gate.modbusNoRs485",
+   "text": "Bramka Modbus bez magistrali RS485",
+   "severity": "error",
+   "source": "device",
+   "selectable": true
+  },
+  {
+   "code": "gate.modbusServerNoMemory",
+   "text": "ModbusServer bez pamieci na mape",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.floatEmergency",
+   "text": "Bramka awaryjna: zly typ float",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmNotRunning",
+   "text": "Bramka alarmowa nie dziala",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmMqttOff",
+   "text": "Bramka alarmowa: MQTT wylaczone",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmNoPrefix",
+   "text": "Bramka alarmowa: brak prefiksow",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmNoBroker",
+   "text": "Bramka alarmowa: brak brokera",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmPanelSilent",
+   "text": "Bramka alarmowa: centrala milczy",
+   "severity": "critical",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmOtherHub",
+   "text": "Bramka alarmowa: inna centrala",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmMapDamaged",
+   "text": "Tabela bramki byla uszkodzona",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmMapSaveFailed",
+   "text": "Tabela bramki nie zapisuje sie",
+   "severity": "error",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmUnknownValues",
+   "text": "Nieznane wartosci z centrali",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmCmdRefused",
+   "text": "Odrzucone polecenia alarmu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmCmdDropped",
+   "text": "Polecenia porzucone przy State 0",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmCmdUnconfirmed",
+   "text": "Polecenia alarmu niepotwierdzone",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmMsgOversize",
+   "text": "Za dlugie wiadomosci MQTT alarmu",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmMapFull",
+   "text": "Pelna tabela bramki",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  },
+  {
+   "code": "gate.alarmJablotron",
+   "text": "Obiekty Jablotron nie dzialaja",
+   "severity": "warning",
+   "source": "subsystem",
+   "selectable": true
+  }
+ ]
+}

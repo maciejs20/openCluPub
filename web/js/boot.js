@@ -57,23 +57,10 @@ function applyBoard(b) {
   none.textContent = b.ota ? '' : `Ten wariant (${b.variant}) nie ma miejsca na aktualizację przez sieć. ` +
     `Wgraj obraz ${b.env} przez USB (scripts/flash/flash.py).`;
   if (typeof refreshForm === 'function' && configLoaded) refreshForm();
-  if (configLoaded) loadMqttCa();
+  if (configLoaded) loadMqttChannels();
   // The sections of absent features leave the navigation (e.g. #modules in a tfbus image); the shell moves away from
   // a section no longer shown.
   refreshSections();
-}
-
-// The group outline of "Ustawienia": scrolls to the group without putting it in the address (the address holds the
-// section).
-function initTabs() {
-  $$('.toc a').forEach(a => a.addEventListener('click', e => {
-    const target = document.getElementById(a.getAttribute('href').slice(1));
-    if (!target) return;
-    e.preventDefault();
-    jumpTo(target);
-  }));
-
-  initToc();
 }
 
 // Settings form: save, field checks after an edit (the message clears while typing), reload, the restart
@@ -97,6 +84,7 @@ function initSettings() {
     });
     // A field is checked when the operator leaves it after an edit ("change"), not on every key.
     box.addEventListener('change', e => {
+      if (e.target.name === CLU_SN_MODE) cluSnModeChanged();
       checkField(e.target);
       if (e.target.name === 'mqtt_enabled') checkField(f.elements.mqtt_url);
       refreshForm();
@@ -105,8 +93,6 @@ function initSettings() {
   $('#uplink-reboot').addEventListener('click', reboot);
   $('#tf-reset-guard').addEventListener('click', resetTfbusGuard);
   $('#hero-net').addEventListener('click', () => gotoSettings('g-wifi'));
-  $('#f-mqtt-ca-send').addEventListener('click', () => sendMqttCa(false));
-  $('#f-mqtt-ca-del').addEventListener('click', () => sendMqttCa(true));
   $('#wifi-scan').addEventListener('click', () => scanWifi(true));
   $('#wifi-open').addEventListener('change', e => {
     const p = f.elements.wifi_pass;
@@ -174,7 +160,7 @@ function initService() {
 // paused while the browser tab is hidden, then the sections of the shell and the first status.
 function init() {
   $$('[data-power]').forEach(b => b.addEventListener('click', () => powerAction(b.dataset.power, b)));
-  initTabs();
+  initSettingsTabs();
   initAuth();
   initSettings();
   initInfo();
@@ -194,8 +180,10 @@ function init() {
   // The "no answer for …" counter of the header ticks locally, without requests.
   setInterval(() => { if (!document.hidden) renderDevice(); }, 1000);
 
-  // The section of the address, else the remembered one, else "Przegląd"; login and logout through the shell.
-  startSections({ login: authLogin, logout });
+  // The section of the address, else the remembered one, else "Przegląd"; login and logout through the shell; the
+  // theme button opens the shell's sheet of six modes (espPlatform themeSheet, crystal since 0.37.0, as espCluBridge,
+  // op. 2026-11-21; the page has no help buttons, so the hook gives none).
+  startSections({ login: authLogin, logout, themeSheet: () => ({}) });
   pollStatus();
 }
 

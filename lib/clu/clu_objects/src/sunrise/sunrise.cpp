@@ -377,7 +377,7 @@ std::int64_t clu_mktime(const std::tm &tm)
   return days * kSecondsInDay + static_cast<std::int64_t>(tm.tm_hour) * 3600 + tm.tm_min * 60 + tm.tm_sec;
 }
 
-// tz_time: UTC fields to the local time of the panel zone.
+// tz_time: UTC fields to the local time of openClu's zone.
 bool clu_tz_time(std::tm &tm)
 {
   const auto when = static_cast<std::time_t>(clu_mktime(tm));

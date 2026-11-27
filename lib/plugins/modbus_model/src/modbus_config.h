@@ -2,7 +2,7 @@
 
 // Channel file of the Modbus plugin, /plugins/modbus.json (docs/clu-plugins.md 16): the common plugin file fields
 // (type "modbus", name, schema, board; lib/plugins/plugins_model instance_file) and the register channels the
-// operator adds.  A panel plugin format, not a Grenton object (the CLU ModbusRTU object is a later stage).
+// operator adds.  An openClu plugin format, not a Grenton object (the CLU ModbusRTU object is a later stage).
 //
 // A channel reads or writes one register value of one device on one RS485 bus ("rs485-<n>", the bus files of
 // docs/api.md): register type, protocol address (0-based), value format of the OM ModbusRTU features (data type,

@@ -106,6 +106,12 @@ void test_tenths_to_number_float_rounding()
   TEST_ASSERT_TRUE(smartpanel::clu_tenths_to_number(235u) == 23.5);
 }
 
+// clu_atoi_u8: a null text reads as 0.
+void test_clu_atoi_u8_null()
+{
+  TEST_ASSERT_EQUAL_UINT8(0u, smartpanel::clu_atoi_u8(nullptr));
+}
+
 // clu_atoi_u8: atoi then the low byte; text stops at the first non-digit.
 void test_atoi_u8()
 {
@@ -305,5 +311,6 @@ int main()
   RUN_TEST(test_module_period_1000);
   RUN_TEST(test_module_samples_clamp);
   RUN_TEST(test_module_threshold);
+  RUN_TEST(test_clu_atoi_u8_null);
   return UNITY_END();
 }

@@ -1,4 +1,4 @@
-// Purpose: protected host steps of the Vm – Lua work the panel starts on the main thread outside a script job
+// Purpose: protected host steps of the Vm – Lua work openClu starts on the main thread outside a script job
 // (object ticks, client reports, internal event handlers and observers, the script loads).  Each runs under
 // lua_pcall, so a Lua error or an out-of-memory error skips the step instead of reaching the Lua panic handler;
 // the ticks, reports and event steps also run under the time hook and the slice deadline (a looping `get` is

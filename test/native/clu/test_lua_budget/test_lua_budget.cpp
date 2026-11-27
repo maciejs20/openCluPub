@@ -370,7 +370,7 @@ void test_host_step_client_report_error_is_contained()
   TEST_ASSERT_NOT_NULL(std::strstr(vm.last_host_step_error(), "strict answer"));
 }
 
-// A tick that raises is a failed host step: the error is counted with its text, the panel goes on.
+// A tick that raises is a failed host step: the error is counted with its text, openClu goes on.
 void test_host_step_tick_error_is_contained()
 {
   TEST_ASSERT_TRUE(grenton::runtime::register_tick(&boom_tick));

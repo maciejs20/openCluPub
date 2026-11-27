@@ -103,17 +103,8 @@ const char *pcf_state_name(PcfState state)
 // PCF8574 / PCF8574A: one port of 8 bits; PCF8575: two ports.
 uint8_t pcf_chip_channels(board_model::I2cChip chip)
 {
-  switch (chip)
-  {
-  case board_model::I2cChip::Pcf8574:
-  case board_model::I2cChip::Pcf8574A:
-    return 8;
-  case board_model::I2cChip::Pcf8575:
-    return 16;
-  case board_model::I2cChip::Any:
-    break;
-  }
-  return 0;
+  const board_model::PcfChipInfo *c = board_model::pcf_chip_info(chip);
+  return c != nullptr ? c->channels : 0;
 }
 
 // Only the PCF857x kinds; the whole device is one direction.

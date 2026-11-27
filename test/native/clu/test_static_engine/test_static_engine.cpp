@@ -736,7 +736,7 @@ void test_typed_cells()
   TEST_ASSERT_EQUAL_STRING("nil", r.ask("POW2301:set(1, 4)").c_str());
 }
 
-// A module object missing from the panel's module list: Connected false and CLU State 6 (status_leds_get_mode).
+// A module object missing from openClu's module list: Connected false and CLU State 6 (status_leds_get_mode).
 void test_module_missing_state()
 {
   Rig r(false);

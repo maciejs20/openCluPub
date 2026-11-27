@@ -31,18 +31,26 @@
 #include "core/product_switch/product_switch.h"
 #include "core/psram.h"
 #include "core/supervisor.h"
+#include "diag/faults.h"
 #include "diag/oled_service/oled_service.h"
 #include "grenton/grenton.h"
 #include "net/net.h"
 #include "net_uplink.h"
+#include "notify/notify_glue.h"
+#include "plugins/mqtt/notify_link.h"
 #include "openclu_start.h"
 #include "power/power_manager.h"
 #include "psram_health.h"
+#include "settings_model.h"
 #include "tfbus/tfbus.h"
 #include "ui/ui.h"
 #include "web/auth_store.h"
 #include "web/http_server.h"
+#include "web/wifi_setup.h"
 #include "web/ws_push.h"
+
+// The setup network name and a stored station SSID share the 802.11 limit of 32 bytes.
+static_assert(cfg::kApSsidMax == settings::kSsidMax, "setup network SSID limit differs from the settings SSID limit");
 
 namespace app
 {
@@ -243,9 +251,13 @@ void report_mem_stages(bool plugins_reported)
     {
       mem_report::log_stage("plugins");
     }
-    if (!s_mem_stages.done(kStageMqtt) && s_mem_stages.due(kStageMqtt, plugins::mqtt_status().connected))
+    // The MQTT stage only with the MQTT plugin (none in a gatealarm image until its alarm bridge).
+    if constexpr (board::kFeatures.mqtt)
     {
-      mem_report::log_stage("mqtt connected");
+      if (!s_mem_stages.done(kStageMqtt) && s_mem_stages.due(kStageMqtt, plugins::mqtt_status().connected))
+      {
+        mem_report::log_stage("mqtt connected");
+      }
     }
   }
 }
@@ -371,6 +383,7 @@ void start_network_and_web()
   {
     LOGE(kTag, "web server not started: no TCP/IP stack");
     supervisor::note_http_server_started(false);
+    faults::note_web_server_down();
     return;
   }
   if (supervisor::web_mode() != supervisor::WebMode::Off)
@@ -484,7 +497,7 @@ void setup()
   // LittleFS on the storage partition - mounted once, before the grenton task (D-25).
   mark = mem_steps::begin();
   // A storage that does not mount is shown in /api/status device.storage_mounted and /health/ready "storage"
-  // (Z-864, audit A1-02); the panel runs on without files.
+  // (Z-864, audit A1-02); openClu runs on without files.
   if (!core_fs::init())
   {
     LOGE(kTag, "storage not mounted: CLU files, plugin files and Storage unavailable");
@@ -496,6 +509,22 @@ void setup()
   product_switch::check();
   // NVS erased under existing files (Z-870): both markers are read after the settings and the storage.
   boot_marker::check();
+  // The fault snapshot (D1): allocated before the network, so a web server that does not start is recorded in it.
+  faults::start();
+  // A first pass now, so /health/ready has a verdict as soon as the web server answers.
+  faults::tick(millis());
+  // The notifier settings (platform contract section 31) after the file system, before the plugins (cluio, its MQTT
+  // owner) and the tfbus task; not on LITE (feature notify off).
+  if constexpr (board::kFeatures.notify)
+  {
+    notify_glue::start();
+  }
+  // The notifier's broker session of an image without the CLU emulation (tfbus): its own mqttio task, after the
+  // notifier settings (operator 2026-11-25, Q3).
+  if constexpr (cfg::kTaskMqttIoBuilt)
+  {
+    plugins::notify_link::start();
+  }
   start_bus_listeners();
   start_network_and_web();
   supervisor::setup_done();
@@ -513,6 +542,9 @@ void loop()
   power_manager::tick();
   supervisor::mark(supervisor::Task::App, supervisor::Stage::Supervisor);
   supervisor::tick();
+  // One fault evaluation pass per cfg::kFaultsPeriodMs (D1): the snapshot of /health/ready and the fault list.
+  supervisor::mark(supervisor::Task::App, supervisor::Stage::Faults);
+  faults::tick(millis());
   // Re-scan of the I2C bus on request from the web UI: runs in the application loop (core 1,
   // priority 1), never in the HTTP handler (spec 3.4).  Own stage, so a watchdog reset during
   // a scan names the scan.
@@ -540,6 +572,11 @@ void loop()
   if constexpr (board::kFeatures.display)
   {
     web::screen_idle_step(millis());
+  }
+  // Wi-Fi setup wizard: queues the store of a successful trial to the httpd task (espPlatform 0.31.0, section 26).
+  if constexpr (board::kFeatures.wifi)
+  {
+    web::wifi_setup_step();
   }
   // The kept /api/status reply is freed when no request reused it within its period (Z-726).
   web::status_cache_step(millis());

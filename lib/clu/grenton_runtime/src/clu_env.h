@@ -2,7 +2,7 @@
 
 // Facts and small decisions of the CLU Lua environment (compliance section 3.4), kept apart from the Vm so
 // they are tested natively: the predefined global `ff`, the event vector check of add_event, the module
-// search path of `require` and the mapping of its file names onto the panel volumes, the cap of
+// search path of `require` and the mapping of its file names onto openClu's volumes, the cap of
 // SYSTEM.Wait outside a coroutine, the pacing of the Lua hook and the module pools of OBJECT:new(2, ...).
 // Pure functions without state; callable from any task (the Vm calls them on the grenton task).
 
@@ -30,7 +30,7 @@ bool event_vector(std::int64_t raw, std::uint8_t &vector);
 // dump:271567-271772): 262 -> 6, 257 -> 1, -1 -> 255 (Z-209, N-2).
 std::uint8_t index_byte(std::int64_t raw);
 
-// package.path of the CLU (LUA_PATH_DEFAULT, dump:40115, 0x26710) with the panel's volume m: searched
+// package.path of the CLU (LUA_PATH_DEFAULT, dump:40115, 0x26710) with openClu's volume m: searched
 // after a: (D-29).  The CLU path has no m: entries.
 constexpr const char *kCluLuaPath = "a:\\?.lua;a:\\?/init.lua;a:\\?.lua;a:\\?/init.lua;./?.lua;./?/init.lua";
 constexpr const char *kPanelLuaPath =
@@ -43,14 +43,14 @@ constexpr const char *kCluLuaCPath = "a:\\?.so;a:\\loadall.so;./?.so";
 constexpr const char *kMainFile = "a:\\main.lua";
 constexpr const char *kEmergencyFile = "a:\\emergncy.lua";
 
-// Volume of a module file on the panel.
+// Volume of a module file on openClu.
 enum class Volume : std::uint8_t
 {
   A = 0,
   M = 1,
 };
 
-// Maps a file name built from the path ("a:\\name.lua", "m:\\name.lua") onto a panel volume and the name
+// Maps a file name built from the path ("a:\\name.lua", "m:\\name.lua") onto an openClu volume and the name
 // the file store keeps (upper case, as the TFTP store saves it).  False for any other volume ("./x.lua"),
 // an empty name, a name with a directory ('/' or '\\' after the volume) or a name that does not fit `cap`.
 bool module_file(const char *path, Volume &volume, char *name, std::size_t cap);
@@ -101,7 +101,7 @@ ModulePool module_pool(std::uint64_t hw_type);
 int pool_capacity(ModulePool pool);
 
 // Diagnostic of a successful load for the dashboard (Polish): "zaślepki N" for objects without a panel
-// plugin (D-18), "moduły spoza listy M" for module objects whose module is not on the panel's module list,
+// plugin (D-18), "moduły spoza listy M" for module objects whose module is not on openClu's module list,
 // both as "zaślepki N, spoza listy M" (at most 30 bytes for N <= 400, M <= 354, so the status still fits its
 // "; Wait skrócone" suffix), "" when there is neither.  Cut to `cap`.
 void format_load_diag(char *out, std::size_t cap, int stubs, int missing_modules);

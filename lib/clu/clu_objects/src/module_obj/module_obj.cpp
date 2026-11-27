@@ -2,7 +2,7 @@
 // (docs/grenton.md F-36), made like the CLU's lModuleClass (F-91, D-28).  The CLU takes a slot of the module
 // pool of the hardware type without asking the bus (TFBus_CreateModule, dump:355062), so every module object
 // exists (the pool limit is checked by OBJECT:new in the runtime); its only feature, 0 Connected, is
-// TFBus_Alive - true once the module answered on the bus.  On the panel the modules on its module list are the
+// TFBus_Alive - true once the module answered on the bus.  On openClu the modules on its module list are the
 // ones that answer, so Connected is true for them and false for any other; such a module is counted for the
 // dashboard.  The slot also keeps the SN and hardware type, so the elements created from it (DIN, DOUT,
 // AnalogIN, ONEW_SENSOR) read the SN (io_din8) and the class 12 variant tells the module type (analog).
@@ -38,7 +38,7 @@ std::uint64_t hw_type_arg(lua_State *state)
 }
 
 // construct callback: stores the SN (argument 3) as the slot address and the low byte of the hardware type
-// (argument 4) as the slot number (read back by module_object_hw()), then sets Connected from the panel's
+// (argument 4) as the slot number (read back by module_object_hw()), then sets Connected from openClu's
 // module list; a module not on the list is counted for the dashboard.  Runs before elements are built.
 void construct(lua_State *state, int slot)
 {
@@ -87,7 +87,7 @@ bool accept(lua_State *)
 
 } // namespace
 
-// Registers class 2 in the class catalogue. Called once from clu_registry::register_all().
+// Registers class 2 in the class catalogue. Called once from clu_builtin::register_classes().
 bool register_plugin()
 {
   const grenton::runtime::ClassPlugin plugin{

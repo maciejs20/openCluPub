@@ -29,13 +29,13 @@ struct TelnetShellState
 // Current state of port 24.  Grenton task.
 TelnetShellState telnet_shell_state();
 
-// `msg_debug on/off` (UDPs_debug): while on, every frame the panel opens and every frame it seals is printed to the
+// `msg_debug on/off` (UDPs_debug): while on, every frame openClu opens and every frame it seals is printed to the
 // shell session in the CLU format (lib/proto/telnet_shell shell_msg_debug.h).  The switch stays across sessions until
 // `off` or a restart, like the CLU flag.  Grenton task.
 void telnet_shell_set_msg_debug(bool on);
 // Prints one frame (`sent` false: received, the buffer of its first decryption) when the switch is on and a
 // logged-in session has room in its output for the whole block; otherwise the frame is not printed (the CLU
-// printf never drops, the panel does not wait).  Grenton task.
+// printf never drops, openClu does not wait).  Grenton task.
 void telnet_shell_frame_debug(bool sent, const std::uint8_t *data, std::size_t len);
 
 } // namespace grenton::internal

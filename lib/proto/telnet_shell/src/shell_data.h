@@ -9,7 +9,7 @@
 // socket of `sendto`.
 // The shell (lib/proto/telnet_shell) only formats what this interface returns; the grenton module implements it from
 // public APIs and snapshots (src/grenton/proto/telnet/shell_provider.cpp) and the native tests use a fake.  Every call
-// comes from the task that owns the session (the grenton task on the panel) and must return within a bounded time:
+// comes from the task that owns the session (the grenton task on openClu) and must return within a bounded time:
 // the file calls read at most the requested bytes.
 
 #include "shell_volume.h"
@@ -31,7 +31,7 @@ enum class Volume : std::uint8_t
 constexpr std::size_t kFileNameMax = 63;
 
 // Numbers for `mem` in the terms of the CLU allocator (Shell_mem dump:460105): sys_get_size_of_memory_pools,
-// sys_get_max_size and sys_get_used_size.  The panel gives the whole heap (internal RAM and PSRAM): its size, the
+// sys_get_max_size and sys_get_used_size.  openClu gives the whole heap (internal RAM and PSRAM): its size, the
 // peak use (size minus the lowest free) and the current use (size minus the free bytes).
 struct MemInfo
 {
@@ -40,7 +40,7 @@ struct MemInfo
   std::uint32_t alloc_used = 0;
   // Error field of the flash device that spidisk_test_spi prints first ("%d", 0 = no error).
   std::int32_t flash_error = 0;
-  // False when the flash test fails (the CLU then prints "SPI FLASH ERROR" and stops); the panel: the file system
+  // False when the flash test fails (the CLU then prints "SPI FLASH ERROR" and stops); openClu: the file system
   // that holds a: and m: is not mounted.
   bool flash_ok = false;
   // Free bytes of that file system (IO_IOCTL_FREE_SPACE).
@@ -48,7 +48,7 @@ struct MemInfo
 };
 
 // Binding state of the interface in the ipcfg names of the CLU (ipcfg_get_state_string, table ??ipcfg_states
-// dump 0x83cdc: init, unbound, busy, staticip, dhcpnoauto, autoip, dhcp, boot).  The panel uses five of them:
+// dump 0x83cdc: init, unbound, busy, staticip, dhcpnoauto, autoip, dhcp, boot).  openClu uses five of them:
 // "dhcpnoauto" after `ipconfig dhcp` without a fallback address, "dhcp" after one with it (ipcfg_poll_dhcp_internal
 // 0x838b6: state 4 or 6).
 enum class BindState : std::uint8_t
@@ -104,10 +104,10 @@ struct NetInfo
 
 // One device of the module list for `lsmod`: the TF-Bus identity of a `config.txt` line
 // (`<uaddr>:<mclass>:<mtype>:<firmware>`, lSystem_ReadConfigTxt dump:374869, F-03) and the fields of
-// _lsmod_print_luac (dump:460324).  Addresses are 32-bit pointers of panel objects (the CLU prints its own).
+// _lsmod_print_luac (dump:460324).  Addresses are 32-bit pointers of openClu objects (the CLU prints its own).
 struct ModuleInfo
 {
-  // Address of the panel's module record ("@%08x") and of its Lua object ("owner", 0 when the script has none).
+  // Address of openClu's module record ("@%08x") and of its Lua object ("owner", 0 when the script has none).
   std::uint32_t addr = 0;
   std::uint32_t owner = 0;
   // Lua class of the owner ("type: %02x"): 2, the module class of om.lua; 0 without an owner.
@@ -170,14 +170,14 @@ struct FileEntry
 enum class SendtoOpen : std::uint8_t
 {
   Ok,
-  // _mem_alloc of the buffer or socket() failed ("Error, unable to allocate resources for this command"); the panel
+  // _mem_alloc of the buffer or socket() failed ("Error, unable to allocate resources for this command"); openClu
   // also refuses a length or count above its limits this way.
   NoResources,
   // bind() failed ("Error, unable to bind socket").
   BindFailed,
 };
 
-// Most datagrams one `sendto` sends on the panel (operator 2026-10-16: bounded): their lines ("Sending  packet # %d\r",
+// Most datagrams one `sendto` sends on openClu (operator 2026-10-16: bounded): their lines ("Sending  packet # %d\r",
 // at most 24 characters) stay within kSyncOutputMax.
 constexpr std::uint32_t kSendtoCountMax = 50;
 
@@ -197,13 +197,13 @@ class Provider
 public:
   virtual ~Provider() = default;
 
-  // Firmware version the panel reports as its CLU firmware (fwVer of CONFIG.JSON).
+  // Firmware version openClu reports as its CLU firmware (fwVer of CONFIG.JSON).
   virtual const char *clu_version() = 0;
-  // Serial number of the CLU the panel imitates.
+  // Serial number of the CLU openClu imitates.
   virtual std::uint32_t serial() = 0;
   virtual MemInfo mem() = 0;
   virtual NetInfo net() = 0;
-  // State of the link status task of `ipconfig task` (ipcfg_task_status).  The panel has no such task: the state is
+  // State of the link status task of `ipconfig task` (ipcfg_task_status).  openClu has no such task: the state is
   // kept for the texts of `ipconfig` only, the Wi-Fi link is watched by the net task in either state.
   virtual bool link_task() = 0;
   virtual void set_link_task(bool running) = 0;
@@ -278,9 +278,9 @@ public:
   virtual bool set_serial(std::uint32_t sn, const char *key8) = 0;
   // `set_key`: stores the 8-character key text, like the web page; false when refused.
   virtual bool set_key(const char *key8) = 0;
-  // `reset`: restarts the panel at once (no further output).
+  // `reset`: restarts openClu at once (no further output).
   virtual void restart_now() = 0;
-  // `killme`, `update`: restarts the panel after the text already written has been sent.
+  // `killme`, `update`: restarts openClu after the text already written has been sent.
   virtual void restart_after_output() = 0;
   // `force_ask`: the emulated TF-Bus module with serial `uaddr` answers FORCE_GET_STATUS (0x0B) like its firmware
   // (docs/module-firmware): it reports its state again.
@@ -288,10 +288,10 @@ public:
   // `reset_tfbus`: the emulated TF-Bus module with serial `uaddr` takes RESET (0x07): the state its firmware has after
   // a reset, as the CLU sees it when the module answers again.
   virtual void reset_module(std::uint32_t uaddr) = 0;
-  // `msg_debug on/off`: the decrypted frames the panel receives and sends are printed to the session (UDPs_debug).
+  // `msg_debug on/off`: the decrypted frames openClu receives and sends are printed to the session (UDPs_debug).
   virtual void set_msg_debug(bool on) = 0;
   // `sendto`: takes the buffer of `length` bytes and opens the UDP test socket (bound to any address, port 0) for
-  // `count` datagrams within the panel limits (count at most kSendtoCountMax) and socket budget.
+  // `count` datagrams within openClu's limits (count at most kSendtoCountMax) and socket budget.
   virtual SendtoOpen udp_open(std::uint32_t length, std::uint32_t count) = 0;
   // Sends one datagram of the opened length with the bytes of sendto_payload() to `ip` (host order) and `port` (the
   // CLU ignores the result of sendto).

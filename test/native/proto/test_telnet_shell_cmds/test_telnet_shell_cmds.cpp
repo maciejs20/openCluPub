@@ -1646,7 +1646,7 @@ void test_dir_volume_and_pattern()
 }
 
 // A subdirectory lists "." and ".." first, then its entries; a directory is shown with D (MS-DOS), 'd' (unix) and
-// size 0; the 'd' search lists directories only among the panel entries plus the files (no attributes), 'v' none.
+// size 0; the 'd' search lists directories only among openClu's entries plus the files (no attributes), 'v' none.
 void test_dir_subdirectory()
 {
   run("mkdir SUB");
@@ -1922,7 +1922,7 @@ void test_sendto_payload()
   TEST_ASSERT_EQUAL_UINT8(43, buf[299]);
 }
 
-// The count bound of the panel: 50 datagrams are sent (their lines within the one-call output), 51 are refused like a
+// The count bound of openClu: 50 datagrams are sent (their lines within the one-call output), 51 are refused like a
 // failed allocation without opening a socket.
 void test_sendto_count_bound()
 {
@@ -2300,7 +2300,7 @@ void add_update_file(const std::string &payload, bool good_hash)
 
 // `update`: no file, a file shorter than the header or a wrong hash -> nothing at all; a valid file -> one line per
 // 16-byte write (the first four bytes, a short last write zero-padded, a read of 0 ends the writes), the file closed
-// and the panel restarted after the output; the argument is not read.
+// and openClu restarted after the output; the argument is not read.
 void test_update_dialogue()
 {
   TEST_ASSERT_EQUAL_STRING("", run("update").c_str());
