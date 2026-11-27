@@ -439,6 +439,10 @@ ValidationResult validate_tfbus(const Settings &s, const TfbusChoices &choices);
 // value from `defaults`; every other field of `s` stays.  Returns true when it was replaced.
 bool fallback_tfbus(Settings &s, const Settings &defaults, const TfbusChoices &choices);
 
+// A "gate-modbus" identity on a build without Modbus (`modbus` false) becomes "clu" and "clu_identity" is added to
+// `rep` while it has room; returns true when it changed `s`.  Called by config_store at load (op. 2026-11-27, Z-991).
+bool fallback_identity(Settings &s, bool modbus, ReplacedFields &rep);
+
 // True when `s` selects the CLU_GATE_MODBUS identity.
 bool identity_is_gate(const Settings &s);
 

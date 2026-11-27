@@ -309,6 +309,19 @@ void test_limits_json()
       out);
 }
 
+// A class without the modbus feature (build_class without the experimental switch, Z-991) reports the Modbus channel
+// limit as 0; the other limits stay.
+void test_limits_json_without_modbus_feature()
+{
+  const BoardDef &def = board_spec::esp32s3_devkit::kBoard;
+  const BoardSpec pub = resolve(def, build_class(def.classes[class_index(def, Firmware::Full)], false));
+  BoardUsage u;
+  JsonDocument doc;
+  fill_limits(doc.to<JsonObject>(), pub, u);
+  TEST_ASSERT_EQUAL_UINT32(0, doc["modbus_channels"]["max"].as<uint32_t>());
+  TEST_ASSERT_EQUAL_UINT32(16, doc["mqtt_channels"]["max"].as<uint32_t>());
+}
+
 // The whole board object of the devkit with one check result (flash larger, suggesting nothing on a one-variant
 // board whose variant does not match).
 void test_board_json_devkit()
@@ -720,6 +733,7 @@ int main(int, char **)
   RUN_TEST(test_feature_name_notify);
   RUN_TEST(test_feature_names_without_lua_and_psram);
   RUN_TEST(test_limits_json);
+  RUN_TEST(test_limits_json_without_modbus_feature);
   RUN_TEST(test_board_json_devkit);
   RUN_TEST(test_board_identities_without_modbus);
   RUN_TEST(test_board_identities_gatealarm);

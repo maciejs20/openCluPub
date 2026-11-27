@@ -358,3 +358,13 @@ test('an RS485 error older than the recent age stays an information item', () =>
   s.rs485[0].last_error_age_s = 599;
   assert.deepStrictEqual(plain(page().attentionItems(s)).filter(i => i.area === 'plugins'), []);
 });
+
+test('a stored GATE identity reset at start adds the CLU_ZWAVE_2 sentence to the fields-reset text', () => {
+  const ctx = page();
+  const detail = ctx.FAULT_DETAIL['sys.settingsFieldsReset'];
+  assert.strictEqual(detail({}, { config: { fields_reset: ['clu_identity'] } }).text,
+    'Nieprawidłowe pola: clu_identity. Zapisana tożsamość bramki nie jest dostępna w tej wersji – '
+    + 'openClu działa jako CLU_ZWAVE_2. Pozostałe ustawienia zostały zachowane. Sprawdź te pola i zapisz ustawienia.');
+  assert.strictEqual(detail({}, { config: { fields_reset: ['hostname'] } }).text,
+    'Nieprawidłowe pola: hostname. Pozostałe ustawienia zostały zachowane. Sprawdź te pola i zapisz ustawienia.');
+});

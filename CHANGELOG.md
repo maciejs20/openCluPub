@@ -3,6 +3,67 @@
 Format: Keep a Changelog, SemVer. Pierwszy nagłówek `## [x.y.z]` to numer wersji firmware (czyta go
 `platform/scripts/build/gen_common.py`). Historia wersji testowych sprzed 1.9.0 nie jest publikowana.
 
+## [1.34.0] - 2026-11-27
+
+### Changed
+
+- Public images have no RS485 bus, Modbus channels or Modbus gateway identity: the page, the settings and the API
+  behave as on a board without them. Only an experimental build (a local build flag) still has them. A device that
+  ran the gateway identity starts as the CLU with modules after the update and the overview says so until the
+  settings are saved (Z-991).
+
+### Documentation
+
+- Manual and README: Modbus, RS485 use and the Modbus gateway identity are removed. HARDWARE.md and the API reference
+  mark them as experimental-build only; the build guide names the experimental build flag next to the portal flag.
+- Manual: the screenshots of the Sources tab (desktop and phone), the „Podłącz…” dialog, the CLU settings and the
+  Board tab are re-shot on the 1.34.0 public image, without Modbus, RS485 or the gateway identity; the CLU settings
+  caption no longer names the identity.
+
+### Plan
+
+Stage closed: manual review of 2026-11-27. Remaining: public release after the operator declares a stable version.
+
+## [1.33.7] - 2026-11-27
+
+### Documentation
+
+- Manual: the author's own edits. Chapter 1 opens with a note that product and maker names only illustrate the topic,
+  recommends the original system for production use, says the project is not meant to replace it and is good for
+  learning; the paragraph on trusting the home network is removed. Chapter 3: the safety and power section and the
+  KC868-A8 rework plan are removed, the RS485-CAN entry says RS485 is not used by the project at present, the DevKitC
+  entry says it has no ready connectors. Chapter 5 no longer lists Modbus devices.
+
+### Plan
+
+Stage closed: manual review of 2026-11-27. Remaining: public release after the operator declares a stable version.
+
+## [1.33.6] - 2026-11-27
+
+### Documentation
+
+- Manual and README: the touch-screen board is described as working as the SmartPanel touch panel (`SMART_PANEL_FM_4`),
+  not as a simulation or imitation; the chapter on the panel states what Object Manager sees and what the screen does.
+- Manual: "szafka" is "rozdzielnica" everywhere.
+- Manual: the sentences "nobody has run this image on a real board" and "an A8v3 image only on request" are removed;
+  the section "Co kupić oprócz płytki" is removed; the advice "use the web page for daily diagnostics" and the "check
+  the power supply headroom" hint are cut. The Ethernet recommendation, the RS485-CAN DIN-rail and shared 24 V supply
+  sentence, the vClu / openClu "when to use which" lines and the KC868-A8 note (image still in 1.33.x, LITE line to
+  be removed) stay, as the operator ordered.
+- Manual: "udaje", "symulowane", "pokazuje" and "obsługuje" are replaced by what the device does (virtual modules,
+  panel on the screen, the service screen, the input and output module).
+- Manual: chapter 5 lists per-thermometer 1-Wire calibration (y = a · x + b) and links the section, which is now a
+  heading ("Korekta wskazań termometrów 1-Wire"); the thermometer walkthrough in chapter 9 links it too.
+- Manual and README: language review. Calques and passive or colloquial phrasing are rewritten in plain Polish, "openClu"
+  and "CLU" are masculine throughout, and commas, capitals after colons and list endings are corrected. Page labels
+  are quoted as on the page.
+- Manual: chapter 6 opens with a statement that vClu (OpenGr8on) is an unrelated project with no shared code, and why
+  openClu exists, followed by one sentence of the author's opinion recommending vClu.
+
+### Plan
+
+Stage closed: manual review of 2026-11-27. Remaining: public release after the operator declares a stable version.
+
 ## [1.33.5] - 2026-11-27
 
 ### Documentation

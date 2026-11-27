@@ -33,7 +33,8 @@ Waveshare ESP32-S3-RS485-CAN i Kincony KC868-A8 (LITE) są tylko kompilowane i o
 | `display`, `touch`, `smartpanel`, `assets`, `deep_sleep`, `backlight_channel` | tylko Touch-LCD-4.3 |
 | `wifi` | Touch-LCD-4.3, DevKitC, RS485-CAN |
 | `ethernet` | KC868-A2v3 (z `eth_spi`, W5500), KC868-A8 |
-| `mqtt_tls`, `rs485`, `modbus`, `adc_value`, `lua`, `psram` | wszystkie płytki ESP32-S3 |
+| `mqtt_tls`, `adc_value`, `lua`, `psram` | wszystkie płytki ESP32-S3 |
+| `rs485`, `modbus` (tylko obraz eksperymentalny, `OPENCLU_EXPERIMENTAL_BUILD`) | wszystkie płytki ESP32-S3 |
 | `onewire`, `i2c_expander` | wszystkie płytki |
 | `rtc` (zegar na płytce) | RS485-CAN (PCF85063), KC868-A2v3 (DS3231) |
 | `usb_console` (dziennik na natywnym USB) | tylko KC868-A2v3; pozostałe płytki piszą dziennik na UART0 |
@@ -42,6 +43,10 @@ Waveshare ESP32-S3-RS485-CAN i Kincony KC868-A8 (LITE) są tylko kompilowane i o
 | `gate_alarm` (bramka alarmowa CLU_GATE_ALARM) | tylko obrazy `-gatealarm` (DevKitC, RS485-CAN, KC868-A2v3) |
 | `mqtt` (sesja z brokerem MQTT) | każdy obraz pełny i LITE (wtyczka MQTT z kanałami), bramka alarmowa (bez kanałów), moduł TF-Bus RS485-CAN: MQTT (powiadomienia), sama sesja dla powiadomień, od 1.23.0 |
 | `notify` (powiadomienia o awariach przez MQTT, od 1.23.0; strona „Powiadomienia” od 1.24.0) | obrazy pełne i bramka alarmowa: dziennik 100 wpisów, do 20 usterek w wiadomości, kolejka 16 (zadanie `cluio`); moduł TF-Bus: to samo, własna sesja z brokerem (zadanie `mqttio`); KC868-A8 (LITE): brak (za mało pamięci wewnętrznej, decyzja operatora 2026-11-25) |
+
+RS485, Modbus i tożsamość CLU_GATE_MODBUS działają tylko w obrazie eksperymentalnym (flaga kompilacji
+`OPENCLU_EXPERIMENTAL_BUILD`, op. 2026-11-27, Z-991). Obraz publiczny traktuje płytkę jak płytkę bez funkcji
+`rs485` i `modbus`: nadajnik RS485 jest na płytce, ale firmware go nie używa.
 
 KC868-A8 ma z funkcji sprzętowych tylko `ethernet`, `onewire` i `i2c_expander` (rozdz. 4). Obrazy modułu TF-Bus
 (`-tfbus`) mają wyłączone `clu`, `lua`, `modbus`, `onewire` i `rs485`, a włączoną `tfbus_slave`; `mqtt` służy w

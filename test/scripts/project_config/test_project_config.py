@@ -121,11 +121,23 @@ class FeatureTableTests(unittest.TestCase):
         self.assertEqual(features_base.excluded({"f": True}, table), ([], []))
 
     def test_build_flag_macros_reads_the_given_table(self):
-        """The macros come from the given table; openClu's table has only the shared startupPortal switch (the
-        TF-Bus sniffer's was removed in 0.16.0, espPlatform 0.16.0 added PLATFORM_STARTUP_PORTAL)."""
+        """The macros come from the given table; openClu's table has the shared startupPortal switch (espPlatform
+        0.16.0) and the experimental build switch of RS485/Modbus (op. 2026-11-27, Z-991)."""
         table = {"a": {"requires": ["build.B_MACRO", "x"], "requires_off": ["build.A_MACRO"]}}
         self.assertEqual(features_base.build_flag_macros(table), ["A_MACRO", "B_MACRO"])
-        self.assertEqual(features_base.build_flag_macros(features.FEATURES), ["PLATFORM_STARTUP_PORTAL"])
+        self.assertEqual(features_base.build_flag_macros(features.FEATURES),
+                         ["OPENCLU_EXPERIMENTAL_BUILD", "PLATFORM_STARTUP_PORTAL"])
+
+    def test_rs485_modbus_sources_only_in_experimental_build(self):
+        """A board with rs485 and modbus builds the RS485/Modbus sources only with the experimental switch; its
+        libraries follow the board alone (lib_ignore is fixed per env), op. 2026-11-27 (Z-991)."""
+        board = {"rs485": True, "modbus": True}
+        entry = features.FEATURES["rs485_modbus"]
+        libs = features.FEATURES["rs485_modbus_libs"]
+        self.assertFalse(features_base.active(entry, dict(board, **{"build.OPENCLU_EXPERIMENTAL_BUILD": False})))
+        self.assertTrue(features_base.active(entry, dict(board, **{"build.OPENCLU_EXPERIMENTAL_BUILD": True})))
+        self.assertTrue(features_base.active(libs, dict(board, **{"build.OPENCLU_EXPERIMENTAL_BUILD": False})))
+        self.assertFalse(features_base.active(libs, {"rs485": False, "modbus": True}))
 
 
 class SourceFilterTests(unittest.TestCase):

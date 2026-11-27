@@ -510,6 +510,11 @@ Kompilacja jest sprawdzona na Linuksie. Wgrywać można z każdego komputera, kt
   repozytorium, czytany po `platformio.ini`) zdefiniuj sekcję `[private_build]` z kluczem `src_flags`. Każda
   płytka dopisuje tę wartość do swoich `build_src_flags`. Wynik sprawdzisz poleceniem
   `pio project config --json-output`.
+- Flagi, które przełączają kod: `-DPLATFORM_STARTUP_PORTAL=1` (rejestracja w startupPortal, Z-932) i
+  `-DOPENCLU_EXPERIMENTAL_BUILD=1` (obraz eksperymentalny: magistrala RS485, kanały Modbus i tożsamość
+  CLU_GATE_MODBUS na płytkach z funkcjami `rs485` i `modbus`, op. 2026-11-27, Z-991). Obie są domyślnie wyłączone,
+  obraz publiczny nie ustawia żadnej. Przykład sekcji prywatnej kompilacji:
+  `[private_build]` z `src_flags = -DPLATFORM_STARTUP_PORTAL=1 -DOPENCLU_EXPERIMENTAL_BUILD=1`.
 
 Kompilacja innej wersji (commit, tag, gałąź) w osobnym katalogu roboczym:
 

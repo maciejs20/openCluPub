@@ -8,6 +8,7 @@
 #include "settings_model.h"
 #include "settings_keys.h"
 
+#include <cstdio>
 #include <cstring>
 
 namespace settings
@@ -243,6 +244,22 @@ ValidationResult validate_identity(const Settings &s, bool modbus)
     return {Error::GrentonIdentityUnavailable, kCluIdentityKey};
   }
   return {};
+}
+
+// A stored "gate-modbus" on a build without Modbus (a public image after an experimental one, op. 2026-11-27, Z-991)
+// becomes "clu" and "clu_identity" joins `rep` (shown on the overview until the next save, which stores "clu").
+bool fallback_identity(Settings &s, bool modbus, ReplacedFields &rep)
+{
+  if (validate_identity(s, modbus).ok())
+  {
+    return false;
+  }
+  s.grenton_identity = GrentonIdentity::Clu;
+  if (rep.count < kStoredFieldResetMax)
+  {
+    std::snprintf(rep.names[rep.count++], kFieldNameCap, "%s", kCluIdentityKey);
+  }
+  return true;
 }
 
 // clu_identity == "gate-modbus".

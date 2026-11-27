@@ -418,8 +418,16 @@ function selftestAction() {
   return { label: 'Autotest', run: () => { selectTab('system'); runSelftest(); } };
 }
 
+// Extra sentence of the fields-reset fault when the stored Object Manager identity is not in this build (a GATE
+// identity of an experimental image in a public one, op. 2026-11-27, Z-991): openClu runs as CLU_ZWAVE_2.
+function identityResetText(fields) {
+  return fields.includes('clu_identity')
+    ? 'Zapisana tożsamość bramki nie jest dostępna w tej wersji – openClu działa jako CLU_ZWAVE_2. ' : '';
+}
+
 // The explanation text and the action of every fault code: code -> (fault, status) -> {text, action}.
 // The title comes from the catalogue; this table only says what happened in detail and what to do.
+
 var FAULT_DETAIL = {
   'sys.safeMode': (f, s) => ({ text: safeModeText((s.device || {}).safe_mode || {}), action: serviceAction() }),
   'sys.rescueMode': (f, s) => ({ text: safeModeText((s.device || {}).safe_mode || {}), action: serviceAction() }),
@@ -433,7 +441,8 @@ var FAULT_DETAIL = {
     action: { label: 'Ustawienia', run: () => gotoSettings() } }),
   'sys.nvsLow': () => ({ text: 'Zapis ustawień może się nie udać. Sprawdź stronę „Pamięć”.' }),
   'sys.settingsFieldsReset': (f, s) => ({
-    text: 'Nieprawidłowe pola: ' + ((s.config || {}).fields_reset || []).join(', ') + '. Pozostałe ustawienia '
+    text: 'Nieprawidłowe pola: ' + ((s.config || {}).fields_reset || []).join(', ') + '. '
+      + identityResetText((s.config || {}).fields_reset || []) + 'Pozostałe ustawienia '
       + 'zostały zachowane. Sprawdź te pola i zapisz ustawienia.',
     action: { label: 'Ustawienia', run: () => gotoSettings() } }),
   'sys.crashRestart': (f, s) => ({ text: resetName((s.device || {}).reset_reason) +

@@ -437,6 +437,22 @@ constexpr BoardSpec resolve(const BoardDef &def, const ClassSpec &cls)
   return BoardSpec{ def, cls };
 }
 
+// Returns class `cls` as a build sees it: with `experimental` false (a build without -DOPENCLU_EXPERIMENTAL_BUILD=1,
+// every public image) the RS485 bus and the Modbus channels are off, so the firmware runs as on a board without them
+// (G6); the limits stay (the backup body still takes a Modbus file of an experimental image's backup, which a build
+// without Modbus ignores); with `experimental` true `cls` unchanged.  op. 2026-11-27 (Z-991): RS485, Modbus
+// and the GATE MODBUS identity only in an experimental build.
+constexpr ClassSpec build_class(const ClassSpec &cls, bool experimental)
+{
+  ClassSpec out = cls;
+  if (!experimental)
+  {
+    out.features.rs485 = false;
+    out.features.modbus = false;
+  }
+  return out;
+}
+
 // Returns the index of the class of `firmware` in `def`, class_count when it has none.
 constexpr uint8_t class_index(const BoardDef &def, Firmware firmware)
 {

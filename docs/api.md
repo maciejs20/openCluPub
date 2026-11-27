@@ -271,7 +271,7 @@ ignoruje je w `POST /api/config`, także w przywracanej kopii z innego obrazu. S
 | `clu_sn_auto` | bool | tylko w odpowiedzi `GET /api/config` (1.29.0): `true`, gdy zapisany `clu_sn` to 0 i podany numer jest wyliczony z MAC; `POST` pomija to pole |
 | `clu_sn_mac` | uint | tylko w odpowiedzi `GET /api/config` (1.30.0): numer wyliczony z MAC, zawsze (także przy własnym numerze); ta sama funkcja daje `clu_sn` przy zapisanym 0; `POST` pomija to pole |
 | `clu_pass` | string | Secret Key: dokładnie 8 znaków ASCII 0x21–0x7E albo puste. Puste przy zapisie = bez zmian. Inna długość lub znak: 400 „Secret Key: puste albo dokładnie 8 znaków drukowalnych ASCII” (pole `clu_pass`); strona sprawdza to samo przed wysłaniem. Opis pod tabelą |
-| `clu_identity` | string | `clu` (domyślnie) \| `gate-modbus`: tożsamość openClu w Object Managerze. Opis pod tabelą |
+| `clu_identity` | string | `clu` (domyślnie) \| `gate-modbus` (tylko obraz eksperymentalny): tożsamość openClu w Object Managerze. Opis pod tabelą |
 | `screen_mode` | string | `smartpanel` (domyślnie) \| `service`: tryb ekranu. `smartpanel` = interfejs SmartPanel sterowany przez CLU, `service` = ekran serwisowy. Ignorowane w obrazach bez ekranu |
 | `smartpanel_skin` | string | wygląd SmartPanelu: `leather` (domyślnie), `dark-wood`, `carbon`, `concrete`, `titanium`, `black`, `white`. Ignorowane, gdy `screen_mode` ≠ `smartpanel` albo nie ma ekranu |
 | `mqtt_enabled` | bool | wtyczka MQTT włączona; `true` tylko z ustawionym `mqtt_url` |
@@ -338,6 +338,9 @@ odwrotnego apostrofu, ukośnika wstecznego oraz znaków O, 0, I, l, 1, ze sprzę
 zapisanych ustawień nie da się odczytać (`device.config_unreadable`), klucz jest wyliczany z adresu MAC.
 
 **`clu_identity`.** `clu` to CLU_ZWAVE_2 z modułami TF-Bus, `gate-modbus` to CLU_GATE_MODBUS z obiektami Modbus.
+`gate-modbus` istnieje tylko w obrazie eksperymentalnym (flaga `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991). Obraz
+bez tej flagi przy starcie zamienia zapisane `gate-modbus` na `clu`, dopisuje `clu_identity` do
+`config.fields_reset` w `/api/status` i działa jako CLU_ZWAVE_2; zapis ustawień utrwala `clu`.
 `gate-modbus` jest dostępne tylko na płytce, która ma je na liście `board.identities`; inaczej błąd „bramka
 Modbus niedostępna na tej płytce”. Inna wartość: „tożsamość w Object Managerze: clu albo gate-modbus”. Zmiana
 uruchamia openClu ponownie (`restart: identity`). W trybie bramki plik `devices.json` zostaje we flashu
@@ -2574,6 +2577,9 @@ Odpowiedzi:
 
 ### Wtyczka Modbus
 
+Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991): w obrazie publicznym
+funkcje `rs485` i `modbus` są wyłączone, tej sekcji i jej tras nie ma (jak na płytce bez tych funkcji).
+
 Plik `/plugins/modbus.json` (płytki z funkcjami `rs485` i `modbus`):
 
 ```json
@@ -2643,6 +2649,9 @@ Plik `/plugins/modbus.json` (płytki z funkcjami `rs485` i `modbus`):
 
 ## Modbus na stronie Przegląd (`/api/status` → `modbus`)
 
+Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991): w obrazie publicznym
+funkcje `rs485` i `modbus` są wyłączone, tej sekcji i jej tras nie ma (jak na płytce bez tych funkcji).
+
 | Pole | Znaczenie |
 |---|---|
 | `channels` | kanały z pliku |
@@ -2698,6 +2707,9 @@ przechodzą wtedy bez korekty. Zgubione czujniki strona pokazuje jako „Zgubion
 wyłączonej magistrali.
 
 ## Magistrale RS485 (`/api/status` → `rs485`, `GET /api/plugins/state` → `rs485`)
+
+Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991): w obrazie publicznym
+funkcje `rs485` i `modbus` są wyłączone, tej sekcji i jej tras nie ma (jak na płytce bez tych funkcji).
 
 Jeden wpis na skonfigurowaną magistralę (`/plugins/rs485-<n>.json`). Obie odpowiedzi zawierają tę samą tablicę:
 

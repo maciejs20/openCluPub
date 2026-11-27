@@ -141,7 +141,9 @@ void fill_limits(JsonObject out, const BoardSpec &spec, const BoardUsage &usage)
   add_limit(out, "lua_heap", l.lua_heap_bytes, usage.lua_heap)["peak"] = usage.lua_heap_peak;
   add_limit(out, "coroutines", l.coroutines, usage.coroutines)["peak"] = usage.coroutines_peak;
   add_limit(out, "mqtt_channels", l.mqtt_channels, usage.mqtt_channels);
-  add_limit(out, "modbus_channels", l.modbus_channels, usage.modbus_channels);
+  // Without the modbus feature (a build without the experimental switch, Z-991) the Modbus channel limit is 0, so the
+  // page shows no Modbus capacity row (G6).
+  add_limit(out, "modbus_channels", spec.features.modbus ? l.modbus_channels : 0u, usage.modbus_channels);
   add_limit(out, "uart", spec.bus_max.uart, usage.uart);
   add_limit(out, "onewire", spec.bus_max.onewire, usage.onewire);
   add_limit(out, "i2c", spec.bus_max.i2c_own, usage.i2c);

@@ -105,7 +105,10 @@ FEATURES = {
         "planned": set(),
     },
     "rs485_modbus": {
-        "requires": ["rs485", "modbus"],
+        # op. 2026-11-27 (Z-991): only an experimental build (-DOPENCLU_EXPERIMENTAL_BUILD=1, never a public image)
+        # compiles RS485, Modbus and the GATE MODBUS identity; board_select::kClass reports both features off in every
+        # other build (src/core/experimental_build.h).  The libraries are the entry rs485_modbus_libs below.
+        "requires": ["rs485", "modbus", "build.OPENCLU_EXPERIMENTAL_BUILD"],
         # The GATE identity (src/grenton/script/gate/) is Lua glue too: the lua entry leaves it out without Lua.
         "dirs": ["src/plugins/rs485/", "src/plugins/modbus/", "src/web/api_modbus.cpp",
                  "src/grenton/script/gate/"],
@@ -114,9 +117,19 @@ FEATURES = {
         # `if constexpr` (docs/architektura.md G3), like smartpanel_skins above.
         # gate_modbus_objects: the Modbus classes of the GATE MODBUS identity; gate_objects (GATE CLU object and GATE
         # Timer) is shared with the GATE ALARM identity, so it sits in libs_any.
+        "libs": [],
+        "headers": ["src/plugins/rs485/rs485_plugin.h", "src/plugins/modbus/modbus_plugin.h"],
+        "planned": set(),
+    },
+    "rs485_modbus_libs": {
+        # The libraries of rs485_modbus follow the board alone: lib_ignore is fixed per env in the tracked ini files,
+        # while the experimental switch comes from a local build's flags.  A public image includes none of their
+        # headers (the sources of rs485_modbus are left out), so the linker takes no code from them.
+        "requires": ["rs485", "modbus"],
+        "dirs": [],
         "libs": ["clu_gate_modbus_objects"],
         "libs_any": ["gate_objects"],
-        "headers": ["src/plugins/rs485/rs485_plugin.h", "src/plugins/modbus/modbus_plugin.h"],
+        "headers": [],
         "planned": set(),
     },
     "notify": {

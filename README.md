@@ -4,11 +4,12 @@ openClu to firmware na płytki ESP32, który zachowuje się w sieci jak jednostk
 (model `CLU_ZWAVE_2`) razem z jej modułami TF-Bus. Object Manager wykrywa openClu, wysyła do niego projekt
 i skrypty Lua tak samo jak do oryginalnego CLU, a inne CLU w instalacji mogą się z nim komunikować.
 
-Moduły są symulowane. Ich porty łączy się na stronie WWW z tym, co jest na płytce albo w sieci: pinami i ADC
-układu ESP32, ekspanderami PCF857x, termometrami 1-Wire, urządzeniami RS485/Modbus RTU i tematami MQTT.
-Płytka z ekranem dotykowym może dodatkowo udawać panel `SMART_PANEL_FM_4`.
+Moduły są wirtualne: istnieją tylko w oprogramowaniu płytki. Ich porty łączy się na stronie WWW z tym, co jest
+na płytce albo w sieci: pinami i ADC
+układu ESP32, ekspanderami PCF857x, termometrami 1-Wire i tematami MQTT.
+Płytka z ekranem dotykowym może działać jako panel dotykowy SmartPanel (`SMART_PANEL_FM_4`).
 
-Projekt działa na co dzień w instalacji autora, ale nie ma gwarancji pełnej poprawności. Używasz go na własną
+Projekt działa na co dzień w instalacji autora, ale autor nie gwarantuje, że działa bezbłędnie. Używasz go na własną
 odpowiedzialność.
 
 ## Założenia projektu
@@ -17,26 +18,27 @@ Projekt zaczął się od pytania „czy się da” i jest rozwijany od kilku mie
 
 1. Zbudować na ESP32-S3 środowisko, które współpracuje z CLU.
 2. Rozwiązać problem termometrów 1-Wire: stabilny mostek z zasilaniem czujników.
-3. Rozpoznać protokół, którym z CLU rozmawiają klienci (Object Manager), oraz komunikację CLU–CLU i CLU–TF-Bus.
-4. Odtworzyć zachowanie CLU w możliwie najmniejszych szczegółach na podstawie pełnej analizy wstecznej platformy.
+3. Rozpoznać protokół, którym klienci (Object Manager) komunikują się z CLU (Object Manager), oraz komunikację CLU–CLU i
+   CLU–TF-Bus.
+4. Odtworzyć zachowanie CLU jak najdokładniej, łącznie ze szczegółami na podstawie inżynierii wstecznej całej platformy.
 5. Zastąpić materiały objęte prawem autorskim (ikony, czcionki, grafiki) wolnymi odpowiednikami.
 6. Zapewnić pełną współpracę z oryginalnym środowiskiem: Object Managerem, innymi CLU i modułami.
-7. Dać prostą współpracę z MQTT.
+7. Umożliwić prostą współpracę z MQTT.
 
 ## Zgodność z CLU
 
-Zgodność jest liczona na 267 elementach zachowania CLU objętych projektem. Firmware spełnia 81 % z nich:
+Zgodność liczymy dla 267 elementów zachowania CLU objętych projektem. Firmware spełnia 81 % z nich:
 
 | Obszar | Zgodność |
 |---|---|
 | Usługi sieciowe i protokół | 96 % |
-| Konsola serwisowa (telnet) | 71 % |
+| Konsola telnet (port 24) | 71 % |
 | Obiekt CLU | 99 % |
 | Środowisko Lua | 98 % |
 | Obiekty wirtualne | 83 % |
 | Moduły TF-Bus | 13 % |
 | Pliki | 94 % |
-| Zachowanie i limity | 98 % |
+| Zachowania i limity | 98 % |
 
 Pełna tabela jest w [docs/zgodnosc.md](docs/zgodnosc.md), a świadome różnice w
 [docs/odstepstwa.md](docs/odstepstwa.md).
@@ -45,7 +47,7 @@ Pełna tabela jest w [docs/zgodnosc.md](docs/zgodnosc.md), a świadome różnice
 
 | Środowisko (`env`) | Płytka | Rodzaj obrazu | Sieć | Stan |
 |---|---|---|---|---|
-| `waveshare-s3-lcd43-n16r8` (domyślne) | Waveshare ESP32-S3-Touch-LCD-4.3, ekran dotykowy 800×480 | pełny, z symulacją SmartPanelu | Wi-Fi | sprawdzony na płytce |
+| `waveshare-s3-lcd43-n16r8` (domyślne) | Waveshare ESP32-S3-Touch-LCD-4.3, ekran dotykowy 800×480 | pełny, ekran działa jako panel SmartPanel | Wi-Fi | sprawdzony na płytce |
 | `kc868-a2v3-n16r8` | Kincony KC868-A2v3, 2 przekaźniki, OLED 128×64 | pełny | Ethernet (W5500) | sprawdzony na płytce |
 | `esp32s3-devkit-n16r8` | ESP32-S3-DevKitC-1 N16R8 | pełny | Wi-Fi | tylko kompilacja i testy |
 | `waveshare-s3-rs485can-n16r8` | Waveshare ESP32-S3-RS485-CAN | pełny | Wi-Fi | tylko kompilacja i testy |
@@ -54,9 +56,9 @@ Pełna tabela jest w [docs/zgodnosc.md](docs/zgodnosc.md), a świadome różnice
 Rodzaje obrazu:
 
 - **pełny** – emulacja CLU ze skryptami Lua,
-- **LITE** – emulacja CLU bez Lua, ekranu i SmartPanelu, ze stałym zestawem modułów, dla płytek bez PSRAM,
+- **LITE** – emulacja CLU bez Lua, ekranu i SmartPanelu, ze stałym zestawem modułów, dla płytek bez PSRAM.
 
-Płytki z ESP32-S3 muszą mieć PSRAM. Szczegóły celów i limity: [docs/targets.md](docs/targets.md), sprzęt i piny:
+Płytki z ESP32-S3 muszą mieć PSRAM. Szczegóły płytek i limity: [docs/targets.md](docs/targets.md), sprzęt i piny:
 [HARDWARE.md](HARDWARE.md).
 
 ## Dokumentacja
@@ -65,11 +67,10 @@ Płytki z ESP32-S3 muszą mieć PSRAM. Szczegóły celów i limity: [docs/target
 |---|---|
 | [docs/instrukcja.md](docs/instrukcja.md) | instrukcja użytkownika |
 | [HARDWARE.md](HARDWARE.md) | obsługiwane płytki i to, czym firmware na nich steruje: piny, ekspandery, zasilanie, pułapki |
-| [docs/targets.md](docs/targets.md), [docs/boards/](docs/boards/) | cele kompilacji, limity, piny, kompilacja i wgrywanie, uwagi do płytek |
+| [docs/targets.md](docs/targets.md), [docs/boards/](docs/boards/) | płytki, limity, piny, kompilacja i wgrywanie, uwagi do płytek |
 | [docs/clu-plugins.md](docs/clu-plugins.md) | wtyczki, czyli łączenie wejść i wyjść płytki z portami modułów |
 | [docs/fixed-board-io.md](docs/fixed-board-io.md) | moduły o stałej konfiguracji, przypisane do zacisków płytki |
 | [docs/web-connections.md](docs/web-connections.md) | połączenia strony WWW z urządzeniem |
-| [docs/gate-modbus/](docs/gate-modbus/) | obiekty Gate Modbus |
 | [docs/api.md](docs/api.md) | API HTTP, OTA, zrzut pamięci |
 | [docs/architektura.md](docs/architektura.md) | budowa firmware: moduły, rdzenie, zadania, niezawodność |
 | [docs/stack-audit.md](docs/stack-audit.md) | rozmiary stosów zadań |
@@ -81,12 +82,12 @@ Płytki z ESP32-S3 muszą mieć PSRAM. Szczegóły celów i limity: [docs/target
 ## Gotowe obrazy
 
 Nie musisz kompilować. Każde wydanie ma gotowe obrazy wszystkich płytek na stronie
-[Releases](https://github.com/maciejs20/openCluPub/releases): pobierz `openclu-<wersja>-<env>.zip` swojej płytki, rozpakuj i wgraj przez USB
-poleceniem `esptool --port <port> --baud 921600 write-flash @flash_args` (wykonanym w katalogu archiwum,
-`pip install esptool`; po kompilacji ze źródeł ten sam komplet zapisuje `./upload.sh --port <port>`) albo w
-przeglądarce stroną [ESP Tool](https://espressif.github.io/esptool-js/). Działające
-openClu zaktualizujesz samym `firmware.bin` w Serwis → Aktualizacja firmware. Szczegóły:
-[docs/instrukcja.md](docs/instrukcja.md), rozdz. 7, 10 i 17. Wymagania i kroki dalej dotyczą kompilacji ze
+[Releases](https://github.com/maciejs20/openCluPub/releases): pobierz `openclu-<wersja>-<env>.zip` swojej płytki i
+rozpakuj go. Wgrasz obraz przez USB poleceniem `esptool --port <port> --baud 921600 write-flash @flash_args` (w katalogu
+archiwum; esptool instaluje `pip install esptool`) albo w przeglądarce stroną [ESP
+Tool](https://espressif.github.io/esptool-js/). Po kompilacji ze źródeł ten sam komplet zapisuje `./upload.sh --port
+<port>`. Działający openClu zaktualizujesz samym `firmware.bin` w Serwis → Aktualizacja firmware. Szczegóły:
+[docs/instrukcja.md](docs/instrukcja.md), rozdz. 7, 10 i 17. Wymagania i kroki opisane niżej dotyczą kompilacji ze
 źródeł.
 
 ## Wymagania
@@ -124,10 +125,10 @@ openClu zaktualizujesz samym `firmware.bin` w Serwis → Aktualizacja firmware. 
    python3 platform/scripts/flash/flash.py <env> --port <port>
    ```
    Opis kompilacji, wgrywania przez USB i sieć oraz zrzutu pamięci jest w [docs/targets.md](docs/targets.md).
-4. Skonfiguruj sieć i hasło administratora. Obraz nie zawiera żadnej sieci ani hasła.
-   - **Płytki z Wi-Fi:** po pierwszym wgraniu i po przywróceniu ustawień fabrycznych openClu uruchamia punkt
-     dostępowy **openClu-XXXX**. Połącz się z nim, otwórz `http://192.168.4.1` i w zakładce Ustawienia wpisz
-     sieć Wi-Fi i hasło administratora.
+4. Skonfiguruj sieć i hasło administratora. W obrazie nie ma zapisanej żadnej sieci Wi-Fi ani hasła.
+   - **Płytki z Wi-Fi:** po pierwszym wgraniu i po przywróceniu ustawień fabrycznych openClu uruchamia punkt dostępowy
+     **openClu-XXXX**. Połącz się z nim, otwórz `http://192.168.4.1` i w zakładce Ustawienia wpisz dane sieci Wi-Fi i
+     hasło administratora.
    - **Płytki z Ethernetem** (KC868-A2v3, KC868-A8): nie mają Wi-Fi ani punktu dostępowego. Podłącz kabel,
      płytka pobierze adres z DHCP. Stronę WWW otwórz pod tym adresem.
 5. Dalsza obsługa jest opisana w [docs/instrukcja.md](docs/instrukcja.md).
@@ -144,20 +145,20 @@ USB oraz `firmware.elf` do analizy zrzutów pamięci.
 
 ## Ekran serwisowy (Waveshare)
 
-Ekran serwisowy pokazuje diagnostykę, stan CLU i adres IP. Przydaje się, gdy płytka jest w sieci, ale nie da się
-do niej dostać. Nie jest pomyślany jako stały skrót do diagnostyki.
+Ekran serwisowy pokazuje diagnostykę, stan CLU i adres IP. Przydaje się, gdy płytka jest w sieci, ale nie można otworzyć
+jej strony WWW. Nie jest pomyślany jako stały skrót do diagnostyki.
 
 Jak go otworzyć gestem:
 
-- Po włączeniu płytki przez 20 s trwa okno startowe, liczone od pierwszego pokazania widoku SmartPanel.
+- Przez pierwsze 20 s od pierwszego wyświetlenia ekranu SmartPanel trwa okno startowe.
   Dotyk rozpoczęty w tym oknie nie jest naciśnięciem przycisku panelu i nie trafia do CLU.
 - Przytrzymaj palec na ekranie 10 s bez puszczania, a otworzy się ekran serwisowy.
 - Jeśli puścisz wcześniej, nic się nie stanie. Po upływie 20 s dotyk działa już normalnie jako SmartPanel,
-  a przytrzymanie palca nie otwiera nic serwisowego.
-- Ekran serwisowy zostaje do restartu płytki. Z niego nie da się wrócić do panelu.
+  a przytrzymanie palca nie otwiera już ekranu serwisowego.
+- Ekran serwisowy zostaje do ponownego uruchomienia płytki; nie da się z niego wrócić do panelu.
 
-Ekran serwisowy pojawia się też sam, gdy nie ma sieci, czyli działa punkt dostępowy konfiguracji albo łącze
-nie działa dłużej niż 60 s.
+Ekran serwisowy pojawia się też sam, gdy nie ma sieci, czyli działa punkt dostępowy konfiguracji albo połączenie jest
+przerwane dłużej niż 60 s.
 
 Na stałe ekran serwisowy włącza ustawienie „Tryb ekranu” (SmartPanel albo Serwisowy) w zakładce Ekran na stronie
 WWW openClu.
@@ -168,7 +169,7 @@ WWW openClu.
 - Skrypt: `python3 platform/scripts/flash/flash.py <env> --ota <ip>`, hasło administratora w zmiennej
   `OPENCLU_ADMIN_PASSWORD`.
 
-Nowy firmware jest potwierdzany po 60 s poprawnej pracy. Jeśli wcześniej wystąpi awaria, openClu sam wraca do
+openClu potwierdza nowy firmware po 60 s poprawnej pracy. Jeśli wcześniej wystąpi awaria, openClu sam wraca do
 poprzedniej wersji.
 
 ## Testy
@@ -182,9 +183,9 @@ Testy wspólnej bazy: `cd platform && pio test -e native`.
 
 ## Czcionki
 
-Wbudowane czcionki LVGL nie mają polskich znaków, więc projekt ma własne (`src/ui/fonts/`, generowane
-z `assets/fonts/`). Po zmianie zakresu znaków uruchom `python scripts/gen/ui_fonts.py` (wymaga Node.js). Zwykła
-kompilacja Node.js nie potrzebuje.
+Wbudowane czcionki LVGL nie mają polskich znaków, więc projekt ma własne (`src/ui/fonts/`, generowane z
+`assets/fonts/`). Po zmianie zakresu znaków uruchom `python scripts/gen/ui_fonts.py` (wymaga Node.js). Zwykła kompilacja
+nie wymaga Node.js.
 
 ## Licencje zasobów
 

@@ -317,6 +317,16 @@ void apply_board_fallbacks(settings::Settings &out, const settings::Settings &de
       LOGW(kTag, "stored tfbus_module not offered by this board - default type used");
     }
   }
+  // A GATE MODBUS identity of an experimental build runs as CLU_ZWAVE_2 in a build without Modbus (op. 2026-11-27,
+  // Z-991); "clu_identity" is listed with the fields reset at start, so the overview shows it until the next save.
+  if constexpr (kFields.clu && kFields.identity)
+  {
+    if (settings::fallback_identity(out, board::kFeatures.rs485 && board::kFeatures.modbus, s_replaced))
+    {
+      LOGW(kTag, "stored clu_identity gate-modbus not in this build - running as clu");
+      s_fields_reset.store(true, std::memory_order_release);
+    }
+  }
 }
 
 // Applies the parsed record `doc` on top of the default settings into `out`: legacy names renamed, fields added by a

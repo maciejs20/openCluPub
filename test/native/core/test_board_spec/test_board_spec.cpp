@@ -1927,6 +1927,24 @@ void test_resolve_and_class_index()
   TEST_ASSERT_EQUAL_UINT8(2, class_index(def, Firmware::Lite));
 }
 
+// build_class(): without the experimental switch RS485 and Modbus are off, the rest of the class (limits too)
+// unchanged; with it the class is returned as it is (op. 2026-11-27, Z-991).
+void test_build_class_experimental_switch()
+{
+  const BoardDef &def = board_spec::waveshare_s3_lcd43::kBoard;
+  const ClassSpec &full = def.classes[class_index(def, Firmware::Full)];
+  TEST_ASSERT_TRUE(full.features.rs485 && full.features.modbus);
+  TEST_ASSERT_TRUE(full.limits.buffers.modbus_file_bytes > 0);
+  const ClassSpec pub = build_class(full, false);
+  TEST_ASSERT_FALSE(pub.features.rs485);
+  TEST_ASSERT_FALSE(pub.features.modbus);
+  TEST_ASSERT_EQUAL_UINT16(full.limits.buffers.modbus_file_bytes, pub.limits.buffers.modbus_file_bytes);
+  TEST_ASSERT_TRUE(pub.features.clu == full.features.clu && pub.features.lua == full.features.lua);
+  TEST_ASSERT_EQUAL_UINT16(full.limits.buffers.mqtt_file_bytes, pub.limits.buffers.mqtt_file_bytes);
+  const ClassSpec exp = build_class(full, true);
+  TEST_ASSERT_TRUE(exp.features.rs485 && exp.features.modbus);
+}
+
 // Rule 23: one class per variant firmware: the base board passes; a variant of a class the board lacks, two classes
 // of one firmware and a class no variant names are refused.
 void test_rule23_variant_class()
@@ -2634,6 +2652,7 @@ int main(int, char **)
   RUN_TEST(test_placement);
   RUN_TEST(test_stack_rule_reserve_static_engine);
   RUN_TEST(test_resolve_and_class_index);
+  RUN_TEST(test_build_class_experimental_switch);
   RUN_TEST(test_rule23_variant_class);
   RUN_TEST(test_rule24_full_without_psram);
   RUN_TEST(test_rule25_class_features);

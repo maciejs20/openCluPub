@@ -22,6 +22,7 @@
 #define OPENCLU_BOARD_CAT(a, b) OPENCLU_BOARD_CAT2(a, b)
 
 #include OPENCLU_BOARD_PATH(OPENCLU_BOARD)
+#include "core/experimental_build.h"
 
 namespace board_select
 {
@@ -33,8 +34,10 @@ inline constexpr const board_model::Variant &kVariant =
 // Index of the class of the variant's firmware in the board's class table.
 inline constexpr uint8_t kClassIndex = board_model::class_index(kBoard, kVariant.firmware);
 static_assert(kClassIndex < kBoard.class_count, "the board spec has no class for the firmware of OPENCLU_VARIANT");
-// The firmware class of the build (features, limits, module families, fixed module set).
-inline constexpr const board_model::ClassSpec &kClass = kBoard.classes[kClassIndex];
+// The firmware class of the build (features, limits, module families, fixed module set); without the experimental
+// build switch RS485 and Modbus are off (board_model::build_class, op. 2026-11-27, Z-991).
+inline constexpr board_model::ClassSpec kClass =
+    board_model::build_class(kBoard.classes[kClassIndex], experimental_build::kOn);
 // The board with that class: what the firmware reads (board::kSpec).
 inline constexpr board_model::BoardSpec kSpec = board_model::resolve(kBoard, kClass);
 inline constexpr const board_model::StackPlan &kStacks = board_spec::OPENCLU_BOARD::kStacks;

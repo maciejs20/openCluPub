@@ -316,6 +316,37 @@ void test_grenton_identity_per_feature_flag()
   TEST_ASSERT_EQUAL_STRING("bramka Modbus niedostępna na tej płytce", settings::error_message(r.error));
 }
 
+// fallback_identity: a stored "gate-modbus" in a build without Modbus runs as "clu" and is listed as reset (Z-991).
+void test_fallback_identity_gate_without_modbus()
+{
+  Settings s = defaults();
+  s.grenton_identity = settings::GrentonIdentity::GateModbus;
+  settings::ReplacedFields rep;
+  TEST_ASSERT_TRUE(settings::fallback_identity(s, false, rep));
+  TEST_ASSERT_TRUE(s.grenton_identity == settings::GrentonIdentity::Clu);
+  TEST_ASSERT_EQUAL_UINT8(1, rep.count);
+  TEST_ASSERT_EQUAL_STRING("clu_identity", rep.names[0]);
+  // Second call: already "clu", nothing more listed.
+  TEST_ASSERT_FALSE(settings::fallback_identity(s, false, rep));
+  TEST_ASSERT_EQUAL_UINT8(1, rep.count);
+}
+
+// fallback_identity: an allowed identity stays, nothing listed; a full list still gets the identity changed.
+void test_fallback_identity_keeps_allowed_and_full_list()
+{
+  Settings s = defaults();
+  settings::ReplacedFields rep;
+  TEST_ASSERT_FALSE(settings::fallback_identity(s, false, rep));
+  s.grenton_identity = settings::GrentonIdentity::GateModbus;
+  TEST_ASSERT_FALSE(settings::fallback_identity(s, true, rep));
+  TEST_ASSERT_TRUE(s.grenton_identity == settings::GrentonIdentity::GateModbus);
+  TEST_ASSERT_EQUAL_UINT8(0, rep.count);
+  rep.count = settings::kStoredFieldResetMax;
+  TEST_ASSERT_TRUE(settings::fallback_identity(s, false, rep));
+  TEST_ASSERT_TRUE(s.grenton_identity == settings::GrentonIdentity::Clu);
+  TEST_ASSERT_EQUAL_UINT8(settings::kStoredFieldResetMax, rep.count);
+}
+
 // Defaults produced by make_defaults() pass validate().
 void test_defaults_are_valid()
 {
@@ -3008,6 +3039,8 @@ int main(int, char **)
   RUN_TEST(test_network_change_in_grenton_mode_goes_dhcp);
   RUN_TEST(test_grenton_identity_values_and_round_trip);
   RUN_TEST(test_grenton_identity_per_feature_flag);
+  RUN_TEST(test_fallback_identity_gate_without_modbus);
+  RUN_TEST(test_fallback_identity_keeps_allowed_and_full_list);
   RUN_TEST(test_copy_network_fields_only_network);
   RUN_TEST(test_wifi_setup_patch);
   RUN_TEST(test_field_sets_json);
