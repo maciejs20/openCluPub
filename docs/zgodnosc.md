@@ -441,7 +441,7 @@ uruchamiania projektu (A-61). Tabela celów i limity: [targets.md](targets.md).
 
 ### 3.9 Obraz modułu TF-Bus
 
-Obraz `tfbus` ([tfbus-spec.md](tfbus-spec.md)) nie udaje CLU, tylko jeden moduł na magistrali prawdziwego CLU.
+Obraz `tfbus` nie udaje CLU, tylko jeden moduł na magistrali prawdziwego CLU.
 Jego elementy są porównywane z oryginalnymi modułami i liczone osobno, poza tabelą współczynnika. Zbudowany jest
 model `SMART_PANEL_FM_4` (obraz dla Waveshare Touch-LCD-4.3), który nadaje na magistrali. Modeli
 `IO_MODULE_DIN_8` i `DIGITAL_INPUT_MINI_FM` nie ma: obraz dla tych typów tylko nasłuchuje. Na prawdziwej magistrali
@@ -467,7 +467,7 @@ sprawdzono odbiór; nadawania nie sprawdzono.
 ### 3.10 GATE ALARM image (1.20.0)
 
 The `gatealarm` image presents itself to OM as `CLU_GATE_ALARM` and maps the Satel family onto a beWave hub over
-MQTT ([gate-alarm/alarm.md](gate-alarm/alarm.md)). Its elements are counted separately, outside the coefficient
+MQTT. Its elements are counted separately, outside the coefficient
 table: 1 full, 6 partial, 4 stubs = (1 + 0.5 × 6) / 11 = 36 %. Nothing of it was checked with OM or a hub yet
 (open questions remain).
 

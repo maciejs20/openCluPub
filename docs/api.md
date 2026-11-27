@@ -402,7 +402,7 @@ Obraz bez funkcji `mqtt` albo `onewire` (np. bramka alarmowa 1.20.0) nie zapisuj
 przywracaniu je pomija.
 
 Obraz bramki alarmowej (klasa `gatealarm`, od 1.20.0, D12) nie ma części `plugins`; dodaje za to klucz główny
-`gate_alarm_map` z treścią zapisanej tabeli numerów `/gate-alarm/map.json` (format v1, `docs/gate-alarm/alarm.md`
+`gate_alarm_map` z treścią zapisanej tabeli numerów `/gate-alarm/map.json` (format v1, design notes
 3.3: `v`, `hub`, `zones`, `scenes`, `devices`). Klucza nie ma, dopóki tabela nie została zapisana. Przywracanie
 w tym obrazie sprawdza go przed zapisem czegokolwiek (te same reguły co odczyt pliku, limity płytki, najwyżej
 48 KB): błąd 400 `tabela numerów alarmu w kopii jest uszkodzona lub za duża` (`field` = `gate_alarm_map`). Po
@@ -1200,7 +1200,7 @@ Na DevKitC lista jest pusta. `expander`, `display` i `touch` są wysyłane obok 
 | Pole | Znaczenie |
 |---|---|
 | `id`, `title`, `variant`, `chip` | identyfikator i nazwa płytki z jej opisu, identyfikator wariantu modułu, rodzina układu (`esp32`, `esp32s3`, `esp32p4`) |
-| `firmware` | klasa obrazu: `"full"` (emulacja CLU z silnikiem Lua), `"lite"` (emulacja CLU z silnikiem statycznym) albo `"tfbus"` (openClu jako jeden moduł TF-Bus, bez emulacji CLU; [tfbus-spec.md](tfbus-spec.md)) |
+| `firmware` | klasa obrazu: `"full"` (emulacja CLU z silnikiem Lua), `"lite"` (emulacja CLU z silnikiem statycznym) albo `"tfbus"` (openClu jako jeden moduł TF-Bus, bez emulacji CLU) |
 | `env` | środowisko PlatformIO, w którym zbudowano obraz (`OPENCLU_ENV`, np. `"waveshare-s3-lcd43-n16r8"`) |
 | `flash.build` / `flash.chip` | rozmiar pamięci flash wariantu / fizyczna pamięć flash znaleziona w układzie [B] (0 = nie odczytano) |
 | `psram.build` / `psram.found` | PSRAM wariantu / PSRAM znaleziony [B] (0, jeśli PSRAM nie zainicjował się przy starcie) |
@@ -1403,7 +1403,7 @@ Sprawdzenia na płytkach:
 
 ## Bramka alarmowa (`/api/gate-alarm`, `/api/status` → `gate_alarm`, from 1.20.0)
 
-Only in the GATE ALARM image (`board.firmware` `"gatealarm"`, feature `gate_alarm`; `docs/gate-alarm/alarm.md`
+Only in the GATE ALARM image (`board.firmware` `"gatealarm"`, feature `gate_alarm`; design notes
 3.6, 5.3). The grenton task owns the beWave table and publishes a read-only view after every change; the routes
 read that view and post the two change requests to the task (answer within 2 s, `cfg::kGateAlarmRequestWaitMs`).
 
@@ -3336,7 +3336,7 @@ Plik `firmware.elf` musi pochodzić z tej samej kompilacji co działający firmw
 
 ## Moduł TF-Bus
 
-Dotyczy tylko obrazu modułu TF-Bus (funkcja `tfbus_slave`, [tfbus-spec.md](tfbus-spec.md)). Każdy inny obraz nie
+Dotyczy tylko obrazu modułu TF-Bus (funkcja `tfbus_slave`). Każdy inny obraz nie
 ma ani tych tras (404), ani obiektu `tfbus` w `/api/status`. Zadanie `tfbus` publikuje obraz stanu co 250 ms do
 podwójnego bufora; procedury tras kopiują jego stabilną połowę i nigdy nie czekają na zadanie. Typ modułu,
 którego modelu nie ma w obrazie, tylko nasłuchuje: `mode` ma wartość `listen` i nic nie jest nadawane, a każda

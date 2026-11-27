@@ -48,7 +48,7 @@ pliki `om.lua` i `user.lua` we własnym interpreterze Lua 5.3.
 - własne pliki interfejsu XML w OM.
 
 Obraz, w którym płytka jest jednym modułem na magistrali TF-Bus prawdziwego CLU, opisuje
-[tfbus-spec.md](tfbus-spec.md).
+specyfikacja protokołu TF-Bus, którą autor trzyma poza publiczną kopią.
 
 ---
 

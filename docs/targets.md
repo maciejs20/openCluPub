@@ -24,16 +24,15 @@ Rodzaj obrazu wynika z pola `Firmware` wariantu płytki:
 - **pełny** (`full`) – emulacja CLU ze skryptami Lua,
 - **LITE** (`lite`) – emulacja CLU z silnikiem statycznym zamiast Lua,
 - **moduł TF-Bus** (`tfbus`) – płytka jest jednym modułem na magistrali TF-Bus prawdziwego CLU,
-- **bramka alarmowa** (`gatealarm`, od 1.20.0) – emulacja CLU_GATE_ALARM ze skryptami Lua, bez modułów TF-Bus
-  ([gate-alarm/alarm.md](gate-alarm/alarm.md)).
+- **bramka alarmowa** (`gatealarm`, od 1.20.0) – emulacja CLU_GATE_ALARM ze skryptami Lua, bez modułów TF-Bus.
 
 Rozmiar obrazu to plik `firmware.bin` wersji 1.9.0. Zajętość liczona jest względem jednego slotu aplikacji.
 
 | Środowisko | Rodzaj | Płytka | Układ | Flash / PSRAM | Sieć | Tablica partycji | Obraz | Zajętość slotu |
 |---|---|---|---|---|---|---|---|---|
 | `waveshare-s3-lcd43-n16r8` (domyślne; także `-ota`, `-test`) | pełny | Waveshare ESP32-S3-Touch-LCD-4.3 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota_assets.csv` | 3 217 609 B | 61,4 % z 5 MB |
-| `esp32s3-devkit-n16r8` | pełny | ESP32-S3-DevKitC-1 N16R8 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 656 213 B | 50,7 % z 5 MB |
-| `esp32s3-devkit-n16r8-gatealarm` | bramka alarmowa | ESP32-S3-DevKitC-1 N16R8 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 141 221 B (1.20.0) | 40,8 % z 5 MB |
+| `esp32s3-devkit-n16r8` | pełny | ESP32-S3-DevKitC-1 N16R8 (albo zgodny klon) | ESP32-S3-WROOM-1-N16R8 albo zgodny moduł N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 656 213 B | 50,7 % z 5 MB |
+| `esp32s3-devkit-n16r8-gatealarm` | bramka alarmowa | ESP32-S3-DevKitC-1 N16R8 (albo zgodny klon) | ESP32-S3-WROOM-1-N16R8 albo zgodny moduł N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 141 221 B (1.20.0) | 40,8 % z 5 MB |
 | `waveshare-s3-rs485can-n16r8` (także `-ota`) | pełny | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 662 429 B | 50,8 % z 5 MB |
 | `waveshare-s3-rs485can-n16r8-gatealarm` | bramka alarmowa | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 147 221 B (1.20.0) | 41,0 % z 5 MB |
 | `waveshare-s3-rs485can-n16r8-tfbus` | moduł TF-Bus | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 1 566 345 B | 29,9 % z 5 MB |

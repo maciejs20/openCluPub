@@ -375,8 +375,7 @@ Zadanie `tfbus` instaluje UART magistrali na rdzeniu 1 (przerwanie działa tam s
 do najbliższego terminu łącza (najwyżej 100 ms, `kTfbusEventWaitMs`), przekazuje bajty do łącza TF-Bus i modelu
 modułu, wysyła ich ramki przez strażnika nadawania i co 250 ms (`kTfbusPublishMs`) publikuje migawkę stanu
 w podwójnym buforze, tak że `httpd` nigdy nie sięga do jego stanu. Etapy nadzoru: `tfb_rx`, `tfb_tx`, `tfb_idle`.
-Jest jedynym czytelnikiem i pisarzem UART magistrali i jedynym zadaniem, które dotyka modelu. Szczegóły:
-`docs/tfbus-spec.md`.
+Jest jedynym czytelnikiem i pisarzem UART magistrali i jedynym zadaniem, które dotyka modelu.
 
 ### Reguły wspólne
 
@@ -977,7 +976,7 @@ aplikacji, tablica partycji). Niektóre płytki mają też środowisko `-ota` (w
 
 Płytka może oferować klasy `full` (emulacja CLU z silnikiem Lua), `lite` (emulacja CLU z silnikiem statycznym),
 `tfbus` (openClu jako jeden moduł TF-Bus, bez emulacji CLU) i `gatealarm` (bramka alarmowa CLU_GATE_ALARM z silnikiem
-Lua, bez modułów TF-Bus, od 1.20.0, `docs/gate-alarm/alarm.md` 9.1). Płytka bez PSRAM oferuje tylko `lite`
+Lua, bez modułów TF-Bus, od 1.20.0). Płytka bez PSRAM oferuje tylko `lite`
 i `tfbus`.
 
 Opis płytki zapisuje fakty wspólne raz (`BoardDef kBoard`: piny, funkcje, urządzenia, interfejsy sieciowe,
@@ -1016,7 +1015,7 @@ zachowanie obu bramek pyta `grenton::kGateBuild`, zachowanie tylko Modbus `kGate
 w bloku `GateAlarmPlan kGateAlarm` każdej specyfikacji (zera bez tej klasy, `gate_alarm_plan_ok()`). Ustawienie
 `clu_identity` nie istnieje w tym obrazie (`FieldSet::identity`).
 
-MQTT receive path of the GATE ALARM image (1.20.0, docs/gate-alarm/alarm.md 6.2, 6.4): the feature `mqtt` is on,
+MQTT receive path of the GATE ALARM image (1.20.0, design notes 6.2, 6.4): the feature `mqtt` is on,
 TLS off. The image builds the broker session of the MQTT plugin (`src/plugins/mqtt/mqtt_session.cpp`,
 `mqtt_client.cpp`) and the alarm gateway (`mqtt_gate.cpp`, feature entry `gate_alarm_mqtt`, library
 `lib/plugins/plugins_mqtt_slots`), not the module channels (entry `mqtt_channels`). Tasks:
@@ -1034,7 +1033,7 @@ The slot store (at most `cfg::kGateAlarmSlots` 233 slots of about 1.2 KB, on dem
 state are in PSRAM only while MQTT is on. Settings group `gate_alarm` (`FieldSet::gate_alarm`) only in this image;
 the MQTT channel settings (`FieldSet::mqtt_channels`) not in it.
 
-GATE ALARM runtime (1.20.0, docs/gate-alarm/alarm.md 2-5, D11, D12): the Grenton task owns the beWave mapper
+GATE ALARM runtime (1.20.0, design notes 2-5, D11, D12): the Grenton task owns the beWave mapper
 (`lib/clu/clu_bewave_map`, created at the first loop pass by `src/grenton/script/gate_alarm/gate_alarm_runtime.cpp`, in
 PSRAM) and the map file `/gate-alarm/map.json` (temp file + rename, written only when its content changes, counted as
 a flash write; a leftover temp file is recovered at start, a damaged file is renamed to `map.bad`). Each loop pass,
@@ -1361,7 +1360,7 @@ skryptu Lua, a każdy zapis z Lua do niego dociera. Tożsamość GATE włącza u
 `gate-modbus` (płytki z funkcją `modbus`): obiekt CLU bramki, `ModbusRTU`, slave RTU oraz `ModbusClient`
 i `ModbusServer` (Modbus TCP). Nie sprawdzono tego na prawdziwej bramce GATE. Szczegóły: `docs/clu-plugins.md`
 i `docs/gate-modbus/`. Projekt osobnego obrazu GATE ALARM zasilanego z trybu MQTT centrali beWave (decyzje
-operatora z 2026-11-22, implementacja w toku): `docs/gate-alarm/`.
+operatora z 2026-11-22, implementacja w toku).
 
 ## Partycja assets
 

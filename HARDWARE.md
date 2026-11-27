@@ -14,7 +14,7 @@ Waveshare ESP32-S3-RS485-CAN i Kincony KC868-A8 (LITE) są tylko kompilowane i o
 |---|---|---|---|---|---|
 | Katalog / identyfikator | `waveshare_s3_lcd43` / `waveshare-s3-lcd43` | `esp32s3_devkit` / `esp32s3-devkit` | `waveshare_s3_rs485can` / `waveshare-s3-rs485can` | `kc868_a8` / `kc868-a8` | `kc868_a2v3` / `kc868-a2v3` |
 | Środowiska (`env`) | `waveshare-s3-lcd43-n16r8` (domyślne; `-ota`, `-test`) | `esp32s3-devkit-n16r8`, `esp32s3-devkit-n16r8-gatealarm` | `waveshare-s3-rs485can-n16r8` (`-ota`), `waveshare-s3-rs485can-n16r8-tfbus`, `waveshare-s3-rs485can-n16r8-gatealarm` | `kc868a8-n4` | `kc868-a2v3-n16r8` (`-ota`), `kc868-a2v3-n16r8-gatealarm` |
-| Układ, flash, PSRAM | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3R8 + W25Q128JVSI: 16 MB, 8 MB PSRAM octal | ESP32-WROOM-32: 4 MB, bez PSRAM | ESP32-S3-WROOM-1 N16R8: 16 MB, 8 MB PSRAM octal |
+| Układ, flash, PSRAM | ESP32-S3-WROOM-1-N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3-WROOM-1-N16R8 albo zgodny moduł N16R8: 16 MB, 8 MB PSRAM octal | ESP32-S3R8 + W25Q128JVSI: 16 MB, 8 MB PSRAM octal | ESP32-WROOM-32: 4 MB, bez PSRAM | ESP32-S3-WROOM-1 N16R8: 16 MB, 8 MB PSRAM octal |
 | Tablica partycji | `16mb_ota_assets.csv` (sloty 5 MB, 2 MB na zasoby) | `16mb_ota.csv` (sloty 5 MB) | `16mb_ota.csv` (sloty 5 MB) | `4mb_ota.csv` (sloty 1 920 KB, 128 KB na pliki) | `16mb_ota.csv` (sloty 5 MB) |
 | Ekran, dotyk | 4,3" 800×480 RGB (ST7262), dotyk GT911, ekspander CH422G | brak | brak | brak | OLED SSD1306 128×64: ekran serwisowy przez 5 min po starcie i 5 min po naciśnięciu S2 |
 | SmartPanel | `SMART_PANEL_FM_4` na ekranie (1 panel) | brak (I-28) | brak (I-28) | brak | brak (I-28) |
@@ -48,7 +48,7 @@ KC868-A8 ma z funkcji sprzętowych tylko `ethernet`, `onewire` i `i2c_expander` 
 nich tylko powiadomieniom (od 1.23.0, bez kanałów i bez TLS). Konsola
 serwisowa CLU (telnet, port 24) działa na każdej płytce z Lua.
 
-Obraz bramki alarmowej (`-gatealarm`, od 1.20.0, [docs/gate-alarm/alarm.md](docs/gate-alarm/alarm.md)) oferują
+Obraz bramki alarmowej (`-gatealarm`, od 1.20.0) oferują
 DevKitC, RS485-CAN i KC868-A2v3. Object Manager widzi CLU_GATE_ALARM ze skryptami Lua, funkcjami użytkownika,
 GATE Timerem, obiektami Satel i atrapami Jablotron. Obraz ma sieć, zegar RTC, konsolę, ekran serwisowy i
 odświeżanie przez WebSocket jak obraz pełny tej płytki, a nie ma modułów TF-Bus, SmartPanelu, RS485, Modbus,

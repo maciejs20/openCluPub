@@ -6,7 +6,8 @@ automatycznymi; nie sprawdzono jej na sprzęcie.
 
 ## Sprzęt
 
-- Moduł ESP32-S3-WROOM-1 N16R8: 16 MB flash, 8 MB PSRAM octal. GPIO26–32 zajmuje pamięć flash, GPIO35–37 PSRAM;
+- Moduł ESP32-S3-WROOM-1 N16R8 albo zgodny moduł N16R8 (klony DevKitC-1 z takim modułem i rozkładem pinów też
+  pasują): 16 MB flash, 8 MB PSRAM octal. GPIO26–32 zajmuje pamięć flash, GPIO35–37 PSRAM;
   wtyczki ich nie dostają.
 - Nie ma wyświetlacza, dotyku, karty SD ani nadajnika RS485. Każdy wolny GPIO jest na listwach pinów.
 - USB: USB-Serial-JTAG na GPIO19/20 oraz UART0 (GPIO43/44) przez mostek USB-UART.

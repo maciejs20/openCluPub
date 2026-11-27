@@ -459,7 +459,7 @@ Pełny opis pól jest w [api.md](api.md). Stan wtyczek jest też w `/api/status`
   klienta, przyczyny błędów, powiązania) i `lib/plugins/mqtt_text` (URL, tematy, prefiks, identyfikator klienta,
   ścieżka pola, tekst certyfikatu). Testy: `test_mqtt_model`, `test_mqtt_inspect`, `test_settings`.
 
-- GATE ALARM image (1.20.0, docs/gate-alarm/alarm.md 6.4): only the broker session is built
+- GATE ALARM image (1.20.0, design notes 6.4): only the broker session is built
   (`mqtt_session.cpp`, `mqtt_client.cpp`) with the alarm gateway (`mqtt_gate.cpp`); module channels, mirrors,
   temperatures, the channel and CA files and their web API (`mqtt_plugin.cpp`, `mqtt_mirror.cpp`, `mqtt_files.cpp`,
   `src/web/api_mqtt.cpp`, feature entry `mqtt_channels`) are not linked. The availability topic

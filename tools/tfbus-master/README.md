@@ -1,6 +1,6 @@
 # TF-Bus PC master (`tools/tfbus-master/`)
 
-A PC that plays the CLU on the **bench bus** (`docs/tfbus-spec.md` §8.2, `docs/testy.md` 167): it drives a
+A PC that plays the CLU on the **bench bus** (the TF-Bus design notes §8.2, `docs/testy.md` 167): it drives a
 USB-RS485 adapter with the CLU's frames and timing and checks the replies of the panel's tfbus image. **Never connect
 it to the house bus.**
 
@@ -54,7 +54,7 @@ fake adapter and a fake clock.
 
 Counters `compare_equal`, `compare_excluded_<name>`; every other reply is a failure with the request, the recorded and
 the received bytes. A SmartPanel block A is compared without its sensor bytes 4–7 and 11–12 and the unused bytes 8–9.
-The exclusions of `docs/tfbus-spec.md` §8.1 (the same as the native replay `test_tfbus_smartpanel_replay`):
+The exclusions of the TF-Bus design notes §8.1 (the same as the native replay `test_tfbus_smartpanel_replay`):
 
 | Name | Excluded |
 |---|---|

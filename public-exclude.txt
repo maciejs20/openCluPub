@@ -38,3 +38,6 @@ test/scripts/platform_use/
 scripts/dev/provision/kc868-a8/
 # Synology file system metadata.
 @eaDir/
+# TF-Bus and GATE ALARM images stay out of the public release until the operator has tested them (op. 2026-11-27).
+docs/gate-alarm/
+docs/tfbus-spec.md

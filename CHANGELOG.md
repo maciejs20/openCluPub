@@ -3,6 +3,36 @@
 Format: Keep a Changelog, SemVer. Pierwszy nagłówek `## [x.y.z]` to numer wersji firmware (czyta go
 `platform/scripts/build/gen_common.py`). Historia wersji testowych sprzed 1.9.0 nie jest publikowana.
 
+## [1.33.5] - 2026-11-27
+
+### Documentation
+
+- Manual: photos of the five supported boards added (from the board makers, with the source under each; they are not
+  covered by the project licence). The DevKitC is named "or a compatible clone" with a hint to check N16R8.
+- Manual: the four Object Manager screenshots are removed; the steps are written without pictures. The ESP Tool
+  screenshot is added.
+- Manual: the Waveshare RS485-CAN can run from the 24 V DC supply of the CLU cabinet (7–36 V on J2, DIN-rail housing);
+  stated in the board list, the shopping list and the safety section.
+- Manual: network line per board, a recommendation of an Ethernet board (KC868-A2v3) for permanent use, and a FAQ entry
+  on Wi-Fi dropouts.
+- Manual: review fixes. The 1-Wire step says to switch the bus on; the MQTT gesture table names the Object Manager
+  event of each command; the dialog button is named "Podłącz"; the RS485-CAN supply is stated once as 7–36 V DC (24 V
+  fits) or USB-C 5 V; the old access-point screenshot is removed; esptool 5 syntax is explained; a FAQ entry covers a
+  changed router or Wi-Fi password; long lines are rewrapped and repeated facts shortened.
+- Manual: chapter 4 gives the minimum for a new board (flash 8 MB, PSRAM 2 MB, preferably ESP32-S3; no boards without
+  PSRAM, no ESP32-P4). The KC868-A8 is marked as the discontinued LITE line (to be removed, Z-987); its successor
+  KC868-A8v3 has no image and is added only on request with a board to test (Z-988). The old A8 is no longer
+  recommended in the shopping list.
+- Manual and README: the gate-alarm and TF-Bus module images are no longer described (hidden until tested, Z-989); the
+  chapters after "Bramka alarmowa" are renumbered. `docs/gate-alarm/` and `docs/tfbus-spec.md` are left out of the
+  public copy, and the documents that stay public no longer link to them.
+- Backlog: Z-987 (remove the LITE line), Z-988 (KC868-A8v3 on request), Z-989 (images hidden until tested), Z-990 (KC868-A8
+  schematic and the GPIO16 interrupt in the board files).
+
+### Plan
+
+Lista usterek z firmware jest kompletna, powiadomienia o usterkach wysyłane (w toku: test na sprzęcie, sekcje 243–248).
+
 ## [1.33.4] - 2026-11-27
 
 ### Summary
