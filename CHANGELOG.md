@@ -3,6 +3,17 @@
 Format: Keep a Changelog, SemVer. Pierwszy nagłówek `## [x.y.z]` to numer wersji firmware (czyta go
 `platform/scripts/build/gen_common.py`). Historia wersji testowych sprzed 1.9.0 nie jest publikowana.
 
+## [1.34.2] - 2026-11-28
+
+### Documentation
+
+- Manual: chapter 6 compares openClu with vclu (github.com/Domktorymysli/vclu), the project the author meant; the
+  earlier text described an unrelated project (OpenGr8on). Facts about vclu come from its README.
+
+### Plan
+
+Stage closed: manual review of 2026-11-27. Remaining: public release after the operator declares a stable version.
+
 ## [1.34.1] - 2026-11-27
 
 ### Documentation

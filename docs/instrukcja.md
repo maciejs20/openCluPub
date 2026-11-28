@@ -15,7 +15,7 @@ Część I – krok po kroku
 3. [Obsługiwane płytki](#3-obsługiwane-płytki)
 4. [Twojej płytki nie ma na liście](#4-twojej-płytki-nie-ma-na-liście)
 5. [Co openClu potrafi i czego nie robi](#5-co-openclu-potrafi-i-czego-nie-robi)
-6. [openClu a vClu](#6-openclu-a-vclu)
+6. [openClu a vclu](#6-openclu-a-vclu)
 7. [Pierwsze uruchomienie krok po kroku](#7-pierwsze-uruchomienie-krok-po-kroku)
 8. [Strona WWW w skrócie](#8-strona-www-w-skrócie)
 9. [Pierwsze użycie: przycisk, termometr, MQTT, panel](#9-pierwsze-użycie-przycisk-termometr-mqtt-panel)
@@ -269,37 +269,34 @@ Czego openClu nie robi:
 
 ---
 
-## 6. openClu a vClu
+## 6. openClu a vclu
 
-W sieci można znaleźć podobny projekt, vClu (OpenGr8on, <https://github.com/psobiech/opengr8on>), o nieco innych
-założeniach. openClu nie jest z nim powiązany i nie ma z nim wspólnego kodu. Powstał w zupełnie innym celu: żeby łatwo
-dodać do instalacji stabilne czujniki 1-Wire bez zewnętrznych przejściówek. To bardzo udany projekt, z którym warto się
-zapoznać – szczególnie jeśli zależy Ci na wirtualnym CLU z obiektami MQTT i HTTP.
+W sieci można znaleźć podobny projekt, vclu (<https://github.com/Domktorymysli/vclu>), o nieco innych założeniach.
+openClu nie jest z nim powiązany i nie ma z nim wspólnego kodu. Powstał w zupełnie innym celu: żeby łatwo dodać do
+instalacji stabilne czujniki 1-Wire bez zewnętrznych przejściówek. To bardzo udany projekt, z którym warto się
+zapoznać – szczególnie jeśli chcesz dołożyć do instalacji automatyki w Lua, integracje i panele na tablety.
 
-Dane o vClu w tabeli pochodzą z README tego projektu, w którym vClu (też „VCLU”, „Virtual CLU”) to program na
-komputer. Mogą być nieaktualne.
+Dane o vclu w tabeli pochodzą z README tego projektu i mogą być nieaktualne.
 
-| | openClu | vClu (OpenGr8on) |
+| | openClu | vclu |
 |---|---|---|
-| Na czym działa | płytka z układem ESP32, zasilana z kabla lub zasilacza | program na komputer lub Raspberry Pi z Linuksem |
-| Jakie CLU odtwarza | CLU `CLU_ZWAVE_2` z wirtualnymi modułami TF-Bus, opcjonalnie SmartPanel; bez obiektów HttpRequest i HttpListener | wirtualny CLU z obiektami wirtualnymi (MqttTopic, Timer, HttpRequest, HttpListener) |
-| Czujniki i wejścia/wyjścia | własne piny płytki, ekspandery I2C, 1-Wire, ADC i MQTT | README nie opisuje 1-Wire ani pinów; integracja odbywa się przez MQTT |
-| Home Assistant | przez MQTT, kanały ustawiasz ręcznie | automatyczne wykrywanie urządzeń z projektu `.omp` przez MQTT |
-| Nakład pracy | kupić płytkę, wgrać obraz, skonfigurować moduły na stronie WWW | uruchomić kontener lub Javę, ustawić sieć dla OM |
-| Wersja OM | zgodność z OM 1.13.1 | README nie podaje wersji OM |
-| Stan prac | 81 % zbadanych zachowań CLU; brakuje części modułów | brakuje m.in. Calendar, Scheduler, SunriseSunsetCalendar, PresenceSensor, EventScheduler; przyciski obsługują tylko pojedyncze naciśnięcie |
-| Dojrzałość | działa w instalacji autora, może zawierać błędy | README nazywa go „mature, well-tested” i poleca do codziennego użytku z Home Assistant |
-| Licencja | PolyForm Noncommercial 1.0.0 (bez użycia komercyjnego) | AGPLv3 (kod), CC BY-SA 4.0 (dokumentacja) |
+| Na czym działa | płytka z układem ESP32, zasilana z kabla lub zasilacza | program na Raspberry Pi albo inny mały komputer z Linuksem, także w kontenerze Docker |
+| Rola w instalacji | CLU `CLU_ZWAVE_2` z wirtualnymi modułami; OM wysyła do niego projekt i skrypty Lua, opcjonalnie SmartPanel na ekranie płytki | kolejny CLU w sieci i jednocześnie klient Twoich CLU: importuje projekt z OM i steruje obiektami prawdziwych CLU; automatyki piszesz w Lua w vclu |
+| Czujniki i wejścia/wyjścia | własne piny płytki, ekspandery I2C, magistrale 1-Wire, ADC i MQTT | obiekty prawdziwych CLU (także ich termometry 1-Wire), GPIO Raspberry Pi, MQTT, centrala Satel ETHM-1, kamery IP |
+| Home Assistant i inne systemy | przez MQTT, kanały ustawiasz ręcznie | automatyczne wykrywanie w Home Assistant, mostek Apple HomeKit, panele na tablety, historia zmian z informacją, kto co zmienił |
+| Agenci AI | brak | serwer MCP: agent AI pisze automatykę, testuje ją na wirtualnym zegarze i dopiero potem wdraża |
+| Licencja | PolyForm Noncommercial 1.0.0 (bez użycia komercyjnego) | Business Source License 1.1: bezpłatna dla prywatnych i komercyjnych instalacji; każde wydanie po 4 latach przechodzi na Apache 2.0 |
 
-vClu jest wirtualnym CLU w oprogramowaniu na serwerze i dobrze nadaje się do połączenia instalacji z Home Assistant.
+vclu jest programem na komputerze, który rozbudowuje istniejącą instalację o automatyki, integracje i historię zmian.
 openClu jest fizycznym urządzeniem z własnymi wejściami, wyjściami i magistralami, więc sam przyjmuje czujniki
 1-Wire i przekaźniki, a MQTT jest tylko jednym ze źródeł.
 
-vClu pasuje, gdy potrzebujesz wirtualnego CLU z obiektami MQTT i HTTP, bez fizycznych wejść i wyjść. openClu pasuje,
-gdy chcesz dołożyć do instalacji czujniki 1-Wire, wejścia i wyjścia płytki albo panel SmartPanel na ekranie płytki.
+vclu pasuje, gdy chcesz dołożyć automatyki w Lua, Home Assistant, HomeKit, Satel albo panele na tablety i masz
+komputer z Linuksem. openClu pasuje, gdy chcesz dołożyć do instalacji czujniki 1-Wire, wejścia i wyjścia płytki
+albo panel SmartPanel na ekranie płytki.
 
-Nie sprawdzono, czy vClu i openClu działają razem w jednej instalacji. Powinny, bo każdy z nich jest w OM osobnym CLU,
-ale to przypuszczenie. README vClu nie opisuje 1-Wire, więc nie wiadomo, jak vClu go obsługuje.
+Nie sprawdzono, czy vclu i openClu działają razem w jednej instalacji. Powinny, bo każdy z nich jest w OM osobnym CLU,
+ale to przypuszczenie.
 
 ---
 
