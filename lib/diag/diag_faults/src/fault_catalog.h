@@ -37,7 +37,6 @@ enum class Need : uint8_t
   OledService,
   Clu,
   Lua,
-  Lite,
   AdcValue,
   I2cExpander,
   Mqtt,
@@ -94,8 +93,6 @@ constexpr bool needed_clu(Need need, const board_model::Features &f)
     return f.clu;
   case Need::Lua:
     return f.lua;
-  case Need::Lite:
-    return f.clu && !f.lua;
   case Need::AdcValue:
     return f.adc_value;
   case Need::I2cExpander:
@@ -287,13 +284,6 @@ inline constexpr notify::CatalogEntry kClu0[] = {
   { "clu.stubObjects", Severity::Warning, "Obiekty bez wtyczki openClu", "subsystem", true, true },
   { "clu.modulesMissing", Severity::Warning, "Moduly spoza listy urzadzen", "subsystem", true, true },
 };
-// Area clu, need Lite.
-inline constexpr notify::CatalogEntry kClu1[] = {
-  { "clu.liteLoadFailed", Severity::Error, "Projekt LITE nie wystartowal", "subsystem", true, true },
-  { "clu.liteLinesSkipped", Severity::Warning, "Linie projektu niewykonane", "subsystem", true, false },
-  { "clu.liteTextCut", Severity::Warning, "Przyciety tekst w projekcie", "subsystem", true, false },
-  { "clu.liteActionErrors", Severity::Warning, "Bledy akcji zdarzen projektu", "subsystem", true, false },
-};
 // Area clu, need Clu.
 inline constexpr notify::CatalogEntry kClu2[] = {
   { "clu.eventsDropped", Severity::Warning, "Odrzucone zdarzenia CLU", "subsystem", true, false },
@@ -453,13 +443,14 @@ inline constexpr notify::CatalogEntry kTfbus0[] = {
 // Area tfbus, need TfbusSmartpanel.
 inline constexpr notify::CatalogEntry kTfbus1[] = {
   { "tfbus.configMissing", Severity::Warning, "SmartPanel bez konfiguracji z CLU", "device", true, true },
-  { "tfbus.copyWriteFailed", Severity::Warning, "Kopia konfiguracji niezapisana", "device", true, true },
   { "tfbus.inputDropped", Severity::Warning, "SmartPanel zgubil dotkniecie", "device", true, false },
   { "tfbus.screenNoSnapshot", Severity::Error, "Ekran SmartPanela bez obrazu", "device", true, true },
 };
-// Area tfbus, need Tfbus.
+// Area tfbus, need Tfbus (copyWriteFailed: the SmartPanel flash copy and the IO8 groups, both in NVS).
 inline constexpr notify::CatalogEntry kTfbus2[] = {
+  { "tfbus.copyWriteFailed", Severity::Warning, "Kopia konfiguracji niezapisana", "device", true, true },
   { "tfbus.uartErrors", Severity::Warning, "TF-Bus: bledy UART", "device", true, true },
+  { "tfbus.outputsFailed", Severity::Error, "TF-Bus: wyjscia modulu niezapisane", "device", true, true },
   { "tfbus.statusNoMemory", Severity::Warning, "TF-Bus: stan modulu niedostepny", "device", true, true },
 };
 // Area gate, need CluRs485.
@@ -512,7 +503,6 @@ inline constexpr Group kGroups[] = {
   { Need::Rtc, kBoard1, std::size(kBoard1) },
   { Need::OledService, kBoard2, std::size(kBoard2) },
   { Need::Clu, kClu0, std::size(kClu0) },
-  { Need::Lite, kClu1, std::size(kClu1) },
   { Need::Clu, kClu2, std::size(kClu2) },
   { Need::Lua, kClu3, std::size(kClu3) },
   { Need::Clu, kClu4, std::size(kClu4) },

@@ -54,15 +54,19 @@
 #include "core/supervisor.h"
 #include "core/sockets.h"
 #include "grenton/grenton.h"
+#include "task_loop.h"
 #include "grenton/smartpanel/smartpanel_status.h"
 #include "board_status.h"
 #include "bsp/board.h"
 #include "core/board_status.h"
+#include "core/cpu_clock.h"
 #include "net/net.h"
+#include "net/radio_options.h"
 #include "notify/notify_glue.h"
 #include "power/power_manager.h"
 #include "psram_health.h"
 #include "web/api_memory_figures.h"
+#include "diag/hwtest.h"
 #include "web/api_script.h"
 #include "status_hold.h"
 #include "ui_display_state.h"
@@ -218,7 +222,7 @@ void fill_sockets(JsonObject o)
   fill_sockets(o["sockets"].to<JsonObject>());
 }
 
-// Fills "power": power state, seconds to the next transition, inhibit mask, wake cause, CPU clock.
+// Fills "power": power state, seconds to the next transition, inhibit mask, wake cause, CPU clock, light sleep.
 [[gnu::noinline]] void fill_power(JsonObject o)
 {
   const power_manager::Status p = power_manager::status();
@@ -236,15 +240,23 @@ void fill_sockets(JsonObject o)
   o["wake_cause"] = power_manager::wake_cause_name(p.wake_cause);
   o["cpu_mhz"] = getCpuFrequencyMhz();
   o["cpu_mode"] = cpu_clock::mode_name(p.cpu_mode);
+  // Light sleep only where its setting exists (G6): the platform switch and a refusal of the setting (Z-1018).
+  if constexpr (config_store::kFields.light_sleep)
+  {
+    o["light_sleep"] = cpu_clock::light_sleep();
+    o["light_sleep_refused"] = radio_options::light_sleep_refused();
+  }
 }
 
 // Fills "memory": the internal figures of fill_internal_memory() (free, lowest free and largest block, thresholds and
-// low states), the old name `internal_min` of the lowest free, PSRAM use with its largest block and the low-PSRAM flag
-// of cfg::kPsramLowFreeBytes (Z-187); the PSRAM keys are 0 / false on a board without PSRAM (same keys, G6).
+// low states), the old name `internal_min` of the lowest free, whether the hardware test lowered it (Z-1026), PSRAM
+// use with its largest block and the low-PSRAM flag of cfg::kPsramLowFreeBytes (Z-187); the PSRAM keys are 0 / false
+// on a board without PSRAM (same keys, G6).
 [[gnu::noinline]] void fill_memory(JsonObject o)
 {
   fill_internal_memory(o);
   o["internal_min"] = o["internal_min_free"];
+  o["internal_min_by_hwtest"] = hwtest::min_free_lowered();
   const psram::Stats st = psram::stats();
   o["psram_free"] = st.free;
   o["psram_total"] = st.total;
@@ -477,11 +489,15 @@ void fill_device_flags(JsonObject o, const grenton::Snapshot &g)
   o["lua_loaded"] = g.lua_loaded;
   o["lua_emergency"] = g.lua_emergency != grenton::EmergencyCause::None;
   // Why: "load_error", "gate_modbus_float" (a GATE ModbusRTU object with float 16/48; its name is in "lua"), or
-  // "read_error" (a stored project file existed but could not be read, Z-881).
+  // "read_error" (a stored project file existed but could not be read, Z-881), "no_project" (no MAIN.LUA stored).
   o["lua_emergency_cause"] = g.lua_emergency == grenton::EmergencyCause::GateModbusFloat ? "gate_modbus_float"
                              : g.lua_emergency == grenton::EmergencyCause::LoadError  ? "load_error"
                              : g.lua_emergency == grenton::EmergencyCause::ReadError  ? "read_error"
+                             : g.lua_emergency == grenton::EmergencyCause::NoProject  ? "no_project"
                                                                                        : "none";
+  // Waiting for the first project from Object Manager: an information state of the page, not a fault (A-130).
+  o["awaiting_project"] = grenton::task_loop::awaiting_project(
+      g.lua_emergency == grenton::EmergencyCause::NoProject, g.project_key_set);
   // GATE ModbusServer register map without memory (requests unanswered); always false without the GATE classes.
   bool gate_tcp_map_failed = false;
   if constexpr (grenton::kGateAvailable)
@@ -582,7 +598,7 @@ void fill_device_flags(JsonObject o, const grenton::Snapshot &g)
   o["lua_req"] = static_cast<const char *>(g.lua_req);
   o["lua_stubs"] = g.lua_stubs;
   o["lua_missing_modules"] = g.lua_missing_modules;
-  // The project engine (LITE stage 10): state on either engine; counts and anomalies only of the static engine.
+  // The project engine: its state and object counts.
   fill_script(o["script"].to<JsonObject>());
 }
 
@@ -830,6 +846,8 @@ void release_status_cache(void *)
   size_t cd_size = 0;
   const bool cd = supervisor::coredump_info(cd_addr, cd_size);
   doc["coredump"]["present"] = cd;
+  // A dump written by an image that never ran here (Z-997): the page names it, no fault.
+  doc["coredump"]["foreign"] = cd && supervisor::coredump_foreign();
   if (cd)
   {
     doc["coredump"]["size"] = cd_size;

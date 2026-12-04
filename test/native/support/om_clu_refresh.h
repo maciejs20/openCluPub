@@ -1,8 +1,8 @@
 #pragma once
 
-// Shared vector of the Object Manager auto-refresh of the CLU window "Cechy wbudowane" (Z-746), used by the Lua
-// engine suite (test_clu_object) and the static engine suite (test_static_engine): the same registration and the
-// same expected client reports on both engines.  OM registers every readable embedded feature of the CLU interface
+// Shared vector of the Object Manager auto-refresh of the CLU window "Cechy wbudowane" (Z-746), used by the Lua engine
+// suite (test_clu_object): the registration and the expected client reports.  OM registers every readable embedded
+// feature of the CLU interface
 // XML (dialogs/c/A.java b(String): one {CLU<sn>,<index>} per feature, write-only ones skipped), repeats the
 // registration every 55 s while auto-refresh is on (A.java r(): Timer 0 ms, then every 55000 ms) and takes every
 // later `clientReport:<id>:{…}` on its port 4344 (utils/a.java run()) as the new values of all features, in order

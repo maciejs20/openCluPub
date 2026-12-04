@@ -3,8 +3,7 @@
 // MQTT plugin (docs/clu-plugins.md 12): internal interface between the cluio task and the plugin
 // parts.  Not API for the rest of the firmware (outside the module only plugins/plugins.h).
 //
-//   mqtt_plugin.cpp  – the channel plugin step: channel file, events, bindings, inputs, outputs, view (full and LITE
-//                      images)
+//   mqtt_plugin.cpp  – the channel plugin step: channel file, events, bindings, inputs, outputs, view (full image)
 //   mqtt_gate.cpp    – the alarm gateway step of the gatealarm image: session and slot store, no channels
 //   mqtt_session.cpp – the broker session both build on: settings, client life cycle, status topic, counters
 //   mqtt_files.cpp   – /plugins/mqtt.json and /plugins/mqtt-ca.pem: load, saved copy, hand-off

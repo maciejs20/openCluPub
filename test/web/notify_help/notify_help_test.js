@@ -177,7 +177,7 @@ test('the item counts in Polish plural forms (2 and 5)', () => {
   assert.match(notifyItem({ notifyWarnings: 5 }), /:5 ostrzeżeń na stronie/);
 });
 
-test('no item at 0 warnings and none without the field (LITE)', () => {
+test('no item at 0 warnings and none without the field', () => {
   assert.strictEqual(notifyItem({ notifyWarnings: 0 }), null);
   assert.strictEqual(notifyItem({}), null);
 });

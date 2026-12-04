@@ -16,6 +16,7 @@
 #include "bsp/boards/kc868_a8/board_spec.h"
 #include "bsp/boards/waveshare_s3_lcd43/board_spec.h"
 #include "grenton_devices.h"
+#include "sensor_autobind.h"
 
 namespace devices = grenton::devices;
 using devices::Error;
@@ -637,8 +638,8 @@ void test_closed_set_refuses_extra_modules()
 }
 
 // The KC868-A8 spec (the set the firmware installs, board.module_set fixed and locked): an unchanged body passes; a
-// relay or input rebound, a bound MDI input moved to another pin, an unbound port, a renamed module, an added module
-// and an unbound or moved 1-Wire sensor are refused, so no attach, detach or rebind control could succeed.
+// relay or input rebound, a bound MDI input moved to another pin, an unbound port, a renamed module and an unbound or
+// moved 1-Wire sensor are refused; an own module added after the fixed ones passes (open set, Z-1010).
 void test_kc868_spec_refuses_binding_writes()
 {
   const board_model::ModuleSet &set = board_spec::kc868_a8::kSpec.module_set;
@@ -665,9 +666,10 @@ void test_kc868_spec_refuses_binding_writes()
   body_of(base, doc);
   JsonObject added = doc["modules"].add<JsonObject>();
   added["type"] = "IO_MODULE_DIN_8";
-  added["sn"] = 777;
+  added["sn"] = devices::free_default_sn(kCluSn, base);
   added["name"] = "IO_MODULE_DIN_8";
-  expect(Error::FixedModules, "modules[3]", put(base, doc, next));
+  // Open set since 2.0.0 (Z-1010, op. 2026-12-03): an own module after the fixed ones is accepted.
+  TEST_ASSERT_TRUE(put(base, doc, next).ok());
   body_of(base, doc);
   doc["modules"].remove(2);
   expect(Error::FixedSensor, "modules[2]", put(base, doc, next));
@@ -760,6 +762,48 @@ void test_set_without_hooks_applies_no_rule()
   TEST_ASSERT_EQUAL_STRING("Inna", written.modules[0].name);
 }
 
+// Locked board (KC868-A8 like): an automatic binding goes onto the fixed hub and the list passes check_auto_bind
+// (the sensors of the base stay); a next list that lost a base sensor is refused with FixedSensor.
+void test_auto_bind_locked_set()
+{
+  devices::set_module_set(kLockedSet, devices::kFixedSetHooks);
+  List base;
+  locked_with_sensor(base);
+  List next;
+  TEST_ASSERT_TRUE(devices::copy_list(base, next));
+  const devices::SensorBind in{3000000002u, "1W 2800000000000002", "onewire/2800000000000002"};
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(devices::AutoBind::Added),
+                        static_cast<int>(devices::auto_bind_sensor(next, in)));
+  TEST_ASSERT_EQUAL_UINT32(base.modules[1].sn, next.modules[next.count - 1].hub);
+  TEST_ASSERT_TRUE(devices::check_auto_bind(kCluSn, base, next).ok());
+  List lost;
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, lost).ok());
+  TEST_ASSERT_TRUE(devices::auto_bind_sensor(lost, in) == devices::AutoBind::Added);
+  expect(Error::FixedSensor, "modules[2]", devices::check_auto_bind(kCluSn, base, lost));
+}
+
+// Op. 2026-12-02: a locked set that takes no further module gets no automatic hub (NoHub, list unchanged); an open
+// set takes it.
+void test_auto_hub_respects_module_set()
+{
+  constexpr board_model::ModuleSet kLockedNoHub{ kGrowModules, 1, true, false, false };
+  devices::set_module_set(kLockedNoHub, devices::kFixedSetHooks);
+  List list;
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, list).ok());
+  devices::SensorBind in{3000000002u, "1W 2800000000000002", "onewire/2800000000000002", true, kCluSn};
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(devices::AutoBind::NoHub),
+                        static_cast<int>(devices::auto_bind_sensor(list, in)));
+  TEST_ASSERT_EQUAL_UINT(1, list.count);
+  devices::set_module_set(kGrowSet, devices::kFixedSetHooks);
+  List open;
+  TEST_ASSERT_TRUE(devices::default_list(kCluSn, open).ok());
+  uint32_t hub = 0;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(devices::AutoBind::Added),
+                        static_cast<int>(devices::auto_bind_sensor(open, in, &hub)));
+  TEST_ASSERT_NOT_EQUAL(0, hub);
+  TEST_ASSERT_TRUE(devices::validate(kCluSn, open).ok());
+}
+
 // Unity entry point.
 int main(int, char **)
 {
@@ -784,5 +828,7 @@ int main(int, char **)
   RUN_TEST(test_board_specs_without_set);
   RUN_TEST(test_empty_set_without_hooks_same_results);
   RUN_TEST(test_set_without_hooks_applies_no_rule);
+  RUN_TEST(test_auto_bind_locked_set);
+  RUN_TEST(test_auto_hub_respects_module_set);
   return UNITY_END();
 }

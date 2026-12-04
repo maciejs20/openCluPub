@@ -16,7 +16,9 @@
 //  plugins (MQTT, 1-Wire, RS485), core 0.  Tfbus: TF-Bus module link (UART, link, transmit guard), core 1; the entry
 //  exists in every image (one RtcDiag layout, Q2), only the tfbus image registers it.  Portal: startupPortal HTTP
 //  exchange off the net task (Z-853, 0.5.26), core 0; slot 8.  MqttIo: the notifier's broker session of an image
-//  without the CLU emulation (tfbus, operator 2026-11-25), core 0; only that image registers it.
+//  without the CLU emulation (tfbus, operator 2026-11-25), core 0; only that image registers it.  FlashIo: the flash
+//  I/O task of espPlatform (platform/docs/contract.md §32, Z-1014); only a board that routes flash calls of PSRAM
+//  stacks (flash_io::kNeeded, the KC868-A8) starts and registers it.
 #define PLATFORM_TASKS(X)                                                                                              \
   X(App, "app", cfg::kTaskLowPriority)                                                                                 \
   X(Ui, "ui", cfg::kTaskUi.priority)                                                                                   \
@@ -27,7 +29,8 @@
   X(CluIo, "cluio", cfg::kTaskCluIo.priority)                                                                          \
   X(Tfbus, "tfbus", cfg::kTaskTfbus.priority)                                                                          \
   X(Portal, "portal", cfg::kTaskPortal.priority)                                                                      \
-  X(MqttIo, "mqttio", cfg::kTaskMqttIo.priority)
+  X(MqttIo, "mqttio", cfg::kTaskMqttIo.priority)                                                                      \
+  X(FlashIo, "flash_io", cfg::kTaskFlashIo.priority)
 
 // X(enumerator, name): supervisor::Stage.
 #define PLATFORM_STAGES(X)                                                                                             \
@@ -69,6 +72,7 @@
   X(Faults, "faults")                          /* app loop: one fault evaluation pass (D1, operator 2026-11-25) */     \
   X(NotifyPass, "notify_pass")                 /* cluio: one fault notifier pass (answer, subscribe, send) */          \
   X(MqttIo, "mqttio")                          /* mqttio: one broker session step or client start/stop (tfbus) */      \
+  X(HwTest, "hwtest")                          /* app loop: one slice of the full hardware test (Z-1016) */            \
 
 // X(enumerator, name, crash_escalation::Restart class): supervisor::RestartReason.
 #define PLATFORM_RESTART_REASONS(X)                                                                                    \
@@ -83,7 +87,8 @@
   X(Telnet, "telnet", Other)             /* port 24 shell: `reset` or `killme` (the CLU resets its CPU) */             \
   X(NetUplink, "net_uplink", Other)      /* net_uplink or ap_mode changed: decided only at boot */                     \
   X(Identity, "identity", Other)         /* clu_identity changed:   OM identity (CLU / GATE) decided only at boot */ \
-  X(LuaPanic, "lua_panic", LuaPanic)     /* Lua error outside any protected call (Z-543): counted (Z-542) */
+  X(LuaPanic, "lua_panic", LuaPanic)     /* Lua error outside any protected call (Z-543): counted (Z-542) */         \
+  X(FlashIo, "flash_io", Other)          /* a flash call routed to the flash I/O task timed out (Z-1014) */
 
 // X(enumerator, API id, planned maximum): sockets::Service, order = order in /api/status.  The web server's maximum
 // follows the TFTP hand-over.
@@ -120,4 +125,6 @@
   X(cfg::kTaskMqttClient.name, cfg::kTaskMqttClient.stack_bytes, true)                                                 \
   X(cfg::kTaskTfbus.name, cfg::kTaskTfbus.stack_bytes, cfg::kTaskTfbusBuilt)                                           \
   X(cfg::kTaskPortal.name, cfg::kTaskPortal.stack_bytes, true)                                                       \
-  X(cfg::kTaskMqttIo.name, cfg::kTaskMqttIo.stack_bytes, cfg::kTaskMqttIoBuilt)
+  X(cfg::kTaskMqttIo.name, cfg::kTaskMqttIo.stack_bytes, cfg::kTaskMqttIoBuilt)                                       \
+  X(cfg::kTaskFlashIo.name, cfg::kTaskFlashIo.stack_bytes,                                                            \
+    board_model::flash_proxy(board::kSpec.chip, cfg::kPsramStacks))

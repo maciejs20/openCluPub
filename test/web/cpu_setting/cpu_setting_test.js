@@ -1,6 +1,6 @@
 // Tests of the CPU clock setting of the settings page (web/js/settings.js, web/index.html #g-cpu, 1.11.0): the select
 // offers exactly 80/160/240/auto, the stored value is shown, a change is sent as {"cpu_clock": ...}, and there
-// is no hint under the select (op. 2026-11-26).
+// is no hint under the select (op. 2026-11-26); "auto" is offered only when board.cpu_clocks lists it (Z-1014).
 // Run from the project root: node --test test/web/cpu_setting/cpu_setting_test.js
 'use strict';
 
@@ -48,6 +48,28 @@ test('the stored value is shown in the select', () => {
   const { ctx, select } = page();
   ctx.fillForm(config('kc868-a2v3', 'auto'));
   assert.strictEqual(select.value, 'auto');
+});
+
+// The settings script with a CPU clock select of the four options of web/index.html and board.cpu_clocks `clocks`;
+// returns the options after refreshCpuClocks().
+function offered(clocks) {
+  const options = ['80', '160', '240', 'auto'].map(value => ({ value, hidden: false, disabled: false }));
+  const ctx = loadPage(['settings'], {
+    document: { getElementById: id => (id === 'f-cpu-clock' ? { options } : null) },
+    $: () => ({ checked: false, hidden: false }),
+    $$: () => [],
+    boardInfo: { cpu_clocks: clocks },
+  });
+  ctx.refreshCpuClocks();
+  return options.filter(o => !o.hidden && !o.disabled).map(o => o.value);
+}
+
+test('a board that lowers the clock offers auto', () => {
+  assert.deepStrictEqual(offered(['80', '160', '240', 'auto']), ['80', '160', '240', 'auto']);
+});
+
+test('a board without auto (KC868-A8, Z-1014) hides and disables auto', () => {
+  assert.deepStrictEqual(offered(['80', '160', '240']), ['80', '160', '240']);
 });
 
 test('a changed value is sent as cpu_clock, an unchanged one not at all', () => {

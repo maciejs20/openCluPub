@@ -1,9 +1,8 @@
 #pragma once
 
 // Purpose: luaHlp_ReadableResult of the CLU (docs/grenton.md F-32) without Lua: one value written as the text of a
-// req: answer, of a client report entry and of a fetchValues piece.  The one formatter of both engines: the Lua engine
-// (grenton_runtime readable_result) maps a Lua value to a ReadableValue, the static engine (clu_static_script
-// req_answer) maps its parsed value.
+// req: answer, of a client report entry and of a fetchValues piece.  The one formatter: the Lua engine
+// (grenton_runtime readable_result) maps a Lua value to a ReadableValue.
 //   - Number: an integral value (also a float such as 2.0, 1e15 or +-inf) as %lld of the int64 saturated like the
 //     CLU's __aeabi_d2lz, any other as %.2f (Z-588, clu_readable_number of clu_number);
 //   - Boolean "true"/"false", Nil "nil", String unchanged (no quotes: the callers add them where the CLU does);

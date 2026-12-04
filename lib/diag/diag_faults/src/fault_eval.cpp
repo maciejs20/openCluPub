@@ -30,7 +30,8 @@ void eval_sys(const SysInputs &s, const TimeInputs &t, Sink &sink)
   emit(sink, s.nvs_low, code("sys.nvsLow"), "nvs");
   emit(sink, s.fields_reset, code("sys.settingsFieldsReset"), "settings");
   emit(sink, s.crash_restart, code("sys.crashRestart"), "openclu");
-  emit(sink, s.coredump, code("sys.coredump"), "coredump");
+  // A dump of another image (factory demo, other product) is no crash of openClu (Z-997).
+  emit(sink, s.coredump && !s.coredump_foreign, code("sys.coredump"), "coredump");
   emit(sink, s.heap_low, code("sys.heapLow"), "memory");
   emit_names(sink, s.low_stack, code("sys.stackLow"));
   emit(sink, s.psram_low, code("sys.psramLow"), "psram");

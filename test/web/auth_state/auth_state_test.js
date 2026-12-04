@@ -96,22 +96,26 @@ function drawn(mode) {
 }
 
 test('viewer hands password set, no session to the shell', () => {
-  assert.deepStrictEqual(drawn('viewer'), { seen: [{ passwordSet: true, loggedIn: false }], setupHidden: true,
+  assert.deepStrictEqual(drawn('viewer'), {
+    seen: [{ passwordSet: true, loggedIn: false, setup: false }], setupHidden: true,
     auth: 'viewer' });
 });
 
 test('admin hands a session to the shell', () => {
-  assert.deepStrictEqual(drawn('admin'), { seen: [{ passwordSet: true, loggedIn: true }], setupHidden: true,
+  assert.deepStrictEqual(drawn('admin'), {
+    seen: [{ passwordSet: true, loggedIn: true, setup: false }], setupHidden: true,
     auth: 'admin' });
 });
 
 test('setup shows the setup form and hands no password to the shell', () => {
-  assert.deepStrictEqual(drawn('setup'), { seen: [{ passwordSet: false, loggedIn: false }], setupHidden: false,
+  assert.deepStrictEqual(drawn('setup'), {
+    seen: [{ passwordSet: false, loggedIn: false, setup: true }], setupHidden: false,
     auth: 'setup' });
 });
 
 test('wait hands no password and no session to the shell', () => {
-  assert.deepStrictEqual(drawn('wait'), { seen: [{ passwordSet: false, loggedIn: false }], setupHidden: true,
+  assert.deepStrictEqual(drawn('wait'), {
+    seen: [{ passwordSet: false, loggedIn: false, setup: false }], setupHidden: true,
     auth: 'wait' });
 });
 

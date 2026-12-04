@@ -52,7 +52,7 @@ class WebFixedCheckTest(unittest.TestCase):
 
     def test_devkit_status_capacity_warning(self):
         """The capacity warning title in the attention list passes; without it the check fails with the text."""
-        page = FakePage(texts={"#attention": "Pojemność prawie wyczerpana: moduły 2 z 2"})
+        page = FakePage(texts={"#attention": "Pojemnosc plytki prawie wyczerpana Moduły TF-Bus: 2 z 2 na tej płytce."})
         self.assertEqual(results_of(web_fixed_check.devkit_status, page)[0][:2], ("capacity warning", True))
         self.assertEqual(results_of(web_fixed_check.devkit_status, FakePage(texts={"#attention": "Brak uwag"})),
                          [("capacity warning", False, "Brak uwag")])

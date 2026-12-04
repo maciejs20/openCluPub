@@ -146,6 +146,12 @@ void install_module_hooks();
 // One pass of the module objects: the port-input queue to the DIN objects, the module-side output timing (DOUT
 // deadlines, AnalogOUT ramps) and the value-input queue to the value objects.  Grenton task, every loop pass.
 void step_module_io();
+// Pause pass of the module inputs (Z-1016): drains the port-input and port-value queues, keeps the latest value per
+// port, delivers nothing.  Grenton task, every pause pass.
+void pause_module_io();
+// End of the pause (Z-1016): each port whose latest pause value differs from what Lua last saw reaches Lua once, as
+// a value change; without an open Vm the pause values are dropped.  Grenton task, once at the resume.
+void resume_module_io();
 // Time to the next module-side output deadline [ms] (Z-501), and whether an AnalogOUT ramps (I-15: the loop then
 // sleeps at most cfg::kAoutRampPassMs).  While the Vm is open.
 std::uint32_t module_outputs_left_ms(lua_State *state, std::uint32_t now);

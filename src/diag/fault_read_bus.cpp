@@ -279,7 +279,9 @@ void read_onewire(PluginInputs &p, TextPool &pool)
       continue;
     }
     const char *id = pool.copy(bus.id);
-    if (bus.state != onewire_model::BusState::Ok)
+    // An empty bus of a setup that never had a sensor is information, not a dead bus.
+    const bool waiting = s.awaiting_sensors && bus.state == onewire_model::BusState::NoDevices;
+    if (bus.state != onewire_model::BusState::Ok && !waiting)
     {
       o.bus_dead.add(id);
     }

@@ -73,10 +73,12 @@ void test_codes_and_texts_valid()
   TEST_ASSERT_FALSE(faults::valid(non_ascii, 1));
 }
 
-// 202 codes in total, each Need has at least one code, and the counts per need add up.
-void test_count_202_every_need()
+// 199 codes in total (the four codes of the static engine went with the LITE line in 1.36.0; tfbus.outputsFailed
+// came in 2.0.0, Z-992), each Need has at least
+// one code, and the counts per need add up.
+void test_count_199_every_need()
 {
-  TEST_ASSERT_EQUAL_UINT32(202, faults::kFullCount);
+  TEST_ASSERT_EQUAL_UINT32(199, faults::kFullCount);
   std::size_t sum = 0;
   for (uint8_t n = 0; n <= static_cast<uint8_t>(Need::GateAlarm); ++n)
   {
@@ -84,7 +86,7 @@ void test_count_202_every_need()
     TEST_ASSERT_TRUE_MESSAGE(c > 0, faults::need_name(static_cast<Need>(n)));
     sum += c;
   }
-  TEST_ASSERT_EQUAL_UINT32(202, sum);
+  TEST_ASSERT_EQUAL_UINT32(199, sum);
   TEST_ASSERT_EQUAL_UINT32(4, count_need(Need::Portal));
 }
 
@@ -136,22 +138,15 @@ void test_needed_per_need()
   {
     const Need need = static_cast<Need>(n);
     const bool portal = need == Need::Portal;
-    const bool lite = need == Need::Lite; // the static engine is the image without Lua
     TEST_ASSERT_EQUAL_MESSAGE(need == Need::Always, faults::needed(need, kNone, false), faults::need_name(need));
-    TEST_ASSERT_EQUAL_MESSAGE(!lite, faults::needed(need, kAll, true), faults::need_name(need));
-    TEST_ASSERT_EQUAL_MESSAGE(!portal && !lite, faults::needed(need, kAll, false), faults::need_name(need));
+    TEST_ASSERT_TRUE_MESSAGE(faults::needed(need, kAll, true), faults::need_name(need));
+    TEST_ASSERT_EQUAL_MESSAGE(!portal, faults::needed(need, kAll, false), faults::need_name(need));
   }
-  Features lite{};
-  lite.clu = true;
-  TEST_ASSERT_TRUE(faults::needed(Need::Lite, lite, false));
-  TEST_ASSERT_FALSE(faults::needed(Need::Lua, lite, false));
-  lite.lua = true;
-  TEST_ASSERT_FALSE(faults::needed(Need::Lite, lite, false));
   TEST_ASSERT_EQUAL_STRING("?", faults::need_name(static_cast<Need>(200)));
 }
 
-// join(): a board without features has only the Always codes, in order; one with everything (Lua, so no static
-// engine codes) and the portal has the 198 others in catalogue order, without the portal 194.
+// join(): a board without features has only the Always codes, in order; one with everything and the portal has all
+// 198 codes in catalogue order, without the portal 194.
 void test_join_boards()
 {
   constexpr auto none = faults::join<kNone, false>();
@@ -163,17 +158,13 @@ void test_join_boards()
     TEST_ASSERT_TRUE(std::string_view(e.code).substr(0, 7) != "display");
   }
   constexpr auto all = faults::join<kAll, true>();
-  TEST_ASSERT_EQUAL_UINT32(202 - count_need(Need::Lite), all.size());
-  std::size_t k = 0;
+  TEST_ASSERT_EQUAL_UINT32(199, all.size());
   for (std::size_t i = 0; i < faults::kFullCount; ++i)
   {
-    if (faults::need_of(i) != Need::Lite)
-    {
-      TEST_ASSERT_EQUAL_STRING(faults::kFull[i].code, all[k++].code);
-    }
+    TEST_ASSERT_EQUAL_STRING(faults::kFull[i].code, all[i].code);
   }
   constexpr auto no_portal = faults::join<kAll, false>();
-  TEST_ASSERT_EQUAL_UINT32(198 - count_need(Need::Lite), no_portal.size());
+  TEST_ASSERT_EQUAL_UINT32(195, no_portal.size());
 }
 
 // The tfbus image (RS485-CAN tfbus class, broker session for the notifier only, operator 2026-11-25): the broker codes
@@ -209,7 +200,7 @@ int main()
 {
   UNITY_BEGIN();
   RUN_TEST(test_codes_and_texts_valid);
-  RUN_TEST(test_count_202_every_need);
+  RUN_TEST(test_count_199_every_need);
   RUN_TEST(test_selectable_only_admin_password_off);
   RUN_TEST(test_default_enabled);
   RUN_TEST(test_removed_and_time_codes);

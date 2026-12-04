@@ -30,6 +30,8 @@ void fill_onewire_state(JsonReply &r);
 
 // The "onewire" object of GET /api/status: bus state, sensor counts, errors, last scan, the thermometer correction.
 void fill_onewire_status(JsonObject out);
+// One entry per bus of `st` (docs/api.md onewire.buses[]); shared by the state and status parts.  httpd task.
+void write_onewire_buses(JsonArray list, const plugins::OneWireStatus &st);
 
 // The "calibration" object of fill_onewire_status() (web/api_onewire_cal.cpp).
 void fill_onewire_cal_status(JsonObject out);

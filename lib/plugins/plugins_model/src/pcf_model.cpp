@@ -107,11 +107,13 @@ uint8_t pcf_chip_channels(board_model::I2cChip chip)
   return c != nullptr ? c->channels : 0;
 }
 
-// Only the PCF857x kinds; the whole device is one direction.
+// The PCF857x kinds and the TCA9554 (8 lines); the whole device is one direction.
 bool pcf_builtin_instance(const board_model::BoardDevice &dev, PcfInstance &out)
 {
   out = PcfInstance{};
+  const bool reg_port = board_model::register_port(dev.kind);
   if (dev.kind == board_model::DeviceKind::Mcp23017 || dev.channels == 0 || dev.channels > kPcfMaxChannels ||
+      (reg_port && dev.channels > 8) ||
       dev.id == nullptr || std::strlen(dev.id) > kPcfInstanceIdMax || dev.channel_prefix == nullptr ||
       std::strlen(dev.channel_prefix) + 2 > kPcfChannelIdMax)
   {
@@ -129,6 +131,7 @@ bool pcf_builtin_instance(const board_model::BoardDevice &dev, PcfInstance &out)
   out.in_mask = dev.input ? all : 0;
   out.out_mask = dev.input ? 0 : all;
   out.invert_mask = dev.active_low ? all : 0;
+  out.reg_port = reg_port;
   return true;
 }
 
@@ -218,6 +221,22 @@ PcfSampleAction pcf_sample_action(bool has_int, bool int_low, bool has_word, boo
 bool pcf_retry_due(uint32_t now_ms, uint32_t last_try_ms, uint32_t retry_ms)
 {
   return now_ms - last_try_ms >= retry_ms;
+}
+
+// Only a register port with outputs, on the period grid of pcf_retry_due().
+bool pcf_config_check_due(const PcfInstance &inst, uint32_t now_ms, uint32_t last_ms, uint32_t period_ms)
+{
+  return inst.reg_port && inst.out_mask != 0 && pcf_retry_due(now_ms, last_ms, period_ms);
+}
+
+// A differing register asks for a rewrite every time and is logged once until a check finds it right again.
+PcfConfigVerdict pcf_config_verdict(uint8_t config_read, uint16_t out_mask, bool reported)
+{
+  PcfConfigVerdict v;
+  v.rewrite = config_read != board_model::tca9554_config(out_mask);
+  v.log = v.rewrite && !reported;
+  v.reported = v.rewrite;
+  return v;
 }
 
 // Every key must name a channel of the chip; a channel left out is off.

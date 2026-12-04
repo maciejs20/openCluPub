@@ -314,9 +314,6 @@ details > summary:hover { color: var(--signal); }
 .attention li > button { margin-left: auto; }
 
 
-/* A titled part inside a pane (the „Projekt LITE” block of the Grenton pane): space above its legend. */
-.pane-sub { margin-top: var(--s4); }
-
 /* Result list (self-test, plugin files, locked pins) and the I2C device list. */
 .results,
 .i2c { list-style: none; margin: var(--s3) 0 0; padding: 0; }
@@ -885,6 +882,9 @@ button.info[aria-expanded="true"],
 .mfixed p { flex: 1 1 100%; margin: 0; }
 .mfixed p:last-of-type { flex: 1 1 20rem; }
 .mfixed .mfixed-h { color: var(--ink); font-weight: 600; }
+/* DC/230 V warning of a board with transistor outputs (op. 2026-11-29): the warn colours of .badge.warn. */
+.mfixed .mfixed-warn { padding: var(--s1) var(--s2); border-radius: var(--r-control); background: var(--warn-wash);
+  color: var(--warn-ink); font-weight: 600; }
 .mfixed-tag { display: inline-flex; align-items: center; gap: var(--s1); }
 .conn-fixed { margin-top: var(--s3); color: var(--ink-3); font-size: var(--fs-small); }
 .mfacts { margin: 0; color: var(--ink-3); font-size: var(--fs-small); }
@@ -1029,7 +1029,9 @@ dialog.conn-dlg { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh
 .tl-opt { color: var(--ink-3); }
 .tl-om { grid-area: om; font-size: var(--fs-small); }
 .tl-obj { color: var(--ink-2); font: 500 12px/1.3 var(--mono); }
-.tl-st { grid-area: st; justify-self: end; font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+/* The state cell never grows past its grid area (a long bus text ran under „Termometry”, Z-1000). */
+.tl-st { grid-area: st; justify-self: end; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .tl-st .led { margin-right: 6px; }
 .tline .pl-act { overflow: visible; }
 .tl-st.pl-act .link { position: relative; min-height: 0; }

@@ -48,7 +48,10 @@ constexpr size_t kIpModeMax = 7;      // 7 chars: "static" and "clu" fit, and th
 constexpr size_t kIpv4Max = 15;
 // screen_mode: "smartpanel" | "service"; "smartpanel" is the longest (10 chars)
 constexpr size_t kScreenModeMax = 10;
-// cpu_clock: "80" | "160" | "240" | "auto" ("auto", 4 chars); default "240" = the clock before 1.11.0
+// Revision of the cpu_clock default: 1 = 2.0.0, "240" of earlier firmware moved to "auto" once (Z-1012).
+inline constexpr uint8_t kCpuClockRev = 1;
+// cpu_clock: "80" | "160" | "240" | "auto" ("auto", 4 chars); default "auto" since 2.0.0 (Z-1012); a board without
+// automatic clock lowering (Seed::cpu_auto false, Z-1014) offers no "auto" and defaults to "240"
 constexpr size_t kCpuClockMax = 4;
 // net_uplink: "auto" | "eth" | "wifi" (4 chars); ap_mode: "fallback" | "service" | "off" ("fallback", 8 chars)
 constexpr size_t kNetUplinkMax = 4;
@@ -204,9 +207,20 @@ struct Settings
   bool deep_sleep_auto = false;
   uint32_t wake_interval_s = 0; // budzenie z głębokiego snu timerem
   // CPU clock while the screen is on (1.11.0, op. 2026-11-15): "80", "160", "240" or "auto" (ESP-IDF dynamic
-  // frequency scaling 80-240 MHz).  Default "240" keeps the clock of earlier firmware.  Applied live by the power
+  // frequency scaling 80-240 MHz).  Default "auto" since 2.0.0 (Z-1012, op. 2026-12-02).  Applied live by the power
   // module (change group kChangedPower); the mapping to a clock mode is lib/power/power_policy.
-  char cpu_clock[kCpuClockMax + 1] = "240";
+  char cpu_clock[kCpuClockMax + 1] = "auto";
+  // Revision of the cpu_clock default the stored record has seen (Z-1012): 0 = before 2.0.0, kCpuClockRev = done.
+  // Stored only (NVS, backup; Secrets::Include), never in the API; migrate_cpu_clock() moves 0 to kCpuClockRev.
+  uint8_t cpu_clock_rev = kCpuClockRev;
+  // Wi-Fi station roaming between access points of one network, with 802.11r fast transition where the network
+  // offers it (2.0.0, Z-1023, op. 2026-12-04): default off.  Group FieldSet::wifi_roaming (boards with Wi-Fi), change
+  // group kChangedRadio, applied live by net::set_roaming() and net::set_fast_transition() (platform contract 17).
+  bool wifi_roaming = false;
+  // Automatic light sleep while idle (2.0.0, Z-1018, op. 2026-12-04): default off.  Group FieldSet::light_sleep
+  // (boards with Wi-Fi and without Ethernet), change group kChangedRadio, applied live by cpu_clock::set_light_sleep()
+  // (platform contract 14).
+  bool light_sleep = false;
 
   // Grenton (docs/grenton.md 5.3): the integration is always on, like a real CLU.  sn 0 = derived from the MAC when
   // the grenton task starts.  An empty grenton_pass is replaced by a generated Secret Key at start (config_store).
@@ -305,6 +319,7 @@ struct Seed
   bool eth_board = false; // the board has Ethernet: net_uplink "eth" and ap_mode "service" by default
   uint32_t tfbus_sn = kTfbusSnNone; // tfbus_sn default: low 32 bits of the station MAC (config_store)
   TfbusChoices tfbus{};             // module types of the board: tfbus_module default
+  bool cpu_auto = true; // the board lowers the CPU clock in "auto" (Z-1014): else cpu_clock "240" by default
 };
 
 // Factory settings: the compile-time defaults plus the seed values.
@@ -369,6 +384,7 @@ enum class Error : uint8_t
   PortalUrlInvalid,
   PortalTokenInvalid,
   CpuClockInvalid,
+  CpuClockUnavailable,
   GateAlarmPrefixInvalid,
   GateAlarmPrefixOverlap,
   GateAlarmCodeInvalid,
@@ -469,10 +485,10 @@ void wifi_setup_patch(const char *ssid, const char *pass, JsonObject patch);
 // Nazwa hosta wg RFC 1123 (litery, cyfry, '-', bez '-' na brzegach).
 bool hostname_valid(const char *name);
 
-// Characters of a generated Secret Key: printable ASCII 0x21-0x7E without the quotes " ' `, the backslash and the
-// look-alikes O 0 I l 1, so the key read off the screen is typed into Object Manager without mistakes (85 chars).
-inline constexpr char kGrentonPassChars[] =
-    "!#$%&()*+,-./23456789:;<=>?@ABCDEFGHJKLMNPQRSTUVWXYZ[]^_abcdefghijkmnopqrstuvwxyz{|}~";
+// Characters of a generated Secret Key: uppercase hex 0-9 A-F (Z-1003, op. 2026-12-02), easy to type into Object
+// Manager; a subset of the printable ASCII 0x21-0x7E the CLU accepts (F-06, D-12), so no deviation.  A stored key
+// keeps its characters (OM pairing); only a newly generated or derived key uses this set.
+inline constexpr char kGrentonPassChars[] = "0123456789ABCDEF";
 // Random source for make_grenton_pass(): the hardware RNG on the board, a stub in tests.
 using RandomWord = uint32_t (*)();
 // Fills `out` with a new 8-character Secret Key from kGrentonPassChars, taking bytes of `random` without modulo
@@ -549,6 +565,25 @@ bool clear_om_address(Settings &s);
 // Turns the removed mode "dhcp" (or an empty one) into "clu" with the OM address cleared.  True when changed.
 bool migrate_dhcp_mode(Settings &s);
 
+// One-time move of the cpu_clock default (Z-1012, op. 2026-12-02): a record from before 2.0.0 (cpu_clock_rev 0)
+// with "240", the former default, gets "auto"; any other value stays.  Sets cpu_clock_rev to kCpuClockRev, so a later
+// "240" chosen by the operator stays.  True when the revision was raised.  Pure; any task.
+bool migrate_cpu_clock(Settings &s);
+
+// The cpu_clock value a loaded record runs with (Z-1012, Z-1014): `stored` with revision `rev` on a board that does
+// (`cpu_auto`) or does not lower the CPU clock in "auto".  A record before kCpuClockRev with "240" gets "auto" where
+// the board lowers; "auto" on a board that does not lower gets "240" whatever the revision; any other value stays
+// (validation refuses a bad text).  Returns `stored` or a string literal.  Pure; any thread.
+const char *cpu_clock_at_load(const char *stored, uint8_t rev, bool cpu_auto);
+
+// Checks cpu_clock against the board (Z-1014): "auto" on a board that does not lower the CPU clock (`cpu_auto`
+// false) gives CpuClockUnavailable with the field, otherwise none (the value text is checked by validate()).
+ValidationResult validate_cpu_clock(const Settings &s, bool cpu_auto);
+
+// Stored settings on a board that does not lower the CPU clock (`cpu_auto` false): a stored "auto" becomes "240"
+// (cpu_clock_at_load() after migrate_cpu_clock()).  Returns true when it changed `s`.  Called by config_store at load.
+bool fallback_cpu_clock(Settings &s, bool cpu_auto);
+
 // Renames in `doc` the settings names of firmware up to 0.9.x (0.10.0, op. 2026-11-05: the trademark word leaves the
 // image): the keys of the serial number, Secret Key and OM identity get their "clu_" names (a new key already present
 // wins, the old one is removed either way) and the old address mode value becomes kIpModeClu.  Applied to the stored
@@ -576,6 +611,22 @@ HostnameMigration migrate_product_hostname(const char *in, char *out, size_t cap
 // kept name.  Only the hostname changes.  Applied to the stored record at start (config_store saves it at once), not
 // to a posted body.  Pure; any task.
 HostnameMigration migrate_stored_hostname(JsonObject doc, char *old_out, size_t old_cap);
+
+// Default hostname of a board (Z-1009, op. 2026-12-02): "openclu-" + the last MAC byte in lowercase hex
+// ("openclu-0c"), so every instance has its own name on the network and in the startupPortal registration (a slug
+// of lowercase letters, digits and '-').  Writes into `out` (capacity `cap`).  Pure; any task.
+void default_hostname(uint8_t mac_last, char *out, size_t cap);
+
+// Default hostname of this board: default_hostname(mac_last) when the MAC was read (`mac_read`), else the plain
+// shared default "openclu", so a MAC read error never fixes a wrong name for good (the next start with a readable MAC
+// moves it through move_default_hostname()).  Writes into `out` (capacity `cap`).  Pure; any task.
+void board_hostname(bool mac_read, uint8_t mac_last, char *out, size_t cap);
+
+// Moves the former shared default hostname "openclu" (case-insensitive) of the stored record `doc` to `new_name`
+// once (Z-1009, op. 2026-12-02); any other name stays, and a `new_name` equal to "openclu" (MAC not read) moves
+// nothing.  Applied after migrate_stored_hostname(), so a former "panel"
+// ends here too.  Returns true when the name was moved.  Pure; any task.
+bool move_default_hostname(JsonObject doc, const char *new_name);
 
 // Key of the temperature base topic of 0.2.52-0.5.4, still read from stored settings and backups for the migration.
 inline constexpr char kOldMqttTempsBaseKey[] = "mqtt_temps_base";
@@ -633,6 +684,11 @@ struct FieldSet
   bool mqtt_channels = true;
   // The MQTT alarm gateway fields (gate_alarm_*): only in the gatealarm image (docs/gate-alarm/alarm.md 7.2).
   bool gate_alarm = false;
+  // The Wi-Fi roaming field (wifi_roaming): only on boards with Wi-Fi (board::kFeatures.wifi; Z-1023).
+  bool wifi_roaming = true;
+  // The light sleep field (light_sleep): only on boards with Wi-Fi and without Ethernet, whose MAC keeps the chip
+  // awake (board::kFeatures.wifi && !board::kFeatures.ethernet; platform contract 14, Z-1018).
+  bool light_sleep = true;
 };
 
 // The groups of the full CLU image (the tests and a build with every CLU feature): CLU, MQTT and portal, no TF-Bus
@@ -660,11 +716,14 @@ const GroupOps &mqtt_channels_group();
 const GroupOps &gate_alarm_group();
 // The hooks of the startupPortal group (settings_portal.cpp; no migration).
 const GroupOps &portal_group();
+// The hooks of the Wi-Fi roaming group and of the light sleep group (settings_radio.cpp; no migration).
+const GroupOps &wifi_roaming_group();
+const GroupOps &light_sleep_group();
 
 // The groups of one image, in output and check order.
 struct Groups
 {
-  const GroupOps *ops[5] = {};
+  const GroupOps *ops[7] = {};
   uint8_t count = 0;
   // The portal group, kept apart so its keys keep their place in the JSON (before the secrets); null = absent.
   const GroupOps *portal = nullptr;
@@ -703,6 +762,14 @@ template <FieldSet F> Groups groups_of()
   if constexpr (F.gate_alarm)
   {
     g.ops[g.count++] = &gate_alarm_group();
+  }
+  if constexpr (F.wifi_roaming)
+  {
+    g.ops[g.count++] = &wifi_roaming_group();
+  }
+  if constexpr (F.light_sleep)
+  {
+    g.ops[g.count++] = &light_sleep_group();
   }
   if constexpr (F.portal)
   {

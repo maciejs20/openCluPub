@@ -28,10 +28,9 @@ się jako 0.
 | 3.8 Zachowania i limity | 98 % | 22 | 21 / 1 | 1 |
 | **razem** | **81 %** | **267** | **196 / 39** | **35** |
 
-Tabela dotyczy obrazu pełnego, czyli płytek ESP32-S3 ze skryptami Lua. Obraz LITE (KC868-A8, bez PSRAM i bez
-Lua) wykonuje projekt z Object Managera w silniku statycznym. To, czego LITE nie robi (interpreter Lua,
-`user.lua`, obiekty wirtualne, ramki `req:` spoza gramatyki statycznej, ramki TCP powyżej 2 KB), opisują
-odstępstwa A-100…A-107 i nie wchodzi do tej tabeli. Obraz modułu TF-Bus ma osobną tabelę w rozdziale 3.9.
+Tabela dotyczy obrazu pełnego ze skryptami Lua (płytki ESP32-S3 i od 1.36.0 KC868-A8 z modułem N16R2). Obraz
+LITE z silnikiem statycznym usunięto w 1.36.0, a jego odstępstwa A-100…A-107 wycofano. Obraz modułu TF-Bus ma osobną
+tabelę w rozdziale 3.9.
 
 ## 1. Jak czytać
 
@@ -141,8 +140,7 @@ Liczba wierszy z danym statusem w każdym obszarze.
 ### 3.2 Konsola telnet CLU (port 24)
 
 Wszystkie polecenia powłoki CLU w kolejności, w jakiej wypisuje je `?` (F-100). Polecenia plikowe działają na
-woluminach openClu, a polecenia TF-Bus na modułach symulowanych. Konsolę mają obrazy pełne; KC868-A8 (LITE) jej
-nie ma (A-71).
+woluminach openClu, a polecenia TF-Bus na modułach symulowanych. Konsolę mają obrazy pełne, od 1.36.0 także KC868-A8.
 
 | Element | Oryginał | openClu: status | Gdzie | Uwagi |
 |---|---|---|---|---|
@@ -323,7 +321,7 @@ nie obiekty wirtualne, i należą do rozdz. 3.6.
 | `Statistics` (klasa 47) | XML | pełne | `statistics/measure.cpp`, `statistics/statistics.cpp` | bez wysyłki do chmury (A-6, A-21) |
 | `StatisticsPulse` (klasa 48) | XML | pełne | `statistics/statistics.cpp` | – |
 | `Push` (klasa 31) | XML | pełne | `push/push.cpp` | działa jak CLU bez połączenia z chmurą (A-21) |
-| Tożsamość `CLU_GATE_MODBUS` (ustawienie `clu_identity` = `gate-modbus`; ta tożsamość i obiekty Modbus tylko w obrazie eksperymentalnym, `OPENCLU_EXPERIMENTAL_BUILD`, Z-991) | XML GATE; wewnętrzna specyfikacja GATE MODBUS (poza kopią publiczną) | częściowe | `lib/proto/grenton_proto/src/grenton_descriptors.h`, `src/grenton/script/gate/gate_identity.cpp`, `src/grenton/modules/catalog.cpp` | discovery i pliki z numerami GATE; pierwsza linia `config.txt` i dokładny tekst wersji to hipotezy; A-65 |
+| Tożsamość `CLU_GATE_MODBUS` (ustawienie `clu_identity` = `gate-modbus`; ta tożsamość i obiekty Modbus tylko w obrazie eksperymentalnym, `OPENCLU_EXPERIMENTAL_BUILD`) | XML GATE; wewnętrzna specyfikacja GATE MODBUS (poza kopią publiczną) | częściowe | `lib/proto/grenton_proto/src/grenton_descriptors.h`, `src/grenton/script/gate/gate_identity.cpp`, `src/grenton/modules/catalog.cpp` | discovery i pliki z numerami GATE; pierwsza linia `config.txt` i dokładny tekst wersji to hipotezy; A-65 |
 | Obiekt CLU bramki GATE (klasa 0): 19 cech, 6 metod | XML GATE | częściowe | `lib/clu/gate_objects/src/gate_clu.cpp` | cechy chmury zawsze wyłączone, `OverloadDetection` tylko przechowywana (A-64) |
 | `Timer` v2 bramki GATE (klasa 6) | XML GATE | pełne | `lib/clu/gate_objects/src/gate_timer.cpp`, `lib/clu/clu_objects/src/timer/timer_core.cpp` | – |
 | `ModbusRTU` (klasa 203): 22 cechy, `ReadValue` / `WriteValue`, 4 zdarzenia | XML GATE | częściowe | `lib/clu/gate_objects/src/modbus_rtu/`, `src/grenton/script/gate/gate_modbus.cpp` | pierwsza włączona magistrala RS485; niepotwierdzone na urządzeniu: kolejność odpytywania, ponowienia, szczegóły błędów i konwersji; A-66 |
@@ -343,7 +341,7 @@ liczbę modułów danego typu w instalacji autora, bo to ona wyznacza kolejnoś�
 | 0x1E `IO_MODULE_DIN_8` 02/02 | DIN×8, DOUT×8, PowerSupplyVoltage (F-37) | częściowe | `grenton_devices.cpp`, `io_din8.cpp`, `value_io/analog_in.cpp` | wejścia i wyjścia z pinów ESP32 albo ekspanderów PCF857x, filtr `Inertion` jak w module; przekaźniki bez synchronizacji z zerem sieci (A-58); szczegóły w rozdz. 3.8; u autora 5 |
 | 0x1E `IO_MODULE_DIN_8` 02/01 | jw. | poza zakresem (A-34) | – | firmware 1.4.x, nie jest oferowany |
 | najwyżej 48 modułów | F-02 | pełne | `grenton_devices.h` (`kMaxBusModules`) | czujniki 1-Wire nie są tu liczone |
-| najwyżej 160 czujników 1-Wire | F-91 | pełne | `grenton_devices.h` (`kMaxSensors`) | 20 na hub (A-30) |
+| najwyżej 160 czujników 1-Wire | F-91 | pełne | `grenton_devices.h` (`kMaxSensors`) | 25 na hub (A-30) |
 | 0x14 `DIGITAL_IN_DIN` 01 | DIN×9, PowerSupplyVoltage | brak | – | – |
 | 0x15 `RELAY_DIN_4` 01, 02 | DOUT×4, PowerSupplyVoltage | brak | – | – |
 | 0x16 `RELAY_DIN_2` 01, 02 | DOUT×2, PowerSupplyVoltage | brak | – | – |
@@ -376,7 +374,7 @@ liczbę modułów danego typu w instalacji autora, bo to ona wyznacza kolejnoś�
 | 0x05 `GSM` (TF-Bus 1.0) | GSM×1 | brak | – | jw. |
 | 0x07 `ROLLER_SH` (TF-Bus 1.0) | DIN×2, ROLLER_SH×1 | brak | – | jw. |
 | 0x08 `ANALOGModule` (TF-Bus 1.0) | AnalogIN×2/×4, AnalogOUT×2/×4 | brak | – | jw. |
-| 0xFF `ONE_WIRE` (czujnik 1-Wire, linia `:ff:28:03`) | ONEW_SENSOR×1 | częściowe | `grenton_devices.cpp` (`kOneWirePorts`, `check_hub`), `value_io/one_wire.cpp`, `src/plugins/onewire/`, `src/plugins/mqtt/`, `lib/plugins/onewire_model` | czujnik na module-hubie, do 20 na hub (A-30); dane z magistrali 1-Wire openClu albo z MQTT; czujnik przypisuje użytkownik (A-20); utrata i powrót jak w CLU (F-89); rytm odczytu własny (A-43); także DS18S20 i DS1822 (A-44); zasilanie pasożytnicze nieobsługiwane; u autora 3 |
+| 0xFF `ONE_WIRE` (czujnik 1-Wire, linia `:ff:28:03`) | ONEW_SENSOR×1 | częściowe | `grenton_devices.cpp` (`kOneWirePorts`, `check_hub`), `value_io/one_wire.cpp`, `src/plugins/onewire/`, `src/plugins/mqtt/`, `lib/plugins/onewire_model` | czujnik na module-hubie, do 25 na hub (A-30); dane z magistrali 1-Wire openClu albo z MQTT; termometr z magistrali openClu przypisuje sam, skan co 60 s (A-131), czujnik z MQTT użytkownik (A-20); utrata i powrót jak w CLU (F-89); rytm odczytu własny (A-43); także DS18S20 i DS1822 (A-44); zasilanie pasożytnicze nieobsługiwane; u autora 3 |
 | Z-Wave: 0x06 `GENERIC_ZWAVE` i pliki produktów | XML | poza zakresem (D-22) | – | u autora 10 |
 | moduły wewnętrzne CLU Wi-Fi: 0x22, 0x23, 0x29 | XML | poza zakresem | – | należą do CLU Wi-Fi, nie do TF-Bus |
 
@@ -408,8 +406,8 @@ liczbę modułów danego typu w instalacji autora, bo to ona wyznacza kolejnoś�
 ### 3.8 Zachowania i limity
 
 Limity płytek ESP32-S3 są równe limitom CLU, z wyjątkiem modułu SmartPanel: najwyżej jeden (I-8), a na płytce bez
-ekranu żadnego (I-28). KC868-A8 (LITE) ma mniejsze limity (A-59, A-60, A-71, A-72), a jej zgodność nie wchodzi do
-współczynnika. Po przekroczeniu limitu obiektów płytki `OBJECT:new` zwraca `nil` i większy projekt nie wczyta się
+ekranu żadnego (I-28). KC868-A8 z modułem N16R2 ma od 1.36.0 te same limity (obraz LITE z mniejszymi limitami
+usunięto). Po przekroczeniu limitu obiektów płytki `OBJECT:new` zwraca `nil` i większy projekt nie wczyta się
 w całości. Płytki z Ethernetem przy ustawieniach fabrycznych i bez adresu przechodzą w tryb serwisowy bez
 uruchamiania projektu (A-61). Tabela celów i limity: [targets.md](targets.md).
 

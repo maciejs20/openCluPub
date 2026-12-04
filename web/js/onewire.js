@@ -4,8 +4,9 @@
 // fixed-height
 // line per thermometer from GET /api/plugins/onewire/sensors and /api/plugins/state ("onewire"), new ones on top, with
 // „Podepnij” (a ONE_WIRE device in the module list, hub chosen automatically with one hub) and „Odepnij” (asks
-// first,
-// D9), saved with the tab's save bar; the coefficients a, b as columns of the same table while the correction is on.
+// first, D9; for a bus thermometer only while it is lost, owUnbindAllowed of onewire_bind.js, op. 2026-12-02),
+// saved with the tab's save bar; the coefficients a, b as columns of the same table while the
+// correction is on.
 // Also the dashboard parts from /api/status ("onewire"): state chips and attention items.  The firmware checks
 // everything again.
 'use strict';
@@ -199,7 +200,7 @@ function owHubs() {
 
 // Limits of the board's thermometers ({ per_hub, total }).
 function owLimits() {
-  return (oneWireView.sensors && oneWireView.sensors.limits) || { per_hub: 20, total: 160 };
+  return (oneWireView.sensors && oneWireView.sensors.limits) || { per_hub: 25, total: 160 };
 }
 
 // Temperature cell of a line: { text, title }: the value and its age, a corrected reading with the sensor's own value;
@@ -421,6 +422,7 @@ function owAction(line) {
       } });
   }
   if (line.bound) {
+    if (!owUnbindAllowed(line)) return null;
     return h('button', { type: 'button', class: 'link needs-auth', text: 'Odepnij',
       'aria-label': 'Odepnij ' + (line.rom || line.name), onclick: () => owUnbind(line) });
   }

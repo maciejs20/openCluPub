@@ -69,8 +69,10 @@ bool rom_from_text(const char *text, Rom &out);
 // Serial number of the sensor's Lua object as the CLU numbers it: the low 32 bits of the 48-bit serial,
 // rom[1] least significant (TFBus_2_0_HandleOneWireDiscovery `uaddr`, dump:351654-351760, F-82).
 uint32_t clu_sensor_sn(const Rom &rom);
-// It is also the SensorSerialNumber of the identity report (vector 7, asm 0xc4f12-0xc4f62): the CLU computes
-// serial[i] << (i * 8) for i 0..5 in a 32-bit register (serial[4], serial[5] shift out) and sign-extends it;
-// the sign extension is done where the feature is pushed (lib/modules/modules_objects value_io).
+
+// SensorSerialNumber of the identity report (vector 7): the whole 48-bit serial, rom[1] least significant, unsigned.
+// A real CLU shows values above 32 bits in OM (e.g. 7845599869994 = 0x0722b2317c2a, operator screenshots
+// 2026-12-03, Z-1004), so the earlier 32-bit sign-extended reading of F-82 was wrong.
+uint64_t sensor_serial48(const Rom &rom);
 
 } // namespace onewire_model

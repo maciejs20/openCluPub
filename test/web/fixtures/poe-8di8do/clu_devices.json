@@ -1,0 +1,352 @@
+{
+ "schema": 1,
+ "panel_sn": 100000023,
+ "types": [
+  {
+   "name": "IO_MODULE_DIN_8",
+   "one_wire": false,
+   "hub": false,
+   "sn_max": 2147483647,
+   "ports": [
+    {
+     "id": "dout0",
+     "kind": "out"
+    },
+    {
+     "id": "dout1",
+     "kind": "out"
+    },
+    {
+     "id": "dout2",
+     "kind": "out"
+    },
+    {
+     "id": "dout3",
+     "kind": "out"
+    },
+    {
+     "id": "dout4",
+     "kind": "out"
+    },
+    {
+     "id": "dout5",
+     "kind": "out"
+    },
+    {
+     "id": "dout6",
+     "kind": "out"
+    },
+    {
+     "id": "dout7",
+     "kind": "out"
+    },
+    {
+     "id": "din0",
+     "kind": "in"
+    },
+    {
+     "id": "din1",
+     "kind": "in"
+    },
+    {
+     "id": "din2",
+     "kind": "in"
+    },
+    {
+     "id": "din3",
+     "kind": "in"
+    },
+    {
+     "id": "din4",
+     "kind": "in"
+    },
+    {
+     "id": "din5",
+     "kind": "in"
+    },
+    {
+     "id": "din6",
+     "kind": "in"
+    },
+    {
+     "id": "din7",
+     "kind": "in"
+    },
+    {
+     "id": "voltage",
+     "kind": "value",
+     "value": "voltage",
+     "unit": "V",
+     "min": 0,
+     "max": 24
+    }
+   ]
+  },
+  {
+   "name": "ANALOG_DIN",
+   "one_wire": false,
+   "hub": true,
+   "sn_max": 2147483647,
+   "ports": [
+    {
+     "id": "ain0",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "ain1",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "ain2",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "ain3",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "ain4",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "ain5",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "ain6",
+     "kind": "value",
+     "value": "analog_in",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "aout0",
+     "kind": "value_out",
+     "value": "analog_out",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "aout1",
+     "kind": "value_out",
+     "value": "analog_out",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "aout2",
+     "kind": "value_out",
+     "value": "analog_out",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    },
+    {
+     "id": "aout3",
+     "kind": "value_out",
+     "value": "analog_out",
+     "unit": "V",
+     "min": 0,
+     "max": 10
+    }
+   ]
+  },
+  {
+   "name": "DIGITAL_INPUT_MINI_FM",
+   "one_wire": false,
+   "hub": true,
+   "sn_max": 2147483647,
+   "ports": [
+    {
+     "id": "din0",
+     "kind": "in"
+    },
+    {
+     "id": "din1",
+     "kind": "in"
+    },
+    {
+     "id": "voltage",
+     "kind": "value",
+     "value": "voltage",
+     "unit": "V",
+     "min": 0,
+     "max": 24
+    }
+   ]
+  },
+  {
+   "name": "ONE_WIRE",
+   "one_wire": true,
+   "hub": false,
+   "sn_max": 4294967295,
+   "ports": [
+    {
+     "id": "temp",
+     "kind": "value",
+     "value": "temperature",
+     "unit": "°C",
+     "min": -55,
+     "max": 125
+    }
+   ]
+  }
+ ],
+ "fixed": true,
+ "locked": true,
+ "open": true,
+ "fixed_count": 1,
+ "locked_bindings": [
+  {
+   "module": 0,
+   "port": "dout0",
+   "target": "dout/do1"
+  },
+  {
+   "module": 0,
+   "port": "dout1",
+   "target": "dout/do2"
+  },
+  {
+   "module": 0,
+   "port": "dout2",
+   "target": "dout/do3"
+  },
+  {
+   "module": 0,
+   "port": "dout3",
+   "target": "dout/do4"
+  },
+  {
+   "module": 0,
+   "port": "dout4",
+   "target": "dout/do5"
+  },
+  {
+   "module": 0,
+   "port": "dout5",
+   "target": "dout/do6"
+  },
+  {
+   "module": 0,
+   "port": "dout6",
+   "target": "dout/do7"
+  },
+  {
+   "module": 0,
+   "port": "dout7",
+   "target": "dout/do8"
+  },
+  {
+   "module": 0,
+   "port": "din0",
+   "target": "esp32/gpio4"
+  },
+  {
+   "module": 0,
+   "port": "din1",
+   "target": "esp32/gpio5"
+  },
+  {
+   "module": 0,
+   "port": "din2",
+   "target": "esp32/gpio6"
+  },
+  {
+   "module": 0,
+   "port": "din3",
+   "target": "esp32/gpio7"
+  },
+  {
+   "module": 0,
+   "port": "din4",
+   "target": "esp32/gpio8"
+  },
+  {
+   "module": 0,
+   "port": "din5",
+   "target": "esp32/gpio9"
+  },
+  {
+   "module": 0,
+   "port": "din6",
+   "target": "esp32/gpio10"
+  },
+  {
+   "module": 0,
+   "port": "din7",
+   "target": "esp32/gpio11"
+  }
+ ],
+ "rev": 2,
+ "modules": [
+  {
+   "type": "IO_MODULE_DIN_8",
+   "sn": 100000024,
+   "name": "INTERNAL_IO_MODULE_DIN_8",
+   "ports": {
+    "dout0": "dout/do1",
+    "dout1": "dout/do2",
+    "dout2": "dout/do3",
+    "dout3": "dout/do4",
+    "dout4": "dout/do5",
+    "dout5": "dout/do6",
+    "dout6": "dout/do7",
+    "dout7": "dout/do8",
+    "din0": "esp32/gpio4",
+    "din1": "esp32/gpio5",
+    "din2": "esp32/gpio6",
+    "din3": "esp32/gpio7",
+    "din4": "esp32/gpio8",
+    "din5": "esp32/gpio9",
+    "din6": "esp32/gpio10",
+    "din7": "esp32/gpio11"
+   },
+   "names": {
+    "dout0": "x1164473661_DOUT_01",
+    "dout1": "x1164473661_DOUT_02",
+    "dout2": "x1164473661_DOUT_03",
+    "dout3": "x1164473661_DOUT_04",
+    "dout4": "x1164473661_DOUT_05",
+    "dout5": "x1164473661_DOUT_06",
+    "dout6": "x1164473661_DOUT_07",
+    "dout7": "x1164473661_DOUT_08",
+    "din0": "x1164473661_DIN_01",
+    "din1": "x1164473661_DIN_02",
+    "din2": "x1164473661_DIN_03",
+    "din3": "x1164473661_DIN_04",
+    "din4": "x1164473661_DIN_05",
+    "din5": "x1164473661_DIN_06",
+    "din6": "x1164473661_DIN_07",
+    "din7": "x1164473661_DIN_08"
+   }
+  }
+ ]
+}

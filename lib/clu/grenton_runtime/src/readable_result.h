@@ -6,7 +6,7 @@
 // as "type: <pointer as bare lower-case hex>" (Z-589).
 // Several results at once and the text of a run error are not assembled here: F-32 describes one value, and the
 // frame of an error was not measured.  The text itself is written by format_readable_value of clu_engine_core
-// (readable_value.h), shared with the static engine.  Pure logic, any thread holding the Lua state.
+// (readable_value.h).  Pure logic, any thread holding the Lua state.
 
 #include <climits>
 #include <cstddef>

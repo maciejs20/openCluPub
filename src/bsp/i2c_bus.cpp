@@ -189,25 +189,42 @@ Result write_reg16(uint8_t addr, uint16_t reg, const uint8_t *data, size_t len)
 namespace
 {
 
-// Writes the register pointer `ptr` (`ptr_len` bytes), then reads `len` bytes (repeated START) under the bus mutex; a
-// short read is drained and counted as an error.  Shared by read_reg16() and read_reg8().
-Result read_after_pointer(uint8_t addr, const uint8_t *ptr, size_t ptr_len, uint8_t *out, size_t len)
+// One register read: the device, the register pointer (`ptr_len` bytes), the destination of `len` bytes, the longest
+// wait for the bus mutex and whether a busy bus counts as an error.
+struct PointerRead
 {
+  uint8_t addr;
+  const uint8_t *ptr;
+  size_t ptr_len;
+  uint8_t *out;
+  size_t len;
+  uint32_t lock_wait_ms;
+  bool count_busy;
+};
+
+// Writes the register pointer of `rq`, then reads its bytes (repeated START) under the bus mutex, waiting at most
+// rq.lock_wait_ms for it; a short read is drained and counted as an error, a busy bus is counted only when
+// rq.count_busy.  Shared by read_reg16() and both read_reg8().
+Result read_after_pointer(const PointerRead &rq)
+{
+  const uint8_t addr = rq.addr;
+  const size_t len = rq.len;
+  uint8_t *const out = rq.out;
   if (len == 0 || len > kMaxChunk)
   {
     return Result::Error;
   }
-  rtos::MutexLock lock(s_mutex, pdMS_TO_TICKS(cfg::kI2cLockWaitMs));
+  rtos::MutexLock lock(s_mutex, pdMS_TO_TICKS(rq.lock_wait_ms));
   if (!lock.locked())
   {
-    return count(Result::Busy);
+    return rq.count_busy ? count(Result::Busy) : Result::Busy;
   }
   if (!s_ready)
   {
     return Result::NotReady;
   }
   Wire.beginTransmission(addr);
-  Wire.write(ptr, ptr_len);
+  Wire.write(rq.ptr, rq.ptr_len);
   const Result w = from_wire(Wire.endTransmission(false)); // repeated START
   if (w != Result::Ok)
   {
@@ -235,13 +252,19 @@ Result read_after_pointer(uint8_t addr, const uint8_t *ptr, size_t ptr_len, uint
 Result read_reg16(uint8_t addr, uint16_t reg, uint8_t *out, size_t len)
 {
   const uint8_t ptr[2] = { static_cast<uint8_t>(reg >> 8), static_cast<uint8_t>(reg & 0xFF) };
-  return read_after_pointer(addr, ptr, sizeof ptr, out, len);
+  return read_after_pointer({ addr, ptr, sizeof ptr, out, len, cfg::kI2cLockWaitMs, true });
 }
 
 // Writes the 8-bit register address, then reads `len` bytes (read_after_pointer()).
 Result read_reg8(uint8_t addr, uint8_t reg, uint8_t *out, size_t len)
 {
-  return read_after_pointer(addr, &reg, 1, out, len);
+  return read_after_pointer({ addr, &reg, 1, out, len, cfg::kI2cLockWaitMs, true });
+}
+
+// read_reg8() with the caller's wait; a busy bus is not counted (the expander plugin keeps its last state).
+Result read_reg8(uint8_t addr, uint8_t reg, uint8_t *out, size_t len, uint32_t lock_wait_ms)
+{
+  return read_after_pointer({ addr, &reg, 1, out, len, lock_wait_ms, false });
 }
 
 // One requestFrom() under the mutex with the caller's wait; failures are counted (a busy bus is not: the pin sample

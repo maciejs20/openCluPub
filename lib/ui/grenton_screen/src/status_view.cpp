@@ -91,8 +91,7 @@ void format_status(const StatusInput &in, StatusLines &out, std::uint16_t issues
     std::snprintf(out.secret, sizeof out.secret, "Secret Key: %s", key[0] != '\0' ? key : "nie ustawiony");
   }
   const char *lua = text_or_empty(in.lua);
-  std::snprintf(out.lua, sizeof out.lua, "%s: %s", in.static_engine ? "Projekt" : "Lua",
-                lua[0] != '\0' ? lua : "brak danych");
+  std::snprintf(out.lua, sizeof out.lua, "Lua: %s", lua[0] != '\0' ? lua : "brak danych");
   trim_utf8_tail(out.lua);
   if (issues == 0)
   {

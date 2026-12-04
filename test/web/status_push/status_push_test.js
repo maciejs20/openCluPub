@@ -89,7 +89,7 @@ test('socket opens after a successful poll with the feature', async () => {
   assert.deepStrictEqual(plain(p.g('applied')), [{ n: 1 }]);
 });
 
-// A board without the feature (a lite image has no status_push.js at all) never opens a socket: no console error.
+// A board without the feature (such an image has no status_push.js at all) never opens a socket: no console error.
 test('no socket without the ws_push feature', async () => {
   const p = page();
   p.g('features = []');

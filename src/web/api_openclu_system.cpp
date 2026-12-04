@@ -3,6 +3,8 @@
 //
 // POST   /api/power      {"action":"screen_off"|"wake"|"deep_sleep"}    (login)
 // POST   /api/selftest   self-test of the hardware and the system       (login)
+// POST   /api/hwtest     start of the full hardware test (Z-1016)       (login)
+// GET    /api/hwtest     state and results of the full hardware test    (open)
 
 #include <cstring>
 #include <new>
@@ -11,6 +13,7 @@
 #include "core/log.h"
 #include "core/psram.h"
 #include "core/supervisor.h"
+#include "diag/hwtest.h"
 #include "diag/selftest.h"
 #include "power/power_manager.h"
 #include "web/http_util.h"
@@ -89,6 +92,36 @@ esp_err_t handle_selftest(httpd_req_t *req)
   return send_json(req, 200, doc);
 }
 
+// POST /api/hwtest (task httpd, login): starts the full hardware test, which runs in the app loop; 202 with its state,
+// 409 while one runs, 500 without memory for its state.
+esp_err_t handle_hwtest_start(httpd_req_t *req)
+{
+  if (!require_auth(req))
+  {
+    return ESP_OK;
+  }
+  bool no_memory = false;
+  if (!hwtest::request(no_memory))
+  {
+    return no_memory ? send_error(req, 500, "brak pamięci") : send_error(req, 409, "Test sprzętu już trwa");
+  }
+  JsonDocument doc(psram::json());
+  hwtest::to_json(doc.to<JsonObject>());
+  return send_json(req, 202, doc);
+}
+
+// GET /api/hwtest (task httpd, open): state, progress and results of the full hardware test; 503 when its state is
+// locked for longer than the wait.
+esp_err_t handle_hwtest_state(httpd_req_t *req)
+{
+  JsonDocument doc(psram::json());
+  if (!hwtest::to_json(doc.to<JsonObject>()))
+  {
+    return send_error(req, 503, "Stan testu chwilowo niedostępny");
+  }
+  return send_json(req, 200, doc);
+}
+
 } // namespace
 
 // Registers POST /api/power on the server (called once from the route registration).
@@ -98,11 +131,15 @@ void register_power(httpd_handle_t server)
   register_route(server, route);
 }
 
-// Registers POST /api/selftest on the server (called once from the route registration).
+// Registers POST /api/selftest and POST/GET /api/hwtest on the server (called once from the route registration).
 void register_selftest(httpd_handle_t server)
 {
   static const httpd_uri_t route = {"/api/selftest", HTTP_POST, handle_selftest, nullptr};
   register_route(server, route);
+  static const httpd_uri_t start = {"/api/hwtest", HTTP_POST, handle_hwtest_start, nullptr};
+  register_route(server, start);
+  static const httpd_uri_t state = {"/api/hwtest", HTTP_GET, handle_hwtest_state, nullptr};
+  register_route(server, state);
 }
 
 } // namespace web

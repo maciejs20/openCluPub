@@ -43,11 +43,11 @@ class IniFlagsTests(unittest.TestCase):
         """Nothing to clean up."""
 
     def test_src_flags_joined(self):
-        """kc868a8-n4: board and variant from build_src_flags, the channel bound from build_flags."""
-        flags = self.ini.flags("kc868a8-n4")
+        """kc868a8-n16r2: board and variant from build_src_flags, the channel bound from build_flags."""
+        flags = self.ini.flags("kc868a8-n16r2")
         self.assertEqual(board_features.flag_value(flags, "OPENCLU_BOARD"), "kc868_a8")
-        self.assertEqual(board_features.flag_value(flags, "OPENCLU_VARIANT"), "n4")
-        self.assertEqual(board_features.flag_value(flags, "MQTT_MODEL_CHANNEL_CAP"), "4")
+        self.assertEqual(board_features.flag_value(flags, "OPENCLU_VARIANT"), "n16r2")
+        self.assertEqual(board_features.flag_value(flags, "MQTT_MODEL_CHANNEL_CAP"), "16")
 
     def test_no_src_only_macro_global(self):
         """No env of the tree defines a source-only macro in build_flags."""

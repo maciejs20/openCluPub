@@ -32,10 +32,11 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 │   │                         (crash escalation part lists; name kept for the espPlatform contract), core_route_count
 │   │                         (HTTP route count of the image, R-3); core_seq_copy and
 │   │                         core_retry_gate come from espPlatform since 0.39.0
-│   ├── power/                power_policy (automat Active / ScreenOff / DeepSleep)
+│   ├── power/                power_policy (automat Active / ScreenOff / DeepSleep), power_radio (radio options)
 │   ├── ui/                   grenton_screen, status_text, screen_capture, touch_replay, frame_stats, ui_lvgl_pool,
 │   │                         ui_display_state, log_repeat
 │   ├── diag/                 diag_selftest_plan, diag_health_eval (/health/ready verdict), diag_oled_service_view
+│   │                         diag_hwtest (full hardware test)
 │   ├── assets/               asset_image (partycja assets: nagłówek, tabela wpisów, CRC32)
 │   ├── clu/                  grenton_runtime (host Lua, katalog klas), clu_objects, clu_registry, clu_builtin
 │   │                         (klasy wbudowane CLU_ZWAVE_2), object_table,
@@ -45,8 +46,8 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 │   │                         clu_gate_alarm_objects (Satel and Jablotron classes of CLU_GATE_ALARM),
 │   │                         clu_gate_alarm_bridge (GATE ALARM object model to MQTT slot bridge),
 │   │                         clu_bewave_map (beWave object map of GATE ALARM),
-│   │                         clu_engine_core (wspólny rdzeń obu silników, bez Lua), clu_static_script
-│   │                         i clu_static_engine (silnik statyczny), clu_xml_tables (tabele z XML Object Managera)
+│   │                         clu_engine_core (rdzeń silnika bez Lua), clu_xml_tables (tabele z XML Object
+│   │                         Managera)
 │   ├── proto/                grenton_proto (ramki, szyfrowanie, klucze, deskryptory), grenton_ip, tftp_server,
 │   │                         telnet_log (port 23), telnet_shell (polecenia portu 24), modbus_rtu (master, slave,
 │   │                         TCP), proto_mfs_name (MFS long file name rule)
@@ -57,7 +58,8 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 │   ├── plugins/              plugins_model (pliki płytki i magistral, przydział zasobów, model PCF857x, wartość
 │   │                         ADC, reguła wyjść), mqtt_model, mqtt_text, onewire_model, modbus_model,
 │   │                         plugins_mqtt_slots (last received MQTT state slots of GATE ALARM)
-│   └── tfbus/                tfbus_link, tfbus_guard, tfbus_stats, tfbus_status, tfbus_handoff, tfbus_smartpanel
+│   └── tfbus/                tfbus_link, tfbus_guard, tfbus_stats, tfbus_status, tfbus_handoff, tfbus_smartpanel,
+│                             tfbus_io8
 ├── scripts/
 │   ├── build/                check_platform.py, platform_state.py, platform_absent.ini, project_config.py,
 │   │                         features.py, build_assets.py, check_glyphs.py, stack_budget.py
@@ -84,8 +86,8 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 │   ├── bsp/                  sprzęt płytki: bsp, i2c_bus oraz po jednym sterowniku na katalog:
 │   │   │                     ch422g/, gt911/, display/, onewire_bus/, pcf85063/, ds3231/, ssd1306/
 │   │   └── boards/           board_select.h; katalog na płytkę (board_spec.h + board.ini): waveshare_s3_lcd43/,
-│   │                         waveshare_s3_rs485can/, esp32s3_devkit/, kc868_a2v3/, kc868_a8/;
-│   │                         partitions/4mb_ota.csv
+│   │                         waveshare_s3_rs485can/, waveshare_s3_poe_8di8do/, esp32s3_devkit/, kc868_a2v3/,
+│   │                         kc868_a8/
 │   ├── power/                zarządca zasilania (wykonuje decyzje power_policy), deep_sleep/
 │   ├── net/                  część produktu w zadaniu net: connect_requests, volatile_bind, product_*.h
 │   ├── web/                  API openClu, trasy produktu, pamięć haseł, zaczepy produktu
@@ -98,10 +100,9 @@ Repozytorium składa się z dwóch części. Kod i dane openClu leżą w katalog
 │   │   │                     identity and runtime), smartpanel/; the Modbus TCP sockets (gate/gate_modbus_tcp.cpp)
 │   │   │                     and the shell sendto socket (shell/shell_sendto.cpp) live here because they are Lua
 │   │   │                     glue dropped together with the Lua entry (scripts/build/features.py)
-│   │   ├── lite/             silnik statyczny (obrazy bez Lua)
 │   │   ├── smartpanel/       SmartPanel input and state on the emulation side; smartpanel_api.h = public
 │   │   │                     SmartPanel API for ui
-│   │   └── internal/         wspólny stan obu silników (runtime.h)
+│   │   └── internal/         wspólny stan modułu i silnika (runtime.h)
 │   ├── plugins/              wtyczki: esp32/, mqtt/, onewire/, pcf857x/, rs485/, modbus/; host/ (zadania cluplug
 │   │                         i cluio, pliki wtyczek)
 │   ├── tfbus/                obraz „moduł TF-Bus”: UART, zadanie, stan; smartpanel/, store/
@@ -230,7 +231,7 @@ obszarami (żaden `#include` nie podaje obszaru). Nowe biblioteki nazywa się `<
 | ui | LVGL service screen, theme, fonts, screen capture, touch replay, frame statistics, display state (`ui_display_state`), repeated-log filter (`log_repeat`), LVGL pool | `lib/ui/` |
 | diag | self-test plan, /health/ready verdict (`diag_health_eval`), OLED service view (`diag_oled_service_view`) | `lib/diag/` |
 | assets | partycja assets | `lib/assets/` |
-| clu | środowisko Lua, katalog klas, obiekty CLU, pamięć obiektów, pętla zadania, tryb awaryjny, silnik statyczny, wspólny rdzeń silników, zestaw klas CLU_ZWAVE_2 (`clu_builtin`), klasy Modbus GATE MODBUS (`clu_gate_modbus_objects`); GATE ALARM: see its own row | `lib/clu/` |
+| clu | środowisko Lua, katalog klas, obiekty CLU, pamięć obiektów, pętla zadania, tryb awaryjny, rdzeń silnika bez Lua, zestaw klas CLU_ZWAVE_2 (`clu_builtin`), klasy Modbus GATE MODBUS (`clu_gate_modbus_objects`); GATE ALARM: see its own row | `lib/clu/` |
 | proto | ramki UDP, szyfrowanie i klucze, deskryptory, nadanie IP, TFTP, telnet 23 i 24, Modbus | `lib/proto/` |
 | modules | emulacja modułów TF-Bus i 1-Wire: lista modułów, DIN8, porty wartości, czasy przycisków | `lib/modules/` |
 | smartpanel | `SMART_PANEL_FM_4`: obiekty, model, migawka, renderer OLED, skórki, tło | `lib/smartpanel/` |
@@ -294,7 +295,8 @@ więc zegar mógłby spaść w czasie wypełniania buforów odbijających. Nie z
 ## Rdzenie i zadania
 
 Priorytety i rdzenie pochodzą z `src/app/app_config.h`, rozmiary stosów z tabeli `board::kStacks` w `board_spec.h`
-płytki. Stosy leżą w PSRAM tylko tam, gdzie ustawia to `kPlacement.psram_stacks` (płytki z ESP32-S3). O tym, które
+płytki. Stosy leżą w PSRAM tylko tam, gdzie ustawia to tabela stosów: `StackPlan::psram` (płytki z ESP32-S3: `clu`,
+`logcon`, `cluplug`, `cluio`, `mqttio`) albo `StackPlan::grenton_psram` (KC868-A8: tylko `clu`, od 2.0.1). O tym, które
 zadania istnieją, decyduje klasa obrazu.
 
 ### Obraz pełny
@@ -309,8 +311,9 @@ Tabela dla `waveshare-s3-lcd43-n16r8`. DevKitC, RS485-CAN i KC868-A2v3 mają to 
 | `clu` | 0 z ekranem, 1 bez | 2 | 24576 B, PSRAM | emulacja CLU: UDP, TFTP, silnik Lua |
 | `cluplug` | 0 | 6 (długie prace 1) | 6144 B, PSRAM | wtyczki szybkie: piny ESP32, ADC, podświetlenie, PCF857x i własne I2C; zapis plików wtyczek |
 | `cluio` | 0 | 1 | 6144 B, PSRAM | wtyczki wolne: MQTT, 1-Wire, RS485, kanały Modbus |
-| `mqttio` | 0 | 1 | 6144 B, PSRAM | tylko obraz modułu TF-Bus (od 1.23.0): sesja z brokerem MQTT dla powiadomień (`plugins/mqtt/notify_link.cpp`), bez `connect()` na stosie (Z-878) |
+| `mqttio` | 0 | 1 | 6144 B, PSRAM | tylko obraz modułu TF-Bus (od 1.23.0): sesja z brokerem MQTT dla powiadomień (`plugins/mqtt/notify_link.cpp`), bez `connect()` na stosie |
 | `logcon` (w nadzorze `log`) | 0 | 1 | 4096 B, PSRAM | konsola dziennika; tylko gdy płytka ma konsolę |
+| `flash_io` | rdzeń `clu` | 4 | 3072 B, wewnętrzny | tylko KC868-A8 (od 2.0.1): wykonuje wywołania flash (LittleFS, NVS) zadania `clu`, którego stos jest w PSRAM (`platform/src/core/flash_io`, kontrakt espPlatform §32) |
 | `httpd` | 0 | 5 | 8192 B, wewnętrzny | serwer WWW, API, OTA, WebSocket |
 | `mqtt_task` | dowolny | 1 | 6144 B, wewnętrzny | klient esp-mqtt, gdy MQTT działa; bez watchdoga |
 | `tiT` (system) | 0 | 18 | 4096 B | lwIP |
@@ -341,21 +344,22 @@ Uzupełnienia do tabeli:
 - **`portal`.** Zadanie rejestracji w startupPortal (rdzeń 0, priorytet 1, 4096 B wewnętrzne) istnieje wyłącznie
   w kompilacji prywatnej z `PLATFORM_STARTUP_PORTAL=1`. W publicznym obrazie go nie ma.
 
-### Obraz LITE
+### KC868-A8 (moduł N16R2, klasyczny ESP32)
 
-`kc868a8-n4`: bez PSRAM i ekranu, wszystkie stosy wewnętrzne.
-
-| Zadanie | Rdzeń | Priorytet | Stos |
-|---|---|---|---|
-| `loopTask` | 1 | 1 | 4096 B |
-| `net` | 0 | 3 | 6144 B |
-| `clu` (silnik statyczny, bez Lua) | 1 | 2 | 20480 B |
-| `cluplug` | 0 | 6 / 1 | 6144 B |
-| `cluio` | 0 | 1 | 6144 B |
-| `logcon` | 0 | 1 | 3072 B |
-| `httpd` (bez `ws_push`) | 0 | 5 | 6144 B |
-| `mqtt_task` | dowolny | 1 | 4096 B |
-| `arduino_events` | – | – | 2048 B |
+`kc868a8-n16r2` (1.36.0): obraz pełny z PSRAM 2 MB. Od 2.0.1 tylko stos `clu` (24 KB) jest w PSRAM
+(`StackPlan::grenton_psram`, op. 2026-12-04); `logcon`, `cluplug`, `cluio` i pozostałe stosy są wewnętrzne
+(`StackPlan::psram` false). Na klasycznym ESP32 kod nie działa z PSRAM, więc każdy dostęp do flash przez sterownik
+(LittleFS, NVS) wyłącza pamięć podręczną, a ESP-IDF v5.5.4 wymaga wtedy stosu wewnętrznego
+(`components/spi_flash/cache_utils.c:56-64`, `:125-127`). Dlatego pięć funkcji `esp_partition_*`, przez które LittleFS
+i NVS sięgają do flash, jest owiniętych przy linkowaniu (`-Wl,--wrap=`, `${platform_common.build_flags}`): wywołanie
+ze stosu w PSRAM wykonuje zadanie `flash_io` (stos wewnętrzny, priorytet 4, rdzeń zadania `clu`), a `clu` czeka na
+wynik najwyżej `cfg::kFlashIoTimeoutMs` (2000 ms); po tym czasie urządzenie restartuje się z powodem `flash_io`.
+Bezpośrednie wywołania `esp_flash_*` są dozwolone tylko w plikach `FLASH_DIRECT_ALLOWED`
+(`scripts/build/project_config.py`), które działają na stosach wewnętrznych. Na ESP32-S3 owinięte funkcje przekazują
+każde wywołanie dalej i zadanie `flash_io` nie startuje.
+Rozmiary jak na płytkach ESP32-S3 (`clu` 24 KB, `httpd` 8 KB, `loopTask` 8 KB, `logcon` 4 KB, `cluplug` i `cluio`
+6 KB, `mqtt_task` 6 KB, `portal` 4 KB), do zmiany po pomiarze na płytce. `arduino_events` ma 2048 B
+(`board.ini`).
 
 ### Obraz „moduł TF-Bus”
 
@@ -467,9 +471,7 @@ port 24, MQTT, serwer WWW, emulacja CLU i ekran nie czekają na hosta portalu.
 
 ### Fault notifier (1.23.0)
 
-The shared espPlatform notifier (`platform/docs/contract.md` §31) on every class except LITE (feature `notify`,
-operator 2026-11-25: its worst-case internal RAM peak, about 50 KB, does not fit the about 54 KB free; figures in
-`test/native/diag/test_notify_limits`). Files: `src/notify/notify_product.h` (product data: image catalogue from
+The shared espPlatform notifier (`platform/docs/contract.md` §31) on every class (feature `notify`). Files: `src/notify/notify_product.h` (product data: image catalogue from
 `src/diag/board_catalog.h`, Polish texts, keys, routes, paths, board limits), `src/notify/notify_glue.{h,cpp}`
 (`collect()` copies the fault snapshot into a heap block and converts it with `faults::to_notify()` of
 `lib/diag/diag_faults`; `zone_rule()` reads the stored time zone after a time settings change; `clock_set()`; the
@@ -501,7 +503,7 @@ budget) → the MQTT port (`notify_port.cpp`, QoS 1 on `<prefix>/notify`, option
 own broker session for notifications only, `plugins/mqtt/notify_link.cpp`, 1.23.0). Page (1.24.0): the shared
 `js/notify_view.js` and `js/notify_page.js` of espPlatform draw section „Powiadomienia”; `web/js/notify_help.js`
 mounts it, adds the field help and the navigation badge; the overview shows `/api/status` → `notifyWarnings` as one
-attention line. LITE: none of this is in the image (no routes, files, task work or page scripts).
+attention line. An image without the feature has none of this (no routes, files, task work or page scripts).
 
 ### Pozostałe reguły
 
@@ -550,7 +552,7 @@ Jeden przebieg (`src/grenton/task.cpp`, `task()`) woła nazwane kroki w tej kole
 `step_watchdog_log`, potem kroki silnika przez fasadę `engine::` (`step_port_io`, `step_gate`, `step`,
 `send_client_reports`, `step_persist`), dalej `step_tftp_tick_and_close`, `step_report_sockets`,
 `engine::step_logs`, `step_publish_status` i `step_compute_delay_and_sleep`. Opróżnianie kolejek portów i postęp
-skryptu należą do silnika (`src/grenton/script/loop.cpp` albo `src/grenton/lite/loop.cpp`).
+skryptu należą do silnika (`src/grenton/script/loop.cpp`).
 
 Decyzje bez sprzętu (opóźnienie pętli, priorytet zleceń użytkownika, czasy discovery i odświeżania, odstęp zapisu
 ustawień) są w `lib/clu/grenton_task_loop` z testem `test_grenton_task_loop`. Regułę zamknięcia TFTP wyznacza
@@ -643,8 +645,8 @@ Kolejność w `app::setup()` (`src/app/app.cpp`). Każdy krok jest wierszem zest
 
 1. `supervisor::watch_early_setup()` – pierwsze wywołanie. Uzbraja watchdog zadań na 60 s, więc zawieszenie przed
    `early_init()` resetuje płytkę. W obrazie modułu TF-Bus zaraz potem wczesne ustawienie linii magistrali.
-2. Na płytce z PSRAM `heap_caps_malloc_extmem_enable(cfg::kMallocExtmemThreshold)`: zwykłe `malloc` i `new` powyżej
-   progu idą najpierw do PSRAM.
+2. `heap_caps_malloc_extmem_enable(cfg::kMallocExtmemThreshold)` (każda płytka ma PSRAM): zwykłe `malloc` i `new`
+   powyżej progu idą najpierw do PSRAM.
 3. `mem_registry::init()`, `mem_steps::init()`, `applog::init()` – bufor dziennika w PSRAM (w pamięci wewnętrznej,
    gdy PSRAM nie ma bloku). Koniec dziennika z poprzedniego uruchomienia, zachowany w pamięci RTC przy restarcie
    programowym, jest odtwarzany jako wiersze „previous boot:” (`platform/lib/core/core_log_tail`).
@@ -792,8 +794,9 @@ w czasie działania. Zaczep potrzebny przed `setup()` działa, a brakujący jest
 ## Pamięć
 
 Liczby dotyczą płytki Waveshare Touch-LCD-4.3 (8 MB PSRAM, ekran RGB). Bez ekranu nie ma ramki, buforów rysowania
-ani buforów odbijających. Płytki z ESP32-S3 muszą mieć PSRAM: sterta Lua jest wyłącznie w PSRAM. KC868-A8 (obraz
-LITE) nie ma PSRAM, Lua ani ekranu i wszystko trzyma w pamięci wewnętrznej. Bloki obiektów, które z braku PSRAM
+ani buforów odbijających. Każda płytka musi mieć PSRAM: sterta Lua jest wyłącznie w PSRAM. KC868-A8 z modułem N16R2 ma 2 MB PSRAM
+(sterta Lua 1 MB), stos `clu` w PSRAM (od 2.0.1, przez zadanie `flash_io`) i pozostałe stosy w pamięci wewnętrznej.
+Bloki obiektów, które z braku PSRAM
 trafiają do pamięci wewnętrznej, zatrzymują się na rezerwie płytki `script_reserve_internal`
 (`board_model::internal_grant`), więc sieć zachowuje swoją pamięć.
 
@@ -807,7 +810,8 @@ trafiają do pamięci wewnętrznej, zatrzymują się na rezerwie płytki `script
 
 | Co | Gdzie w kodzie |
 |---|---|
-| Stosy `clu` (24 KB), `cluio` (6 KB), `cluplug` (6 KB) i `logcon` (4 KB) w PSRAM | `cfg::TaskSpec::psram_stack`, `platform/src/core/task_start` (`xTaskCreatePinnedToCoreWithCaps`) |
+| Stosy `clu` (24 KB), `cluio` (6 KB), `cluplug` (6 KB) i `logcon` (4 KB) w PSRAM; na KC868-A8 tylko `clu` | `cfg::TaskSpec::psram_stack` (`cfg::kPsramStacks`, `cfg::kPsramTaskStacks`), `platform/src/core/task_start` (`xTaskCreatePinnedToCoreWithCaps`) |
+| Wywołania flash zadania ze stosem w PSRAM na klasycznym ESP32 | zadanie `flash_io`, `platform/src/core/flash_io` (od 2.0.1) |
 | Zwykłe `malloc` i `new` powyżej 1 KB najpierw z PSRAM | `heap_caps_malloc_extmem_enable(cfg::kMallocExtmemThreshold)`, początek `setup()` |
 | Bufor nadawczy UART0 1024 B | `platform/src/core/log.cpp` |
 | Tabela stanu zadań pomiaru obciążenia i tabela klas katalogu Lua w PSRAM, przydzielane raz | `platform/src/core/cpu_load`, `class_catalog` |
@@ -913,7 +917,7 @@ oraz liczbę funkcji w zakresie 15–18. Kończy się kodem 1, gdy jakaś funkcj
 ## Pakiet SDK
 
 Firmware buduje się na pioarduino 55.03.38 (Arduino 3.3.8, ESP-IDF 5.5.4). Prekompilowane biblioteki ESP-IDF
-pochodzą z własnego pakietu `sdk-esp32-3.3.8-h-panel.6`, przypiętego razem z sumą sha256 (`custom_sdk_sha256`)
+pochodzą z własnego pakietu `sdk-esp32-3.3.8-h-panel.10`, przypiętego razem z sumą sha256 (`custom_sdk_sha256`)
 w `platform/platformio_common.ini`. `platformio.ini` odwołuje się do niego przez `${platform_common.*}`. Skrypt
 `platform/scripts/build/verify_sdk.py` sprawdza sumę sha256 pakietu przed każdą kompilacją firmware.
 
@@ -958,7 +962,8 @@ albo usunięcie jednego pliku zmienia tę sumę i czyści katalog kompilacji ka�
 
 ## Cele kompilacji
 
-Cele (pięć płytek: `waveshare_s3_lcd43`, `waveshare_s3_rs485can`, `esp32s3_devkit`, `kc868_a2v3`, `kc868_a8`), ich
+Cele (sześć płytek: `waveshare_s3_lcd43`, `waveshare_s3_rs485can`, `waveshare_s3_poe_8di8do`, `esp32s3_devkit`,
+`kc868_a2v3`, `kc868_a8`), ich
 funkcje, limity, tabele pinów i lista kontrolna dla nowej płytki są w [targets.md](targets.md). Tabele pinów
 generuje `scripts/gen/board_docs.py`, a sprawdza `check_targets.py`.
 
@@ -966,7 +971,7 @@ generuje `scripts/gen/board_docs.py`, a sprawdza `check_targets.py`.
 
 `platformio.ini` zawiera `[chip_common]` (platforma, SDK, wspólne flagi, biblioteki, skrypty), `[esp32s3_base]`
 (moduł ESP32-S3: płytka, typ pamięci, tryb flash, `-DBOARD_HAS_PSRAM`) i `[esp32_classic_base]` (klasyczny ESP32
-bez PSRAM, używany przez KC868-A8). Każdy katalog płytki `src/bsp/boards/<płytka>/` ma `board.ini` (wczytywany
+z PSRAM quad, typ pamięci `qio_qspi`, używany przez KC868-A8 z modułem N16R2). Każdy katalog płytki `src/bsp/boards/<płytka>/` ma `board.ini` (wczytywany
 przez `extra_configs`) z sekcją `[<płytka>]` (`-DOPENCLU_BOARD=<płytka>` w `build_src_flags`; flagi czytane przez
 bibliotekę w `build_flags`) i środowiskami `<płytka>-<wariant>` (`-DOPENCLU_VARIANT`, rozmiar flash, rozmiar
 aplikacji, tablica partycji). Niektóre płytki mają też środowisko `-ota` (wgrywanie przez API WWW) i `-test`
@@ -974,25 +979,25 @@ aplikacji, tablica partycji). Niektóre płytki mają też środowisko `-ota` (w
 
 ### Klasy obrazu
 
-Płytka może oferować klasy `full` (emulacja CLU z silnikiem Lua), `lite` (emulacja CLU z silnikiem statycznym),
-`tfbus` (openClu jako jeden moduł TF-Bus, bez emulacji CLU) i `gatealarm` (bramka alarmowa CLU_GATE_ALARM z silnikiem
-Lua, bez modułów TF-Bus, od 1.20.0). Płytka bez PSRAM oferuje tylko `lite`
-i `tfbus`.
+Płytka może oferować klasy `full` (emulacja CLU z silnikiem Lua), `tfbus` (openClu jako jeden moduł TF-Bus, bez
+emulacji CLU) i `gatealarm` (bramka alarmowa CLU_GATE_ALARM z silnikiem Lua, bez modułów TF-Bus, od 1.20.0). Każda
+klasa wymaga PSRAM; klasę `lite` (silnik statyczny) usunięto w 1.36.0.
 
 Opis płytki zapisuje fakty wspólne raz (`BoardDef kBoard`: piny, funkcje, urządzenia, interfejsy sieciowe,
 magistrale, warianty, RTC, `TfbusSpec kTfbus`) i jeden `ClassSpec` na klasę w `kClasses[]` z jej
 `kFeatures_<klasa>`, `kLimits_<klasa>`, `kModuleTypes_<klasa>` i zestawem modułów. Każdy wariant `kVariant_<id>`
-podaje swoją klasę (`Firmware::Full|Lite|Tfbus|GateAlarm`). Środowisko wybiera wariant przez `-DOPENCLU_VARIANT=<id>`,
+podaje swoją klasę (`Firmware::Full|Tfbus|GateAlarm`). Środowisko wybiera wariant przez `-DOPENCLU_VARIANT=<id>`,
 a przez to klasę: `board_select.h` znajduje `ClassSpec` dla `kVariant.firmware` i buduje `board::kSpec`.
 `board::kFeatures`, `kLimits`, `kModuleTypes` i `kModuleSet` czytają tę klasę.
 
 `validate_board()` sprawdza reguły 1–22 dla każdej klasy oraz reguły klas:
 
-- 23–27: jedna klasa na firmware wariantu; brak `full` ani `gatealarm` bez PSRAM; funkcje zgodne z klasą (pełny:
-  `lua && clu && !tfbus_slave`; LITE: `!lua && clu && !tfbus_slave`; moduł TF-Bus: `!lua && !clu && tfbus_slave &&
-  !mqtt && !ethernet && wifi`; bramka alarmowa: `lua && clu && gate_alarm`, bez `tfbus_slave`, `rs485`, `modbus`,
-  `onewire`, `i2c_expander`, `adc_value`, `smartpanel`, `display`, bez typów modułów i stałego zestawu; `gate_alarm`
-  tylko w tej klasie); UART, TX i RX magistrali TF-Bus; typ SmartPanel tylko z ekranem;
+- 23–27: jedna klasa na firmware wariantu; żaden wariant bez PSRAM (od 1.37.1 w każdej klasie); funkcje
+  zgodne z klasą (pełny: `lua && clu && !tfbus_slave`; moduł TF-Bus: `!lua && !clu && tfbus_slave &&
+  (ethernet || wifi)`, sieć płytki, op. 2026-12-04; bramka alarmowa: `lua && clu && gate_alarm`, bez `tfbus_slave`,
+  `modbus` i `smartpanel`, bez typów modułów i stałego zestawu (D8; pozostałe funkcje płytki dozwolone,
+  op. 2026-12-04); `gate_alarm` tylko w tej klasie); UART, TX i RX magistrali TF-Bus, linie IO8 zgodne z typem
+  `io_din8`; typ SmartPanel tylko z ekranem;
 - 28: konsola USB tylko na ESP32-S3;
 - 29: każdy moduł stałego zestawu ma nazwę.
 
@@ -1002,12 +1007,14 @@ Fakty klasy w `Features`: `clu` (emulacja CLU: `src/grenton/`, `src/plugins/`, i
 budowany zawsze woła ją pod `if constexpr (board::kFeatures.clu)` przez cienkie nagłówki `grenton.h`
 i `plugins.h`), `tfbus_slave` (`src/tfbus/`), `mqtt` (sesja brokera MQTT; kanały modułów we wpisie `mqtt_channels`, bramka
 alarmowa we wpisie `gate_alarm_mqtt`). Nazwy środowisk klasy `tfbus` kończą się na
-`-tfbus` (`check_targets.py`). Jest jedno: `waveshare-s3-rs485can-n16r8-tfbus` (`DIGITAL_INPUT_MINI_FM`). Kod emulacji SmartPanelu po TF-Bus
+`-tfbus` (`check_targets.py`). Są dwa: `waveshare-s3-rs485can-n16r8-tfbus` (`DIGITAL_INPUT_MINI_FM`, tylko
+nasłuch) i `waveshare-s3-poe-8di8do-n16r8-tfbus` (`IO_MODULE_DIN_8`: `lib/tfbus/tfbus_io8`, `src/tfbus/io8`, wpis
+`tfbus_io8`; linie modułu w `BoardDef::tfbus_io8`, reguła 26). Kod emulacji SmartPanelu po TF-Bus
 (`src/tfbus/smartpanel`, `lib/tfbus/tfbus_smartpanel`, `lib/tfbus/tfbus_handoff` i ich testy) zostaje dla przyszłej
 płytki TF-Bus z ekranem; żadne środowisko go nie buduje.
 
 Klasa `gatealarm` (funkcja `gate_alarm`, wpis `gate_alarm` w `scripts/build/features.py`): środowiska
-`<płytka>-n16r8-gatealarm` (DevKitC, RS485-CAN, KC868-A2v3), wariant `n16r8_gatealarm` z faktami modułu `n16r8`.
+`<płytka>-n16r8-gatealarm` (DevKitC, RS485-CAN; op. 2026-12-02), wariant `n16r8_gatealarm` z faktami modułu `n16r8`.
 Obraz zgłasza się jako CLU_GATE_ALARM (`grenton::kGateAlarm`, `gate_mode()` stale prawdziwe), rejestruje tylko klasy
 GATE ALARM (`src/grenton/script/gate_alarm/`, `lib/clu/clu_gate_alarm_objects`) i nie buduje klas CLU, obiektów modułów
 (`src/grenton/script/modules/`), SmartPanelu, Modbus, RS-485, 1-Wire, ekspanderów ani pomiaru ADC. Wspólne
@@ -1048,15 +1055,18 @@ side (forget, hub confirmation, map restore) posts one request and waits up to `
 
 ### PSRAM
 
-Klasa `full` wymaga PSRAM w każdym wariancie (reguła 8). Układ, który wstaje bez PSRAM, jest zgłaszany przez
-kontrolę startową `psram_missing` (błąd) i skrypty się nie ładują, bo sterta Lua jest wyłącznie w PSRAM. Płytka
-bez PSRAM (`!psram`) jest dozwolona tylko bez Lua, ekranu, SmartPanelu i partycji assets. W kodzie nie używa się
-`#if CONFIG_SPIRAM`.
+Każda płytka openClu ma PSRAM w każdym wariancie i funkcję `psram` włączoną (reguły 8 i 24, op. 2026-12-01).
+Opis płytki bez PSRAM zatrzymuje kompilację: `static_assert` w `src/bsp/board.h` (`psram_required_ok()`) podaje
+powód. Ścieżkę bez PSRAM (pamięć wewnętrzna zamiast PSRAM, budżet `fixed_internal_budget`) usunięto w 1.37.1. Pole
+`psram` i pola `kPlacement.psram_first` oraz `log_boot_steps` zostają, bo czyta je espPlatform
+(`platform/docs/contract.md`); mają stałe wartości. Układ, który wstaje bez PSRAM, jest zgłaszany przez kontrolę
+startową `psram_missing` (błąd) i skrypty się nie ładują, bo sterta Lua jest wyłącznie w PSRAM. W kodzie nie używa
+się `#if CONFIG_SPIRAM`.
 
 ### Tablice partycji
 
-`platform/partitions/16mb_ota_assets.csv` (Waveshare Touch-LCD-4.3), `platform/partitions/16mb_ota.csv` (pozostałe
-płytki 16 MB) i `src/bsp/boards/partitions/4mb_ota.csv` (KC868-A8: dwa sloty OTA po 1 920 KB, 128 KB na pliki).
+`platform/partitions/16mb_ota_assets.csv` (Waveshare Touch-LCD-4.3) i `platform/partitions/16mb_ota.csv` (pozostałe
+płytki, od 1.36.0 także KC868-A8 z modułem N16R2).
 
 ### Dane przeżywają aktualizacje
 
@@ -1093,7 +1103,7 @@ nieprawidłowości CLU). To nie jest funkcja `display`: nie ma LVGL ani zadania 
 
 ### Wysyłka stanu przez WebSocket
 
-Funkcja `ws_push` jest w każdej klasie pełnej i w klasie modułu TF-Bus; reguła 25 zabrania jej w klasie LITE.
+Funkcja `ws_push` jest w każdej klasie pełnej i w klasie modułu TF-Bus.
 Obejmuje wspólny `platform/src/web/ws_push.cpp`, bibliotekę `web_ws_push` i skrypty strony `js/push.js` oraz
 `js/status_push.js`. Stałe openClu są w `src/web/ws_product.h`.
 
@@ -1107,7 +1117,7 @@ zużywa dodatkowego gniazda lwIP.
 
 ### Obrazy
 
-`platform/scripts/build/copy_bins.py` zapisuje zestaw `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/` (klasa obrazu
+`platform/scripts/build/copy_bins.py` zapisuje zestaw `bin/<full|tfbus|gatealarm>/<env>/<wersja>/` (klasa obrazu
 wariantu środowiska; wersja z pierwszego nagłówka `CHANGELOG.md`; układ w `bin_layout.py`): `firmware.bin`,
 `firmware.elf`, `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `assets.bin` i `assets_version` (płytki
 z assets), `partitions.csv`, `flash_args`, `FLASH_USB.txt`, `target.json` (środowisko, płytka, wariant, układ,
@@ -1226,117 +1236,12 @@ wbudowanych: nazwy i każdego portu (port niewymieniony zostaje pusty, każde po
   a CH422G, LCD i GT911 tylko z `display` i `touch`; nieobecne części są pomijane w `/api/status.hw`. Stan ekranu
   dla strony (`none`, `ok`, `failed`) liczy budowana zawsze biblioteka `ui_display_state`.
 
-## Obraz LITE
+## Obraz LITE (usunięty w 1.36.0)
 
-LITE to klasa obrazu `lite`: emulacja CLU bez Lua, ekranu i SmartPanelu, dla płytek bez PSRAM. Jedyny cel to
-Kincony KC868-A8 (ESP32, 4 MB flash), środowisko `kc868a8-n4`; jego wariant `n4` ma `Firmware::Lite`. Różnice
-względem obrazu pełnego opisują odstępstwa A-100–A-106 (`docs/odstepstwa.md`). Każda różnica wynika
-z `board_spec.h` i `board.ini` przy kompilacji: kod czyta tylko `board::kFeatures`, `kLimits` i `kStacks` pod
-`if constexpr`, wyłączony kod usuwa `scripts/build/features.py` (`lib_ignore`), a kontrola symboli
-(`platform/scripts/build/check_symbols.py`) to wymusza.
-
-- **Płytka.** `src/bsp/boards/kc868_a8/` (tablica `4mb_ota.csv`, `[esp32_classic_base]`): bez `lua`, `psram`,
-  ekranu i SmartPanelu, Ethernet RMII, stały zestaw `IO_MODULE_DIN_8` i `DIGITAL_INPUT_MINI_FM` (hub 1-Wire,
-  20 czujników), wejścia modułu cyfrowego na liście `kFreeInputs` w kolejności
-  (`board_model::in_order_bindings()`).
-- **Pola opisu.** `Features::lua` (false; silnik statyczny jest włączany przez `!lua`) i `Features::psram`.
-  Reguła 8: `psram` ⇒ każdy wariant ma PSRAM; `!psram` ⇒ żaden go nie ma oraz `!lua && !display && !smartpanel &&
-  !assets`, a `kStacks.psram` i `httpd_psram` są false. Blok `ModuleTypes` wymienia kompilowane rodziny modułów.
-  `Limits`: `sensors` i `sensors_per_hub` 20, `lua_heap_bytes` i `coroutines` 0, `script_line_bytes` (512),
-  `static_anomalies`, `static_waits`, `static_text_max` (700), `script_reserve_internal`. Rozmieszczenie w PSRAM
-  (`psram::allocate()`, próg malloc, stosy zadań) ma jedną ścieżkę na płytkę pod `if constexpr`,
-  z `board::kPlacement`. `MALLOC_CAP_SPIRAM` występuje tylko w `platform/src/core/psram.{h,cpp}`.
-- **Co nie jest kompilowane bez Lua.** `lib/vendor/lua`, `clu_lua_compat`, `clu_lua_stack_guard`, część Lua
-  w `grenton_runtime`, `clu_objects`, `clu_registry`, `clu_builtin`, `gate_objects`, `gate_modbus_objects`,
-  `smartpanel_objects`, adaptery Lua
-  w `modules_objects`, `telnet_shell`, `src/grenton/script/`. Tylko bez Lua budowane są
-  `lib/clu/clu_static_script`, `lib/clu/clu_static_engine` i `src/grenton/lite/`.
-
-### Fasada silnika
-
-`src/grenton/engine.h` (przestrzeń nazw `grenton::engine`) jest jedynym interfejsem budowanego zawsze kodu
-emulacji do silnika: start (`prepare`, `attach_task`, `install_hooks`, `open`), projekt (`reload`, `forget`,
-`apply_settings`), przebieg pętli (`step_port_io`, `step_gate`, `step`, `send_client_reports`, `step_persist`,
-`step_logs`, `fill_loop_delay`, `add_wait_fds`), ramki (`handle_req`, `handle_resp`, `measurement_key`,
-`qos_peer_count`, `qos_peer`, `forget_client`) i stan (`fill_status`, `publish_memory`, `kReqResultCap`).
-
-Silnik Lua implementuje ją w `src/grenton/script/` razem z kodem Lua obiektu CLU (`clu/`), obiektów modułów
-(`modules/`), powłoki portu 24 (`shell/`), tożsamości GATE (`gate/`) i SmartPanelu (`smartpanel/`). Silnik
-statyczny implementuje ją w `src/grenton/lite/`. `internal/runtime.h` jest neutralny względem silnika. Wyniki
-dostępne tylko z Lua są w kodzie budowanym zawsze pod `if constexpr (board::kFeatures.lua)`.
-`grenton::kGateAvailable` wymaga `lua`.
-
-### Logika wspólna bez Lua
-
-Oba silniki używają: `lib/proto/*`, szyfrowania i kluczy z `src/grenton/proto/`, `lib/core/*`, `lib/plugins/*`,
-`lib/modules/{button_timing,din_module_filter,grenton_devices}` i tabel XML.
-
-- `lib/clu/clu_engine_core` (budowana na każdej płytce, bez nagłówków Lua): `EventRing` (kolejka zdarzeń),
-  `ObjectTimer`, `TextBuilder`, `fit_message()`, `ClientTable` (klienci, czas życia, raporty),
-  `format_readable_value()`, magazyn Storage; wszystkie bloki przez `BlockAlloc`.
-- `lib/modules/module_logic` (budowana na każdej płytce, bez nagłówków Lua): interfejs `FeatureHost` (odczyt
-  i zapis cech, zgłoszenie zdarzenia, zegar, numer seryjny modułu i numer elementu), `io8` (DOUT i DIN modułu
-  `IO_MODULE_DIN_8` ze stanem i zaczepami wyjść oraz filtrem Inertion), `analog_in` (AnalogIN,
-  PowerSupplyVoltage), `raise_plan()`. `modules_objects` implementuje hosta na maszynie Lua (`LuaFeatureHost`).
-
-Oba silniki współdzielą też wysyłkę do zdalnego CLU (`proto/udp/remote_send.cpp`), ramkę raportu klienta
-(`proto/udp/client_reports.cpp`), kontrolę listy modułów, ustawienia i plik dziennika CLU (`clu/clu_host.cpp`)
-oraz tabele XML CLU (`lib/clu/clu_xml_tables`).
-
-### Silnik statyczny
-
-`clu_static_script` to strumieniowy parser wierszy `om.lua` i `main.lua`. Buduje `Program` w tabelach wołającego:
-obiekty, zmienne użytkownika z ich `_type`, OnInit (ciało zdarzenia 0 obiektu CLU), akcje `Execute`, `Set`,
-`RemoteExecute`, `SetVar`, `Assign`, argumenty (literał, `Get`, `Var`, `Remote`) i listę ładowania z najwyższego
-poziomu `om.lua` z rejestracjami Storage. Konstrukcja nieobsługiwana daje `Anomaly{plik, linia, rodzaj}`.
-Zawartość `user.lua` jest tylko sprawdzana (jedna anomalia UserScript, gdy plik ma instrukcje, A-101). Gramatyka
-`req:` (`req_grammar.h`: literał, `checkAlive()`, `OBJ:get/set/execute`,
-`SYSTEM:clientRegister/clientDestroy/fetchValues`) jest parsowana do `ReqCall` i obsługiwana przez interfejs hosta
-(`req_answer.h`) z tekstami silnika Lua. Wspólne wektory testowe `test/native/support/req_vectors.txt` są
-uruchamiane na obu silnikach. Każde inne zapytanie zostaje bez odpowiedzi i jest liczone (`ReqStats`).
-
-`lib/clu/clu_static_engine` (test `test_static_engine`): `Engine` ładuje `main.lua`, `user.lua` i `om.lua`
-w kolejności CLU przez zaczepy firmware (`Platform`: pliki, zegar, pamięć w granicach rezerwy skryptu, lista
-modułów, kompilowane rodziny modułów, wysyłka zdalna, wejścia stanu CLU, ustawienia, poziomy telnet, dziennik).
-Brak bloku pamięci albo wymaganego pliku odrzuca projekt (`LoadFailure`). Silnik jest `FeatureHost` dla
-`module_logic`, prowadzi obiekt CLU przez wspólny rdzeń (odczyty stanu, zegar 100 ms, bramka OnInit), wykonuje
-listę ładowania i akcje zdarzeń ze swojej kolejki, trzyma zmienne użytkownika (zarejestrowane w magazynie Storage,
-zapisywane do `/user-storage.txt` przez `src/grenton/clu/files/user_storage_file.cpp`), wstrzymuje ciało na
-wywołaniu zdalnego CLU do jego `resp:` albo końca życia sesji (wtedy OnNoResponse i „error”), odpowiada na `req:`
-i prowadzi klientów.
-
-`src/grenton/lite/` implementuje `engine.h` na tym silniku i publikuje `grenton::ScriptReport`
-(`internal/script_report.cpp`, budowany na każdej płytce) dla `/api/status` (`clu.script`) i `/health/ready`
-(`script`).
-
-### Układ pamięci programu statycznego
-
-Każdy obiekt ma, dla każdego indeksu zdarzenia do najwyższego powiązanego, cztery miejsca na akcje. Puste miejsce
-to pusta referencja (2 B, `kNone`), pełne – przesunięcie spakowanego rekordu akcji w puli (`static_program.h`;
-układ w `action_record.cpp`: 4 B nagłówka z rodzajem, liczbą argumentów, indeksem metody albo cechy i celem,
-potem każdy argument jako znacznik i dane). Pierwsze trzy akcje ciała zajmują po jednym miejscu, czwarte miejsce
-trzyma czwartą i każdą następną akcję jako ciąg.
-
-Każde ładowanie czyta `om.lua` trzy razy: `NameScan` liczy obiekty i zmienne użytkownika (blok nazw: `Object`
-56 B, `Variable` 32 B i nazwa), parsowanie liczące wymiaruje pulę akcji dokładnie (`pool_sizes()`), a parsowanie
-wypełniające ją zapisuje (`prepare_fill()`, `program_layout.h`). Zmienne użytkownika trzymają wartości w bloku
-nazw. Wartość tekstowa leży w buforze zmiennej zwymiarowanym przy ładowaniu (najdłuższy literał zapisywany do niej
-w `om.lua`, zaokrąglony w górę do `cfg::kGrentonStaticTextStep`, 64 B). Dłuższy tekst powiększa bufor krokami po
-64 B do `static_text_max` płytki (700 B na KC868-A8) i bufor już się nie zmniejsza. Powyżej limitu albo bez
-pamięci tekst jest ucinany i liczony (`text_cut`). Zmienne globalne, których `om.lua` nie deklaruje, tworzy setVar
-we własnych blokach; `memory.texts` liczy te bloki. W czasie działania nic nie jest czytane z plików projektu.
-Bez projektu (brak `main.lua`, nieudany start, „zapomnij”, tryb awaryjny) nie istnieje żaden blok.
-
-### Kontrole
-
-- Reguły opisu płytki: 8 (PSRAM), 11 (rezerwa dla obu silników), 14 (rozmiary skryptu na silnik: bufor wiersza,
-  lista anomalii, miejsca oczekiwania), 15 (typy stałych modułów w kompilowanych rodzinach), 17 (`smartpanel`
-  wymaga `lua` albo `tfbus_slave` ze SmartPanelem wśród `kTfbus.module_types`).
-- `check_targets.py`: katalogi tylko dla `!lua` są nieobecne na płytkach z Lua i obecne bez niej; kontrola
-  dołączeń obejmuje `src/` i `lib/` (dołączenie jest błędem, gdy jakaś płytka buduje plik dołączający, a pomija
-  nagłówek), z wyjątkiem cienkich nagłówków wymienionych we wpisie funkcji.
-- `check_symbols.py` zgłasza błąd przy symbolach `lua_*`, `luaL_*`, `luaopen_*` w obrazie bez Lua albo `lv_*`
-  w obrazie bez ekranu. Czyta `firmware.map` albo `firmware.elf` zestawu.
+Klasa `lite` (emulacja CLU z silnikiem statycznym zamiast Lua, dla KC868-A8 z fabrycznym modułem bez PSRAM) została
+usunięta w 1.36.0 razem z silnikiem statycznym, jego bibliotekami, testami i limitami.
+KC868-A8 działa dziś tylko z modułem ESP32-WROOM-32E-N16R2 jako obraz pełny (`docs/targets.md`). Opis dawnego
+wariantu jest w historii gita tego pliku (wersja 1.35.0).
 
 ## Wtyczki płytki
 
@@ -1359,7 +1264,9 @@ Każdy kanał wyjściowy stosuje regułę `IO_MODULE_DIN_8`: wyłączony przy st
 skryptu Lua, a każdy zapis z Lua do niego dociera. Tożsamość GATE włącza ustawienie `clu_identity` =
 `gate-modbus` (płytki z funkcją `modbus`): obiekt CLU bramki, `ModbusRTU`, slave RTU oraz `ModbusClient`
 i `ModbusServer` (Modbus TCP). Nie sprawdzono tego na prawdziwej bramce GATE. Szczegóły: `docs/clu-plugins.md`
-i wewnętrzna specyfikacja GATE MODBUS (poza kopią publiczną). RS485, kanały Modbus i tożsamość GATE MODBUS są wkompilowane tylko w obraz eksperymentalny (flaga `OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`, Z-991); obraz publiczny ich nie ma. Projekt osobnego obrazu GATE ALARM zasilanego z trybu MQTT centrali beWave (decyzje
+i wewnętrzna specyfikacja GATE MODBUS (poza kopią publiczną). RS485, kanały Modbus i tożsamość GATE MODBUS są
+wkompilowane tylko w obraz eksperymentalny (flaga `OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`); obraz
+publiczny ich nie ma. Projekt osobnego obrazu GATE ALARM zasilanego z trybu MQTT centrali beWave (decyzje
 operatora z 2026-11-22, implementacja w toku).
 
 ## Partycja assets
@@ -1469,9 +1376,9 @@ Kod w `src/grenton/{clu,proto,modules,smartpanel}` używa przestrzeni nazw `gren
 
 - **Catalogue.** Every fault openClu reports has a code `<area>.<name>`, a Polish ASCII text of at most 40
   characters, a default severity (critical, error, warning), a source kind, whether it may be selected for
-  notifications and whether it is selected by default (`docs/coding-rules/rules/sms-alerts-impl.md` §Faults and
-  severities). The one constant is `lib/diag/diag_faults/src/fault_catalog.h` (rows of the shared
-  `notify::CatalogEntry` of espPlatform), grouped by the board feature a group needs; `join()` builds the catalogue
+  notifications and whether it is selected by default. The one constant is
+  `lib/diag/diag_faults/src/fault_catalog.h` (rows of the shared `notify::CatalogEntry` of espPlatform), grouped by the
+  board feature a group needs; `join()` builds the catalogue
   of one image at compile time (portal codes only with `PLATFORM_STARTUP_PORTAL`). `GET /api/faults/catalog` serves
   it (`docs/api.md`, „Faults”); the overview page takes every fault title from it.
 - **Evaluator and owner task.** `src/diag/faults.cpp` runs one evaluation pass per second (`cfg::kFaultsPeriodMs`)
@@ -1504,7 +1411,7 @@ Kod w `src/grenton/{clu,proto,modules,smartpanel}` używa przestrzeni nazw `gren
   it by hand.
 
 <!-- fault-catalog begin -->
-202 codes.
+199 codes.
 
 | code | text | severity | source | selectable | domyślnie wysyłany | needs |
 |---|---|---|---|---|---|---|
@@ -1580,10 +1487,6 @@ Kod w `src/grenton/{clu,proto,modules,smartpanel}` używa przestrzeni nazw `gren
 | `clu.projectReadError` | Nie odczytano plikow projektu | error | subsystem | yes | yes | clu |
 | `clu.stubObjects` | Obiekty bez wtyczki openClu | warning | subsystem | yes | yes | clu |
 | `clu.modulesMissing` | Moduly spoza listy urzadzen | warning | subsystem | yes | yes | clu |
-| `clu.liteLoadFailed` | Projekt LITE nie wystartowal | error | subsystem | yes | yes | lite |
-| `clu.liteLinesSkipped` | Linie projektu niewykonane | warning | subsystem | yes | no | lite |
-| `clu.liteTextCut` | Przyciety tekst w projekcie | warning | subsystem | yes | no | lite |
-| `clu.liteActionErrors` | Bledy akcji zdarzen projektu | warning | subsystem | yes | no | lite |
 | `clu.eventsDropped` | Odrzucone zdarzenia CLU | warning | subsystem | yes | no | clu |
 | `clu.eventLoop` | Zdarzenia projektu w petli | warning | subsystem | yes | no | clu |
 | `clu.eventNoMemory` | Zdarzenie bez pamieci Lua | warning | subsystem | yes | no | lua |
@@ -1687,10 +1590,11 @@ Kod w `src/grenton/{clu,proto,modules,smartpanel}` używa przestrzeni nazw `gren
 | `tfbus.lineErrors` | TF-Bus: bledy linii | warning | device | yes | yes | tfbus |
 | `tfbus.fifoOverflows` | TF-Bus: przepelnienie odbioru | warning | device | yes | yes | tfbus |
 | `tfbus.configMissing` | SmartPanel bez konfiguracji z CLU | warning | device | yes | yes | tfbus+smartpanel |
-| `tfbus.copyWriteFailed` | Kopia konfiguracji niezapisana | warning | device | yes | yes | tfbus+smartpanel |
 | `tfbus.inputDropped` | SmartPanel zgubil dotkniecie | warning | device | yes | no | tfbus+smartpanel |
 | `tfbus.screenNoSnapshot` | Ekran SmartPanela bez obrazu | error | device | yes | yes | tfbus+smartpanel |
+| `tfbus.copyWriteFailed` | Kopia konfiguracji niezapisana | warning | device | yes | yes | tfbus |
 | `tfbus.uartErrors` | TF-Bus: bledy UART | warning | device | yes | yes | tfbus |
+| `tfbus.outputsFailed` | TF-Bus: wyjscia modulu niezapisane | error | device | yes | yes | tfbus |
 | `tfbus.statusNoMemory` | TF-Bus: stan modulu niedostepny | warning | device | yes | yes | tfbus |
 | `gate.modbusNoRs485` | Bramka Modbus bez magistrali RS485 | error | device | yes | yes | clu+rs485 |
 | `gate.modbusServerNoMemory` | ModbusServer bez pamieci na mape | error | subsystem | yes | yes | clu |

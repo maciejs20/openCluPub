@@ -41,7 +41,7 @@ MEMORY_H = os.path.join("lib", "core", "board_spec", "src", "board_memory.h")
 # class and every variant has the only class of its board.
 VARIANT_CLASS_ENUM = "Firmware"
 # Firmware classes, in the order of the bin/<class>/ directories (bin_layout.py).
-FIRMWARE_CLASSES = ("lite", "full", "tfbus", "gatealarm")
+FIRMWARE_CLASSES = ("full", "tfbus", "gatealarm")
 # Boolean blocks of a class of a spec: struct name -> initializer name prefix
 # (`inline constexpr <struct> <prefix>_<class>{<bools>};`, one per firmware class of the board).
 BOOL_BLOCKS = {"Features": "kFeatures", "ModuleTypes": "kModuleTypes"}
@@ -92,6 +92,7 @@ TARGET_DIRS = ("src/bsp/boards/", "lib/core/board_spec/", "platform/lib/core/boa
 TARGET_TEST_ALLOWED = {
     "src/core/board_status.cpp": "maps the run-time chip model to the spec's chip enum",
     "src/diag/selftest.cpp": "compares the PSRAM found with the variant's size",
+    "src/diag/hwtest.cpp": "full hardware test: compares the PSRAM found with the variant's size (Z-1016)",
 }
 # Files allowed to name the PSRAM capability, each with its reason.
 PSRAM_CAPS_ALLOWED = {
@@ -105,7 +106,16 @@ FLASH_MAP_ALLOWED = {
     "platform/src/core/supervisor/ota.cpp": "image check at boot (setup) and confirmation in the app loop",
     "platform/src/core/supervisor/coredump.cpp": "core dump read at boot (setup) and erased from the httpd task",
     "src/diag/selftest.cpp": "self-test run from the ui task and the httpd task",
+    "src/diag/hwtest.cpp": "full hardware test run in the app loop (loopTask, internal stack, Z-1016)",
     "src/assets/assets.cpp": "asset partition mapped in setup() and re-mapped after an upload by the httpd task",
+}
+# Files allowed to call the flash driver directly (esp_flash_*, spi_flash_*), each with the context it runs in: on a
+# plain ESP32 such a call asserts on a PSRAM stack, only the esp_partition functions go through the flash I/O task
+# (platform/docs/contract.md §32, Z-1014).
+FLASH_DIRECT_ALLOWED = {
+    "src/core/board_status.cpp": "flash sizes read once in setup() (loopTask, internal stack)",
+    "src/diag/selftest.cpp": "self-test run from the ui task and the httpd task (internal stacks)",
+    "src/diag/hwtest.cpp": "full hardware test run in the app loop (loopTask, internal stack, Z-1016)",
 }
 # Files allowed to call socket connect(), each with the context it runs in.
 TCP_CONNECT_ALLOWED = {
@@ -124,11 +134,11 @@ WEB_STRIP_PAGES = {"index.html": 2}
 # Samples the tests of bin_layout.py read: env -> firmware class; (board dir, module variant, class); a variant the
 # board does not have.
 LAYOUT_SAMPLES = {
-    "envs": {"waveshare-s3-lcd43-n16r8": "full", "esp32s3-devkit-n16r8": "full", "kc868a8-n4": "lite",
+    "envs": {"waveshare-s3-lcd43-n16r8": "full", "esp32s3-devkit-n16r8": "full", "kc868a8-n16r2": "full",
              "waveshare-s3-rs485can-n16r8-tfbus": "tfbus"},
     "boards": (("waveshare_s3_rs485can", "n16r8", "full"), ("waveshare_s3_rs485can", "n16r8_tfbus", "tfbus"),
-               ("kc868_a8", "n4", "lite")),
-    "unknown_variant": ("kc868_a8", "n16r8"),
+               ("kc868_a8", "n16r2", "full")),
+    "unknown_variant": ("kc868_a8", "n4"),
 }
 # Test env switch that adds a page directory (relative to web/) to the image, and the feature entry that follows it:
 # none since the TF-Bus sniffer was removed (op. 2026-11-15, 0.16.0); the directory name is the shared default.
@@ -138,8 +148,7 @@ SNIFF_WEB_DIR = "sniff"
 # Page scripts embedded only with a board feature: path relative to web/ -> feature name (board_features flags).
 # The screen preview script only with a display (Z-796); the WebSocket status push (platform js/push.js and its panel
 # glue js/status_push.js) only with ws_push (operator 2026-11-02); the "Alarm" page only with gate_alarm; the
-# "Powiadomienia" page (platform scripts and the openClu glue js/notify_help.js) only with notify (no LITE notifier,
-# op. 2026-11-25).
+# "Powiadomienia" page (platform scripts and the openClu glue js/notify_help.js) only with notify.
 WEB_FEATURE_FILES = {"js/mqtt.js": "mqtt", "js/modbus.js": "modbus", "js/screen.js": "display", "js/push.js": "ws_push",
                      "js/status_push.js": "ws_push", "js/gate_alarm.js": "gate_alarm",
                      "js/notify_texts.js": "notify", "js/notify_view.js": "notify", "js/notify_page.js": "notify",
@@ -160,6 +169,7 @@ JSON_OS_SOURCES = frozenset(
         "src/web/api_modbus.cpp",
         "src/web/api_mqtt.cpp",
         "src/web/api_onewire.cpp",
+        "src/web/api_onewire_status.cpp",
         "src/web/api_plugins.cpp",
         "src/web/api_board.cpp",
         "src/web/plugin_json.cpp",
@@ -179,7 +189,7 @@ STACK_FRAME_CHECKED = re.compile(r"^(src/plugins/|lib/[a-z]+/[A-Za-z0-9_]+_model
 # Memory variants of the SDK package and where the envs set them (build_sdk.sh, printed by this file):
 # "<ini file>|<section>|<key>|<value>", checked before building.
 SDK_VARIANT_SOURCES = (
-    "src/bsp/boards/kc868_a8/board.ini|env:kc868a8-n4|board_build.flash_mode|qio",
+    "platformio.ini|esp32_classic_base|board_build.arduino.memory_type|qio_qspi",
     "platformio.ini|esp32s3_base|board_build.arduino.memory_type|qio_opi",
 )
 

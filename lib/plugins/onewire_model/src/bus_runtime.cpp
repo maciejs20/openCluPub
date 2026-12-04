@@ -41,6 +41,7 @@ void Cycle::stop()
 {
   phase_ = Phase::Off;
   scan_requested_ = true;
+  auto_pass_ = false;
   index_ = 0;
   rescan_armed_ = false;
   rescan_used_ = false;
@@ -67,6 +68,8 @@ Step Cycle::next(uint32_t now_ms, bool running, uint8_t sensors, uint32_t conver
   {
     phase_ = Phase::Scan;
     scan_requested_ = false;
+    auto_pass_ = false;
+    last_scan_ms_ = now_ms;
   }
   if (phase_ == Phase::Wait && now_ms - convert_ms_ >= conversion_ms)
   {
@@ -77,14 +80,9 @@ Step Cycle::next(uint32_t now_ms, bool running, uint8_t sensors, uint32_t conver
   {
     phase_ = Phase::Idle;
   }
-  if (phase_ == Phase::Idle)
+  if (phase_ == Phase::Idle && !start_scan(now_ms))
   {
-    if (scan_requested_)
-    {
-      scan_requested_ = false;
-      phase_ = Phase::Scan;
-    }
-    else if (sensors > 0 && now_ms - cycle_start_ms_ >= period_ms)
+    if (sensors > 0 && now_ms - cycle_start_ms_ >= period_ms)
     {
       phase_ = Phase::Convert;
       cycle_start_ms_ = now_ms;
@@ -93,14 +91,43 @@ Step Cycle::next(uint32_t now_ms, bool running, uint8_t sensors, uint32_t conver
   return Step{phase_, phase_ == Phase::Read ? index_ : static_cast<uint8_t>(0)};
 }
 
-// A finished pass starts a read cycle at once (the sensors found get a value without waiting a period).  An empty
-// pass arms the rescan unless it was already used; a pass that saw devices makes it available again.
-void Cycle::scan_step_done(bool finished, uint32_t now_ms, bool no_devices)
+// Idle: a requested scan first, then a due automatic one; each records the start of the pass.
+bool Cycle::start_scan(uint32_t now_ms)
+{
+  if (scan_requested_)
+  {
+    scan_requested_ = false;
+    auto_pass_ = false;
+  }
+  else if (auto_scan_ms_ > 0 && now_ms - last_scan_ms_ >= auto_scan_ms_)
+  {
+    auto_pass_ = true;
+  }
+  else
+  {
+    return false;
+  }
+  phase_ = Phase::Scan;
+  last_scan_ms_ = now_ms;
+  return true;
+}
+
+// A finished pass starts a read cycle at once (the sensors found get a value without waiting a period), except an
+// automatic pass without a new ROM, which goes back to Idle with the cycle start kept.  An empty pass arms the
+// rescan unless it was already used; a pass that saw devices makes it available again.
+void Cycle::scan_step_done(bool finished, uint32_t now_ms, bool no_devices, bool new_rom)
 {
   if (phase_ == Phase::Scan && finished)
   {
-    phase_ = Phase::Convert;
-    cycle_start_ms_ = now_ms;
+    if (auto_pass_ && !new_rom)
+    {
+      phase_ = Phase::Idle;
+    }
+    else
+    {
+      phase_ = Phase::Convert;
+      cycle_start_ms_ = now_ms;
+    }
     rescan_armed_ = no_devices && !rescan_used_;
     if (!no_devices)
     {
@@ -222,7 +249,7 @@ Level health_level(const HealthInput &in)
   {
     return Level::Off;
   }
-  if (in.bus != BusState::Ok)
+  if (in.bus != BusState::Ok && !(in.bus == BusState::NoDevices && in.awaiting_sensors))
   {
     return Level::Err;
   }
@@ -231,6 +258,12 @@ Level health_level(const HealthInput &in)
     return Level::Warn;
   }
   return Level::Ok;
+}
+
+// See bus_runtime.h.
+bool awaiting_sensors(bool config_missing, uint16_t sensors)
+{
+  return config_missing && sensors == 0;
 }
 
 // Names of docs/api.md.

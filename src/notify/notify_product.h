@@ -4,7 +4,7 @@
 // notify/notify_product.h): the image fault catalogue, the Polish message texts, the generic MQTT contract without
 // recovery messages and without HTTPS channels, the setting keys, routes, file paths and the board's notifier sizes,
 // and the three hooks the runtime calls (src/notify/notify_glue.cpp). Only images with board::kFeatures.notify
-// compile this directory (scripts/build/features.py; LITE has none, operator 2026-11-25). Constant data: any task.
+// compile this directory (scripts/build/features.py). Constant data: any task.
 
 #include <vector>
 

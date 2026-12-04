@@ -1,7 +1,7 @@
 #pragma once
 
-// Lua-free space accounting of the Storage object (class 44, STO99999) shared by the Lua engine (clu_objects
-// storage.cpp) and the static engine (src/grenton/lite/, a Storage without boxes, A-102): the GFS bytes of the store
+// Lua-free space accounting of the Storage object (class 44, STO99999) used by the Lua engine (clu_objects
+// storage.cpp): the GFS bytes of the store
 // and the UsedSpace percent of property 1.  Plain functions; any task.
 
 #include <cstddef>

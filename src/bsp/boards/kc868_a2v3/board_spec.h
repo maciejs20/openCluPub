@@ -119,19 +119,7 @@ inline constexpr DefaultBus kDefaultBuses[] = {
 // values).
 inline constexpr Variant kVariant_n16r8{ "n16r8", 16u << 20, 8u << 20, PsramType::Octal, true, 5u << 20,
                                          0x5E0000, 512u << 10, 2u << 20, Firmware::Full };
-// The gatealarm image of the same module (docs/gate-alarm/alarm.md 1.3): the same flash, PSRAM and partitions.
-inline constexpr Variant kVariant_n16r8_gatealarm{ "n16r8_gatealarm", 16u << 20, 8u << 20, PsramType::Octal, true,
-                                                  5u << 20, 0x5E0000, 512u << 10, 2u << 20, Firmware::GateAlarm };
-static_assert(kVariant_n16r8_gatealarm.flash_bytes == kVariant_n16r8.flash_bytes &&
-                  kVariant_n16r8_gatealarm.psram_bytes == kVariant_n16r8.psram_bytes &&
-                  kVariant_n16r8_gatealarm.psram == kVariant_n16r8.psram &&
-                  kVariant_n16r8_gatealarm.ota == kVariant_n16r8.ota &&
-                  kVariant_n16r8_gatealarm.app_slot_bytes == kVariant_n16r8.app_slot_bytes &&
-                  kVariant_n16r8_gatealarm.fs_bytes == kVariant_n16r8.fs_bytes &&
-                  kVariant_n16r8_gatealarm.tftp_file_bytes == kVariant_n16r8.tftp_file_bytes &&
-                  kVariant_n16r8_gatealarm.tftp_store_bytes == kVariant_n16r8.tftp_store_bytes,
-              "kc868_a2v3: the gatealarm variant has the module facts of n16r8");
-inline constexpr Variant kVariants[] = { kVariant_n16r8, kVariant_n16r8_gatealarm };
+inline constexpr Variant kVariants[] = { kVariant_n16r8 };
 
 // Order: display, touch, smartpanel, assets, deep_sleep, backlight_channel; wifi, ethernet, mqtt_tls;
 // onewire, rs485, modbus, i2c_expander, adc_value; lua, psram; rtc; eth_spi;
@@ -153,15 +141,15 @@ inline constexpr Features kFeatures_full{false,false,false,false,false,false,fal
 // No display: no SmartPanel module (I-28).  ESP32 pin channels 12 (the DevKitC has 8): one per free pin of the table,
 // so the relays GPIO39/40 at its end get channels for the fixed bindings (rule 22; board.ini passes the same
 // ESP32_MODEL_CHANNEL_CAP).
-inline constexpr Limits kLimits_full{ 48, 0, 160, 20, 400, 2u << 20, 256, 16, 32, 1000,
+inline constexpr Limits kLimits_full{ 48, 0, 160, 25, 400, 2u << 20, 256, 16, 32, 1000,
                                       64u << 10, 16u << 10, 36u << 10, 24u << 10, 8u << 10,
-                                      256, 16, 24u << 10, 4, 12, 10, 0, 0, 0, 0,
+                                      256, 16, 24u << 10, 4, 12, 10,
                                       BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
                                                     .registry_rows = 32, .registry_blocks = 32,
                                                     .tcp_conns = 30, .http_clients = 6,
                                                     .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
                                                     .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
-                                                    .modbus_file_bytes = 12288, .fixed_internal_budget = 0,
+                                                    .modbus_file_bytes = 12288,
                                                     .mqtt_in_buffer_bytes = 1024, .mqtt_out_buffer_bytes = 1024,
                                                     .mqtt_start_free_bytes = 32u << 10,
                                                     .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
@@ -191,43 +179,6 @@ static_assert((kDisplay.oled_addr != kNoDisplayLine) == kFeatures_full.oled_serv
 // Order: io_din8, din_mini, analog_din, one_wire, smartpanel.
 inline constexpr ModuleTypes kModuleTypes_full{true,true,true,true,true};
 
-// Gatealarm class (docs/gate-alarm/alarm.md 1.3, 7.2 G6, 9.1): the CLU_GATE_ALARM identity in the Lua engine; the
-// network, RTC, console, service screen and status push of the full class; no TF-Bus modules, SmartPanel, RS-485,
-// Modbus, 1-Wire, I2C expanders or analog inputs.  mqtt on: the alarm gateway uses the broker
-// session of the MQTT plugin with the slot receive path and no channels (6.2, 6.4); mqtt_tls off: the CA file of
-// "mqtts://" belongs to the channel file code, which the image does not link (Z-594).
-// Order: as kFeatures_full.
-inline constexpr Features kFeatures_gatealarm{false,false,false,false,false,false,false,true,false,
-                                              false,false,false,false,false,true,true,true,true,
-                                              true,false,true,true,true,true,true,true};
-
-// Limits of the gatealarm class: the full values without TF-Bus modules (0) and Modbus (channels and file 0, rule
-// 16); MQTT receive buffer 1 536 B: the longest gateway PUBLISH (topic 172 B, payload 1 024 B, 1 203 B with its
-// header, cfg::kGateAlarm*) arrives whole; the config body is the settings plus the largest map file of the backup
-// (60.5 KB: settings 4 KB + map 48 KB + board and ESP32 plugin files 4 KB each + 512 B framing, D12, M2;
-// cfg::kHttpOwnBackupBytes; read into PSRAM).  No 1-Wire: one
-// sensor and one per hub, the least the backup format takes (its thermometer
-// table is sized by the limit on every image, G6, and its correction file must fit the plugin file writer).
-inline constexpr Limits kLimits_gatealarm{ 0, 0, 1, 1, 400, 2u << 20, 256, 16, 0, 1000,
-                                           64u << 10, 16u << 10, (60u << 10) + 512u, 24u << 10, 8u << 10,
-                                           256, 16, 24u << 10, 4, 12, 10, 0, 0, 0, 0,
-                                           BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
-                                                         .registry_rows = 32, .registry_blocks = 32,
-                                                         .tcp_conns = 30, .http_clients = 6,
-                                                         .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
-                                                         .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
-                                                         .modbus_file_bytes = 0, .fixed_internal_budget = 0,
-                                                         .mqtt_in_buffer_bytes = 1536, .mqtt_out_buffer_bytes = 1024,
-                                                         .mqtt_start_free_bytes = 32u << 10,
-                                                         .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
-                                                         .log_tail_bytes = 4096,
-                                                         .notify_log_entries = 100, .notify_faults_max = 20,
-                                                         .notify_outbox = 16 },
-                                           512, 250, 10, 8, 64 };
-
-// Module families of the gatealarm class: none (no TF-Bus module).
-inline constexpr ModuleTypes kModuleTypes_gatealarm{false,false,false,false,false};
-
 // Task stacks (StackPlan, board_memory.h): the DevKitC values (same module and PSRAM), provisional until the first
 // board run.
 // portal task 4 KB in internal RAM on every board (Z-878, 0.5.47): its TCP connect computes the sequence number
@@ -237,8 +188,9 @@ inline constexpr StackPlan kStacks{ .grenton = 24u * 1024u, .httpd = 8u * 1024u,
                                     .logcon = 4u * 1024u, .cluplug = 6u * 1024u,
                                     .cluio = 6u * 1024u, .mqtt_client = 6u * 1024u, .tfbus = 4u * 1024u,
                                     .portal = 4u * 1024u,
-                                    .psram = true,
-                                    .httpd_psram = false, .lua_c_stack_reserve = 10u * 1024u };
+                                    .psram = true, .grenton_psram = false,
+                                    .httpd_psram = false, .lua_c_stack_reserve = 10u * 1024u,
+                                    .malloc_extmem_threshold = 1024u };
 
 // Fixed factory module (operator 2026-10-23, Z-794): one IO_MODULE_DIN_8 (the only IO8 type of the Grenton sources)
 // whose first two outputs drive the relays K1 (GPIO40) and K2 (GPIO39) and whose first two inputs read DI1 (GPIO16)
@@ -256,14 +208,12 @@ inline constexpr FixedModule kFixedModules[] = {
     static_cast<uint8_t>(sizeof kIo8Bindings / sizeof kIo8Bindings[0]) },
 };
 
-// Firmware classes of the board (docs/architektura.md "Build targets"): full and gatealarm.
+// Firmware classes of the board (docs/architektura.md "Build targets"): full (gatealarm removed, op. 2026-12-02).
 inline constexpr ClassSpec kClasses[] = {
   { Firmware::Full, kFeatures_full, kLimits_full, kModuleTypes_full,
     // Locked, factory inputs, open (Z-794, Z-936).
     ModuleSet{ kFixedModules, static_cast<uint8_t>(sizeof kFixedModules / sizeof kFixedModules[0]),
                true, true, true } },
-  { Firmware::GateAlarm, kFeatures_gatealarm, kLimits_gatealarm, kModuleTypes_gatealarm,
-    ModuleSet{ nullptr, 0, false, false } },
 };
 
 // The spec of this board: no board functions, no plugin devices; the board I2C chips of kI2cReserved.
@@ -292,14 +242,14 @@ inline constexpr BoardDef kBoard{
   kNoTfbus, // no tfbus class
   kClasses,
   static_cast<uint8_t>(sizeof kClasses / sizeof kClasses[0]),
+  OutputKind::Relay, // the relays K1/K2 of the fixed module (op. 2026-11-29: "Przekaźnik K1")
+  kNoTfbusIo8, // no IO_MODULE_DIN_8 model in a tfbus image
+  true, // the cpu_clock setting "auto" lowers the CPU clock
 };
 
-// GATE ALARM sizes of the gatealarm class (docs/gate-alarm/alarm.md 6.2 proposal): 128 devices (77 device ids seen
-// on the observed hub, with room), 32 zones (beWave arming profiles, SatelZone), 56 scenes (the scene range 201-256
-// of spec 2.5), 16 stale duplicate state topics, names up to 96 bytes (the topic limit of spec 6.2) and a command
-// queue 16 deep (spec D13).
-inline constexpr GateAlarmPlan kGateAlarm{ .devices = 128, .zones = 32, .scenes = 56, .stale_topics = 16,
-                                           .name_bytes = 96, .command_queue = 16 };
+// GATE ALARM sizes (docs/gate-alarm/alarm.md 6.2): no GateAlarm class on this board (op. 2026-12-02), every size 0.
+inline constexpr GateAlarmPlan kGateAlarm{ .devices = 0, .zones = 0, .scenes = 0, .stale_topics = 0, .name_bytes = 0,
+                                           .command_queue = 0 };
 static_assert(gate_alarm_plan_ok(kGateAlarm, class_index(kBoard, Firmware::GateAlarm) < kBoard.class_count),
               "kc868_a2v3: GATE ALARM size block invalid");
 

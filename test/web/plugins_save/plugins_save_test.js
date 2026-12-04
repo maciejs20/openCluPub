@@ -12,7 +12,7 @@ const test = require('node:test');
 const { loadPage } = require('../support/page_load');
 
 // GET /api/clu/devices of a KC868 with thermometers.
-const devices = () => JSON.parse(fs.readFileSync('test/web/fixtures/kc868-n4/clu_devices.json', 'utf8'));
+const devices = () => JSON.parse(fs.readFileSync('test/web/fixtures/kc868-a8/clu_devices.json', 'utf8'));
 
 // The first 1-Wire sensor of `list`.
 const sensorOf = (list) => list.find((m) => m.type === 'ONE_WIRE');

@@ -1,7 +1,7 @@
 #pragma once
 
-// Lua-free reads of the CLU object (class 0) features that the CLU computes instead of keeping in a cell, shared by
-// the Lua engine (clu_objects clu.cpp) and the static engine (src/grenton/lite/): uptime (0), State (2) from the
+// Lua-free reads of the CLU object (class 0) features that the CLU computes instead of keeping in a cell, used by
+// the Lua engine (clu_objects clu.cpp): uptime (0), State (2) from the
 // status flags, IsLocalPower (3), the clock features (5-13) of the emulated CLU clock, FirmwareVersion (17),
 // CloudConnection (19), NTPServer (22), TimeZone (23), the telnet levels (31, 32) and the model features of
 // clu_object.h.  The engine passes what it knows of openClu in StatusInput; Log (1) needs the engine's file store

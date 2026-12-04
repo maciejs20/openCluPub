@@ -2,7 +2,7 @@
 // of IO_MODULE_DIN_8 and DIGITAL_INPUT_MINI_FM (the same CLU class, dump:269960-269963; the module sends the
 // voltage in its STATUS like an analog input, `02 02 10 lo hi` → TFBus_2_0_ActionAin N:151765).  Features read
 // from the slot fields, setters, the CLU method table and the module report are lib/modules/module_logic analog_in
-// (shared with the static engine, field rules in lib/modules/value_events); this file is the Lua adapter: argument
+// (field rules in lib/modules/value_events); this file is the Lua adapter: argument
 // checks, the class tables, the module report entry point and the fixed supply report (A-4).  Each table is the OM
 // XML table plus the hidden lAnalogINClass_Properties indexes it lacks (dump 0x1f950: 2 Scale, 4 RawValue,
 // 7 StatisticState, 8 Load; 7 and 8 are stored cells, A-6).

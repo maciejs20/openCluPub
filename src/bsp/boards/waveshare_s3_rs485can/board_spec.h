@@ -132,8 +132,7 @@ inline constexpr Features kFeatures_full{false,false,false,false,false,false,tru
 // Order: tfbus_modules, smartpanels, sensors, sensors_per_hub, object_slots, lua_heap_bytes, coroutines,
 // mqtt_channels, modbus_channels, log_slots, devices_json_bytes, client_report_bytes, http_config_body_bytes,
 // heap_min_free_internal, heap_min_block_internal, mqtt_last_payload_bytes, mqtt_listen_topics,
-// script_reserve_internal, req_answer_slots, esp32_channels, pcf_instances, script_line_bytes,
-// static_anomalies, static_waits, static_text_max, buffers,
+// script_reserve_internal, req_answer_slots, esp32_channels, pcf_instances, buffers,
 // stack_min_free, http_idle_min_permille, pin_sample_ms, fault_instances, fault_entries.
 // Fault list 8 per code / 64 in total (D8, operator 2026-11-25): the snapshot is in PSRAM; 8 covers the per-device
 // codes of one kind (buses, expanders, tasks) on these boards.
@@ -154,22 +153,21 @@ inline constexpr Features kFeatures_full{false,false,false,false,false,false,tru
 // takes 24 388 B with everything internal), so it only refuses a heap already near the floor.
 // Web replies (Z-743): chunks of 4 KB in PSRAM (an 8 KB /api/status reply goes out in two sends) and the
 // /api/status reply cache of Z-726 for replies up to 32 KB (PSRAM; the 0.5.3 cache had no bound).
-// Lua engine: the static engine sizes (script_line_bytes to static_text_max) are 0, that engine is not compiled.
 // The script reserve only bounds the per-object blocks that fall back to internal RAM when PSRAM is full (the Lua
 // heap is in PSRAM): the low-memory restart threshold.
 // No display: no SmartPanel module (I-28).
 // MQTT picker memory (PSRAM): the whole message (cfg::kMqttPayloadMax) of 16 channels and of 16 listen topics, about
 // 13 KB with the topics.
 // DevKitC values (same chip, PSRAM, features), provisional until the first board run.
-inline constexpr Limits kLimits_full{ 48, 0, 160, 20, 400, 2u << 20, 256, 16, 32, 1000,
+inline constexpr Limits kLimits_full{ 48, 0, 160, 25, 400, 2u << 20, 256, 16, 32, 1000,
                                       64u << 10, 16u << 10, 36u << 10, 24u << 10, 8u << 10,
-                                      256, 16, 24u << 10, 4, 8, 10, 0, 0, 0, 0,
+                                      256, 16, 24u << 10, 4, 8, 10,
                                       BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
                                                     .registry_rows = 32, .registry_blocks = 32,
                                                     .tcp_conns = 30, .http_clients = 6,
                                                     .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
                                                     .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
-                                                    .modbus_file_bytes = 12288, .fixed_internal_budget = 0,
+                                                    .modbus_file_bytes = 12288,
                                                     .mqtt_in_buffer_bytes = 1024, .mqtt_out_buffer_bytes = 1024,
                                                     .mqtt_start_free_bytes = 32u << 10,
                                                     .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
@@ -179,7 +177,8 @@ inline constexpr Limits kLimits_full{ 48, 0, 160, 20, 400, 2u << 20, 256, 16, 32
                                       512, 250, 10, 8, 64 };
 
 // Tfbus class (docs/tfbus-spec.md 5.7, operator 2026-10-23): openClu as one TF-Bus module on the board transceiver,
-// configured over Wi-Fi; no CLU emulation, no Lua, no MQTT, no Modbus, no Ethernet, no display.  rs485 stays off: it
+// configured over Wi-Fi (the board's only network); no CLU emulation, no Lua, no Modbus, no display; MQTT only for
+// the fault notifier (op. 2026-11-25).  rs485 stays off: it
 // gates the CLU's RS485 plugin bus (src/plugins/rs485/), and the TF-Bus UART takes its unit and pins from kTfbus
 // alone (stage 1c).  onewire stays off until the 1-Wire hub of DIGITAL_INPUT_MINI_FM (stage 3): /api/status lists
 // no feature without its code and routes.  The PCF85063 RTC and the PSRAM stay.
@@ -192,15 +191,15 @@ inline constexpr Features kFeatures_tfbus{false,false,false,false,false,false,tr
 // Modbus (channels and file 0, rule 16); the config body is the backup size without the Modbus file (24 KB, the
 // cfg::kHttpBackupBodyBytes check).  The CLU sizes (module and object tables, Grenton TCP, telnet, plugin files)
 // size code the tfbus image leaves out (features.py "clu"); the image's own sizes come with stage 1c.
-inline constexpr Limits kLimits_tfbus{ 48, 0, 160, 20, 400, 0, 0, 16, 0, 1000,
+inline constexpr Limits kLimits_tfbus{ 48, 0, 160, 25, 400, 0, 0, 16, 0, 1000,
                                        64u << 10, 16u << 10, 24u << 10, 24u << 10, 8u << 10,
-                                       256, 16, 24u << 10, 4, 8, 10, 0, 0, 0, 0,
+                                       256, 16, 24u << 10, 4, 8, 10,
                                        BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
                                                      .registry_rows = 32, .registry_blocks = 32,
                                                      .tcp_conns = 30, .http_clients = 6,
                                                      .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
                                                      .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
-                                                     .modbus_file_bytes = 0, .fixed_internal_budget = 0,
+                                                     .modbus_file_bytes = 0,
                                                      .mqtt_in_buffer_bytes = 1024, .mqtt_out_buffer_bytes = 1024,
                                                      .mqtt_start_free_bytes = 32u << 10,
                                                      .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
@@ -238,8 +237,9 @@ static_assert((kDisplay.oled_addr != kNoDisplayLine) == kFeatures_full.oled_serv
 inline constexpr ModuleTypes kModuleTypes_full{true,true,true,true,true};
 
 // Gatealarm class (docs/gate-alarm/alarm.md 1.3, 7.2 G6, 9.1): the CLU_GATE_ALARM identity in the Lua engine; the
-// network, RTC, console, service screen and status push of the full class; no TF-Bus modules, SmartPanel, RS-485,
-// Modbus, 1-Wire, I2C expanders or analog inputs.  mqtt on: the alarm gateway uses the broker
+// network, RTC, console, service screen and status push of the full class; no TF-Bus modules, SmartPanel or Modbus
+// (D8); RS-485, 1-Wire, I2C expanders and analog inputs off: their plugins feed module ports and the class has no
+// module objects (the board check allows them, op. 2026-12-04).  mqtt on: the alarm gateway uses the broker
 // session of the MQTT plugin with the slot receive path and no channels (6.2, 6.4); mqtt_tls off: the CA file of
 // "mqtts://" belongs to the channel file code, which the image does not link (Z-594).
 // Order: as kFeatures_full.
@@ -256,13 +256,13 @@ inline constexpr Features kFeatures_gatealarm{false,false,false,false,false,fals
 // table is sized by the limit on every image, G6, and its correction file must fit the plugin file writer).
 inline constexpr Limits kLimits_gatealarm{ 0, 0, 1, 1, 400, 2u << 20, 256, 16, 0, 1000,
                                            64u << 10, 16u << 10, (60u << 10) + 512u, 24u << 10, 8u << 10,
-                                           256, 16, 24u << 10, 4, 8, 10, 0, 0, 0, 0,
+                                           256, 16, 24u << 10, 4, 8, 10,
                                            BufferLimits{ .telnet_queue_bytes = 10000, .mqtt_outbox_bytes = 8192,
                                                          .registry_rows = 32, .registry_blocks = 32,
                                                          .tcp_conns = 30, .http_clients = 6,
                                                          .tcp_frame_bytes = 65536, .generated_file_bytes = 16u << 10,
                                                          .cluplug_file_bytes = 4096, .mqtt_file_bytes = 8192,
-                                                         .modbus_file_bytes = 0, .fixed_internal_budget = 0,
+                                                         .modbus_file_bytes = 0,
                                                          .mqtt_in_buffer_bytes = 1536, .mqtt_out_buffer_bytes = 1024,
                                                          .mqtt_start_free_bytes = 32u << 10,
                                                          .http_chunk_bytes = 4096, .status_cache_bytes = 32u << 10,
@@ -285,8 +285,9 @@ inline constexpr StackPlan kStacks{ .grenton = 24u * 1024u, .httpd = 8u * 1024u,
                                     .logcon = 4u * 1024u, .cluplug = 6u * 1024u,
                                     .cluio = 6u * 1024u, .mqtt_client = 6u * 1024u, .tfbus = 4u * 1024u,
                                     .portal = 4u * 1024u,
-                                    .psram = true,
-                                    .httpd_psram = false, .lua_c_stack_reserve = 10u * 1024u };
+                                    .psram = true, .grenton_psram = false,
+                                    .httpd_psram = false, .lua_c_stack_reserve = 10u * 1024u,
+                                    .malloc_extmem_threshold = 1024u };
 
 // Firmware classes of the board (docs/architektura.md "Build targets"): full, tfbus and gatealarm.
 inline constexpr ClassSpec kClasses[] = {
@@ -324,6 +325,9 @@ inline constexpr BoardDef kBoard{
   kTfbus,
   kClasses,
   static_cast<uint8_t>(sizeof kClasses / sizeof kClasses[0]),
+  OutputKind::None, // no fixed outputs
+  kNoTfbusIo8, // no IO_MODULE_DIN_8 model in a tfbus image
+  true, // the cpu_clock setting "auto" lowers the CPU clock
 };
 
 // GATE ALARM sizes of the gatealarm class (docs/gate-alarm/alarm.md 6.2 proposal): 128 devices (77 device ids seen

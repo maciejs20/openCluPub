@@ -135,18 +135,18 @@ std::size_t fill_queue(char *buf, std::size_t bytes)
   return q.used();
 }
 
-// The board queue sizes (board_spec BufferLimits::telnet_queue_bytes) are the queue limits: the S3 board keeps the
-// CLU's 10 000 B (101 entries of 99 B), the KC868-A8 800 B (8 entries).
+// The board queue sizes (board_spec BufferLimits::telnet_queue_bytes) are the queue limits: the S3 board and the
+// KC868-A8 keep the CLU's 10 000 B (101 entries of 99 B); a smaller queue holds fewer entries (800 B: 8).
 void test_board_queue_sizes()
 {
   constexpr std::size_t kS3 = board_spec::esp32s3_devkit::kSpec.limits.buffers.telnet_queue_bytes;
   constexpr std::size_t kKc = board_spec::kc868_a8::kSpec.limits.buffers.telnet_queue_bytes;
   static_assert(kS3 == telnetlog::kQueueBytes, "S3 board: the CLU queue");
+  static_assert(kKc == telnetlog::kQueueBytes, "KC868-A8: the CLU queue");
   static char s3[kS3];
-  static char kc[kKc];
+  static char small[800];
   TEST_ASSERT_EQUAL_size_t(101 * 99, fill_queue(s3, sizeof s3));
-  TEST_ASSERT_EQUAL_size_t(800u, kKc);
-  TEST_ASSERT_EQUAL_size_t(8 * 99, fill_queue(kc, sizeof kc));
+  TEST_ASSERT_EQUAL_size_t(8 * 99, fill_queue(small, sizeof small));
 }
 
 // Level names as the CLU prints them.

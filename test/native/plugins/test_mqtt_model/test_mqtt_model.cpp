@@ -916,7 +916,7 @@ void test_remaining_length_bytes()
 // Longest frames (Z-742): a PUBLISH of the plugin's 96 B topic and 256 B payload (cfg::kMqttTopicMax,
 // cfg::kMqttPayloadMax) is 359 B, a 1 B topic and payload 8 B; CONNECT with client id 32, will topic 96, "offline",
 // user 48 and password 64 (settings maxima) is 270 B, with empty strings 22 B; every board's esp-mqtt buffers hold
-// both, the S3 boards keep 1024 B, the KC868-A8 512 B.
+// both, every board keeps 1024 B.
 void test_frame_max_and_board_buffers()
 {
   TEST_ASSERT_EQUAL_size_t(359u, publish_frame_max(96, 256));
@@ -924,16 +924,14 @@ void test_frame_max_and_board_buffers()
   TEST_ASSERT_EQUAL_size_t(270u, connect_frame_max(32, 96, sizeof(kOffline) - 1, 48, 64));
   TEST_ASSERT_EQUAL_size_t(22u, connect_frame_max(0, 0, 0, 0, 0));
   for (const board_model::BufferLimits &b : { board_spec::esp32s3_devkit::kSpec.limits.buffers,
-                                              board_spec::waveshare_s3_lcd43::kSpec.limits.buffers })
+                                              board_spec::waveshare_s3_lcd43::kSpec.limits.buffers,
+                                              board_spec::kc868_a8::kSpec.limits.buffers })
   {
     TEST_ASSERT_EQUAL_UINT16(1024, b.mqtt_in_buffer_bytes);
     TEST_ASSERT_EQUAL_UINT16(1024, b.mqtt_out_buffer_bytes);
+    TEST_ASSERT_TRUE(publish_frame_max(96, 256) <= b.mqtt_in_buffer_bytes);
+    TEST_ASSERT_TRUE(connect_frame_max(32, 96, sizeof(kOffline) - 1, 48, 64) <= b.mqtt_out_buffer_bytes);
   }
-  const board_model::BufferLimits &kc = board_spec::kc868_a8::kSpec.limits.buffers;
-  TEST_ASSERT_EQUAL_UINT16(512, kc.mqtt_in_buffer_bytes);
-  TEST_ASSERT_EQUAL_UINT16(512, kc.mqtt_out_buffer_bytes);
-  TEST_ASSERT_TRUE(publish_frame_max(96, 256) <= kc.mqtt_in_buffer_bytes);
-  TEST_ASSERT_TRUE(connect_frame_max(32, 96, sizeof(kOffline) - 1, 48, 64) <= kc.mqtt_out_buffer_bytes);
 }
 
 // Session memory check: free equal to the threshold passes, one byte below is NoFree (also when the block is short:
@@ -1466,7 +1464,7 @@ void test_config_max_size_fits()
 
 // Checks: the MQTT file limit of every board (board_spec BufferLimits::mqtt_file_bytes) holds the largest file of its
 // channel count with the board id (the topic, field and name limits of app_config.h: 96, 32, 32), and a full file of
-// the KC868-A8 (4 channels at every maximum) is written within its 2 KB and parses back equal.
+// the KC868-A8 (16 channels at every maximum) is written within its 8 KB and parses back equal.
 void test_board_mqtt_file_limits()
 {
   const board_model::BoardSpec *specs[] = { &board_spec::esp32s3_devkit::kSpec, &board_spec::kc868_a8::kSpec,
@@ -1476,7 +1474,8 @@ void test_board_mqtt_file_limits()
     const Limits l{spec->limits.mqtt_channels, 96, 32, 32};
     TEST_ASSERT_TRUE(config_text_max(l, std::strlen(spec->id)) + 1 <= spec->limits.buffers.mqtt_file_bytes);
   }
-  TEST_ASSERT_EQUAL_UINT32(2048u, board_spec::kc868_a8::kSpec.limits.buffers.mqtt_file_bytes);
+  TEST_ASSERT_EQUAL_UINT32(8192u, board_spec::kc868_a8::kSpec.limits.buffers.mqtt_file_bytes);
+  TEST_ASSERT_EQUAL_UINT8(16, board_spec::kc868_a8::kSpec.limits.mqtt_channels);
   TEST_ASSERT_EQUAL_UINT32(8192u, board_spec::esp32s3_devkit::kSpec.limits.buffers.mqtt_file_bytes);
   const Limits kc{board_spec::kc868_a8::kSpec.limits.mqtt_channels, 96, 32, 32};
   static Config max;

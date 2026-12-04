@@ -25,8 +25,8 @@ void register_config(httpd_handle_t server);   // /api/config*, /api/wifi/scan (
 constexpr std::uint8_t kConfigRoutes = board::kFeatures.wifi ? 6 : 4;
 void register_power(httpd_handle_t server);    // /api/power
 constexpr std::uint8_t kPowerRoutes = 1;
-void register_selftest(httpd_handle_t server); // /api/selftest
-constexpr std::uint8_t kSelftestRoutes = 1;
+void register_selftest(httpd_handle_t server); // /api/selftest, /api/hwtest (POST, GET)
+constexpr std::uint8_t kSelftestRoutes = 3;
 // /api/ota/assets, on a variant with OTA and a board with board::kFeatures.assets (defined in ota_assets.cpp, built
 // only with that feature).
 void register_ota_assets(httpd_handle_t server);

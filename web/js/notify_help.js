@@ -1,7 +1,7 @@
 // openClu glue of the shared notifier page "Powiadomienia" (platform js/notify_view.js and js/notify_page.js,
 // docs/contract.md 31 "Page"): the field help of openClu behind the "i" buttons, the mount in section #notify-page
 // and the show/hide calls from the section hook of openclu_page.js.  Embedded only with the board feature notify
-// (project_config.WEB_FEATURE_FILES; no notifier on LITE, op. 2026-11-25), so openclu_page.js calls it through
+// (project_config.WEB_FEATURE_FILES), so openclu_page.js calls it through
 // typeof checks.  Runs in the page's single thread.
 'use strict';
 

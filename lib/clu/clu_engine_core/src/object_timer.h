@@ -6,7 +6,7 @@
 // time from the object creation (Z-195), so counting the steps from construct gives the CLU phase.
 // StepCountdown: a one-shot CLU timer of a module object (the SwitchOn return of a DOUT, Z-51) counted down in the
 // same steps; any time up to UINT32_MAX ms.
-// Lua-free (clu_engine_core), so the static engine can use it too.
+// Lua-free (clu_engine_core).
 // Threads: the grenton task only (plugin construct and tick).  Invariants: a started ObjectTimer has
 // 1 <= left <= period; a StepCountdown is armed while its time left is not 0.
 

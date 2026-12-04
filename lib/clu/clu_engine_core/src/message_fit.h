@@ -5,7 +5,7 @@
 // (auxwrap, luaL_where), so a deep recursion gives about 200 "(req):1: " prefixes before "C stack overflow"; a plain
 // cut keeps only the prefixes.  The fit keeps the start and the end, joined by " … ".
 //
-// Lua-free (clu_engine_core): the static engine fits its texts the same way.
+// Lua-free (clu_engine_core).
 // Threads: any (pure function, no state).
 
 #include <cstddef>

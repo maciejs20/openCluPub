@@ -23,6 +23,7 @@
 #include "core/boot_marker/boot_marker.h"
 #include "core/config_store.h"
 #include "core/cpu_load.h"
+#include "core/flash_io.h"
 #include "core/fs/fs.h"
 #include "core/log.h"
 #include "core/mem_report.h"
@@ -32,9 +33,11 @@
 #include "core/psram.h"
 #include "core/supervisor.h"
 #include "diag/faults.h"
+#include "diag/hwtest.h"
 #include "diag/oled_service/oled_service.h"
 #include "grenton/grenton.h"
 #include "net/net.h"
+#include "net/radio_options.h"
 #include "net_uplink.h"
 #include "notify/notify_glue.h"
 #include "plugins/mqtt/notify_link.h"
@@ -264,14 +267,9 @@ void report_mem_stages(bool plugins_reported)
 
 // Writes the one boot line with the PSRAM figures (Z-187) once the grenton task loaded its scripts and the
 // plugins ran (psram_health::should_report), and a warning when free PSRAM is already low.  App loop only.
-// Returns true once the line was written (always on a board without PSRAM, which has no such line).
+// Returns true once the line was written.
 bool report_psram_once()
 {
-  // A board without PSRAM has no PSRAM line (board::kPlacement).
-  if constexpr (!psram::kEnabled)
-  {
-    return true;
-  }
   static bool s_reported = false;
   if (s_reported)
   {
@@ -345,16 +343,8 @@ void serial_wait()
 void log_boot_start(std::size_t internal_at_start)
 {
   LOGI(kTag, "firmware %s (build %s, git %s)", build_info::version(), build_info::build_time(), build_info::git_rev());
-  if constexpr (board::kPlacement.malloc_extmem)
-  {
-    LOGI(kTag, "malloc above %u B from PSRAM first; internal free %u B before the switch",
-         static_cast<unsigned>(cfg::kMallocExtmemThreshold), static_cast<unsigned>(internal_at_start));
-  }
-  else
-  {
-    LOGI(kTag, "no PSRAM: every block in internal RAM; internal free %u B at start",
-         static_cast<unsigned>(internal_at_start));
-  }
+  LOGI(kTag, "malloc above %u B from PSRAM first; internal free %u B before the switch",
+       static_cast<unsigned>(cfg::kMallocExtmemThreshold), static_cast<unsigned>(internal_at_start));
   mem_report::log_stage("start");
 }
 
@@ -415,14 +405,11 @@ void setup()
   // Before anything that could hang: from here a hang resets the board (Z-903).
   supervisor::watch_early_setup();
   // Before any allocation of the start: plain malloc/new above cfg::kMallocExtmemThreshold goes to PSRAM first
-  // (0.2.7, operator decision 2026-10-14) on a board whose placement says so; a board without PSRAM keeps every block
-  // internal.  The internal free before the switch is logged below.
+  // (0.2.7, operator decision 2026-10-14; every openClu board has PSRAM, Z-995).  The internal free before the switch
+  // is logged below.
   const std::size_t internal_at_start = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   hold_bus_lines_early();
-  if constexpr (board::kPlacement.malloc_extmem)
-  {
-    heap_caps_malloc_extmem_enable(cfg::kMallocExtmemThreshold);
-  }
+  heap_caps_malloc_extmem_enable(cfg::kMallocExtmemThreshold);
   // First, so the log ring and every later named block are listed on the memory page.
   const bool registry_ok = mem_registry::init();
   // The boot memory breakdown (Z-515): rows for the memory page, not logged.
@@ -434,6 +421,12 @@ void setup()
   // Board check before the supervisor reads the core dump and before LittleFS: both skip a partition beyond the flash.
   board_status::init();
   supervisor::early_init();
+  // Flash I/O task before the first task with a PSRAM stack (the log console may get one): the flash calls of such a
+  // stack on a plain ESP32 run there (platform/docs/contract.md §32, Z-1014); expected only where it runs.
+  if (flash_io::start(supervisor::Task::FlashIo, supervisor::RestartReason::FlashIo) && flash_io::kNeeded)
+  {
+    supervisor::expect_task(supervisor::Task::FlashIo);
+  }
   mem_steps::end("supervisor", kTag, mark);
   mark = mem_steps::begin();
   applog::start_console();
@@ -457,6 +450,7 @@ void setup()
 
   mark = mem_steps::begin();
   power_manager::init();
+  radio_options::init();
 
   // The screen UI is left out after repeated crashes (the safe mode, one case of the crash escalation).
   const bool panel = !supervisor::disabled(supervisor::Subsystem::Ui);
@@ -514,7 +508,7 @@ void setup()
   // A first pass now, so /health/ready has a verdict as soon as the web server answers.
   faults::tick(millis());
   // The notifier settings (platform contract section 31) after the file system, before the plugins (cluio, its MQTT
-  // owner) and the tfbus task; not on LITE (feature notify off).
+  // owner) and the tfbus task; only with the feature notify.
   if constexpr (board::kFeatures.notify)
   {
     notify_glue::start();
@@ -540,6 +534,7 @@ void loop()
   supervisor::feed(supervisor::Task::App);
   supervisor::mark(supervisor::Task::App, supervisor::Stage::Power);
   power_manager::tick();
+  radio_options::tick();
   supervisor::mark(supervisor::Task::App, supervisor::Stage::Supervisor);
   supervisor::tick();
   // One fault evaluation pass per cfg::kFaultsPeriodMs (D1): the snapshot of /health/ready and the fault list.
@@ -552,6 +547,8 @@ void loop()
   bsp::tick_i2c_scan();
   // A CH422G that failed at start is retried here (once per second at most), never in an HTTP handler.
   bsp::tick_expander_retry();
+  // The full hardware test (Z-1016) runs here in slices of cfg::kHwtestSliceMs, never in an HTTP handler.
+  hwtest::step();
 
   // SmartPanel background decoding runs in the app task, not in ui, so a long JPEG decode does not stall frames.
   if constexpr (board::kFeatures.display)

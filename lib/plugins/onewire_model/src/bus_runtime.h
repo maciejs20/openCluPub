@@ -22,9 +22,9 @@ namespace onewire_model
 // Plugin id (file name, target prefix "onewire/<rom>").
 inline constexpr char kPluginId[] = "onewire";
 
-// Most sensors on the bus of openClu: 20 per hub (operator request with plan step 4.5; the CLU limit
-// is 160 for the whole controller, F-82; the module list limit is Z-172).
-constexpr std::size_t kSensorCap = 20;
+// Most sensors on the bus of openClu: 25, as many as one hub module takes (A-30, op. 2026-12-02; 20 before 1.39.0;
+// the CLU limit is 160 for the whole controller, F-82; the module list limit is Z-172).
+constexpr std::size_t kSensorCap = 25;
 
 // --- Sensor tracking ---
 
@@ -69,6 +69,24 @@ struct Step
 // sensor one per step, idle until `period_ms` after the cycle start.  A scan pass without a presence pulse followed
 // by a conversion the bus answers asks for one more scan (Z-885: a boot scan found nothing while every sensor
 // answered); again only after a pass that saw devices, so a bus that never answers a search cannot loop.
+//
+// Automatic scan (A-131, op. 2026-12-02): with set_auto_scan(ms > 0) a pass is also due `ms` after the start of the
+// previous pass (any kind).  Like a requested scan it is taken only in Idle, never between a conversion and the
+// last read of its cycle.  An automatic pass that found no new ROM returns to Idle and keeps the cycle start, so the
+// read rhythm (period_ms) and the reading average stay; a start pass, a requested pass, or an automatic pass that
+// found a new ROM starts a read cycle at once.
+//
+// Transitions of next() and the callbacks (now = now_ms):
+//   any, running false          -> Off (stop(): the next start scans first)
+//   Off, running                -> Scan (start pass; last scan start = now)
+//   Wait, conversion time over  -> Read index 0
+//   Read, index >= sensors      -> Idle
+//   Idle, scan requested        -> Scan (requested pass; last scan start = now)
+//   Idle, auto scan due         -> Scan (automatic pass; last scan start = now)
+//   Idle, sensors, period over  -> Convert (cycle start = now)
+//   Scan, finished, start/requested pass or a new ROM -> Convert (cycle start = now)
+//   Scan, finished, automatic pass without a new ROM  -> Idle (cycle start kept)
+//   Convert, converted(ok)      -> Wait; converted(!ok) -> Read index 0
 class Cycle
 {
 public:
@@ -76,14 +94,19 @@ public:
   void stop();
   // Asks for a scan; it runs when the current read cycle has finished (or at once when idle).
   void request_scan();
+  // Period of the automatic scan in ms; 0 = no automatic scan (the default).
+  void set_auto_scan(uint32_t every_ms) { auto_scan_ms_ = every_ms; }
   // True while a requested scan waits or runs.
   bool scan_pending() const { return scan_requested_ || phase_ == Phase::Scan; }
+  // True while the pass that runs (or ran last) is an automatic one.
+  bool auto_pass() const { return auto_pass_; }
   // Next step at `now_ms`.  `running` = the plugin is on and the driver works; `sensors` = entries of
   // the sensor table; `conversion_ms` = wait after a convert; `period_ms` = cycle period.
   Step next(uint32_t now_ms, bool running, uint8_t sensors, uint32_t conversion_ms, uint32_t period_ms);
   // The search step ended; `finished` = the pass is over (Done, NoDevices, error, table full); `no_devices` = the
-  // pass ended without a presence pulse (SearchResult::NoDevices).
-  void scan_step_done(bool finished, uint32_t now_ms, bool no_devices = false);
+  // pass ended without a presence pulse (SearchResult::NoDevices); `new_rom` = the pass added a ROM the table did
+  // not hold.
+  void scan_step_done(bool finished, uint32_t now_ms, bool no_devices = false, bool new_rom = false);
   // The convert command was sent (`ok`: the bus answered the reset) or the bus did not answer (the cycle is
   // skipped).  `ok` after an empty pass requests the one rescan of the class comment.
   void converted(bool ok, uint32_t now_ms);
@@ -91,14 +114,43 @@ public:
   void read_done();
 
 private:
+  // Idle: the scan to start now (requested first, then automatic), or none.
+  bool start_scan(uint32_t now_ms);
+
   Phase phase_ = Phase::Off;
   bool scan_requested_ = true;
   uint32_t cycle_start_ms_ = 0;
   uint32_t convert_ms_ = 0;
+  uint32_t auto_scan_ms_ = 0;    // 0 = off
+  uint32_t last_scan_ms_ = 0;    // start of the last pass
+  bool auto_pass_ = false;       // the pass that runs is an automatic one
   uint8_t index_ = 0;
   bool rescan_armed_ = false; // the last pass found no presence: a conversion with presence asks for a rescan
   bool rescan_used_ = false;  // that rescan was asked since the last pass that saw devices (or the start)
 };
+
+// Entries of a bus table kept when a scan pass starts or ends: every bound entry (`Entry::bound`), and with
+// `keep_found` also every entry the pass found (`Entry::found`); the rest are dropped and the kept ones move up in
+// their order.  A bound ROM a pass misses therefore stays in the table and bound: its loss is decided by the
+// failed reads (track_read), never by a scan.  Returns the new count.  Entry is the plugin's per-sensor state.
+template <typename Entry> uint8_t keep_entries(Rom *roms, Entry *s, uint8_t count, bool keep_found)
+{
+  uint8_t kept = 0;
+  for (uint8_t i = 0; i < count; ++i)
+  {
+    if (!s[i].bound && !(keep_found && s[i].found))
+    {
+      continue;
+    }
+    if (kept != i)
+    {
+      roms[kept] = roms[i];
+      s[kept] = s[i];
+    }
+    ++kept;
+  }
+  return kept;
+}
 
 // --- Sensor table ---
 
@@ -164,10 +216,19 @@ struct HealthInput
   uint32_t crc_errors = 0;     // since the start
   bool too_many = false;       // the scan found more than kSensorCap devices
   uint16_t duplicate_roms = 0; // ROMs seen on two buses (kept on the first)
+  bool awaiting_sensors = false; // awaiting_sensors(): none configured or bound, none seen since start
 };
 
-// Off when off; Err for a bus state other than Ok; Warn for lost sensors, binding issues, CRC errors, a
-// full table or a ROM on two buses; else Ok.
+// True while no sensor was seen since start and none is configured or bound: no configuration file
+// (`config_missing`) and no entry in any sensor table (`sensors` 0).  An empty bus is then the information state
+// „brak czujników”, not a fault; a configured or bound sensor, or one seen since start, makes an empty bus a
+// fault.
+// The tables live in RAM, so after a restart a bus whose sensors were only found by a scan (not in onewire.json, not
+// bound) reads „brak czujników” until a scan finds them again.
+bool awaiting_sensors(bool config_missing, uint16_t sensors);
+
+// Off when off; Ok for NoDevices while `awaiting_sensors`; Err for any other bus state than Ok; Warn for lost
+// sensors, binding issues, CRC errors, a full table or a ROM on two buses; else Ok.
 Level health_level(const HealthInput &in);
 
 // API texts (docs/api.md): "off", "ok", "warn", "err" and "off", "no_pin", "pin_conflict", "driver_error",

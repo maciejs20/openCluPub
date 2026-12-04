@@ -771,15 +771,247 @@ void test_cycle_rescan_reset_by_stop()
   TEST_ASSERT_TRUE(c.scan_pending());
 }
 
+// ------------------------------------------------------------------ automatic scan (A-131)
+
+namespace
+{
+
+constexpr uint32_t kAuto = 60000;   // automatic scan period of the tests (cfg::kOneWireAutoScanMs)
+constexpr uint32_t kPeriod = 60000; // read cycle period of the tests (cfg::kOneWirePeriodMs)
+
+// Phase of `c` at `t` with `n` sensors (750 ms conversion, kPeriod).
+Phase phase_at(Cycle &c, uint32_t t, uint8_t n = 1)
+{
+  return c.next(t, true, n, 750, kPeriod).phase;
+}
+
+// A cycle with the automatic scan on, through its start pass at 0 (one sensor found) and the read cycle after it:
+// Idle at 760 with the cycle start at 0.
+Cycle started_auto()
+{
+  Cycle c;
+  c.set_auto_scan(kAuto);
+  phase_at(c, 0);
+  c.scan_step_done(true, 0, false, true);
+  phase_at(c, 0);
+  c.converted(true, 0);
+  phase_at(c, 750);
+  c.read_done();
+  phase_at(c, 760);
+  return c;
+}
+
+} // namespace
+
+// Off: no automatic scan without set_auto_scan(); Idle stays Idle past the period of an automatic scan.
+void test_cycle_auto_scan_off_by_default()
+{
+  Cycle c;
+  phase_at(c, 0, 0);
+  c.scan_step_done(true, 0);
+  phase_at(c, 0, 0);
+  c.converted(true, 0);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, 120000, 0)));
+}
+
+// Idle -> Scan exactly `every_ms` after the start of the previous pass (one ms before: still Idle); the pass is an
+// automatic one.
+void test_cycle_auto_scan_due_in_idle()
+{
+  Cycle c;
+  c.set_auto_scan(kAuto);
+  phase_at(c, 0, 0);
+  TEST_ASSERT_FALSE(c.auto_pass());
+  c.scan_step_done(true, 5);
+  phase_at(c, 5, 0);
+  c.converted(true, 5);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, kAuto - 1, 0)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto, 0)));
+  TEST_ASSERT_TRUE(c.auto_pass());
+}
+
+// Scan -> Idle: an automatic pass without a new ROM keeps the cycle start, so the next conversion comes at the old
+// period (cycle start 0 + kPeriod), not one period after the pass.
+void test_cycle_auto_scan_no_new_rom_keeps_rhythm()
+{
+  Cycle c = started_auto();
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto)));
+  c.scan_step_done(false, kAuto);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto + 10)));
+  c.scan_step_done(true, kAuto + 20, false, false);
+  // The period is over at kPeriod already: the conversion follows the pass in the same Idle step.
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Convert), static_cast<int>(phase_at(c, kAuto + 20)));
+  c.converted(true, kAuto + 20);
+  phase_at(c, kAuto + 770);
+  c.read_done();
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, kAuto + 780)));
+}
+
+// Scan -> Idle with the period not yet over: the automatic pass leaves the cycle start alone (no conversion until
+// cycle start + kPeriod).
+void test_cycle_auto_scan_no_new_rom_goes_idle()
+{
+  Cycle c;
+  c.set_auto_scan(kAuto);
+  phase_at(c, 0);
+  c.scan_step_done(true, 0, false, true);
+  phase_at(c, 0);
+  c.converted(true, 0);
+  phase_at(c, 750);
+  c.read_done();
+  // A requested pass at 1000 starts a cycle at 1000 (period over at 61 000); the automatic pass every 50 s is due
+  // at 51 000.
+  c.request_scan();
+  phase_at(c, 1000);
+  c.scan_step_done(true, 1000);
+  phase_at(c, 1000);
+  c.converted(true, 1000);
+  phase_at(c, 1750);
+  c.read_done();
+  c.set_auto_scan(50000);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, 50999)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, 51000)));
+  c.scan_step_done(true, 51010, false, false);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, 51010)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, 60999)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Convert), static_cast<int>(phase_at(c, 61000)));
+}
+
+// Scan -> Convert: an automatic pass that found a new ROM starts a read cycle at once (cycle start = pass end).
+void test_cycle_auto_scan_new_rom_converts()
+{
+  Cycle c = started_auto();
+  phase_at(c, kAuto);
+  c.scan_step_done(true, kAuto + 30, false, true);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Convert), static_cast<int>(phase_at(c, kAuto + 30, 2)));
+  c.converted(true, kAuto + 30);
+  phase_at(c, kAuto + 780, 2);
+  c.read_done();
+  phase_at(c, kAuto + 790, 2);
+  c.read_done();
+  // The new cycle started at kAuto + 30: with the old cycle start (0) the period would be over already.
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, kAuto + 800, 2)));
+}
+
+// An automatic scan is never taken between a conversion and the last read: due during Wait or Read, it starts in
+// the Idle that follows.
+void test_cycle_auto_scan_waits_for_read_cycle()
+{
+  Cycle c;
+  c.set_auto_scan(kAuto);
+  phase_at(c, 0);
+  c.scan_step_done(true, 0, false, true);
+  phase_at(c, 0);
+  c.converted(true, 0);
+  // A conversion at kPeriod - 100 (after a requested pass) runs over the automatic due time kAuto.
+  c.request_scan();
+  phase_at(c, 750);
+  c.read_done();
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto - 100)));
+  c.scan_step_done(true, kAuto - 100, false, false);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Convert), static_cast<int>(phase_at(c, kAuto - 100)));
+  c.converted(true, kAuto - 100);
+  c.set_auto_scan(50);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Wait), static_cast<int>(phase_at(c, kAuto)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Read), static_cast<int>(phase_at(c, kAuto + 650)));
+  c.read_done();
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto + 660)));
+  TEST_ASSERT_TRUE(c.auto_pass());
+}
+
+// A requested scan wins over a due automatic one in Idle (requested pass: a cycle follows), and restarts the
+// automatic period.
+void test_cycle_auto_scan_request_first()
+{
+  Cycle c = started_auto();
+  c.request_scan();
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto)));
+  TEST_ASSERT_FALSE(c.auto_pass());
+  c.scan_step_done(true, kAuto, false, false);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Convert), static_cast<int>(phase_at(c, kAuto)));
+  c.converted(true, kAuto);
+  phase_at(c, kAuto + 750);
+  c.read_done();
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Idle), static_cast<int>(phase_at(c, 2 * kAuto - 1)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, 2 * kAuto)));
+  TEST_ASSERT_TRUE(c.auto_pass());
+}
+
+// stop() ends the automatic pass state: the start pass after a restart is not automatic and converts.
+void test_cycle_auto_scan_reset_by_stop()
+{
+  Cycle c = started_auto();
+  phase_at(c, kAuto);
+  TEST_ASSERT_TRUE(c.auto_pass());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Off),
+                        static_cast<int>(c.next(kAuto + 1, false, 1, 750, kPeriod).phase));
+  TEST_ASSERT_FALSE(c.auto_pass());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Scan), static_cast<int>(phase_at(c, kAuto + 2)));
+  c.scan_step_done(true, kAuto + 3, false, false);
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Phase::Convert), static_cast<int>(phase_at(c, kAuto + 3)));
+}
+
+namespace
+{
+
+// Per-sensor state of the keep_entries() tests (the fields the template reads, and a tag to follow an entry).
+struct FakeEntry
+{
+  bool bound = false;
+  bool found = false;
+  int tag = 0;
+};
+
+} // namespace
+
+// A bound ROM absent from a pass stays in the table, bound, with its state; unbound entries the pass did not find
+// go; with keep_found an unbound entry the pass found stays; the kept entries keep their order.
+void test_scan_keeps_absent_bound()
+{
+  Rom roms[4] = {make_rom(0x28, 1, 0, 0, 0, 0, 0), make_rom(0x28, 2, 0, 0, 0, 0, 0), make_rom(0x28, 3, 0, 0, 0, 0, 0),
+                 make_rom(0x28, 4, 0, 0, 0, 0, 0)};
+  FakeEntry s[4];
+  s[0] = FakeEntry{false, false, 10}; // unbound, not found: dropped
+  s[1] = FakeEntry{true, false, 11};  // bound, missed by the pass: kept
+  s[2] = FakeEntry{false, true, 12};  // unbound, found: kept only with keep_found
+  s[3] = FakeEntry{true, true, 13};   // bound and found: kept
+  Rom r2[4];
+  FakeEntry s2[4];
+  for (int i = 0; i < 4; ++i)
+  {
+    r2[i] = roms[i];
+    s2[i] = s[i];
+  }
+  TEST_ASSERT_EQUAL_UINT8(3, keep_entries(roms, s, 4, true));
+  TEST_ASSERT_EQUAL_INT(11, s[0].tag);
+  TEST_ASSERT_TRUE(s[0].bound);
+  TEST_ASSERT_TRUE(rom_equal(roms[0], make_rom(0x28, 2, 0, 0, 0, 0, 0)));
+  TEST_ASSERT_EQUAL_INT(12, s[1].tag);
+  TEST_ASSERT_EQUAL_INT(13, s[2].tag);
+  TEST_ASSERT_EQUAL_UINT8(2, keep_entries(r2, s2, 4, false));
+  TEST_ASSERT_EQUAL_INT(11, s2[0].tag);
+  TEST_ASSERT_EQUAL_INT(13, s2[1].tag);
+  TEST_ASSERT_TRUE(rom_equal(r2[1], make_rom(0x28, 4, 0, 0, 0, 0, 0)));
+}
+
+// Empty table: nothing kept, nothing touched.
+void test_scan_keeps_empty_table()
+{
+  Rom roms[1];
+  FakeEntry s[1];
+  TEST_ASSERT_EQUAL_UINT8(0, keep_entries(roms, s, 0, true));
+}
+
 // ------------------------------------------------------------------ table, bindings, level
 
-// Twenty entries fit, the twenty-first is refused; a known code returns its index.
+// kSensorCap (25, A-30) entries fit, the next one is refused; a known code returns its index.
 void test_table_add_limit()
 {
+  TEST_ASSERT_EQUAL_UINT(25, kSensorCap);
   Rom roms[kSensorCap];
   uint8_t count = 0;
   uint8_t index = 0;
-  for (int i = 0; i < 20; ++i)
+  for (int i = 0; i < static_cast<int>(kSensorCap); ++i)
   {
     const Rom rom = make_rom(0x28, static_cast<uint8_t>(i), 0, 0, 0, 0, 0);
     TEST_ASSERT_EQUAL_INT(static_cast<int>(AddResult::Added), static_cast<int>(table_add(roms, count, rom, index)));
@@ -790,7 +1022,7 @@ void test_table_add_limit()
   TEST_ASSERT_EQUAL_UINT8(5, index);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(AddResult::Full),
                         static_cast<int>(table_add(roms, count, make_rom(0x28, 99, 0, 0, 0, 0, 0), index)));
-  TEST_ASSERT_EQUAL_UINT8(20, count);
+  TEST_ASSERT_EQUAL_UINT8(kSensorCap, count);
 }
 
 // Bindings: another plugin none; a bad ROM text BadTarget; a port that is not a sensor KindMismatch;
@@ -818,6 +1050,32 @@ void test_binding_issue()
   TEST_ASSERT_TRUE(target_rom(target, back));
   TEST_ASSERT_TRUE(rom_equal(r, back));
   TEST_ASSERT_FALSE(target_rom("esp32/gpio6", back));
+}
+
+// No configuration file and no sensor ever in a table: an empty bus is no error; any sensor or a configuration
+// makes it one again; other bus faults stay errors.
+void test_awaiting_sensors_empty_bus_not_error()
+{
+  TEST_ASSERT_TRUE(awaiting_sensors(true, 0));
+  TEST_ASSERT_FALSE(awaiting_sensors(true, 1));
+  TEST_ASSERT_FALSE(awaiting_sensors(false, 0));
+  HealthInput in;
+  in.bus = BusState::NoDevices;
+  in.awaiting_sensors = true;
+  TEST_ASSERT_EQUAL_STRING("ok", level_name(health_level(in)));
+  in.bus = BusState::BusError;
+  TEST_ASSERT_EQUAL_STRING("err", level_name(health_level(in)));
+}
+
+// A bus that had sensors (or a configuration listing them) and now finds none stays an error.
+void test_empty_bus_with_sensors_is_error()
+{
+  HealthInput in;
+  in.bus = BusState::NoDevices;
+  in.awaiting_sensors = awaiting_sensors(true, 2);
+  TEST_ASSERT_EQUAL_STRING("err", level_name(health_level(in)));
+  in.awaiting_sensors = awaiting_sensors(false, 0);
+  TEST_ASSERT_EQUAL_STRING("err", level_name(health_level(in)));
 }
 
 // Level: off, bus errors, warnings, ok; names of docs/api.md.
@@ -1245,7 +1503,7 @@ void test_health_duplicate_rom_warns()
   TEST_ASSERT_EQUAL_INT(static_cast<int>(Level::Warn), static_cast<int>(health_level(h)));
 }
 
-// A new ROM: added below both limits, Full at the bus table limit (20) and at the total limit.
+// A new ROM: added below both limits, Full at the bus table limit (kSensorCap) and at the total limit.
 void test_place_rom_limits()
 {
   const RomOwner none;
@@ -1704,6 +1962,52 @@ void test_config_fill_matches_write()
 }
 
 // Test runner.
+// Z-1006: a first clean pass and a repeated clean pass with the same count log nothing.
+void test_scan_log_clean_pass_silent()
+{
+  const ScanPass clean{ SearchResult::Done, false, 1 };
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::None), static_cast<int>(scan_log(true, clean, clean)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::None), static_cast<int>(scan_log(false, clean, clean)));
+}
+
+// Z-1006: a clean pass with a different device count is noted once.
+void test_scan_log_count_change_info()
+{
+  const ScanPass one{ SearchResult::Done, false, 1 };
+  const ScanPass two{ SearchResult::Done, false, 2 };
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::Info), static_cast<int>(scan_log(false, one, two)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::None), static_cast<int>(scan_log(false, two, two)));
+}
+
+// Z-1006: a problem warns on its first pass and after a change, not again while it repeats.
+void test_scan_log_problem_once()
+{
+  const ScanPass clean{ SearchResult::Done, false, 1 };
+  const ScanPass empty{ SearchResult::NoDevices, false, 0 };
+  const ScanPass error{ SearchResult::BusError, false, 0 };
+  const ScanPass full{ SearchResult::Done, true, 25 };
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::Warn), static_cast<int>(scan_log(true, empty, empty)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::None), static_cast<int>(scan_log(false, empty, empty)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::Warn), static_cast<int>(scan_log(false, empty, error)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::Warn), static_cast<int>(scan_log(false, clean, empty)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::Warn), static_cast<int>(scan_log(false, clean, full)));
+  TEST_ASSERT_EQUAL(static_cast<int>(ScanLog::None), static_cast<int>(scan_log(false, full, full)));
+}
+
+// Z-1004: SensorSerialNumber is the whole 48-bit serial (rom[1] least significant), unsigned, as the three values a
+// real CLU shows in OM (2026-12-03); the object address stays the low 32 bits.
+void test_sensor_serial48_real_values()
+{
+  Rom a{{0x28, 0x2a, 0x7c, 0x31, 0xb2, 0x22, 0x07, 0x00}};
+  TEST_ASSERT_EQUAL_UINT64(7845599869994ULL, sensor_serial48(a));
+  TEST_ASSERT_EQUAL_UINT32(0xb2317c2au, clu_sensor_sn(a));
+  Rom b{{0x28, 0x19, 0x4e, 0x5f, 0x03, 0x00, 0x00, 0x00}};
+  TEST_ASSERT_EQUAL_UINT64(56577561ULL, sensor_serial48(b));
+  Rom c{{0x28, 0x51, 0x84, 0x5f, 0x03, 0x00, 0x00, 0x00}};
+  TEST_ASSERT_EQUAL_UINT64(56591441ULL, sensor_serial48(c));
+}
+
+// Runs every test of the onewire_model library.
 int main()
 {
   UNITY_BEGIN();
@@ -1760,11 +2064,23 @@ int main()
   RUN_TEST(test_cycle_rescan_waits_for_presence);
   RUN_TEST(test_cycle_rescan_again_after_found);
   RUN_TEST(test_cycle_rescan_reset_by_stop);
+  RUN_TEST(test_cycle_auto_scan_off_by_default);
+  RUN_TEST(test_cycle_auto_scan_due_in_idle);
+  RUN_TEST(test_cycle_auto_scan_no_new_rom_keeps_rhythm);
+  RUN_TEST(test_cycle_auto_scan_no_new_rom_goes_idle);
+  RUN_TEST(test_cycle_auto_scan_new_rom_converts);
+  RUN_TEST(test_cycle_auto_scan_waits_for_read_cycle);
+  RUN_TEST(test_cycle_auto_scan_request_first);
+  RUN_TEST(test_cycle_auto_scan_reset_by_stop);
+  RUN_TEST(test_scan_keeps_absent_bound);
+  RUN_TEST(test_scan_keeps_empty_table);
   RUN_TEST(test_table_add_limit);
   RUN_TEST(test_binding_issue);
   RUN_TEST(test_post_lost);
   RUN_TEST(test_binding_moved);
   RUN_TEST(test_health_level);
+  RUN_TEST(test_awaiting_sensors_empty_bus_not_error);
+  RUN_TEST(test_empty_bus_with_sensors_is_error);
   RUN_TEST(test_config_parse_valid);
   RUN_TEST(test_config_parse_errors);
   RUN_TEST(test_config_write_read_back);
@@ -1789,5 +2105,9 @@ int main()
   RUN_TEST(test_worst_state);
   RUN_TEST(test_health_duplicate_rom_warns);
   RUN_TEST(test_worst_state_pin_states);
+  RUN_TEST(test_scan_log_clean_pass_silent);
+  RUN_TEST(test_scan_log_count_change_info);
+  RUN_TEST(test_scan_log_problem_once);
+  RUN_TEST(test_sensor_serial48_real_values);
   return UNITY_END();
 }

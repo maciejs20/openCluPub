@@ -1,7 +1,7 @@
 #pragma once
 
-// Lua-free core of the CLU object (class 0) shared by the Lua engine (clu_objects clu.cpp) and the static engine
-// (src/grenton/lite/): the model features of lLocalCluClass_Properties (poll interval, alive time, bus voltage
+// Lua-free core of the CLU object (class 0) used by the Lua engine (clu_objects clu.cpp): the model
+// features of lLocalCluClass_Properties (poll interval, alive time, bus voltage
 // AnalogIn, ZWaveRouting, QoS, MeasurementKey) with the setter rules and the reply of each setter, the State seed, the
 // effect of each method and the OnInit timing (OnInitGate).  The clock, log, telnet, NTP and time zone features need
 // the engine's host (clock hooks, openClu settings, log file) and stay in the engine.  The decisions of the single

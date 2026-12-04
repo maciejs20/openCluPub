@@ -10,7 +10,6 @@ testami automatycznymi; nie sprawdzono jej na sprzęcie.
 |---|---|---|
 | `waveshare-s3-rs485can-n16r8` | pełny | emulacja CLU z Lua |
 | `waveshare-s3-rs485can-n16r8-ota` | pełny | to samo środowisko z wgrywaniem przez sieć |
-| `waveshare-s3-rs485can-n16r8-tfbus` | moduł TF-Bus | płytka jako moduł `DIGITAL_INPUT_MINI_FM` na magistrali TF-Bus prawdziwego CLU (UART1, TX 17 / RX 18 / DE 21) |
 
 ## Sprzęt
 

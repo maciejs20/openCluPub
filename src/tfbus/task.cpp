@@ -4,8 +4,9 @@
 // (tfbus_guard) and keeps the statistics (tfbus_stats).  The only reader and writer of the TF-Bus UART, and the only
 // task that touches the type model (no lock; other tasks see it only through the published snapshot).
 //
-// The type model: the SmartPanel model (src/tfbus/smartpanel/sp_host.h) when the configured type is SmartPanel and
-// the image has its model (internal::kModels), else the listen-only module.  Without memory for the model the UART is
+// The type model: the SmartPanel model (src/tfbus/smartpanel/sp_host.h) or the IO_MODULE_DIN_8 model
+// (src/tfbus/io8/io8_host.h) when the configured type is one of them and the image has its model (internal::kModels;
+// their calls are the hooks of type_hooks.cpp), else the listen-only module.  Without memory for the model the UART is
 // not started (UartState::NoMemory, a dashboard anomaly).
 //
 // The SmartPanel screen (stage 1d-3, src/tfbus/smartpanel/sp_screen.cpp): every wake first hands the screen's queued
@@ -331,17 +332,13 @@ void on_event(Rt &rt, const uart_event_t &ev)
   }
 }
 
-// Milliseconds until the next deadline of the task: the link's and the model's, and a pending SmartPanel snapshot
-// fill.
+// Milliseconds until the next deadline of the task: the link's and the model's, and the type hooks' (a pending
+// SmartPanel snapshot fill, the IO8 pin sample).
 uint32_t ms_to_next(Rt &rt, uint32_t now)
 {
-  uint32_t next = rt.owner.ms_to_next_poll(now);
-  if constexpr (kModels.smartpanel)
-  {
-    const uint32_t fill = sp_host::screen_ms_to_next(now);
-    next = fill < next ? fill : next;
-  }
-  return next;
+  const uint32_t next = rt.owner.ms_to_next_poll(now);
+  const uint32_t hook = type_ms_to_next(now);
+  return hook < next ? hook : next;
 }
 
 // One UART event within `ticks`: through the queue set, a wake of wake_task() ends the wait without an event (its
@@ -392,35 +389,20 @@ void wait_event(Rt &rt)
   on_event(rt, ev);
 }
 
-// The deadlines: the SmartPanel screen's touch input into the model first, then the link's (IO8 address loss,
-// SmartPanel receive reset, due SEEK reply sent as a SeekReply; skipped while the model's main loop is blocked,
-// Z-820), then the model's timers (its DistributedLogic frames sent as DlBroadcast).
+// The deadlines: the type hooks' input into the model first (SmartPanel touch input, IO8 pin sample), then the
+// link's (IO8 address loss, SmartPanel receive reset, due SEEK reply sent as a SeekReply; skipped while the model's
+// main loop is blocked, Z-820), then the model's timers (its DistributedLogic frames sent as DlBroadcast), then the
+// IO8 outputs to the board.
 void poll_deadlines(Rt &rt)
 {
-  if constexpr (kModels.smartpanel)
-  {
-    sp_host::screen_input();
-  }
   const uint32_t now = now_ms();
+  type_before_poll(now);
   rt.reason = guard::Reason::SeekReply;
   (void)rt.owner.poll_link(now);
   rt.reason = guard::Reason::DlBroadcast;
   rt.owner.poll_model(now, rt.sink);
+  type_after_poll(now);
   watch_address(rt);
-}
-
-// A new SmartPanel flash copy goes into the store's slot for the app loop (A-118); asked only while the slot is
-// free, so the model keeps the image due until it can be handed over (it compares with its stored copy).
-void hand_over_copy(Rt &rt)
-{
-  if constexpr (kModels.smartpanel)
-  {
-    uint8_t *slot = rt.type != nullptr ? store::slot() : nullptr;
-    if (slot != nullptr && sp_host::take_flash_copy(slot))
-    {
-      store::post();
-    }
-  }
 }
 
 // The snapshot of the task state for the web.
@@ -431,14 +413,7 @@ void publish_status(Rt &rt, uint32_t now)
   s.module = s_params.module;
   s.serial = s_params.serial;
   s.baud = s_params.baud;
-  if constexpr (kModels.smartpanel)
-  {
-    if (rt.type != nullptr)
-    {
-      sp_host::fill_status(s.sp);
-    }
-    s.sp.screen_no_snapshot = sp_host::screen_no_snapshot(now);
-  }
+  type_fill_status(s, rt.type != nullptr, now);
   if (s.sp.no_clu != rt.no_clu)
   {
     rt.no_clu = s.sp.no_clu;
@@ -638,7 +613,7 @@ void task(void *)
     }
     wait_event(rt);
     poll_deadlines(rt);
-    hand_over_copy(rt);
+    type_hand_over(rt.type != nullptr);
     housekeeping(rt);
     emit_pending_log(rt);
   }
@@ -654,30 +629,6 @@ void wake_task()
   {
     (void)xSemaphoreGive(wake);
   }
-}
-
-// The type model of a transmitting type (the SmartPanel model, created in PSRAM at its power-on with the flash copy
-// read from NVS once, A-118); nullptr for a listen-only type and when the model got no memory (`no_memory` set
-// then).  Without memory for the store slot the model starts without a stored copy and never hands one over.
-link::TypeModel *create_model(const Params &params, bool transmit, bool &no_memory)
-{
-  no_memory = false;
-  link::TypeModel *m = nullptr;
-  if constexpr (kModels.smartpanel)
-  {
-    if (transmit && params.module == settings::TfbusModule::SmartPanel)
-    {
-      const uint8_t *stored = nullptr;
-      if (store::init(sp_host::kCopyBytes) && store::read() == status::CopyRead::Stored)
-      {
-        stored = store::slot_bytes();
-      }
-      m = sp_host::create(stored, now_ms());
-      no_memory = m == nullptr;
-      sp_host::set_operator_values(params.temp_c, params.light);
-    }
-  }
-  return m;
 }
 
 // The type model, the state block in PSRAM (the task path reads it through the cache; no DMA or ISR touches it), then

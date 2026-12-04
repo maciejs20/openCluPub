@@ -13,11 +13,10 @@
 # "build.<MACRO>" (on only when the env's build_flags define -D<MACRO>=1; not a board feature). An entry is used only when every
 # name of its `requires` list is on and every name of its optional `requires_off` list is off in the board spec;
 # otherwise its directories are left out of the build and its libraries must be in the env's lib_ignore. So a
-# `requires_off` entry holds code that replaces the code of the opposite entry (the static engine of a board without
-# Lua). Everything is decided at compile time: the source filter and lib_ignore, never a run-time check.
+# `requires_off` entry holds code that replaces the code of the opposite entry. Everything is decided at compile time:
+# the source filter and lib_ignore, never a run-time check.
 # Paths are relative to the project root; a directory ends with "/".
-# A path or library listed in `planned` does not exist yet (filled by later stages of the LITE variant,
-# docs/architektura.md "LITE variant"): the checks skip it.
+# A path or library listed in `planned` does not exist yet (filled by a later stage): the checks skip it.
 # `headers` lists the thin headers of an entry's directories: declarations only, included by code that is built on
 # every board (the calls sit under `if constexpr`, G3), so they must exist and compile in every build.
 # check_targets.py proves that no file includes a header a board leaves out while it builds that file (a gated
@@ -134,10 +133,10 @@ FEATURES = {
     },
     "notify": {
         # The fault notifier (platform/docs/contract.md §31): the product header and glue (src/notify/), the shared
-        # runtime and routes of espPlatform and the notifier libraries; off on LITE (operator 2026-11-25: its RAM peak
-        # does not fit).  notify_policy stays on every board: the fault catalogue (lib/diag/diag_faults) uses its
-        # CatalogEntry type.  notify_https (the HTTPS channels) builds on the other three; openClu never includes it (no
-        # notify/notify_https_product.h), so it is listed only to keep it out of LITE as well.  notify_handoff (the
+        # runtime and routes of espPlatform and the notifier libraries.  notify_policy stays on every board: the fault
+        # catalogue (lib/diag/diag_faults) uses its CatalogEntry type.  notify_https (the HTTPS channels) builds on the
+        # other three; openClu never includes it (no notify/notify_https_product.h), so it is listed only to keep it
+        # out of an image without the notifier.  notify_handoff (the
         # request handoff of the notifier runtime, espPlatform 0.52.0) goes with the runtime.
         "requires": ["notify"],
         "dirs": ["src/notify/", "platform/src/notify/", "platform/src/web/api_notify.cpp"],
@@ -177,7 +176,7 @@ FEATURES = {
         # onewire_model stays on every board (built where included): the plugin API of plugins/plugins.h and the
         # backup of web/plugin_backup.h use its types in every image, like modbus_model (clu entry).
         "dirs": ["src/plugins/onewire/", "src/bsp/onewire_bus/", "src/web/api_onewire.cpp",
-                 "src/web/api_onewire_cal.cpp"],
+                 "src/web/api_onewire_cal.cpp", "src/web/api_onewire_status.cpp"],
         "libs": [],
         # Thin headers (declarations only): the plugin host, the cluio task and the web API call them under
         # `if constexpr`.
@@ -213,7 +212,7 @@ FEATURES = {
         "requires": ["ws_push"],
         # The WebSocket status push of the web page (operator 2026-11-02, platform contract section 16): the shared
         # route and push code; every call of it sits under `if constexpr (board::kFeatures.ws_push)` (the thin header
-        # platform/src/web/ws_push.h is built everywhere), so a lite image holds none of it.  Its page script
+        # platform/src/web/ws_push.h is built everywhere), so an image without it holds none of it.  Its page script
         # js/push.js and the panel's js/status_push.js are embedded only with it (project_config.WEB_FEATURE_FILES).
         "dirs": ["platform/src/web/ws_push.cpp"],
         "libs": [],
@@ -238,7 +237,7 @@ FEATURES = {
         # The Lua engine of the CLU: the Lua sources, the shared object classes bound to Lua and their registry, the
         # Lua runtime of the Grenton task and the port 24 console with its Lua commands.  The class sets of an
         # identity are their own entries (clu_classes, rs485_modbus).  The Lua glue of src/grenton/ is
-        # src/grenton/script/, reached from the rest of the module only through src/grenton/engine.h (LITE stage 5).
+        # src/grenton/script/, reached from the rest of the module only through src/grenton/engine.h.
         "dirs": ["src/grenton/script/"],
         "libs": ["lua", "clu_lua_compat", "clu_lua_stack_guard", "grenton_runtime", "clu_objects", "telnet_shell",
                  "clu_registry"],
@@ -267,20 +266,11 @@ FEATURES = {
         "headers": ["platform/src/diag/tfbus_rx/tfbus_hold.h"],
         "planned": set(),
     },
-    "static_engine": {
-        "requires": ["clu"],
-        "requires_off": ["lua"],
-        # The static engine of a board without Lua (LITE stages 8-10): the project parser and req: grammar library,
-        # the executor library and its glue in the Grenton task (the engine facade of src/grenton/engine.h).
-        "dirs": ["src/grenton/lite/"],
-        "libs": ["clu_static_script", "clu_static_engine"],
-        "planned": set(),
-    },
     "clu": {
         "requires": ["clu"],
         # The CLU emulation (off in the tfbus class, docs/tfbus-spec.md 5.8): the Grenton module (protocol, script
         # engines, module tables, telnet, TFTP), the plugin host with every plugin and their web API.  Built on every
-        # board of the full and lite classes.  Always-built code calls it only under `if constexpr
+        # board of the full and gatealarm classes.  Always-built code calls it only under `if constexpr
         # (board::kFeatures.clu)` (G3) through the thin headers grenton.h and plugins.h; the libraries their
         # declarations use (grenton_devices, grenton_task_loop, mqtt_model, modbus_model, plugins_model,
         # onewire_model) stay outside this entry, so those headers compile in every image; their code is linked only
@@ -299,13 +289,14 @@ FEATURES = {
                  "src/web/api_grenton.cpp", "src/web/api_script.cpp",
                  "src/web/api_plugins.cpp", "src/web/api_board.cpp", "src/web/plugin_json.cpp",
                  "src/web/api_rs485.cpp", "src/web/api_modbus.cpp",
-                 "src/web/api_onewire.cpp", "src/web/api_onewire_cal.cpp", "src/web/api_expanders.cpp",
+                 "src/web/api_onewire.cpp", "src/web/api_onewire_cal.cpp", "src/web/api_onewire_status.cpp",
+                 "src/web/api_expanders.cpp",
                  "src/web/api_mqtt.cpp", "src/web/plugin_backup.cpp", "src/app/board_limits.cpp",
                  "src/ui/service/grenton_status.cpp"],
         "headers": ["src/grenton/grenton.h", "src/plugins/plugins.h"],
         "libs": ["button_timing", "clu_emergency", "clu_engine_core", "clu_lua_compat",
                  "clu_lua_stack_guard",
-                 "clu_objects", "clu_registry", "clu_static_engine", "clu_static_script", "clu_volume_owner",
+                 "clu_objects", "clu_registry", "clu_volume_owner",
                  "clu_xml_tables", "grenton_runtime",
                  "object_table", "grenton_ip", "grenton_proto", "telnet_log", "telnet_shell", "tftp_server",
                  "proto_mfs_name", "module_logic", "modules_objects", "value_events",
@@ -390,6 +381,17 @@ FEATURES = {
         "libs": ["tfbus_smartpanel", "tfbus_handoff"],
         "headers": ["src/tfbus/smartpanel/sp_host.h"],
         "libs_any": ["smartpanel_page", "smartpanel_panel", "smartpanel_snap"],
+        "planned": set(),
+    },
+    "tfbus_io8": {
+        # The IO_MODULE_DIN_8 module model (docs/tfbus-spec.md 4.2, 5.1), built only in a tfbus image whose board offers
+        # the IO8 type (kTfbus.module_types.io_din8, Z-992): the model library and its host in the tfbus task (inputs on
+        # the board pins, outputs on the board's output expander, the DL groups in NVS); task.cpp includes only the thin
+        # header and calls it under `if constexpr`.
+        "requires": ["tfbus_slave", "tfbus_types.io_din8"],
+        "dirs": ["src/tfbus/io8/"],
+        "libs": ["tfbus_io8"],
+        "headers": ["src/tfbus/io8/io8_host.h"],
         "planned": set(),
     },
 }

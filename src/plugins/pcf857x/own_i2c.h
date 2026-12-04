@@ -7,8 +7,9 @@
 // bounds it on the wire.  Internal header of the plugin, not API for the rest of the firmware (that is
 // plugins/plugins.h).
 //
-// Threads: start(), stop(), service_scan(), read() and write() only from the cluplug task (stop waits for the bus
-// mutex, so a transfer that still holds it ends first); running(), request_scan() and scan_snapshot() from any task.
+// Threads: start(), stop(), service_scan(), read(), read_reg() and write() only from the cluplug task (stop waits for
+// the bus mutex, so a transfer that still holds it ends first); running(), request_scan() and scan_snapshot() from any
+// task.
 
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,21 @@ bool running(uint8_t index);
 
 // One read of `len` bytes from `addr` on bus `index` (kBoardBus: the board bus), waiting `lock_wait_ms` for it.
 i2c_bus::Result read(uint8_t index, uint8_t addr, uint8_t *out, size_t len, uint32_t lock_wait_ms);
+
+// One register read: the device, the register (board_model::kNoPortReg: a plain read without one), the destination
+// of `len` bytes and the longest wait for the bus.
+struct RegRead
+{
+  uint8_t addr;
+  uint8_t reg;
+  uint8_t *out;
+  size_t len;
+  uint32_t lock_wait_ms;
+};
+
+// One read of `rq` on bus `index` (kBoardBus: the board bus): the register byte, a repeated START and the read
+// (TCA9554 registers, board_expander.h), waiting rq.lock_wait_ms for the bus.
+i2c_bus::Result read_reg(uint8_t index, const RegRead &rq);
 
 // One write of `len` bytes to `addr` on bus `index` (kBoardBus: the board bus).
 i2c_bus::Result write(uint8_t index, uint8_t addr, const uint8_t *data, size_t len);

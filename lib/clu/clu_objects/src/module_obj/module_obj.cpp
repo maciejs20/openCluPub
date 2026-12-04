@@ -26,7 +26,7 @@ namespace clu_objects::module_obj
 namespace
 {
 
-// Feature table of lModuleClass: module_logic feature_tables.h (shared with the static engine); push() gives the
+// Feature table of lModuleClass: module_logic feature_tables.h; push() gives the
 // Connected cell to Lua as a boolean.
 constexpr const grenton::gen::XmlFeature (&kFeatures)[1] = module_logic::tables::kModuleFeatures;
 constexpr int kConnected = module_logic::tables::kModuleConnected;

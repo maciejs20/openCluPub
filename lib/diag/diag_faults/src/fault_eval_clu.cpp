@@ -35,7 +35,7 @@ void eval_setup(const CluInputs &c, Sink &sink)
   emit(sink, !c.factory, code("clu.noFactory"), "clu");
   emit(sink, c.factory && (!c.enabled || off), code("clu.noSecretKey"), "clu");
   emit(sink, c.key_derived, code("clu.keyDerived"), "clu");
-  emit(sink, c.enabled && !c.project_key_set, code("clu.noProjectKey"), "clu");
+  emit(sink, c.enabled && !c.project_key_set && !c.awaiting_project, code("clu.noProjectKey"), "clu");
   emit(sink, c.key_store_failed || c.issue == ReadyIssue::KeyStore, code("clu.keyStoreFailed"), "clu");
   emit(sink, !c.devices && !c.gate_identity, code("clu.noModules"), "clu");
 }
@@ -62,9 +62,14 @@ void eval_listen(const CluInputs &c, Sink &sink)
 }
 
 // Project state as the page's Lua state: not loaded, read error, emergency (the GATE float cause belongs to the gate
-// area), or the stubs and module objects off the list of the loaded scripts.
+// area), or the stubs and module objects off the list of the loaded scripts.  Nothing while openClu waits for its
+// first project from Object Manager (A-130).
 void eval_project(const CluInputs &c, Sink &sink)
 {
+  if (c.awaiting_project)
+  {
+    return;
+  }
   const bool health_emergency = c.issue == ReadyIssue::Emergency;
   if (!c.lua_loaded || c.issue == ReadyIssue::NoProject)
   {
@@ -89,16 +94,9 @@ void eval_project(const CluInputs &c, Sink &sink)
   }
 }
 
-// Static engine (LITE) rows, the event rows and the Lua rows (only with the Lua engine).
+// The event rows and the Lua rows (only with the Lua engine).
 void eval_engine(const CluInputs &c, Sink &sink)
 {
-  if (c.static_engine)
-  {
-    emit(sink, c.lite_load_failed, code("clu.liteLoadFailed"), "clu");
-    emit(sink, c.lite_lines_skipped, code("clu.liteLinesSkipped"), "clu");
-    emit(sink, c.lite_text_cut, code("clu.liteTextCut"), "clu");
-    emit(sink, c.lite_action_errors, code("clu.liteActionErrors"), "clu");
-  }
   emit(sink, c.events_dropped, code("clu.eventsDropped"), "clu");
   emit(sink, c.event_loop, code("clu.eventLoop"), "clu");
   if (c.lua)

@@ -792,6 +792,47 @@ void test_ready_no_project_by_phase()
   TEST_ASSERT_TRUE(ready_issue(in) == ReadyIssue::NoProject);
 }
 
+// Awaiting the first project: no MAIN.LUA and no project key; either one present ends the state (A-130).
+void test_awaiting_project_needs_no_file_and_no_key()
+{
+  using namespace grenton::task_loop;
+  TEST_ASSERT_TRUE(awaiting_project(true, false));
+  TEST_ASSERT_FALSE(awaiting_project(true, true));
+  TEST_ASSERT_FALSE(awaiting_project(false, false));
+  TEST_ASSERT_FALSE(awaiting_project(false, true));
+}
+
+// A stored BAD_M.LUA (a project set aside after a failed start) is no wait for a first project (A-130).
+void test_awaiting_project_false_with_bad_main()
+{
+  using namespace grenton::task_loop;
+  TEST_ASSERT_TRUE(no_project_files(false, false));
+  TEST_ASSERT_FALSE(no_project_files(false, true));
+  TEST_ASSERT_FALSE(no_project_files(true, false));
+  TEST_ASSERT_FALSE(awaiting_project(no_project_files(false, true), false));
+  TEST_ASSERT_TRUE(awaiting_project(no_project_files(false, false), false));
+}
+
+// The emergency script of a board awaiting its first project is no issue; the UDP check still applies (A-130).
+void test_ready_awaiting_project_not_degraded()
+{
+  using namespace grenton::task_loop;
+  ReadyInput in;
+  in.enabled = true;
+  in.running = true;
+  in.emergency = true;
+  in.loaded = true;
+  in.load_failed = true;
+  in.awaiting_project = true;
+  TEST_ASSERT_TRUE(ready_issue(in) == ReadyIssue::NoUdp);
+  in.udp = true;
+  TEST_ASSERT_TRUE(ready_issue(in) == ReadyIssue::None);
+  in.loaded = false;
+  TEST_ASSERT_TRUE(ready_issue(in) == ReadyIssue::None);
+  in.awaiting_project = false;
+  TEST_ASSERT_TRUE(ready_issue(in) == ReadyIssue::Emergency);
+}
+
 // A Storage file that exists and did not open is Failed, not NoFile, whatever the consumer left (Z-891).
 void test_storage_failed_read_is_failed_not_no_file()
 {
@@ -882,6 +923,9 @@ int main()
   RUN_TEST(test_saturate_count16_limits);
   RUN_TEST(test_ready_issue_order);
   RUN_TEST(test_ready_no_project_by_phase);
+  RUN_TEST(test_awaiting_project_needs_no_file_and_no_key);
+  RUN_TEST(test_ready_awaiting_project_not_degraded);
+  RUN_TEST(test_awaiting_project_false_with_bad_main);
   RUN_TEST(test_storage_failed_read_is_failed_not_no_file);
   RUN_TEST(test_object_settings_flush_waits_after_failed_read);
   return UNITY_END();

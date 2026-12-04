@@ -129,6 +129,8 @@ static void fill_failure_counters(const Runtime &rt, Snapshot &next)
   // Z-864: dropped frames with their last sender (A3-02), the Storage load (A3-03) and the full req: queue (A3-08).
   next.frames_not_opened = saturate16(w != nullptr ? w->frames_not_opened.total() : 0);
   next.frames_rejected = saturate16(w != nullptr ? w->frames_rejected.total() : 0);
+  next.frames_dropped_burst =
+      saturate16(w != nullptr ? w->frames_drop_burst.open_burst(millis()) : 0);
   if (w != nullptr && w->frames_refused_from != 0)
   {
     in_addr from{};

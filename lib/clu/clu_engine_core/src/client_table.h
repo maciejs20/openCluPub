@@ -3,9 +3,9 @@
 // Purpose: the client table of the CLU client reports without Lua (clientRegister / mqttRegister, F-34, P-10b):
 // who a client is (UDP address and id, or MQTT session and UUID), its life in poll ticks and the copy of the last
 // report sent, plus the fixed facts of the CLU code (life 60 ticks, at most 100 clients after the garbage collector,
-// report id 1 for MQTT) and the head text of a report.  The value list of a client stays with the engine that
-// evaluates it: `list` is the engine's handle of it (the Lua engine: a registry reference; the static engine: its own
-// index).  The table and the report copies grow on demand through the owner's BlockAlloc.
+// report id 1 for MQTT) and the head text of a report.  The value list of a client stays with the engine that evaluates
+// it: `list` is the engine's handle of it (the Lua engine: a registry reference).  The table and the report copies grow
+// on demand through the owner's BlockAlloc.
 //
 // Threads: the owner engine's task only.  Invariants: entries 0 .. count()-1 are in registration order (the
 // garbage collector drops from the front); every entry's `prev` is a block of `prev_cap` bytes or nullptr; an open

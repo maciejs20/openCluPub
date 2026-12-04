@@ -6,7 +6,9 @@
 // board_validate.h.  Also the compiled module family of a catalogue type (module_type_compiled()), the in-order port
 // bindings of a fixed module
 // (in_order_bindings()), whether a module set has a locked binding (has_locked_binding()) and the status entry of
-// the board RTC chip (rtc_chip_id(), rtc_chip_title()) and the name of a firmware class (firmware_name()).
+// the board RTC chip (rtc_chip_id(), rtc_chip_title()), the name of a firmware class (firmware_name()), of a board
+// device chip (device_kind_name()) and of the kind of the fixed outputs (output_kind_name()), and rule 32 of
+// validate_board() (fixed_outputs_ok()).
 //
 // Only constexpr functions: call from any task.
 
@@ -19,14 +21,13 @@
 namespace board_model
 {
 
-// Name of the firmware class `fw` in /api/status board.firmware and the image directory bin/<name>/ ("full", "lite",
-// "tfbus", "gatealarm"); "" for a value outside the enum.
+// Name of the firmware class `fw` in /api/status board.firmware and the image directory bin/<name>/ ("full", "tfbus",
+// "gatealarm"); "" for a value outside the enum.
 constexpr const char *firmware_name(Firmware fw)
 {
   switch (fw)
   {
   case Firmware::Full: return "full";
-  case Firmware::Lite: return "lite";
   case Firmware::Tfbus: return "tfbus";
   case Firmware::GateAlarm: return "gatealarm";
   }
@@ -55,6 +56,55 @@ constexpr const char *rtc_chip_title(RtcChip chip)
   case RtcChip::None: return "";
   }
   return "";
+}
+
+// API name of the chip of board device kind `kind` ("pcf8574", "pcf8575", "mcp23017", "tca9554"; GET
+// /api/plugins/pcf/<id> and /api/plugins/state "chip"); "" for a value outside the enum.
+constexpr const char *device_kind_name(DeviceKind kind)
+{
+  switch (kind)
+  {
+  case DeviceKind::Pcf8574: return "pcf8574";
+  case DeviceKind::Pcf8575: return "pcf8575";
+  case DeviceKind::Mcp23017: return "mcp23017";
+  case DeviceKind::Tca9554: return "tca9554";
+  }
+  return "";
+}
+
+// Name of the output kind `kind` in /api/status board.fixed_outputs ("none", "relay", "transistor"); "" for a value
+// outside the enum.
+constexpr const char *output_kind_name(OutputKind kind)
+{
+  switch (kind)
+  {
+  case OutputKind::None: return "none";
+  case OutputKind::Relay: return "relay";
+  case OutputKind::Transistor: return "transistor";
+  }
+  return "";
+}
+
+// Rule 32 of validate_board() (op. 2026-11-29): true when the board states the kind of its fixed outputs exactly when
+// it has some: an output device (BoardDevice with input false) or a fixed module set in any class gives Relay or
+// Transistor, a board without both None; a value outside OutputKind is false.
+constexpr bool fixed_outputs_ok(const BoardDef &def)
+{
+  bool has = false;
+  for (uint8_t i = 0; i < def.device_count; ++i)
+  {
+    has = has || !def.devices[i].input;
+  }
+  for (uint8_t c = 0; c < def.class_count; ++c)
+  {
+    has = has || def.classes[c].module_set.count > 0;
+  }
+  const OutputKind k = def.fixed_outputs;
+  if (k != OutputKind::None && k != OutputKind::Relay && k != OutputKind::Transistor)
+  {
+    return false;
+  }
+  return has == (k != OutputKind::None);
 }
 
 // Returns how many pins have `role` and `line`.
@@ -134,10 +184,11 @@ constexpr bool has_locked_binding(const ModuleSet &set)
 
 // Port write that switches every channel of output device `d` off at boot (bsp, before the plugins start): an
 // output PCF8574 gets one byte, a PCF8575 two, each bit at its off level (1 when active low, 0 otherwise).  Returns
-// the byte count written to `out`; 0 for an input device or an expander without plain port writes (MCP23017).
+// the byte count written to `out`; 0 for an input device or an expander without plain port writes (MCP23017, the
+// register-addressed TCA9554 of board_expander.h output_off_writes()).
 constexpr uint8_t output_off_frame(const BoardDevice &d, uint8_t (&out)[2])
 {
-  if (d.input || d.kind == DeviceKind::Mcp23017)
+  if (d.input || d.kind == DeviceKind::Mcp23017 || d.kind == DeviceKind::Tca9554)
   {
     return 0;
   }

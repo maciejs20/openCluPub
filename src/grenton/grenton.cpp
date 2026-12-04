@@ -9,6 +9,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <new>
 
 #include "app/app_config.h"
 #include "core/config_store.h"
@@ -21,6 +22,7 @@
 #include "grenton/internal/runtime.h"
 #include "bsp/board.h"
 #include "module_voltage.h"
+#include "paused_ports.h"
 #include "task_loop.h"
 
 namespace grenton
@@ -98,6 +100,50 @@ devices::TypeMask module_types()
   return devices::type_mask(board::kFeatures.smartpanel);
 }
 
+// Value-input queue of the numeric ports: PSRAM first (only tasks use it), internal RAM when PSRAM has no room; a
+// failure is logged and shown as the fault clu.portQueueNoMemory.  App task, from start().
+static void create_port_value_queue(internal::Runtime &rt)
+{
+  if (rt.port_value_queue == nullptr)
+  {
+    rt.port_value_queue = xQueueCreateWithCaps(static_cast<UBaseType_t>(cfg::kGrentonPortValueQueueLen),
+                                               sizeof(PortValueEvent), psram::kHeapCaps);
+    if (rt.port_value_queue == nullptr)
+    {
+      LOGW(kTag, "port value queue not in PSRAM, using internal RAM");
+    }
+    if (rt.port_value_queue == nullptr)
+    {
+      rt.port_value_queue = xQueueCreate(static_cast<UBaseType_t>(cfg::kGrentonPortValueQueueLen),
+                                         sizeof(PortValueEvent));
+    }
+    if (rt.port_value_queue == nullptr)
+    {
+      LOGE(kTag, "port value queue alloc failed: no values from data sources");
+      s_port_queue_failed.store(true, std::memory_order_relaxed);
+    }
+  }
+}
+
+// Store of the 1-Wire automatic binding (A-131) and its mutex, before the cluio task can post.  Without the store the
+// plugin's requests are refused and the thermometers stay unbound (logged once, here).  App task, from start().
+static void create_onewire_bind_store(internal::Runtime &rt)
+{
+  if (rt.ow_bind_mu == nullptr)
+  {
+    rt.ow_bind_mu = xSemaphoreCreateMutexStatic(&rt.ow_bind_mu_buf);
+  }
+  if (rt.ow_bind == nullptr)
+  {
+    void *mem = psram::allocate(sizeof(internal::OneWireBindBox), "ow_bind", kTag);
+    rt.ow_bind = mem != nullptr ? new (mem) internal::OneWireBindBox{} : nullptr;
+    if (rt.ow_bind == nullptr)
+    {
+      LOGE(kTag, "1-Wire bind store alloc failed: no automatic binding");
+    }
+  }
+}
+
 // Registers the plugins, creates the queues and mutexes and starts the grenton task.
 void start()
 {
@@ -132,34 +178,15 @@ void start()
         rt.port_input_storage,
         &rt.port_input_queue_buf);
   }
-  // Value-input queue of the numeric ports: PSRAM first (only tasks use it); internal RAM by design on a board
-  // without PSRAM.
-  if (rt.port_value_queue == nullptr)
-  {
-    if constexpr (psram::kEnabled)
-    {
-      rt.port_value_queue = xQueueCreateWithCaps(static_cast<UBaseType_t>(cfg::kGrentonPortValueQueueLen),
-                                                 sizeof(PortValueEvent), psram::kHeapCaps);
-      if (rt.port_value_queue == nullptr)
-      {
-        LOGW(kTag, "port value queue not in PSRAM, using internal RAM");
-      }
-    }
-    if (rt.port_value_queue == nullptr)
-    {
-      rt.port_value_queue = xQueueCreate(static_cast<UBaseType_t>(cfg::kGrentonPortValueQueueLen),
-                                         sizeof(PortValueEvent));
-    }
-    if (rt.port_value_queue == nullptr)
-    {
-      LOGE(kTag, "port value queue alloc failed: no values from data sources");
-      s_port_queue_failed.store(true, std::memory_order_relaxed);
-    }
-  }
+  create_port_value_queue(rt);
   // Output snapshot mutex.
   if (rt.port_outputs_mu == nullptr)
   {
     rt.port_outputs_mu = xSemaphoreCreateMutexStatic(&rt.port_outputs_mu_buf);
+  }
+  if constexpr (board::kFeatures.onewire)
+  {
+    create_onewire_bind_store(rt);
   }
   internal::listen_config();
   const cfg::TaskSpec &spec = cfg::kTaskGrenton;
@@ -197,7 +224,11 @@ bool post_port_input(const PortInputEvent &ev)
   const BaseType_t sent = xQueueSend(rt.port_input_queue, &ev, 0);
   if (sent != pdPASS)
   {
-    rt.port_input_overflow.fetch_add(1, std::memory_order_relaxed);
+    // During the hardware test pause the grenton task drains the queue itself; a refusal there is no fault (Z-1016).
+    if (task_loop::counts_port_overflow(internal::pause_active()))
+    {
+      rt.port_input_overflow.fetch_add(1, std::memory_order_relaxed);
+    }
     return false;
   }
   return true;

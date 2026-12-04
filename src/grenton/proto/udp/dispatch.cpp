@@ -60,7 +60,8 @@ bool dropped_after_open(proto::FrameGate fate, proto::FrameType type, std::strin
 }
 
 // Records the gate result `fate` of a frame from `route` in the drop counters (Z-864, audit A3-02): a dropped frame
-// counts and logs the first of its burst with the sender, a handled frame ends both bursts (logged once).  Grenton
+// counts and logs the first of its burst with the sender and extends the time-windowed burst of the fault
+// clu.framesRejected (Z-1027), a handled frame ends every burst (logged once).  Grenton
 // task, with the workspace present.
 void count_drop(proto::FrameGate fate, const Route &route)
 {
@@ -72,6 +73,7 @@ void count_drop(proto::FrameGate fate, const Route &route)
     w.frames_refused_from = route.peer.sin_addr.s_addr;
     const bool not_opened = drop == proto::FrameDrop::NotOpened;
     task_loop::SendFailures &f = not_opened ? w.frames_not_opened : w.frames_rejected;
+    w.frames_drop_burst.on_drop(millis());
     if (f.on_send(false) == task_loop::SendNote::FirstFailure)
     {
       inet_ntoa_r(route.peer.sin_addr, from, sizeof from);
@@ -83,6 +85,7 @@ void count_drop(proto::FrameGate fate, const Route &route)
   {
     return;
   }
+  w.frames_drop_burst.on_handled();
   task_loop::SendFailures *all[] = {&w.frames_not_opened, &w.frames_rejected};
   for (task_loop::SendFailures *f : all)
   {

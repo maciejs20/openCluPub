@@ -144,31 +144,6 @@ void test_history_cleared_before_late_error()
 }
 
 
-// EMERGNCY.LUA check of the static engine: the default text in chunks of any size matches; a shorter, longer or
-// changed text does not.
-void test_default_script_check()
-{
-  constexpr std::size_t kLen = sizeof clu_emergency::kDefaultScript - 1;
-  for (std::size_t chunk : {std::size_t{1}, std::size_t{7}, kLen})
-  {
-    clu_emergency::DefaultScriptCheck c;
-    for (std::size_t at = 0; at < kLen; at += chunk)
-    {
-      c.feed(clu_emergency::kDefaultScript + at, at + chunk < kLen ? chunk : kLen - at);
-    }
-    TEST_ASSERT_TRUE(c.matches());
-    c.feed("x", 1);
-    TEST_ASSERT_FALSE(c.matches());
-  }
-  clu_emergency::DefaultScriptCheck shorter;
-  shorter.feed(clu_emergency::kDefaultScript, kLen - 1);
-  TEST_ASSERT_FALSE(shorter.matches());
-  clu_emergency::DefaultScriptCheck other;
-  other.feed("SYSTEM.Init()\r\n", 15);
-  other.feed("print(1)", 8);
-  TEST_ASSERT_FALSE(other.matches());
-}
-
 // Runs the tests.
 int main()
 {
@@ -184,6 +159,5 @@ int main()
   RUN_TEST(test_history_cleared_before_late_error);
   RUN_TEST(test_init_needs_bad_main_decision_table);
   RUN_TEST(test_failure_restart_then_emergency_no_loop);
-  RUN_TEST(test_default_script_check);
   return UNITY_END();
 }

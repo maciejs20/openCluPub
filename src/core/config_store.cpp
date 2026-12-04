@@ -75,14 +75,35 @@ uint32_t mac_serial()
          (static_cast<uint32_t>(mac[4]) << 8) | mac[5];
 }
 
+// Own default hostname of this board, "openclu-<last MAC byte>" (Z-1009); the plain "openclu" when the MAC is not read
+// (settings::board_hostname()): neither the seed nor the hostname move then stores a wrong name, and the next start
+// retries.  Built once into a static buffer (the seed keeps the pointer), so the read error is logged once per start.
+// Start path only.
+const char *own_hostname()
+{
+  static char name[settings::kHostnameMax + 1] = {};
+  if (name[0] == '\0')
+  {
+    uint8_t mac[6] = {};
+    const esp_err_t err = esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    if (err != ESP_OK)
+    {
+      LOGE(kTag, "MAC not read for the hostname: %s", esp_err_to_name(err));
+    }
+    settings::board_hostname(err == ESP_OK, mac[5], name, sizeof(name));
+  }
+  return name;
+}
+
 // The seed of the firmware defaults: no network and no password (Z-931, op. 2026-11-02: no operator data in any
 // image, every image starts in the setup state), factory texts and the board values (Ethernet, tfbus SN and types).
 settings::Seed seed()
 {
-  settings::Seed s = settings::factory_seed("openclu", time_zones::kDefault /* Europe/Warsaw */, "pool.ntp.org");
+  settings::Seed s = settings::factory_seed(own_hostname(), time_zones::kDefault /* Europe/Warsaw */, "pool.ntp.org");
   s.eth_board = board::kNetOffer.eth;
   s.tfbus_sn = mac_serial();
   s.tfbus = tfbus_choices();
+  s.cpu_auto = board::kSpec.cpu_auto_clock;
   return s;
 }
 
@@ -110,6 +131,12 @@ settings::ValidationResult validate_update(const settings::ValidationResult &mod
   if (!net.ok())
   {
     return net;
+  }
+  // "auto" only where the board lowers the CPU clock (Z-1014).
+  const settings::ValidationResult cpu = settings::validate_cpu_clock(next, board::kSpec.cpu_auto_clock);
+  if (!cpu.ok())
+  {
+    return cpu;
   }
   // The TF-Bus module type must be one the board offers (only the tfbus image has the field).
   if constexpr (kFields.tfbus)
@@ -300,7 +327,8 @@ settings::StoredState read_record(psram::Array<char> &buf, size_t &len)
 }
 
 // Brings the loaded `out` to what this board offers: an uplink, AP mode or TF-Bus module type the board lacks
-// (settings of another board) falls back to the board default field by field, logged; the settings still count as
+// (settings of another board) falls back to the board default field by field, a cpu_clock "auto" the board cannot
+// lower becomes "240" (Z-1014), each logged; the settings still count as
 // loaded from NVS (no service mode, settings_model fallback_net()).
 void apply_board_fallbacks(settings::Settings &out, const settings::Settings &defaults)
 {
@@ -309,6 +337,11 @@ void apply_board_fallbacks(settings::Settings &out, const settings::Settings &de
   {
     LOGW(kTag, "stored net_uplink/ap_mode not offered by this board - now '%s' / '%s'", out.net_uplink,
          out.ap_mode);
+  }
+  // A stored "auto" on a board that does not lower the CPU clock runs and is saved as "240" (Z-1014).
+  if (settings::fallback_cpu_clock(out, board::kSpec.cpu_auto_clock))
+  {
+    LOGW(kTag, "stored cpu_clock auto not offered by this board - now 240");
   }
   if constexpr (kFields.tfbus)
   {
@@ -350,6 +383,12 @@ settings::StoredState apply_record(JsonDocument &doc, settings::Settings &out)
   else if (host == settings::HostnameMigration::Kept)
   {
     LOGW(kTag, "hostname %s kept - new name too long or invalid", old_host);
+  }
+  // The shared default "openclu" becomes the board's own "openclu-xx" once (Z-1009, op. 2026-12-02), saved by init().
+  if (settings::move_default_hostname(doc.as<JsonObject>(), own_hostname()))
+  {
+    LOGW(kTag, "hostname openclu -> %s", own_hostname());
+    s_legacy_renamed = true;
   }
   const psram::Array<settings::Settings> defaults = heap_defaults();
   if (!defaults)

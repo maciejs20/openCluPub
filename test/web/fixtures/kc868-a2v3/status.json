@@ -380,6 +380,7 @@
    "locked": true,
    "open": true
   },
+  "fixed_outputs": "relay",
   "net": {
    "uplinks": [
     "eth"

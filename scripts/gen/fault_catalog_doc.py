@@ -28,7 +28,7 @@ NEED_NAMES = {
     "Always": "always", "Psram": "psram", "Ethernet": "ethernet", "Portal": "portal", "Display": "display",
     "Touch": "touch", "Assets": "assets", "AssetsDisplay": "assets+display",
     "DisplaySmartpanel": "display+smartpanel", "Rtc": "rtc", "OledService": "oled_service", "Clu": "clu",
-    "Lua": "lua", "Lite": "lite", "AdcValue": "adc_value", "I2cExpander": "i2c_expander", "Mqtt": "mqtt",
+    "Lua": "lua", "AdcValue": "adc_value", "I2cExpander": "i2c_expander", "Mqtt": "mqtt",
     "MqttTls": "mqtt_tls", "MqttChannels": "mqtt+clu", "Onewire": "onewire", "Rs485": "rs485", "Modbus": "modbus",
     "Tfbus": "tfbus",
     "TfbusSmartpanel": "tfbus+smartpanel", "CluRs485": "clu+rs485", "GateAlarm": "gate_alarm",

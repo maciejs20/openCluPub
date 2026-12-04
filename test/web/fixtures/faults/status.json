@@ -449,30 +449,6 @@
    "since": 76
   },
   {
-   "code": "clu.liteLoadFailed",
-   "source": "clu",
-   "severity": "error",
-   "since": 77
-  },
-  {
-   "code": "clu.liteLinesSkipped",
-   "source": "clu",
-   "severity": "warning",
-   "since": 78
-  },
-  {
-   "code": "clu.liteTextCut",
-   "source": "clu",
-   "severity": "warning",
-   "since": 79
-  },
-  {
-   "code": "clu.liteActionErrors",
-   "source": "clu",
-   "severity": "warning",
-   "since": 80
-  },
-  {
    "code": "clu.eventsDropped",
    "source": "clu",
    "severity": "warning",
@@ -1444,6 +1420,7 @@
    "fixed": false,
    "locked": false
   },
+  "fixed_outputs": "none",
   "net": {
    "uplinks": [
     "wifi"

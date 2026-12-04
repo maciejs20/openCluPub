@@ -15,13 +15,13 @@ namespace faults
 
 // Bit n of tfbus::status::anomalies() is kAnomaly* = 1 << n (tfbus_snapshot.h); the API name of each bit is the code
 // name in snake case (the native test checks every bit).
-const uint8_t kTfbusAnomalyCode[16] = {
+const uint8_t kTfbusAnomalyCode[17] = {
   code("tfbus.uartFailed"),    code("tfbus.noClu"),         code("tfbus.addressLost"),
   code("tfbus.xorRising"),     code("tfbus.guardTripped"),  code("tfbus.latencyHigh"),
   code("tfbus.noMemory"),      code("tfbus.copyWriteFailed"), code("tfbus.configMissing"),
   code("tfbus.inputDropped"),  code("tfbus.screenNoSnapshot"), code("tfbus.uartErrors"),
   code("tfbus.repliesLate"),   code("tfbus.staleRequests"), code("tfbus.lineErrors"),
-  code("tfbus.fifoOverflows"),
+  code("tfbus.fifoOverflows"),  code("tfbus.outputsFailed"),
 };
 
 namespace
@@ -34,11 +34,11 @@ constexpr const char *kTfbusSource = "tfbus";
 constexpr const char *kAlarmSource = "gate_alarm";
 
 // Anomaly bit positions in catalogue order of their codes (fault_catalog.h area tfbus).
-constexpr uint8_t kTfbusOrder[] = { 0, 4, 6, 1, 2, 3, 5, 12, 13, 14, 15, 8, 7, 9, 10, 11 };
+constexpr uint8_t kTfbusOrder[] = { 0, 4, 6, 1, 2, 3, 5, 12, 13, 14, 15, 8, 9, 10, 7, 11, 16 };
 static_assert(std::size(kTfbusOrder) == std::size(kTfbusAnomalyCode));
 
 // Anomaly bit of a /health/ready kind (the kinds with an anomaly of the same meaning), 0 for the others.
-uint16_t kind_bit(TfbusFault k)
+uint32_t kind_bit(TfbusFault k)
 {
   switch (k)
   {
@@ -63,7 +63,7 @@ void eval_tfbus(const TfbusInputs &t, Sink &sink)
 {
   const bool kind_not_started = t.kind == TfbusFault::NotStarted && !t.status_no_memory;
   emit(sink, t.not_started || kind_not_started, code("tfbus.notStarted"), kTfbusSource);
-  const uint16_t bits = static_cast<uint16_t>(t.anomalies | kind_bit(t.kind));
+  const uint32_t bits = t.anomalies | kind_bit(t.kind);
   for (const uint8_t n : kTfbusOrder)
   {
     emit(sink, (bits & (1u << n)) != 0, kTfbusAnomalyCode[n], kTfbusSource);

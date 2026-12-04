@@ -1,8 +1,8 @@
 #pragma once
 
 // Purpose: the interface through which the Lua-free module logic (lib/modules/module_logic) reads and writes the
-// feature values of the objects of the running project and raises their events.  Implemented once per engine: on
-// the Lua state by the modules_objects adapters (LuaFeatureHost), on the static object table by the static engine.
+// feature values of the objects of the running project and raises their events.  Implemented on the Lua state by
+// the modules_objects adapters (LuaFeatureHost).
 // An object is addressed by its slot (the object number of the engine; -1 = none: reads fail, writes and events are
 // ignored by the host).
 // Threads: the grenton task only.  Invariant: a raised event is queued by the host and its handlers run after the

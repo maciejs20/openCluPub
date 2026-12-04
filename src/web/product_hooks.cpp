@@ -4,6 +4,7 @@
 #include "web/hooks.h"
 
 #include "bsp/board.h"
+#include "diag/hwtest.h"
 #include "grenton/grenton.h"
 #include "power/power_manager.h"
 #include "ui/ui.h"
@@ -47,13 +48,15 @@ void upload_inhibit_sleep(bool on)
   }
 }
 
-// LVGL own pool figures (0.2.14, ui::lvgl_pool()); left out while the ui has not published them (no screen).  The pool
-// exists only on a board with a display.
+// Whether the hardware test lowered the lowest free internal RAM (`internal_min_by_hwtest`, Z-1026, every board) and
+// the LVGL own pool figures (0.2.14, ui::lvgl_pool()); the pool is left out while the ui has not published it (no
+// screen) and exists only on a board with a display.
 void memory_extra_pool(JsonReply &r)
 {
+  JsonObject parent = r.doc().to<JsonObject>();
+  parent["internal_min_by_hwtest"] = hwtest::min_free_lowered();
   if constexpr (board::kFeatures.display)
   {
-    JsonObject parent = r.doc().to<JsonObject>();
     const ui::LvglPool p = ui::lvgl_pool();
     if (p.total != 0)
     {
@@ -68,12 +71,8 @@ void memory_extra_pool(JsonReply &r)
       o["at_limit"] = p.at_limit;
       o["chunk_failed"] = p.chunk_failed;
     }
-    r.put();
   }
-  else
-  {
-    (void)r;
-  }
+  r.put();
 }
 
 // The per-object state of the Grenton script (feature cells, event lists, object tables): counted by the Lua engine,

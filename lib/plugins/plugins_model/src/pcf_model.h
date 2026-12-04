@@ -5,7 +5,8 @@
 // per-channel "invert" of an operator instance), the word written to the chip (quasi-bidirectional port: every bit
 // that is not a driven output is written high, so the chip can read it), the decision of a pin sample whether it
 // needs an I2C read (INT-gated, retry after a NACK), the instance built from a board device or from an
-// operator expander, and the "channels" part of /plugins/pcf<n>.json.
+// operator expander, the periodic configuration check of a register-addressed expander (TCA9554, board_expander.h)
+// and the "channels" part of /plugins/pcf<n>.json.
 //
 // Pure logic: callable from any task (no I/O, no shared state).
 
@@ -15,6 +16,7 @@
 #include <cstdint>
 #include <string>
 
+#include "board_expander.h"
 #include "board_types.h"
 #include "resource_alloc.h"
 
@@ -85,14 +87,15 @@ struct PcfInstance
   uint16_t in_mask = 0;        // din channels
   uint16_t out_mask = 0;       // dout channels
   uint16_t invert_mask = 0;    // channels whose logical level is the inverted pin level
+  bool reg_port = false;       // register-addressed port (TCA9554, board_model::register_port()), else a plain port
 };
 
 // Channels of a chip: 8 (PCF8574, PCF8574A), 16 (PCF8575); 0 for Any.
 uint8_t pcf_chip_channels(board_model::I2cChip chip);
 
 // Builds the instance of a board device: id, channels prefix + number from 1, all inputs or all outputs, inverted
-// when active low, the address and the INT pin, bus "board".  false for a device kind the plugin does not drive
-// (MCP23017) or a channel count above kPcfMaxChannels.
+// when active low, the address and the INT pin, bus "board", register addressing for a TCA9554.  false for a device
+// kind the plugin does not drive (MCP23017), a channel count above kPcfMaxChannels or a TCA9554 above 8 channels.
 bool pcf_builtin_instance(const board_model::BoardDevice &dev, PcfInstance &out);
 
 // True when every board device that pcf_builtin_instance() may take (every kind but MCP23017) has a title of at most
@@ -160,6 +163,24 @@ PcfSampleAction pcf_sample_action(bool has_int, bool int_low, bool has_word, boo
 
 // True when a failed write is due again (`retry_ms` after the last try).
 bool pcf_retry_due(uint32_t now_ms, uint32_t last_try_ms, uint32_t retry_ms);
+
+// True when the configuration register of `inst` is due for its check: a register-addressed port with outputs, at
+// least `period_ms` after the last check (`last_ms`).  A TCA9554 that lost power for a moment (brown-out) restarts
+// with every line an input and the output register 0xFF (TI SCPS233E table 3), so its outputs would stay off without
+// a write; the check finds it (op. 2026-11-29).  A plain port is never checked.
+bool pcf_config_check_due(const PcfInstance &inst, uint32_t now_ms, uint32_t last_ms, uint32_t period_ms);
+
+// Outcome of one configuration check.
+struct PcfConfigVerdict
+{
+  bool rewrite = false;  // the register differs: write the outputs and the configuration again
+  bool log = false;      // log the lost configuration (the first check that finds it)
+  bool reported = false; // new "already reported" state: set while the register differs, cleared when it matches
+};
+
+// Verdict of a configuration register `config_read` read from a TCA9554 whose output lines are `out_mask`, with the
+// "already reported" state `reported` of the previous check: the expected value is board_model::tca9554_config().
+PcfConfigVerdict pcf_config_verdict(uint8_t config_read, uint16_t out_mask, bool reported);
 
 // Error of the channels part.
 struct PcfChannelsResult

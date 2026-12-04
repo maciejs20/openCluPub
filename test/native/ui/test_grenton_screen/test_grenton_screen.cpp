@@ -132,26 +132,10 @@ void test_accept_snapshot()
   TEST_ASSERT_TRUE(grenton_screen::accept_snapshot(false, true));
 }
 
-// LITE has no Lua: the same line names the project; the default stays "Lua" (Z-902).
-void test_static_engine_line_says_project()
-{
-  grenton_screen::StatusInput in;
-  in.running = true;
-  in.lua = "wczytany";
-  in.static_engine = true;
-  grenton_screen::StatusLines out = {};
-  grenton_screen::format_status(in, out, 0);
-  TEST_ASSERT_EQUAL_STRING("Projekt: wczytany", out.lua);
-  in.lua = nullptr;
-  grenton_screen::format_status(in, out, 0);
-  TEST_ASSERT_EQUAL_STRING("Projekt: brak danych", out.lua);
-}
-
 // Runs every test of the suite.
 int main(int, char **)
 {
   UNITY_BEGIN();
-  RUN_TEST(test_static_engine_line_says_project);
   RUN_TEST(test_healthy_project_lines);
   RUN_TEST(test_secret_key_only_in_factory_phase);
   RUN_TEST(test_missing_values_and_not_running);

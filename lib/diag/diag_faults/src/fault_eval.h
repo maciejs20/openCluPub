@@ -37,6 +37,7 @@ struct SysInputs
   bool fields_reset = false;        // stored fields replaced by defaults
   bool crash_restart = false;       // the last restart was a crash (diag.prev)
   bool coredump = false;            // a core dump is stored
+  bool coredump_foreign = false;    // that dump was written by an image that never ran here (Z-997): no fault
   bool heap_low = false;
   bool stack_low = false; // any task below its stack threshold (/health/ready)
   bool psram_low = false;
@@ -156,7 +157,7 @@ struct TfbusInputs
   bool present = false;
   TfbusFault kind = TfbusFault::None;
   const char *reason = "";        // tfbus::fault() text
-  uint16_t anomalies = 0;         // tfbus::status anomaly bits (bit n = kTfbusAnomalyCode[n])
+  uint32_t anomalies = 0;         // tfbus::status anomaly bits (bit n = kTfbusAnomalyCode[n])
   bool not_started = false;       // the module never started (a start error other than the status memory)
   bool status_no_memory = false;  // the task runs, but its status block got no memory (D9)
 };
@@ -206,7 +207,7 @@ void evaluate_gate(const TfbusInputs &t, const GateInputs &g, Sink &sink);
 
 // Full-catalogue index of the code of each TF-Bus anomaly bit: entry n for bit 1 << n of the tfbus::status anomaly
 // bits (lib/tfbus/tfbus_status tfbus_snapshot.h kAnomaly*; the native test checks every bit against its API name).
-extern const uint8_t kTfbusAnomalyCode[16];
+extern const uint8_t kTfbusAnomalyCode[17];
 
 // D16: neither a valid RTC time nor SNTP, once the grace time after boot has passed.
 bool time_invalid(const TimeInputs &t);

@@ -182,7 +182,7 @@ test('Źródła and Płytka change areas are in needs-auth', () => {
 test('help buttons carry data-no-lock, not everyday', () => {
   const html = fs.readFileSync('web/index.html', 'utf8');
   const infos = html.match(/<button type="button" class="info[^>]*>/g);
-  assert.strictEqual(infos.length, 12);
+  assert.strictEqual(infos.length, 14);
   for (const tag of infos) {
     assert.match(tag, /\bdata-no-lock\b/);
     assert.doesNotMatch(tag, /everyday/);

@@ -1,7 +1,7 @@
 // Native tests of the boot check and the "board" JSON of lib/core/board_spec (board_check.h, board_status.h):
 // every check result with its level and env suggestion, no result on an exact match, the feature name list (also the
 // KC868-A2v3 with usb_console), the limits JSON, the network uplinks (also of an RMII Ethernet board), the whole board
-// object (DevKitC, the LITE board KC868-A8, the RS485-CAN tfbus class), the firmware class names and the core labels.
+// object (DevKitC, the KC868-A8 N16R2, the RS485-CAN tfbus class), the firmware class names and the core labels.
 // pio test -e native
 #include <unity.h>
 
@@ -347,8 +347,9 @@ void test_board_json_devkit()
       "\"psram\":{\"build\":8388608,\"found\":8388608},\"ota\":true,\"fs_bytes\":6160384,"
       "\"features\":[\"wifi\",\"mqtt_tls\",\"onewire\",\"rs485\",\"modbus\",\"i2c_expander\",\"adc_value\","
       "\"lua\",\"psram\",\"clu\",\"mqtt\",\"ws_push\",\"notify\",\"mqtt_channels\"],"
-      "\"identities\":[\"clu\",\"gate-modbus\"],\"module_set\":{\"fixed\":false,\"locked\":false,\"open\":false},"
-      "\"net\":{\"uplinks\":[\"wifi\"],"
+      "\"identities\":[\"clu\",\"gate-modbus\"],\"cpu_clocks\":[\"80\",\"160\",\"240\",\"auto\"],"
+      "\"module_set\":{\"fixed\":false,\"locked\":false,\"open\":false},"
+      "\"fixed_outputs\":\"none\",\"net\":{\"uplinks\":[\"wifi\"],"
       "\"ap_modes\":[\"fallback\",\"off\"]},\"devices\":[],"
       "\"checks\":[{\"id\":\"flash_larger_than_variant\",\"level\":\"warn\",\"suggest_env\":null}]}",
       out);
@@ -380,11 +381,29 @@ void test_board_identities_gatealarm()
   TEST_ASSERT_EQUAL_STRING("[\"gate-alarm\"]", out);
 }
 
+// "cpu_clocks": "auto" only on a board that lowers the CPU clock in that mode (Z-1014).
+void test_board_cpu_clocks()
+{
+  BoardSpec spec = board_spec::esp32s3_devkit::kSpec;
+  BoardRuntime rt;
+  JsonDocument doc;
+  char out[64];
+  fill_board(doc.to<JsonObject>(), spec, spec.variants[0], rt);
+  serializeJson(doc["cpu_clocks"], out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("[\"80\",\"160\",\"240\",\"auto\"]", out);
+  spec.cpu_auto_clock = false;
+  doc.clear();
+  fill_board(doc.to<JsonObject>(), spec, spec.variants[0], rt);
+  serializeJson(doc["cpu_clocks"], out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("[\"80\",\"160\",\"240\"]", out);
+}
+
 // "module_set" from the spec: a set without the lock is fixed only, a lock flag without modules is nothing.
 void test_board_module_set_flags()
 {
   BoardSpec spec = board_spec::kc868_a8::kSpec;
   spec.module_set.locked = false;
+  spec.module_set.open = false; // the flag pair under test, independent of the board's open set (Z-1010)
   BoardRuntime rt;
   JsonDocument doc;
   fill_board(doc.to<JsonObject>(), spec, spec.variants[0], rt);
@@ -397,6 +416,24 @@ void test_board_module_set_flags()
   fill_board(none.to<JsonObject>(), spec, spec.variants[0], rt);
   serializeJson(none["module_set"], out, sizeof out);
   TEST_ASSERT_EQUAL_STRING("{\"fixed\":false,\"locked\":false,\"open\":false}", out);
+}
+
+// "fixed_outputs" from the board spec (op. 2026-11-29): "relay" on the KC868-A8 and KC868-A2v3, "transistor" for a
+// transistor board, "none" on the DevKitC; output_kind_name() gives "" for a value outside OutputKind.
+void test_board_fixed_outputs()
+{
+  BoardRuntime rt;
+  const char *const kWant[] = { "relay", "relay", "transistor", "none" };
+  BoardSpec specs[] = { board_spec::kc868_a8::kSpec, board_spec::kc868_a2v3::kSpec, board_spec::kc868_a8::kSpec,
+                        board_spec::esp32s3_devkit::kSpec };
+  specs[2].fixed_outputs = OutputKind::Transistor;
+  for (uint8_t i = 0; i < 4; ++i)
+  {
+    JsonDocument doc;
+    fill_board(doc.to<JsonObject>(), specs[i], specs[i].variants[0], rt);
+    TEST_ASSERT_EQUAL_STRING(kWant[i], doc["fixed_outputs"].as<const char *>());
+  }
+  TEST_ASSERT_EQUAL_STRING("", output_kind_name(static_cast<OutputKind>(7)));
 }
 
 // "module_set.open" (Z-794): an open fixed set reports it, an open flag without modules is nothing.
@@ -530,16 +567,18 @@ void test_image_chip_refusal()
   TEST_ASSERT_EQUAL_STRING("obraz dla innego układu niż oczekiwany", board_model::image_chip_refusal(9, 5));
 }
 
-// KC868-A8 (no PSRAM): a chip that matches the n4 variant (ESP32, 4 MB, no PSRAM) gives no result, in particular no
-// psram_missing; the same chip with PSRAM found adds nothing either (the check only asks for the variant's PSRAM).
-void test_kc868_exact_match_no_psram_missing()
+// KC868-A8 N16R2: a plain ESP32 with 16 MB flash and the 2 MB PSRAM of the variant gives no result; the same chip
+// without PSRAM found (a stock 4 MB module, or U17 still driving the PSRAM chip select) gives psram_missing.
+void test_kc868_exact_match_and_psram_missing()
 {
   const BoardSpec &kc = board_spec::kc868_a8::kSpec;
-  BootFacts f = exact(board_spec::kc868_a8::kVariant_n4);
+  BootFacts f = exact(board_spec::kc868_a8::kVariant_n16r2);
   f.chip = Chip::Esp32;
-  TEST_ASSERT_EQUAL_UINT8(0, check_board(kc, board_spec::kc868_a8::kVariant_n4, f).count);
-  f.psram_found = 4u << 20;
-  TEST_ASSERT_EQUAL_UINT8(0, check_board(kc, board_spec::kc868_a8::kVariant_n4, f).count);
+  TEST_ASSERT_EQUAL_UINT8(0, check_board(kc, board_spec::kc868_a8::kVariant_n16r2, f).count);
+  f.psram_found = 0;
+  const CheckReport r = check_board(kc, board_spec::kc868_a8::kVariant_n16r2, f);
+  TEST_ASSERT_EQUAL_UINT8(1, r.count);
+  TEST_ASSERT_EQUAL(static_cast<int>(CheckId::PsramMissing), static_cast<int>(r.results[0].id));
 }
 
 // An RMII interface counts as Ethernet like a W5500 one: "eth" with "service" while the feature is on, a Wi-Fi board
@@ -559,20 +598,20 @@ void test_net_offer_rmii()
   TEST_ASSERT_FALSE(o.ap_off);
 }
 
-// Board object of the KC868-A8: ESP32, 4 MB without PSRAM, no OTA, the features ethernet, onewire and i2c_expander
-// (no lua, no psram), only the CLU identity (no Modbus), uplink "eth" with AP mode "service", its two PCF8574 devices
-// and no check result.
+// Board object of the KC868-A8 N16R2: ESP32, 16 MB flash and 2 MB PSRAM, OTA, the full class with the features
+// ethernet, mqtt_tls, onewire, i2c_expander, lua, psram, clu, mqtt, ws_push and notify, only the CLU identity (no
+// Modbus), uplink "eth" with AP mode "service", its two PCF8574 devices and no check result.
 void test_board_json_kc868()
 {
   const BoardSpec &kc = board_spec::kc868_a8::kSpec;
   CheckReport report;
   BoardRuntime rt;
-  rt.env = "kc868a8-n4";
-  rt.flash_chip = 4u << 20;
-  rt.psram_found = 0;
+  rt.env = "kc868a8-n16r2";
+  rt.flash_chip = 16u << 20;
+  rt.psram_found = 2u << 20;
   rt.checks = &report;
   JsonDocument doc;
-  fill_board(doc.to<JsonObject>(), kc, board_spec::kc868_a8::kVariant_n4, rt);
+  fill_board(doc.to<JsonObject>(), kc, board_spec::kc868_a8::kVariant_n16r2, rt);
   doc.remove("limits");
   TEST_ASSERT_EQUAL_size_t(2, doc["devices"].size());
   TEST_ASSERT_EQUAL_STRING("din", doc["devices"][0]["id"].as<const char *>());
@@ -581,11 +620,14 @@ void test_board_json_kc868()
   char out[1024];
   serializeJson(doc, out, sizeof out);
   TEST_ASSERT_EQUAL_STRING(
-      "{\"id\":\"kc868-a8\",\"title\":\"Kincony KC868-A8\",\"variant\":\"n4\",\"firmware\":\"lite\",\"chip\":\"esp32\","
-      "\"env\":\"kc868a8-n4\",\"flash\":{\"build\":4194304,\"chip\":4194304},"
-      "\"psram\":{\"build\":0,\"found\":0},\"ota\":true,\"fs_bytes\":131072,"
-      "\"features\":[\"ethernet\",\"onewire\",\"i2c_expander\",\"clu\",\"mqtt\",\"mqtt_channels\"],"
-      "\"identities\":[\"clu\"],\"module_set\":{\"fixed\":true,\"locked\":true,\"open\":false},"
+      "{\"id\":\"kc868-a8\",\"title\":\"Kincony KC868-A8\",\"variant\":\"n16r2\",\"firmware\":\"full\","
+      "\"chip\":\"esp32\",\"env\":\"kc868a8-n16r2\",\"flash\":{\"build\":16777216,\"chip\":16777216},"
+      "\"psram\":{\"build\":2097152,\"found\":2097152},\"ota\":true,\"fs_bytes\":6160384,"
+      "\"features\":[\"ethernet\",\"mqtt_tls\",\"onewire\",\"i2c_expander\",\"lua\",\"psram\",\"clu\",\"mqtt\","
+      "\"ws_push\",\"notify\",\"mqtt_channels\"],"
+      "\"identities\":[\"clu\"],\"cpu_clocks\":[\"80\",\"160\",\"240\"],"
+      "\"module_set\":{\"fixed\":true,\"locked\":true,\"open\":true},"
+      "\"fixed_outputs\":\"relay\","
       "\"net\":{\"uplinks\":[\"eth\"],\"ap_modes\":[\"service\"]},\"checks\":[]}",
       out);
 }
@@ -637,14 +679,12 @@ void test_board_tfbus_modules()
 void test_firmware_name()
 {
   TEST_ASSERT_EQUAL_STRING("full", firmware_name(Firmware::Full));
-  TEST_ASSERT_EQUAL_STRING("lite", firmware_name(Firmware::Lite));
   TEST_ASSERT_EQUAL_STRING("tfbus", firmware_name(Firmware::Tfbus));
   TEST_ASSERT_EQUAL_STRING("gatealarm", firmware_name(Firmware::GateAlarm));
-  TEST_ASSERT_EQUAL_STRING("", firmware_name(static_cast<Firmware>(4)));
+  TEST_ASSERT_EQUAL_STRING("", firmware_name(static_cast<Firmware>(3)));
 }
 
-// ws_push (operator 2026-11-02) is named "ws_push"; every full, tfbus and gatealarm class of
-// every board has it, the lite class of the KC868-A8 does not.
+// ws_push (operator 2026-11-02) is named "ws_push"; every full, tfbus and gatealarm class of every board has it.
 void test_feature_name_ws_push()
 {
   Features f{};
@@ -652,26 +692,22 @@ void test_feature_name_ws_push()
   const char *names[kFeatureCount];
   TEST_ASSERT_EQUAL_size_t(1, feature_names(f, names, kFeatureCount));
   TEST_ASSERT_EQUAL_STRING("ws_push", names[0]);
-  size_t full_or_tfbus = 0;
-  size_t lite = 0;
+  size_t with = 0;
   for (const BoardDef *d : { &board_spec::esp32s3_devkit::kBoard, &board_spec::kc868_a2v3::kBoard,
                              &board_spec::kc868_a8::kBoard, &board_spec::waveshare_s3_lcd43::kBoard,
                              &board_spec::waveshare_s3_rs485can::kBoard })
   {
     for (uint8_t i = 0; i < d->class_count; ++i)
     {
-      const bool is_lite = d->classes[i].firmware == Firmware::Lite;
-      TEST_ASSERT_EQUAL(!is_lite, d->classes[i].features.ws_push);
-      (is_lite ? lite : full_or_tfbus) += 1;
+      TEST_ASSERT_TRUE(d->classes[i].features.ws_push);
+      with += 1;
     }
   }
-  // Full and tfbus classes plus the gatealarm classes of the DevKitC-1, the KC868-A2v3 and the RS485-CAN.
-  TEST_ASSERT_EQUAL_size_t(8, full_or_tfbus);
-  TEST_ASSERT_EQUAL_size_t(1, lite);
+  // Full and tfbus classes plus the gatealarm classes of the DevKitC-1 and the RS485-CAN (op. 2026-12-02).
+  TEST_ASSERT_EQUAL_size_t(8, with);
 }
 
-// notify (operator 2026-11-25) is named "notify", last in the name list; every class of every board has it except the
-// lite class of the KC868-A8.
+// notify (operator 2026-11-25) is named "notify", last in the name list; every class of every board has it.
 void test_feature_name_notify()
 {
   Features f{};
@@ -679,19 +715,18 @@ void test_feature_name_notify()
   const char *names[kFeatureCount];
   TEST_ASSERT_EQUAL_size_t(1, feature_names(f, names, kFeatureCount));
   TEST_ASSERT_EQUAL_STRING("notify", names[0]);
-  size_t without = 0;
+  size_t with = 0;
   for (const BoardDef *d : { &board_spec::esp32s3_devkit::kBoard, &board_spec::kc868_a2v3::kBoard,
                              &board_spec::kc868_a8::kBoard, &board_spec::waveshare_s3_lcd43::kBoard,
                              &board_spec::waveshare_s3_rs485can::kBoard })
   {
     for (uint8_t i = 0; i < d->class_count; ++i)
     {
-      const bool is_lite = d->classes[i].firmware == Firmware::Lite;
-      TEST_ASSERT_EQUAL(!is_lite, d->classes[i].features.notify);
-      without += is_lite ? 1 : 0;
+      TEST_ASSERT_TRUE(d->classes[i].features.notify);
+      with += 1;
     }
   }
-  TEST_ASSERT_EQUAL_size_t(1, without);
+  TEST_ASSERT_EQUAL_size_t(8, with);
 }
 
 // oled_service (Z-793) is named "oled_service", and only the KC868-A2v3 has it.
@@ -737,8 +772,10 @@ int main(int, char **)
   RUN_TEST(test_board_json_devkit);
   RUN_TEST(test_board_identities_without_modbus);
   RUN_TEST(test_board_identities_gatealarm);
+  RUN_TEST(test_board_cpu_clocks);
   RUN_TEST(test_board_tfbus_modules);
   RUN_TEST(test_board_module_set_flags);
+  RUN_TEST(test_board_fixed_outputs);
   RUN_TEST(test_board_module_set_open);
   RUN_TEST(test_board_json_suggestion_eth_device);
   RUN_TEST(test_net_offer);
@@ -746,7 +783,7 @@ int main(int, char **)
   RUN_TEST(test_board_json_device_state);
   RUN_TEST(test_core_labels);
   RUN_TEST(test_image_chip_refusal);
-  RUN_TEST(test_kc868_exact_match_no_psram_missing);
+  RUN_TEST(test_kc868_exact_match_and_psram_missing);
   RUN_TEST(test_net_offer_rmii);
   RUN_TEST(test_board_json_kc868);
   return UNITY_END();

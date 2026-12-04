@@ -1,6 +1,6 @@
 // Lua-free user store of the Storage object (storage_store.h): boxes, registered features, budget, GFS space, key
 // list text, the binary snapshot and the old text snapshot of one version.  Moved unchanged in behaviour from
-// clu_objects storage.cpp (LITE 0.5.2) so both engines keep the same store.
+// clu_objects storage.cpp (0.5.2).
 
 #include "storage_store.h"
 

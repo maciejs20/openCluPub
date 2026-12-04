@@ -67,7 +67,7 @@ faults::TfbusFault fault_kind();
 // Fault model inputs (diag/faults): the anomaly bits of the published snapshot (tfbus::status kAnomaly*, the same
 // bits as "anomalies" of /api/status), 0 before the first publish; whether the module never started (a start error
 // other than the status memory); whether the task runs but its status block got no memory.  Any task.
-std::uint16_t anomaly_bits();
+std::uint32_t anomaly_bits();
 bool not_started();
 bool status_no_memory();
 

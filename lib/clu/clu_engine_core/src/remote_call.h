@@ -1,7 +1,7 @@
 #pragma once
 
-// Lua-free core of the remote CLU object (class 1, RemoteClu) shared by the Lua engine (clu_objects remote.cpp,
-// src/grenton/script/vm_host.cpp) and the static engine (src/grenton/lite/): `execute(0, "<text>")` becomes the
+// Lua-free core of the remote CLU object (class 1, RemoteClu) used by the Lua engine (clu_objects remote.cpp,
+// src/grenton/script/vm_host.cpp): `execute(0, "<text>")` becomes the
 // datagram text "req:<own ip>:<session %08lx>:<text>" (UDPs_SendReq, F-33), the session numbers (never 0), the session
 // life of the call and the plain text limit of one sealed datagram.  The QoS/UDP choice is proto::tcp::remote_path()
 // (tcp_channel.h), the sealing is the engine's.  Plain functions; Sessions is owned by one engine (grenton task).

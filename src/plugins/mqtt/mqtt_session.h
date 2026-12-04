@@ -3,7 +3,7 @@
 // Broker session of the MQTT plugin (docs/clu-plugins.md 12, docs/gate-alarm/alarm.md 6.4): the broker settings in
 // effect, the client life cycle (start, stop, reconnect), the availability topic "<prefix>/status" with its last will,
 // the connection counters and errors, the memory check before a session and the settings listener.  Internal to the
-// plugins module.  Three users build on it: the channel plugin (mqtt_plugin.cpp, full and LITE images), the alarm
+// plugins module.  Three users build on it: the channel plugin (mqtt_plugin.cpp, full image), the alarm
 // gateway (mqtt_gate.cpp, gatealarm image) and the notifier link (notify_link.cpp, tfbus image, operator 2026-11-25);
 // each embeds a Session in its own working state.
 //

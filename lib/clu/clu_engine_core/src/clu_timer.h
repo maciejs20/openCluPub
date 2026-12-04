@@ -1,7 +1,7 @@
 #pragma once
 
-// Lua-free 100 ms timer of the CLU object (class 0, on_timer of the CLU, img:0x97720-0x978b2), shared by the Lua
-// engine (clu_objects clu.cpp) and the static engine (src/grenton/lite/): in the CLU order the NTP point countdown
+// Lua-free 100 ms timer of the CLU object (class 0, on_timer of the CLU, img:0x97720-0x978b2), used by the Lua
+// engine (clu_objects clu.cpp): in the CLU order the NTP point countdown
 // (the emulated CLU clock takes openClu's system time there, A-33), the OnTimeChange check every 11 ticks (Z-99,
 // F-77, is_time_changed N:112349), the client and Storage poll every ClientsPollInterval, then the bus voltage
 // measurement once a second (24.0 V into the AnalogIn model, voltage_process dump:401160-401175, A-5).  The tick only

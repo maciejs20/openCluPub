@@ -560,6 +560,43 @@ void test_summary_json()
       out);
 }
 
+// IO8 state: no "io8" object and no summary fields for another type; with the model the full object, the summary
+// fields din/dout/dl_active, and outputs_failed as the anomaly of the same name (bit 16).
+void test_io8_json_and_anomaly()
+{
+  status::Snapshot s = sample();
+  JsonDocument none;
+  status::to_json(s, limits(), none.to<JsonObject>());
+  TEST_ASSERT_TRUE(none["io8"].isNull());
+  s.io8.present = true;
+  s.io8.inputs = 0x81;
+  s.io8.reported = 0x01;
+  s.io8.outputs = 0x0F;
+  s.io8.dl_active = true;
+  s.io8.direct = 0x02;
+  s.io8.mains_hz = 50;
+  s.io8.output_writes = 7;
+  JsonDocument doc;
+  status::to_json(s, limits(), doc.to<JsonObject>());
+  char out[256];
+  serializeJson(doc["io8"], out, sizeof out);
+  TEST_ASSERT_EQUAL_STRING("{\"inputs\":129,\"reported\":1,\"outputs\":15,\"dl_active\":true,\"direct\":2,"
+                           "\"mains_hz\":50,\"outputs_failed\":false,\"output_writes\":7,\"output_failures\":0}",
+                           out);
+  JsonDocument sum;
+  status::summary_json(s, limits(), sum.to<JsonObject>());
+  TEST_ASSERT_EQUAL_UINT8(0x81, sum["din"].as<uint8_t>());
+  TEST_ASSERT_EQUAL_UINT8(0x0F, sum["dout"].as<uint8_t>());
+  TEST_ASSERT_TRUE(sum["dl_active"].as<bool>());
+  TEST_ASSERT_EQUAL_UINT32(0, status::anomalies(s, limits()) & status::kAnomalyOutputsFailed);
+  s.io8.outputs_failed = true;
+  TEST_ASSERT_EQUAL_UINT32(status::kAnomalyOutputsFailed,
+                           status::anomalies(s, limits()) & status::kAnomalyOutputsFailed);
+  TEST_ASSERT_EQUAL_STRING("outputs_failed", status::anomaly_name(status::kAnomalyOutputsFailed));
+  s.io8.present = false;
+  TEST_ASSERT_EQUAL_UINT32(0, status::anomalies(s, limits()) & status::kAnomalyOutputsFailed);
+}
+
 // Allocator that grants `left` blocks and then refuses every further one, so a writer runs out of memory at every
 // point of its output in turn.
 struct LimitedMemory : ArduinoJson::Allocator
@@ -683,5 +720,6 @@ int main()
   RUN_TEST(test_start_error_names);
   RUN_TEST(test_start_error_faults);
   RUN_TEST(test_not_started_json);
+  RUN_TEST(test_io8_json_and_anomaly);
   return UNITY_END();
 }

@@ -29,38 +29,14 @@ i `kc868-a2v3-n16r8`. Zadanie `ui` istnieje tylko na płytce z ekranem (Touch-LC
 | `sys_evt` | 2048 | wewnętrzna |
 | `arduino_events` | 4096 | wewnętrzna |
 
-### Obraz LITE (KC868-A8)
+### KC868-A8 z modułem N16R2 (1.36.0)
 
-Środowisko `kc868a8-n4`. Płytka nie ma PSRAM, więc wszystkie stosy są w pamięci wewnętrznej.
-
-| Zadanie | Stos |
-|---|---|
-| `loopTask` | 4096 |
-| `net` | 6144 |
-| `clu` | 20480 |
-| `cluplug` | 6144 |
-| `cluio` | 6144 |
-| `logcon` | 3072 |
-| `httpd` | 6144 |
-| `mqtt_task` | 4096 |
-| `esp_timer` | 8192 |
-| `tiT` | 4096 |
-| `sys_evt` | 2048 |
-| `arduino_events` | 2048 |
-
-### Obraz „moduł TF-Bus”
-
-Środowisko `waveshare-s3-rs485can-n16r8-tfbus`. Nie ma zadań `clu`, `cluplug`,
-`cluio` ani `mqtt_task`.
-
-| Zadanie | Stos | Pamięć |
-|---|---|---|
-| `ui` (tylko Touch-LCD-4.3) | 9216 | wewnętrzna |
-| `loopTask` | 8192 | wewnętrzna |
-| `net` | 6144 | wewnętrzna |
-| `logcon` | 4096 | PSRAM |
-| `httpd` | 8192 | wewnętrzna |
-| `tfbus` | 4096 | wewnętrzna |
+Środowisko `kc868a8-n16r2`. Klasyczny ESP32 z PSRAM 2 MB. Dostęp do flash wyłącza pamięć podręczną, a ESP-IDF
+wymaga wtedy stosu wewnętrznego, więc stosy są w pamięci wewnętrznej, z jednym wyjątkiem: stos `clu` (24576 B) leży
+w PSRAM od 2.0.1, a odczyty i zapisy flash tego zadania wykonuje zadanie `flash_io` (3072 B, pamięć wewnętrzna).
+Pozostałe rozmiary jak na płytkach ESP32-S3 (`httpd` 8192, `loopTask` 8192, `logcon` 4096, `cluplug` i `cluio` 6144,
+`mqtt_task` 6144), `arduino_events` 2048. Audyt statyczny dla tego środowiska nie był robiony. Obraz LITE (`clu`
+20480, bez PSRAM) usunięto w 1.36.0.
 
 Zadanie `portal` (4096 B, pamięć wewnętrzna) istnieje tylko w kompilacji prywatnej z funkcją startupPortal.
 
@@ -128,7 +104,7 @@ jawnym założeniem.
 
 Każda z tych granic jest dużo niższa niż 200, więc skrypt z głęboko zagnieżdżonymi wyrażeniami albo kilkoma
 zagnieżdżonymi wywołaniami `string.gsub` przepełniłby stos, zanim Lua zgłosiłaby własny błąd. Zapobiega temu
-strażnik stosu C opisany niżej. KC868-A8 pracuje bez Lua, więc ten problem jej nie dotyczy.
+strażnik stosu C opisany niżej. Dotyczy to też KC868-A8 (od 1.36.0 z Lua).
 
 ## 4. Zabezpieczenia w kodzie
 

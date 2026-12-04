@@ -115,6 +115,17 @@ bool rom_from_text(const char *text, Rom &out)
   return text[kRomTextLen] == '\0';
 }
 
+// rom[1..6] is serial[0..5], serial[0] least significant (contract in the header).
+uint64_t sensor_serial48(const Rom &rom)
+{
+  uint64_t v = 0;
+  for (int i = 6; i >= 1; --i)
+  {
+    v = (v << 8) | rom.b[i];
+  }
+  return v;
+}
+
 // rom[1] is serial[0].
 uint32_t clu_sensor_sn(const Rom &rom)
 {

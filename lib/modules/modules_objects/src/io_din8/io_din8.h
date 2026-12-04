@@ -4,7 +4,7 @@
 // too; the PowerSupplyVoltage objects of IO_MODULE_DIN_8 and DIGITAL_INPUT_MINI_FM are AnalogIN objects chosen by
 // value_io::class12_variant, this class 12 stays for other modules).  Class used by one module lives here; if a
 // second module needs it, it moves to its own directory.
-// The CLU behaviour is lib/modules/module_logic (io8.h, shared with the static engine); this plugin is its Lua adapter
+// The CLU behaviour is lib/modules/module_logic (io8.h); this plugin is its Lua adapter
 // and keeps its public API (the setters below forward to module_logic).
 //
 // All public functions must be called from the grenton task only.

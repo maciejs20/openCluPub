@@ -1,5 +1,5 @@
 // Purpose: native tests of lib/clu/clu_engine_core storage_store.h, the Lua-free user store of the Storage object
-// shared by the Lua engine and the static engine: the key list text of every box kind, the poll group walk with its
+// used by the Lua engine: the key list text of every box kind, the poll group walk with its
 // wrap and the poll round, the feature registration, the overflow lines, the budget, the injected allocator and the
 // snapshot round trip.  No Lua state is used.
 // Run: bash .claude/skills/openclu-coding/test.sh test_storage_store

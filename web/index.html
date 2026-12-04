@@ -171,6 +171,9 @@
               <dt>Najdłuższy przebieg pętli</dt><dd id="tf-loop" class="num">–</dd>
               <dt class="tf-sp" hidden>Konfiguracja z CLU</dt><dd id="tf-cfg" class="tf-sp" hidden>–</dd>
               <dt class="tf-sp" hidden>Pokazana strona</dt><dd id="tf-page" class="tf-sp num" hidden>–</dd>
+              <dt class="tf-io8" hidden>Wejścia DIN</dt><dd id="tf-din" class="tf-io8 num" hidden>–</dd>
+              <dt class="tf-io8" hidden>Wyjścia DOUT</dt><dd id="tf-dout" class="tf-io8 num" hidden>–</dd>
+              <dt class="tf-io8" hidden>Logika rozproszona</dt><dd id="tf-dl" class="tf-io8" hidden>–</dd>
             </dl>
             <div class="row needs-auth">
               <button type="button" class="quiet" id="tf-reset-guard" hidden>Odblokuj nadawanie</button>
@@ -192,25 +195,8 @@
               <dt id="g-ip-mismatch-label" hidden>Rozbieżność adresu</dt><dd id="g-ip-mismatch" hidden>–</dd>
               <dt id="g-om-result-label" hidden>Ostatnie nadanie adresu przez OM</dt>
               <dd id="g-om-result" hidden>–</dd>
-              <dt id="g-lua-label">Lua</dt><dd id="g-lua">–</dd>
+              <dt>Lua</dt><dd id="g-lua">–</dd>
             </dl>
-            <!-- Project of the static engine (LITE, board without Lua): state, counts, req: and the lines it does not
-                 run; hidden on a board with the Lua engine (grenton.script.engine "lua"). -->
-            <div class="pane-sub" id="g-script" hidden>
-              <h3 class="legend">Projekt LITE</h3>
-              <dl class="facts">
-                <dt>Stan</dt><dd id="g-script-state">–</dd>
-                <dt>Obiekty</dt><dd id="g-script-objects" class="num">–</dd>
-                <dt>Zdarzenia, akcje, zmienne</dt><dd id="g-script-events" class="num">–</dd>
-                <dt>Pamięć projektu</dt><dd id="g-script-memory" class="num">–</dd>
-                <dt>Wywołania req:</dt><dd id="g-script-req">–</dd>
-                <dt id="g-script-last-label" hidden>Ostatnie odrzucone</dt>
-                <dd id="g-script-last" class="mono" translate="no" hidden>–</dd>
-              </dl>
-              <p class="hint" id="g-script-sum">–</p>
-              <ul class="results" id="g-script-anomalies"
-                  aria-label="Linie projektu niewykonane przez silnik LITE"></ul>
-            </div>
           </section>
 
           <section class="pane" id="ov-dev" tabindex="-1">
@@ -260,6 +246,11 @@
             <div id="cpu-clock" hidden>
               <h3 class="legend">Taktowanie od startu</h3>
               <div class="tasks" id="cpu-clock-rows"></div>
+            </div>
+            <!-- Measured pin sampling of the cluplug task (Z-1007): /api/status plugins.sampler. -->
+            <div id="pin-sampling" hidden>
+              <h3 class="legend">Odświeżanie pinów</h3>
+              <div class="tasks" id="pin-sampling-rows"></div>
             </div>
           </section>
 
@@ -439,6 +430,37 @@
                 </select>
               </div>
             </div>
+            <!-- Radio options (2.0.0): each row shows only when GET /api/config has its key (fillForm), i.e.
+                 wifi_roaming on boards with Wi-Fi, light_sleep on boards with Wi-Fi and without Ethernet
+                 (Z-1023, Z-1018). -->
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-wifi-roaming">Przechodzenie między punktami dostępu</label>
+                <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-roam"
+                        aria-label="Więcej o przechodzeniu między punktami dostępu">i</button>
+                <p class="more" id="i-roam" hidden>openClu przechodzi do silniejszego punktu dostępu tej samej
+                  sieci. Szybkie przejście 802.11r działa tylko z punktami dostępu, które je obsługują.</p>
+              </div>
+              <div class="sc">
+                <label class="switch"><input name="wifi_roaming" id="f-wifi-roaming" type="checkbox"
+                       role="switch"></label>
+              </div>
+            </div>
+            <div class="field srow">
+              <div class="sl">
+                <label for="f-light-sleep">Uśpienie przy bezczynności</label>
+                <button type="button" class="info" data-no-lock aria-expanded="false" aria-controls="i-light-sleep"
+                        aria-label="Więcej o uśpieniu przy bezczynności">i</button>
+                <p class="more" id="i-light-sleep" hidden>Procesor zasypia na chwilę, gdy nie ma pracy. Może
+                  opóźnić odczyt wejść, więc jest dla płytek bez szybkich wejść.</p>
+                <p class="hint" id="light-sleep-refused" hidden>Płytka odmówiła uśpienia – ustawienie nie
+                  działa.</p>
+              </div>
+              <div class="sc">
+                <label class="switch"><input name="light_sleep" id="f-light-sleep" type="checkbox"
+                       role="switch"></label>
+              </div>
+            </div>
             <div class="field srow" id="f-ip-mode-wrap">
               <div class="sl">
                 <p class="lbl" id="ip-mode-lbl">Tryb adresu IP</p>
@@ -594,7 +616,7 @@
                 <select id="f-cpu-clock" name="cpu_clock">
                   <option value="80">80 MHz</option>
                   <option value="160">160 MHz</option>
-                  <option value="240">240 MHz (domyślnie)</option>
+                  <option value="240">240 MHz</option>
                   <option value="auto">auto (80–240 MHz)</option>
                 </select>
               </div>
@@ -1476,6 +1498,17 @@
           <ul class="results selftest" id="selftest"></ul>
         </section>
 
+        <section class="pane wide" aria-labelledby="hwtest-title">
+          <div class="pane-head">
+            <h2 id="hwtest-title">Pełny test sprzętu</h2>
+            <button type="button" class="needs-auth" id="hwtest-run">Pełny test sprzętu</button>
+          </div>
+          <p class="hint">Sprawdza całą pamięć RAM, PSRAM i flash oraz układy płytki. Trwa kilkadziesiąt sekund;
+            emulacja CLU jest w tym czasie wstrzymana.</p>
+          <p class="msg" id="hwtest-sum" role="status"></p>
+          <ul class="results selftest" id="hwtest"></ul>
+        </section>
+
         <section class="pane wide" aria-labelledby="log-title">
           <div class="log-head">
             <h2 id="log-title">Dziennik</h2>
@@ -1512,7 +1545,9 @@
           </div>
           <div class="dz-row" id="coredump-row" hidden>
             <div class="dz-text">
-              <h3>Zrzut pamięci z awarii</h3>
+              <h3 id="coredump-title">Zrzut pamięci z awarii</h3>
+              <p id="coredump-foreign" hidden>Zapisało go oprogramowanie, które nie działało na tym urządzeniu
+                jako openClu (np. program fabryczny płytki), więc to nie jest awaria openClu.</p>
               <p>Do analizy: <span class="mono">esp-coredump</span> z plikiem firmware.elf tej samej kompilacji.</p>
             </div>
             <div class="dz-actions needs-auth">
@@ -1709,7 +1744,7 @@
         'util', 'shell', 'auth', 'push', 'notify_texts', 'notify_view', 'notify_page', 'notify_help',
         'openclu_page', 'status', 'status_push', 'screen', 'settings', 'settings_tabs', 'clu_sn', 'ota',
         'service', 'log', 'memory', 'connect_logic', 'connect', 'modules', 'modules_fixed', 'modvalues', 'plugins',
-        'mqtt', 'modbus', 'onewire', 'board', 'gate_alarm', 'wifi_wizard', 'boot'
+        'mqtt', 'modbus', 'onewire', 'onewire_bind', 'board', 'gate_alarm', 'wifi_wizard', 'boot'
       ];
       const starts = [];
       window.onPageStart = fn => { starts.push(fn); };

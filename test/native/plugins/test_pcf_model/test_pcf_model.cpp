@@ -1,6 +1,7 @@
 // Purpose: host tests of the PCF857x expander plugin model (lib/plugins/plugins_model pcf_model): port word mapping
-// with polarity, the written word (inputs high), the INT-gated sampler decision, the board device instance and the
-// channels part of /plugins/pcf<n>.json.  Run on the PC: pio test -e native.
+// with polarity, the written word (inputs high), the INT-gated sampler decision, the board device instance (also a
+// TCA9554 with its register writes and configuration check) and the channels part of /plugins/pcf<n>.json.  Run on
+// the PC: pio test -e native.
 #include <unity.h>
 
 #include <ArduinoJson.h>
@@ -161,6 +162,84 @@ void test_builtin_outputs_and_mcp()
   TEST_ASSERT_EQUAL_INT(0, pcf_channel_of(inst, "k1"));
   const BoardDevice mcp{"mcp", "MCP", DeviceKind::Mcp23017, 0x20, true, false, 0xFF, "m", 16};
   TEST_ASSERT_FALSE(pcf_builtin_instance(mcp, inst));
+}
+
+// Board device TCA9554 (the Waveshare ESP32-S3-POE-ETH-8DI-8DO outputs DO1-DO8): an output instance with register
+// addressing, active low, channels do1..do8; a PCF8574 device has no register addressing; a TCA9554 above 8 channels
+// is refused.
+void test_builtin_tca9554()
+{
+  BoardDevice dev{"dout", "Wyjścia DO1–DO8 (TCA9554 0x20)", DeviceKind::Tca9554, 0x20, false, true, 0xFF, "do", 8};
+  PcfInstance inst;
+  TEST_ASSERT_TRUE(pcf_builtin_instance(dev, inst));
+  TEST_ASSERT_TRUE(inst.reg_port);
+  TEST_ASSERT_EQUAL_HEX16(0xFF, inst.out_mask);
+  TEST_ASSERT_EQUAL_HEX16(0xFF, inst.invert_mask);
+  TEST_ASSERT_EQUAL_INT(0, pcf_channel_of(inst, "do1"));
+  TEST_ASSERT_EQUAL_INT(7, pcf_channel_of(inst, "do8"));
+  dev.channels = 9;
+  TEST_ASSERT_FALSE(pcf_builtin_instance(dev, inst));
+  const BoardDevice rel{"rel", "K", DeviceKind::Pcf8574, 0x24, false, true, 0xFF, "k", 8};
+  TEST_ASSERT_TRUE(pcf_builtin_instance(rel, inst));
+  TEST_ASSERT_FALSE(inst.reg_port);
+}
+
+// Register writes of one output cycle of the TCA9554 instance: the word of pcf_write_word() (DO1 on, active low:
+// bit 0 low) into the output register first, then the configuration 0x00 (every line an output).
+void test_tca9554_write_cycle()
+{
+  const BoardDevice dev{"dout", "DO", DeviceKind::Tca9554, 0x20, false, true, 0xFF, "do", 8};
+  PcfInstance inst;
+  TEST_ASSERT_TRUE(pcf_builtin_instance(dev, inst));
+  const uint16_t word = pcf_write_word(inst.count, inst.out_mask, 0x0001, inst.invert_mask);
+  board_model::PortWrite w[board_model::kMaxPortWrites] = {};
+  TEST_ASSERT_EQUAL_UINT8(2, board_model::port_writes(inst.reg_port, inst.count, word, inst.out_mask, w));
+  TEST_ASSERT_EQUAL_HEX8(0x01, w[0].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xFE, w[0].bytes[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x03, w[1].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, w[1].bytes[1]);
+}
+
+// Configuration check due: a register port with outputs at the period (below: not due, at and above: due); never for
+// a plain port or a register port without outputs; across the 32-bit wrap of the clock.
+void test_config_check_due()
+{
+  PcfInstance inst;
+  inst.reg_port = true;
+  inst.out_mask = 0xFF;
+  TEST_ASSERT_FALSE(pcf_config_check_due(inst, 1999, 1000, 1000));
+  TEST_ASSERT_TRUE(pcf_config_check_due(inst, 2000, 1000, 1000));
+  TEST_ASSERT_TRUE(pcf_config_check_due(inst, 2001, 1000, 1000));
+  TEST_ASSERT_TRUE(pcf_config_check_due(inst, 500, 0xFFFFFE00u, 1000));
+  inst.out_mask = 0;
+  TEST_ASSERT_FALSE(pcf_config_check_due(inst, 5000, 1000, 1000));
+  inst.out_mask = 0xFF;
+  inst.reg_port = false;
+  TEST_ASSERT_FALSE(pcf_config_check_due(inst, 5000, 1000, 1000));
+}
+
+// Brown-out of the TCA9554: the chip back with every line an input (0xFF) asks for a rewrite and is logged once; the
+// next check that still finds it rewrites without a second log line; a check that finds 0x00 clears the state, so the
+// next loss is logged again.  A register that keeps its inputs (out_mask 0x0F, 0xF0 expected) matches.
+void test_config_verdict_brown_out()
+{
+  PcfConfigVerdict v = pcf_config_verdict(0xFF, 0x00FF, false);
+  TEST_ASSERT_TRUE(v.rewrite);
+  TEST_ASSERT_TRUE(v.log);
+  TEST_ASSERT_TRUE(v.reported);
+  v = pcf_config_verdict(0xFF, 0x00FF, v.reported);
+  TEST_ASSERT_TRUE(v.rewrite);
+  TEST_ASSERT_FALSE(v.log);
+  TEST_ASSERT_TRUE(v.reported);
+  v = pcf_config_verdict(0x00, 0x00FF, v.reported);
+  TEST_ASSERT_FALSE(v.rewrite);
+  TEST_ASSERT_FALSE(v.log);
+  TEST_ASSERT_FALSE(v.reported);
+  v = pcf_config_verdict(0x7F, 0x00FF, v.reported);
+  TEST_ASSERT_TRUE(v.rewrite);
+  TEST_ASSERT_TRUE(v.log);
+  v = pcf_config_verdict(0xF0, 0x000F, false);
+  TEST_ASSERT_FALSE(v.rewrite);
 }
 
 // The real KC868-A8 board titles (33 and 36 B UTF-8) fit kPcfNameMax.
@@ -348,6 +427,10 @@ int main()
   RUN_TEST(test_sample_retry_after_failure);
   RUN_TEST(test_builtin_inputs);
   RUN_TEST(test_builtin_outputs_and_mcp);
+  RUN_TEST(test_builtin_tca9554);
+  RUN_TEST(test_tca9554_write_cycle);
+  RUN_TEST(test_config_check_due);
+  RUN_TEST(test_config_verdict_brown_out);
   RUN_TEST(test_titles_fit_kc868_titles);
   RUN_TEST(test_titles_fit_rejects_long_title);
   RUN_TEST(test_titles_fit_ignores_mcp23017);

@@ -4,7 +4,8 @@
 // on the header bar of the user's module of an open set, built-in ports never offered, the heading of the
 // module list in web/index.html.  Runs the real
 // util.js, connect_logic.js, modules.js, modules_fixed.js and modvalues.js on the fake DOM of
-// platform/test/web/support/fake_dom.js with the mock fixtures kc868-a2v3 and kc868-n4.
+// platform/test/web/support/fake_dom.js with the mock fixtures kc868-a2v3, kc868-a8 and poe-8di8do (output names
+// and the DC/230 V warning by board.fixed_outputs, 1.35.0).
 // Run from the project root: node --test test/web/modules_fixed/modules_fixed_test.js
 'use strict';
 
@@ -108,7 +109,7 @@ test('user module: „Edytuj nazwę i numer” on the header bar, no fact line a
 });
 
 test('closed set: the note has the exact texts and no button, every port bound', () => {
-  const ctx = page('kc868-n4');
+  const ctx = page('kc868-a8');
   const card = ctx.fixedModuleCard(own(ctx, 1), 1);
   assert.deepStrictEqual(texts(card, '.mfixed p'), ['Moduł wbudowany płytki', kNoteText,
     'Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.']);
@@ -122,7 +123,7 @@ test('the user module of an open set stays editable, the built-in one is locked'
   assert.strictEqual(ctx.fixedLocked(own(ctx, 0)), true);
   assert.strictEqual(ctx.fixedLocked(own(ctx, 1)), false);
   assert.strictEqual(ctx.modulesLocked(), false);
-  const closed = page('kc868-n4');
+  const closed = page('kc868-a8');
   assert.strictEqual(closed.fixedLocked(own(closed, 1)), true);
   assert.strictEqual(closed.modulesLocked(), true);
 });
@@ -146,4 +147,37 @@ test('the module list heading names the virtual CLU bus', () => {
   const heading = html.match(/<h2 id="mod-group-title">([^<]*)<\/h2>/);
   assert.ok(heading);
   assert.strictEqual(heading[1], 'Moduły na magistrali wirtualnego CLU');
+});
+
+test('transistor outputs: the built-in note adds the DC/230 V warning (op. 2026-11-29)', () => {
+  const ctx = page('poe-8di8do');
+  const card = ctx.fixedModuleCard(own(ctx, 0), 0);
+  assert.deepStrictEqual(texts(card, '.mfixed p'), ['Moduł wbudowany płytki', kNoteText,
+    'Wyjścia to klucze tranzystorowe prądu stałego do 40 V DC. Nie podłączaj 230 V AC – urządzenia sieciowe '
+    + 'tylko przez zewnętrzny przekaźnik lub stycznik.']);
+  assert.strictEqual(card.querySelectorAll('.mfixed-warn').length, 1);
+});
+
+test('relay outputs and an unknown kind: no DC/230 V warning', () => {
+  for (const name of ['kc868-a8', 'kc868-a2v3']) {
+    const ctx = page(name);
+    assert.strictEqual(ctx.fixedModuleCard(own(ctx, 0), 0).querySelectorAll('.mfixed-warn').length, 0);
+  }
+  const ctx = page('poe-8di8do');
+  delete ctx.lastStatus.board.fixed_outputs;
+  assert.strictEqual(ctx.fixedModuleCard(own(ctx, 0), 0).querySelectorAll('.mfixed-warn').length, 0);
+});
+
+test('output names by board.fixed_outputs, no kind word before the kind is known', () => {
+  const out = { builtin: true, kind: 'dout', label: 'K1' };
+  const ctx = page('kc868-a8');
+  assert.strictEqual(ctx.fixedSourceName(out, 'rel/k1'), 'Przekaźnik K1');
+  assert.strictEqual(ctx.fixedOutputText('K1–K8', true), 'Przekaźniki K1–K8');
+  ctx.lastStatus.board.fixed_outputs = 'transistor';
+  assert.strictEqual(ctx.fixedSourceName({ builtin: true, kind: 'dout', label: 'DO1' }, 'dout/do1'), 'Wyjście DO1');
+  assert.strictEqual(ctx.fixedOutputText('DO1–DO8', true), 'Wyjścia DO1–DO8');
+  ctx.lastStatus = null;
+  assert.strictEqual(ctx.fixedSourceName(out, 'rel/k1'), 'K1');
+  assert.strictEqual(ctx.fixedOutputText('płytki', true), 'płytki');
+  assert.strictEqual(ctx.fixedSourceName({ builtin: true, kind: 'din', label: 'DI1' }, 'din/di1'), 'Wejście DI1');
 });

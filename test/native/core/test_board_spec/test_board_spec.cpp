@@ -2,11 +2,12 @@
 // Waveshare ESP32-S3-RS485-CAN, ESP32-S3 DevKitC-1 and KC868-A8 specs and rejects one small hand-made spec per rule
 // 1-15 (rule 7 also a board-UART default bus); the pin lookups; the stack table of every board and one failing case
 // per validate_stacks() rule; the TFTP limits per variant; the object-slot fit; the module families of the catalogue
-// types, the new spec fields of the S3 boards (lua, psram, rtc, ModuleTypes, script sizes) and the LITE board KC868-A8
+// types, the new spec fields of the S3 boards (lua, psram, rtc, ModuleTypes, script sizes) and the KC868-A8 N16R2
 // (RMII Ethernet facts, fixed module set with its ONE_WIRE hub, the in-order bindings of the DIGITAL_INPUT_MINI_FM
 // inputs to the free board inputs), the refused W5500 interface, the memory placement of every board, and the
 // firmware classes (rules 23-27 of validate_board(), rule 14 and stack rule 3 without the CLU emulation, every
-// board's BoardDef), the log console of every board (console_of()) and the USB console rule 28 (Z-792).
+// board's BoardDef), the log console of every board (console_of()), the USB console rule 28 (Z-792), the port frames
+// of the I2C expanders (board_expander.h, TCA9554) and the fixed-output kind rule 32 (op. 2026-11-29).
 // pio test -e native
 #include <unity.h>
 
@@ -14,17 +15,17 @@
 #include <cstdio>
 #include <initializer_list>
 
+#include "board_expander.h"
 #include "board_lookup.h"
 #include "board_memory.h"
 #include "board_types.h"
 #include "board_validate.h"
 #include "grenton_devices.h"
-#include "log_ring.h"
-#include "mem_registry_model.h"
 #include "bsp/boards/esp32s3_devkit/board_spec.h"
 #include "bsp/boards/kc868_a2v3/board_spec.h"
 #include "bsp/boards/kc868_a8/board_spec.h"
 #include "bsp/boards/waveshare_s3_lcd43/board_spec.h"
+#include "bsp/boards/waveshare_s3_poe_8di8do/board_spec.h"
 #include "bsp/boards/waveshare_s3_rs485can/board_spec.h"
 
 using namespace board_model;
@@ -281,26 +282,12 @@ void test_rule7_default_buses()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::DefaultBusCount), static_cast<int>(validate(g_spec)));
 }
 
-// Sets the static engine limits of the test spec (Z-719): anomalies, waits, the text limit (P-45).
-void set_static_tables(std::uint16_t anomalies, std::uint8_t waits, std::uint16_t text_max = 700)
+// Makes the test spec a board without the Lua engine (PSRAM stays): lua off, no Lua heap or coroutine.
+void make_no_lua()
 {
-  g_spec.limits.static_anomalies = anomalies;
-  g_spec.limits.static_waits = waits;
-  g_spec.limits.static_text_max = text_max;
-}
-
-// Makes the test spec a static-engine board without PSRAM: psram and lua off, a variant without PSRAM, no Lua heap
-// or coroutine, a 512-byte line buffer, 64 anomalies and 8 waiting bodies.
-void make_static_no_psram()
-{
-  g_spec.features.psram = false;
   g_spec.features.lua = false;
-  g_variants[0].psram = PsramType::None;
-  g_variants[0].psram_bytes = 0;
   g_spec.limits.lua_heap_bytes = 0;
   g_spec.limits.coroutines = 0;
-  g_spec.limits.script_line_bytes = 512;
-  set_static_tables(64, 8);
 }
 
 // Rule 8, psram on: a variant without PSRAM is refused, also on a board without a display.
@@ -312,32 +299,27 @@ void test_rule8_variant_without_psram()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
 }
 
-// Rule 8, psram off: a static-engine board whose variants have no PSRAM passes; a variant with PSRAM is refused.
-void test_rule8_no_psram_static_board()
+// Rule 8 (Z-995): a spec with the psram feature off is refused, also without the Lua engine, and
+// psram_required_ok() (the static_assert of src/bsp/board.h) refuses it and a variant without PSRAM; every board
+// spec passes.
+void test_rule8_psram_required()
 {
-  make_static_no_psram();
+  g_spec.features.psram = false;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::PsramFeatureOff), static_cast<int>(validate(g_spec)));
+  TEST_ASSERT_FALSE(psram_required_ok(g_spec));
+  make_no_lua();
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::PsramFeatureOff), static_cast<int>(validate(g_spec)));
+  g_spec.features.psram = true;
+  TEST_ASSERT_TRUE(psram_required_ok(g_spec));
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  g_variants[0].psram = PsramType::Quad;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::VariantPsramUnused), static_cast<int>(validate(g_spec)));
-}
-
-// Rule 8, psram off: Lua, a display, the SmartPanel or assets each are refused (they need PSRAM).
-void test_rule8_no_psram_refuses_dynamic_features()
-{
-  make_static_no_psram();
-  g_spec.features.lua = true;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::NoPsramDynamicFeature), static_cast<int>(validate(g_spec)));
-  for (bool Features::*field : { &Features::smartpanel, &Features::assets })
+  g_variants[0].psram = PsramType::None;
+  TEST_ASSERT_FALSE(psram_required_ok(g_spec));
+  for (const BoardSpec *b : { &board_spec::esp32s3_devkit::kSpec, &board_spec::kc868_a2v3::kSpec,
+                              &board_spec::kc868_a8::kSpec, &board_spec::waveshare_s3_lcd43::kSpec,
+                              &board_spec::waveshare_s3_poe_8di8do::kSpec, &board_spec::waveshare_s3_rs485can::kSpec })
   {
-    make_static_no_psram();
-    g_spec.features.*field = true;
-    TEST_ASSERT_EQUAL(static_cast<int>(SpecError::NoPsramDynamicFeature), static_cast<int>(validate(g_spec)));
+    TEST_ASSERT_TRUE(psram_required_ok(*b));
   }
-  // The display feature without its pins stops at rule 3 already; the rule 8 step alone refuses it as well.
-  make_static_no_psram();
-  g_spec.features.display = true;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::NoPsramDynamicFeature),
-                    static_cast<int>(board_model::detail::check_psram(g_spec)));
 }
 
 // Rule 9: two SmartPanels, and one without the smartpanel feature.
@@ -390,63 +372,10 @@ void test_rule16_queue_and_modbus_file()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
 }
 
-// Rule 16 without PSRAM: the start blocks (log ring, telnet queue, outbox, registry, MQTT picker) at the budget pass,
-// one byte above fails; an operation block at heap_min_free_internal passes, one byte above fails (each kind; the TCP
-// frame block counts 4 x the frame + 256 B).  A PSRAM board has no internal budget.
-void test_rule16_internal_budget()
-{
-  make_static_no_psram();
-  Limits &l = g_spec.limits;
-  l.heap_min_free_internal = 12288;
-  l.script_reserve_internal = 24576;
-  l.log_slots = 8;
-  l.mqtt_channels = 4;
-  l.mqtt_listen_topics = 4;
-  l.mqtt_last_payload_bytes = 64;
-  l.buffers = BufferLimits{ .telnet_queue_bytes = 800, .mqtt_outbox_bytes = 2048, .registry_rows = 16,
-                            .registry_blocks = 16, .tcp_conns = 2, .http_clients = 3, .tcp_frame_bytes = 2048,
-                            .generated_file_bytes = 8192, .cluplug_file_bytes = 4096, .mqtt_file_bytes = 2048,
-                            .modbus_file_bytes = 0, .fixed_internal_budget = 6496, .mqtt_in_buffer_bytes = 512,
-                            .mqtt_out_buffer_bytes = 512, .mqtt_start_free_bytes = 72u << 10,
-                            .http_chunk_bytes = 1024, .status_cache_bytes = 0, .log_tail_bytes = 0,
-                            .notify_log_entries = 1, .notify_faults_max = 1, .notify_outbox = 1 };
-  TEST_ASSERT_EQUAL_UINT32(6496u, board_model::detail::fixed_internal_bytes(l));
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  l.buffers.fixed_internal_budget = 6495;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-  l.buffers.fixed_internal_budget = 8192;
-  l.buffers.generated_file_bytes = 12288;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  l.buffers.generated_file_bytes = 12289;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-  l.buffers.generated_file_bytes = 8192;
-  l.buffers.tcp_frame_bytes = 3008; // 4 x 3008 + 256 = 12288
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  l.buffers.tcp_frame_bytes = 3009;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-  l.buffers.tcp_frame_bytes = 2048;
-  l.buffers.cluplug_file_bytes = 12289;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-  l.buffers.cluplug_file_bytes = 4096;
-  l.buffers.mqtt_file_bytes = 12289;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-}
-
-// The item bounds of rule 16 cover the real sizes: a log ring slot with the 200-character text (cfg::kLogTextMax), a
-// memory registry row and a tracked block.
-void test_rule16_item_bounds()
-{
-  TEST_ASSERT_EQUAL_size_t(216u, logring::LogRing::storage_size(1, 200));
-  TEST_ASSERT_TRUE(logring::LogRing::storage_size(1, 200) <= kLogSlotBytesMax);
-  TEST_ASSERT_TRUE(sizeof(mem_registry::Entry) <= kRegistryRowBytesMax);
-  TEST_ASSERT_TRUE(sizeof(mem_registry::Block) <= kRegistryBlockBytesMax);
-}
-
 // Buffer limits per board: the S3 boards keep the 0.5.1 constants (telnet 10 000 B, outbox 8 KB, registry 32 + 32,
-// frames 64 KiB, built files 16 KB, plugin files 4 / 8 / 12 KB, no internal budget) with the socket counts of the
+// frames 64 KiB, built files 16 KB, plugin files 4 / 8 / 12 KB) with the socket counts of the
 // 48-socket SDK (Z-877, 0.5.49: 30 TCP 2001 connections like the CLU, 6 web clients, also in the tfbus class); the
-// KC868-A8 has the LITE values (2 TCP connections, 3 web clients) with its start blocks (6 496 B) within its 8 KB
-// budget.
+// KC868-A8 the same without Modbus and with 12 KB plugin files.
 void test_buffer_limits_per_board()
 {
   for (const BufferLimits &b : { board_spec::esp32s3_devkit::kSpec.limits.buffers,
@@ -465,39 +394,26 @@ void test_buffer_limits_per_board()
     TEST_ASSERT_EQUAL_UINT32(4096u, b.cluplug_file_bytes);
     TEST_ASSERT_EQUAL_UINT32(8192u, b.mqtt_file_bytes);
     TEST_ASSERT_EQUAL_UINT32(12288u, b.modbus_file_bytes);
-    TEST_ASSERT_EQUAL_UINT32(0u, b.fixed_internal_budget);
     TEST_ASSERT_EQUAL_UINT32(1024u, b.mqtt_in_buffer_bytes);
     TEST_ASSERT_EQUAL_UINT32(1024u, b.mqtt_out_buffer_bytes);
     TEST_ASSERT_EQUAL_UINT32(32768u, b.mqtt_start_free_bytes);
     TEST_ASSERT_EQUAL_UINT32(4096u, b.http_chunk_bytes);
     TEST_ASSERT_EQUAL_UINT32(32768u, b.status_cache_bytes);
   }
+  // KC868-A8 (N16R2, 1.36.0): the S3 values without Modbus and with 12 KB plugin files (the 1-Wire calibration
+  // file of 160 sensors needs them without the 12 KB Modbus file).
   const BufferLimits &kc = board_spec::kc868_a8::kSpec.limits.buffers;
-  TEST_ASSERT_EQUAL_UINT32(800u, kc.telnet_queue_bytes);
-  TEST_ASSERT_EQUAL_UINT32(2048u, kc.mqtt_outbox_bytes);
-  TEST_ASSERT_EQUAL_UINT32(16u, kc.registry_rows);
-  TEST_ASSERT_EQUAL_UINT32(16u, kc.registry_blocks);
-  TEST_ASSERT_EQUAL_UINT32(2u, kc.tcp_conns);
-  TEST_ASSERT_EQUAL_UINT32(3u, kc.http_clients);
-  TEST_ASSERT_EQUAL_UINT32(2048u, kc.tcp_frame_bytes);
-  TEST_ASSERT_EQUAL_UINT32(8192u, kc.generated_file_bytes);
-  TEST_ASSERT_EQUAL_UINT32(4096u, kc.cluplug_file_bytes);
-  TEST_ASSERT_EQUAL_UINT32(2048u, kc.mqtt_file_bytes);
+  TEST_ASSERT_EQUAL_UINT32(10000u, kc.telnet_queue_bytes);
+  TEST_ASSERT_EQUAL_UINT32(30u, kc.tcp_conns);
+  TEST_ASSERT_EQUAL_UINT32(6u, kc.http_clients);
+  TEST_ASSERT_EQUAL_UINT32(65536u, kc.tcp_frame_bytes);
+  TEST_ASSERT_EQUAL_UINT32(12288u, kc.cluplug_file_bytes);
+  TEST_ASSERT_EQUAL_UINT32(8192u, kc.mqtt_file_bytes);
   TEST_ASSERT_EQUAL_UINT32(0u, kc.modbus_file_bytes);
-  TEST_ASSERT_EQUAL_UINT32(8192u, kc.fixed_internal_budget);
-  TEST_ASSERT_EQUAL_UINT32(512u, kc.mqtt_in_buffer_bytes);
-  TEST_ASSERT_EQUAL_UINT32(512u, kc.mqtt_out_buffer_bytes);
-  // Z-742 (2026-10-19): session 26 068 B + floor 12 288 B + one streamed web reply 12 288 B, rounded up.
-  TEST_ASSERT_EQUAL_UINT32(51200u, kc.mqtt_start_free_bytes);
-  TEST_ASSERT_TRUE(kc.mqtt_start_free_bytes >= 26068u + 12288u + 12288u);
-  TEST_ASSERT_EQUAL_UINT32(1024u, kc.http_chunk_bytes);
-  TEST_ASSERT_EQUAL_UINT32(0u, kc.status_cache_bytes);
-  TEST_ASSERT_EQUAL_UINT32(6496u, board_model::detail::fixed_internal_bytes(board_spec::kc868_a8::kSpec.limits));
-  TEST_ASSERT_EQUAL_UINT32(8448u, board_model::detail::largest_operation_bytes(kc));
+  TEST_ASSERT_EQUAL_UINT32(32768u, kc.status_cache_bytes);
 }
 
-// Rule 16, log tail (Z-881): 0 (none) passes; 2047 fails, 2048 and 4096 pass, 4097 fails.  The KC868-A8 keeps the
-// 2 KB minimum (its 8-slot log ring), the ESP32-S3 boards 4 KB.
+// Rule 16, log tail (Z-881): 0 (none) passes; 2047 fails, 2048 and 4096 pass, 4097 fails.  Every board keeps 4 KB.
 void test_rule16_log_tail_bytes()
 {
   BufferLimits &b = g_spec.limits.buffers;
@@ -513,7 +429,7 @@ void test_rule16_log_tail_bytes()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
   TEST_ASSERT_EQUAL_UINT32(2048u, board_model::kLogTailMin);
   TEST_ASSERT_EQUAL_UINT32(4096u, board_model::kLogTailMax);
-  TEST_ASSERT_EQUAL_UINT32(2048u, board_spec::kc868_a8::kSpec.limits.buffers.log_tail_bytes);
+  TEST_ASSERT_EQUAL_UINT32(4096u, board_spec::kc868_a8::kSpec.limits.buffers.log_tail_bytes);
   TEST_ASSERT_EQUAL_UINT32(4096u, board_spec::kc868_a2v3::kSpec.limits.buffers.log_tail_bytes);
 }
 
@@ -526,36 +442,27 @@ void test_socket_counts_tfbus_class()
 }
 
 // Rule 16 socket counts (Z-877): TCP 2001 connections 1..30 (the CLU's MAX_CLIENTS) pass, 0 and 31 fail; web
-// clients 2 pass (one stays during the TFTP window), 1 fails; with and without PSRAM.
+// clients 2 pass (one stays during the TFTP window), 1 fails.
 void test_rule16_socket_counts()
 {
-  for (const bool psram : { false, true })
+  Limits &l = g_spec.limits;
+  l.heap_min_free_internal = 12288;
+  l.script_reserve_internal = 24576;
+  for (const uint8_t ok : { uint8_t{1}, uint8_t{30} })
   {
-    reset_spec();
-    if (!psram)
-    {
-      make_static_no_psram();
-    }
-    Limits &l = g_spec.limits;
-    l.heap_min_free_internal = 12288;
-    l.script_reserve_internal = 24576;
-    l.buffers.fixed_internal_budget = 8192;
-    for (const uint8_t ok : { uint8_t{1}, uint8_t{30} })
-    {
-      l.buffers.tcp_conns = ok;
-      TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-    }
-    for (const uint8_t bad : { uint8_t{0}, uint8_t{31} })
-    {
-      l.buffers.tcp_conns = bad;
-      TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-    }
-    l.buffers.tcp_conns = 2;
-    l.buffers.http_clients = 2;
+    l.buffers.tcp_conns = ok;
     TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-    l.buffers.http_clients = 1;
+  }
+  for (const uint8_t bad : { uint8_t{0}, uint8_t{31} })
+  {
+    l.buffers.tcp_conns = bad;
     TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
   }
+  l.buffers.tcp_conns = 2;
+  l.buffers.http_clients = 2;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
+  l.buffers.http_clients = 1;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
   TEST_ASSERT_EQUAL_UINT8(30u, board_model::kCluTcpClients);
 }
 
@@ -799,8 +706,7 @@ void test_rule13_pcf_instances_below_devices()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::PcfBelowDevices), static_cast<int>(validate(g_spec)));
 }
 
-// Rule 14, Lua board: a Lua heap of 0 or no coroutine is refused (the static engine sizes must be 0 since Z-719:
-// test_rule14_lua_static_sizes_zero).
+// Rule 14, Lua board: a Lua heap of 0 or no coroutine is refused.
 void test_rule14_lua_script_limits()
 {
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
@@ -811,50 +717,15 @@ void test_rule14_lua_script_limits()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
 }
 
-// Rule 14, static engine: a Lua heap or coroutines are refused, and so is a line buffer or action table of 0.
-void test_rule14_static_script_limits()
+// Rule 14, no Lua engine: a Lua heap or coroutines are refused, both 0 pass.
+void test_rule14_no_lua_script_limits()
 {
-  make_static_no_psram();
+  make_no_lua();
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
   g_spec.limits.lua_heap_bytes = 1;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  make_static_no_psram();
+  make_no_lua();
   g_spec.limits.coroutines = 1;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  make_static_no_psram();
-  g_spec.limits.script_line_bytes = 0;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-}
-
-// Rule 14, static engine (Z-719): an anomaly list or a waiting place of 0 is refused; both above 0 pass.
-void test_rule14_static_tables()
-{
-  make_static_no_psram();
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  make_static_no_psram();
-  set_static_tables(0, 8);
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  make_static_no_psram();
-  set_static_tables(64, 0);
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  make_static_no_psram();
-  set_static_tables(64, 8, 0);
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-}
-
-// Rule 14, Lua engine (Z-719): a static engine size above 0 on a Lua board is refused (that engine is not compiled).
-void test_rule14_lua_static_sizes_zero()
-{
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  g_spec.limits.static_anomalies = 1;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  reset_spec();
-  g_spec.limits.static_waits = 1;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  reset_spec();
-  g_spec.limits.static_text_max = 64;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  reset_spec();
-  g_spec.limits.script_line_bytes = 512;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
 }
 
@@ -875,7 +746,7 @@ void test_rule18_http_idle_floor()
 }
 
 // Rule 30 (D8): fault_instances 0 and 17 fail, 1 and 16 pass; fault_instances above fault_entries fails, equal
-// passes; the board values are 8 / 64 with PSRAM and 2 / 24 on the LITE board.
+// passes; the board values are 8 / 64 (the snapshot is in PSRAM).
 void test_rule30_fault_limits()
 {
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
@@ -892,8 +763,8 @@ void test_rule30_fault_limits()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FaultLimits), static_cast<int>(validate(g_spec)));
   g_spec.limits.fault_entries = 8;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-  TEST_ASSERT_EQUAL_UINT8(2, board_spec::kc868_a8::kSpec.limits.fault_instances);
-  TEST_ASSERT_EQUAL_UINT8(24, board_spec::kc868_a8::kSpec.limits.fault_entries);
+  TEST_ASSERT_EQUAL_UINT8(8, board_spec::kc868_a8::kSpec.limits.fault_instances);
+  TEST_ASSERT_EQUAL_UINT8(64, board_spec::kc868_a8::kSpec.limits.fault_entries);
   TEST_ASSERT_EQUAL_UINT8(8, board_spec::waveshare_s3_lcd43::kSpec.limits.fault_instances);
   TEST_ASSERT_EQUAL_UINT8(64, board_spec::esp32s3_devkit::kSpec.limits.fault_entries);
 }
@@ -946,8 +817,8 @@ void test_rule31_notify_outbox()
   expect_spec(SpecError::NotifyLimits);
 }
 
-// Rule 31 without the notify feature (LITE, operator 2026-11-25): all three sizes 0 pass, any of them 1 fails; the
-// LITE board has the feature off with 0 sizes, the PSRAM boards have it on with 100 / 20 / 16.
+// Rule 31 without the notify feature: all three sizes 0 pass, any of them 1 fails; the boards have it on with
+// 100 / 20 / 16.
 void test_rule31_notify_off()
 {
   BufferLimits &b = g_spec.limits.buffers;
@@ -965,8 +836,8 @@ void test_rule31_notify_off()
   b.notify_faults_max = 0;
   b.notify_outbox = 1;
   expect_spec(SpecError::NotifyLimits);
-  TEST_ASSERT_FALSE(board_spec::kc868_a8::kSpec.features.notify);
-  TEST_ASSERT_EQUAL_UINT16(0, board_spec::kc868_a8::kSpec.limits.buffers.notify_log_entries);
+  TEST_ASSERT_TRUE(board_spec::kc868_a8::kSpec.features.notify);
+  TEST_ASSERT_EQUAL_UINT16(100, board_spec::kc868_a8::kSpec.limits.buffers.notify_log_entries);
   TEST_ASSERT_TRUE(board_spec::esp32s3_devkit::kSpec.features.notify);
   TEST_ASSERT_EQUAL_UINT16(100, board_spec::esp32s3_devkit::kSpec.limits.buffers.notify_log_entries);
   TEST_ASSERT_EQUAL_UINT8(20, board_spec::waveshare_s3_lcd43::kSpec.limits.buffers.notify_faults_max);
@@ -1024,8 +895,6 @@ void test_rule17_smartpanel_needs_lua()
   g_spec.features.lua = false;
   g_spec.limits.lua_heap_bytes = 0;
   g_spec.limits.coroutines = 0;
-  g_spec.limits.script_line_bytes = 512;
-  set_static_tables(64, 8);
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
   g_spec.features.smartpanel = true;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::SmartpanelWithoutLua), static_cast<int>(validate(g_spec)));
@@ -1041,8 +910,6 @@ void test_rule17_smartpanel_module_model()
   g_spec.features.lua = false;
   g_spec.limits.lua_heap_bytes = 0;
   g_spec.limits.coroutines = 0;
-  g_spec.limits.script_line_bytes = 512;
-  set_static_tables(64, 8);
   g_spec.features.smartpanel = true;
   g_spec.features.tfbus_slave = true;
   g_spec.tfbus.module_types.smartpanel = true;
@@ -1156,8 +1023,8 @@ void test_every_catalogue_type_has_family()
   TEST_ASSERT_FALSE(module_type_compiled(one, "DIGITAL_INPUT_MINI_FM"));
 }
 
-// The S3 boards keep today's behaviour with the new fields: Lua and PSRAM on, every module family compiled, the
-// static engine sizes 0, Lua heap 2 MB and 256 coroutines.
+// The S3 boards keep today's behaviour with the new fields: Lua and PSRAM on, every module family compiled, Lua heap
+// 2 MB and 256 coroutines.
 void test_s3_new_spec_fields()
 {
   for (const BoardSpec *b : { &board_spec::waveshare_s3_lcd43::kSpec, &board_spec::esp32s3_devkit::kSpec,
@@ -1167,10 +1034,6 @@ void test_s3_new_spec_fields()
     TEST_ASSERT_TRUE(b->features.psram);
     const ModuleTypes &t = b->module_types;
     TEST_ASSERT_TRUE(t.io_din8 && t.din_mini && t.analog_din && t.one_wire && t.smartpanel);
-    TEST_ASSERT_EQUAL_UINT16(0, b->limits.script_line_bytes);
-    TEST_ASSERT_EQUAL_UINT16(0, b->limits.static_anomalies);
-    TEST_ASSERT_EQUAL_UINT8(0, b->limits.static_waits);
-    TEST_ASSERT_EQUAL_UINT16(0, b->limits.static_text_max);
     TEST_ASSERT_EQUAL_UINT32(2u << 20, b->limits.lua_heap_bytes);
     TEST_ASSERT_EQUAL_UINT16(256, b->limits.coroutines);
   }
@@ -1283,7 +1146,7 @@ void test_stack_rule_lua_reserve()
 
 // validate_stacks() rule 4: PSRAM stacks (the task stacks or the httpd stack, each alone) fail on a spec with a variant
 // without PSRAM (the test spec; validate() refuses such a board too) and pass on Waveshare; internal stacks pass on
-// both; with the psram feature off they fail also when the variant has PSRAM.
+// both.
 void test_stack_rule_psram()
 {
   g_variants[0].psram = PsramType::None;
@@ -1298,19 +1161,25 @@ void test_stack_rule_psram()
   p.httpd_psram = true;
   TEST_ASSERT_TRUE(validate_stacks(p, g_spec) == StackError::PsramWithoutPsram);
   TEST_ASSERT_TRUE(validate_stacks(p, board_spec::waveshare_s3_lcd43::kSpec) == StackError::Ok);
-  // The psram feature off refuses PSRAM stacks even when the variant has PSRAM.
-  reset_spec();
-  p.httpd_psram = false;
-  p.psram = true;
-  TEST_ASSERT_TRUE(validate_stacks(p, g_spec) == StackError::Ok);
-  g_spec.features.psram = false;
-  TEST_ASSERT_TRUE(validate_stacks(p, g_spec) == StackError::PsramWithoutPsram);
+}
+
+// validate_stacks() rule 4 for the grenton stack alone in PSRAM (Z-1014): refused on a variant without PSRAM, passes
+// on the KC868-A8 (quad PSRAM) and with the other stacks internal.
+void test_stack_rule_grenton_psram()
+{
+  g_variants[0].psram = PsramType::None;
+  StackPlan p = board_spec::kc868_a8::kStacks;
   p.psram = false;
+  p.httpd_psram = false;
+  p.grenton_psram = true;
+  TEST_ASSERT_TRUE(validate_stacks(p, g_spec) == StackError::PsramWithoutPsram);
+  TEST_ASSERT_TRUE(validate_stacks(p, board_spec::kc868_a8::kSpec) == StackError::Ok);
+  p.grenton_psram = false;
   TEST_ASSERT_TRUE(validate_stacks(p, g_spec) == StackError::Ok);
 }
 
 // validate_stacks() rule 5: with the mqtt_tls feature the esp-mqtt task stack at least 6 KB (equal passes, one byte
-// below refused); without it the 4 KB of the KC868-A8 passes.
+// below refused); without it 4 KB passes.
 void test_stack_rule_mqtt_tls()
 {
   StackPlan p = board_spec::waveshare_s3_lcd43::kStacks;
@@ -1321,66 +1190,72 @@ void test_stack_rule_mqtt_tls()
   TEST_ASSERT_TRUE(validate_stacks(p, ws) == StackError::Ok);
   p.mqtt_client = kMqttTlsStackBytes - 1u;
   TEST_ASSERT_TRUE(validate_stacks(p, ws) == StackError::MqttStackBelowTls);
-  TEST_ASSERT_FALSE(board_spec::kc868_a8::kSpec.features.mqtt_tls);
-  p = board_spec::kc868_a8::kStacks;
-  TEST_ASSERT_TRUE(validate_stacks(p, board_spec::kc868_a8::kSpec) == StackError::Ok);
+  BoardSpec plain = ws;
+  plain.features.mqtt_tls = false;
+  p.mqtt_client = 4u * 1024u;
+  TEST_ASSERT_TRUE(validate_stacks(p, plain) == StackError::Ok);
+}
+
+// validate_stacks() rule 6: the malloc PSRAM threshold 1024 B on the S3 boards and 512 B on the KC868-A8
+// (op. 2026-12-04, Z-1014); in range at both bounds, one byte outside refused.
+void test_stack_rule_extmem_threshold()
+{
+  for (const StackPlan *p : { &board_spec::waveshare_s3_lcd43::kStacks, &board_spec::esp32s3_devkit::kStacks,
+                              &board_spec::waveshare_s3_rs485can::kStacks, &board_spec::kc868_a2v3::kStacks })
+  {
+    TEST_ASSERT_EQUAL_UINT32(1024u, p->malloc_extmem_threshold);
+  }
+  TEST_ASSERT_EQUAL_UINT32(512u, board_spec::kc868_a8::kStacks.malloc_extmem_threshold);
+  TEST_ASSERT_EQUAL_UINT32(512u, kMinMallocExtmemThreshold);
+  TEST_ASSERT_EQUAL_UINT32(4096u, kMaxMallocExtmemThreshold);
+  const BoardSpec &ws = board_spec::waveshare_s3_lcd43::kSpec;
+  StackPlan p = board_spec::waveshare_s3_lcd43::kStacks;
+  p.malloc_extmem_threshold = kMinMallocExtmemThreshold;
+  TEST_ASSERT_TRUE(validate_stacks(p, ws) == StackError::Ok);
+  p.malloc_extmem_threshold = kMinMallocExtmemThreshold - 1u;
+  TEST_ASSERT_TRUE(validate_stacks(p, ws) == StackError::ExtmemThresholdRange);
+  p.malloc_extmem_threshold = kMaxMallocExtmemThreshold;
+  TEST_ASSERT_TRUE(validate_stacks(p, ws) == StackError::Ok);
+  p.malloc_extmem_threshold = kMaxMallocExtmemThreshold + 1u;
+  TEST_ASSERT_TRUE(validate_stacks(p, ws) == StackError::ExtmemThresholdRange);
 }
 
 // Rule 16, MQTT start threshold (Z-742), on every board: the low-memory floor plus both esp-mqtt buffers passes, one
-// byte below fails; the same on a PSRAM spec.
+// byte below fails.
 void test_rule16_mqtt_start_free()
 {
-  for (const bool psram : { false, true })
-  {
-    reset_spec();
-    if (!psram)
-    {
-      make_static_no_psram();
-    }
-    Limits &l = g_spec.limits;
-    l.heap_min_free_internal = 12288;
-    l.script_reserve_internal = 24576;
-    l.buffers.fixed_internal_budget = 8192;
-    l.buffers.mqtt_in_buffer_bytes = 512;
-    l.buffers.mqtt_out_buffer_bytes = 1024;
-    l.buffers.mqtt_start_free_bytes = 12288 + 512 + 1024;
-    TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-    l.buffers.mqtt_start_free_bytes = 12288 + 512 + 1024 - 1;
-    TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-  }
+  Limits &l = g_spec.limits;
+  l.heap_min_free_internal = 12288;
+  l.script_reserve_internal = 24576;
+  l.buffers.mqtt_in_buffer_bytes = 512;
+  l.buffers.mqtt_out_buffer_bytes = 1024;
+  l.buffers.mqtt_start_free_bytes = 12288 + 512 + 1024;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
+  l.buffers.mqtt_start_free_bytes = 12288 + 512 + 1024 - 1;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
 }
 
 // Rule 16 web replies (Z-743): the chunk at kHttpChunkMin and kHttpChunkMax passes, one byte outside fails on every
-// board; a reply cache passes with PSRAM and fails without it.
+// board; a reply cache passes.
 void test_rule16_web_reply()
 {
-  for (const bool psram : { false, true })
+  Limits &l = g_spec.limits;
+  l.heap_min_free_internal = 12288;
+  l.script_reserve_internal = 24576;
+  l.buffers.mqtt_start_free_bytes = 64u << 10;
+  for (const uint32_t ok : { board_model::kHttpChunkMin, board_model::kHttpChunkMax })
   {
-    reset_spec();
-    if (!psram)
-    {
-      make_static_no_psram();
-    }
-    Limits &l = g_spec.limits;
-    l.heap_min_free_internal = 12288;
-    l.script_reserve_internal = 24576;
-    l.buffers.fixed_internal_budget = 8192;
-    l.buffers.mqtt_start_free_bytes = 64u << 10;
-    for (const uint32_t ok : { board_model::kHttpChunkMin, board_model::kHttpChunkMax })
-    {
-      l.buffers.http_chunk_bytes = static_cast<uint16_t>(ok);
-      TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
-    }
-    for (const uint32_t bad : { board_model::kHttpChunkMin - 1, board_model::kHttpChunkMax + 1 })
-    {
-      l.buffers.http_chunk_bytes = static_cast<uint16_t>(bad);
-      TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
-    }
-    l.buffers.http_chunk_bytes = 1024;
-    l.buffers.status_cache_bytes = 16384;
-    const SpecError want = psram ? SpecError::Ok : SpecError::BufferLimits;
-    TEST_ASSERT_EQUAL(static_cast<int>(want), static_cast<int>(validate(g_spec)));
+    l.buffers.http_chunk_bytes = static_cast<uint16_t>(ok);
+    TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
   }
+  for (const uint32_t bad : { board_model::kHttpChunkMin - 1, board_model::kHttpChunkMax + 1 })
+  {
+    l.buffers.http_chunk_bytes = static_cast<uint16_t>(bad);
+    TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BufferLimits), static_cast<int>(validate(g_spec)));
+  }
+  l.buffers.http_chunk_bytes = 1024;
+  l.buffers.status_cache_bytes = 16384;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(g_spec)));
 }
 
 // Boot frame of the board outputs: PCF8574 relays (active low) get one byte 0xFF, PCF8574 inputs nothing; a PCF8575
@@ -1641,6 +1516,8 @@ void test_has_locked_binding()
   static_assert(!has_locked_binding(ModuleSet{ kSecondLocked, 1, false, false }));
   static_assert(has_locked_binding(board_spec::kc868_a2v3::kSpec.module_set));
   static_assert(has_locked_binding(board_spec::kc868_a8::kSpec.module_set));
+  // Z-1010: own modules may follow the fixed ones (open set), like on the KC868-A2v3 and the POE-8DI-8DO.
+  static_assert(board_spec::kc868_a8::kSpec.module_set.open);
   static_assert(!has_locked_binding(board_spec::esp32s3_devkit::kSpec.module_set));
   static_assert(!has_locked_binding(board_spec::waveshare_s3_lcd43::kSpec.module_set));
   static_assert(!has_locked_binding(board_spec::waveshare_s3_rs485can::kSpec.module_set));
@@ -1649,10 +1526,11 @@ void test_has_locked_binding()
   TEST_ASSERT_TRUE(has_locked_binding(ModuleSet{ kFreeOnly, 1, true, true }));
 }
 
-// KC868-A8: validate() and validate_stacks() accept the spec; one variant n4 (4 MB, no PSRAM, no OTA); a LITE board:
-// no Lua, no PSRAM, no display, touch, SmartPanel or assets; Ethernet without Wi-Fi; Lua heap and coroutines 0, the
-// static engine 512 B line buffer and 256 actions.
-void test_kc868_spec_valid()
+// KC868-A8 with the ESP32-WROOM-32E-N16R2 module (operator 2026-12-01): validate() and validate_stacks() accept the
+// spec; one variant n16r2 (16 MB flash, 2 MB quad PSRAM, the 16 MB table of the S3 boards: two 5 MB OTA slots, a
+// LittleFS of 0x5E0000); the full class only: Lua with a 1 MB heap and PSRAM, no display, touch, SmartPanel or assets;
+// Ethernet without Wi-Fi.
+void test_kc868a8_n16r2_spec()
 {
   using namespace board_spec::kc868_a8;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate(kSpec)));
@@ -1660,24 +1538,44 @@ void test_kc868_spec_valid()
   TEST_ASSERT_EQUAL_STRING("kc868-a8", kSpec.id);
   TEST_ASSERT_EQUAL(static_cast<int>(Chip::Esp32), static_cast<int>(kSpec.chip));
   TEST_ASSERT_EQUAL_UINT8(1, kSpec.variant_count);
-  TEST_ASSERT_EQUAL_STRING("n4", kVariant_n4.id);
-  TEST_ASSERT_EQUAL_UINT32(4u << 20, kVariant_n4.flash_bytes);
-  TEST_ASSERT_EQUAL(static_cast<int>(PsramType::None), static_cast<int>(kVariant_n4.psram));
-  // 0.5.10: two OTA slots of 0x1E0000 and a 128 KB LittleFS (partitions/4mb_ota.csv, operator 2026-10-20).
-  TEST_ASSERT_TRUE(kVariant_n4.ota);
-  TEST_ASSERT_EQUAL_UINT32(0x1E0000u, kVariant_n4.app_slot_bytes);
-  TEST_ASSERT_EQUAL_UINT32(128u * 1024u, kVariant_n4.fs_bytes);
+  TEST_ASSERT_EQUAL_UINT8(1, kBoard.class_count);
+  TEST_ASSERT_EQUAL(static_cast<int>(Firmware::Full), static_cast<int>(kSpec.firmware));
+  TEST_ASSERT_EQUAL_STRING("n16r2", kVariant_n16r2.id);
+  TEST_ASSERT_EQUAL(static_cast<int>(Firmware::Full), static_cast<int>(kVariant_n16r2.firmware));
+  TEST_ASSERT_EQUAL_UINT32(16u << 20, kVariant_n16r2.flash_bytes);
+  TEST_ASSERT_EQUAL_UINT32(2u << 20, kVariant_n16r2.psram_bytes);
+  TEST_ASSERT_EQUAL(static_cast<int>(PsramType::Quad), static_cast<int>(kVariant_n16r2.psram));
+  TEST_ASSERT_TRUE(kVariant_n16r2.ota);
+  TEST_ASSERT_EQUAL_UINT32(5u << 20, kVariant_n16r2.app_slot_bytes);
+  TEST_ASSERT_EQUAL_UINT32(0x5E0000u, kVariant_n16r2.fs_bytes);
   const Features &f = kSpec.features;
-  TEST_ASSERT_FALSE(f.lua || f.psram || f.display || f.touch || f.smartpanel || f.assets);
+  TEST_ASSERT_TRUE(f.lua && f.psram && f.clu && f.mqtt && f.notify && f.ws_push);
+  TEST_ASSERT_FALSE(f.display || f.touch || f.smartpanel || f.assets || f.tfbus_slave || f.gate_alarm);
   TEST_ASSERT_TRUE(f.ethernet);
-  TEST_ASSERT_FALSE(f.wifi);
-  TEST_ASSERT_EQUAL_UINT32(0, kSpec.limits.lua_heap_bytes);
-  TEST_ASSERT_EQUAL_UINT16(0, kSpec.limits.coroutines);
-  TEST_ASSERT_EQUAL_UINT16(512, kSpec.limits.script_line_bytes);
-  TEST_ASSERT_EQUAL_UINT16(64, kSpec.limits.static_anomalies);
-  TEST_ASSERT_EQUAL_UINT8(8, kSpec.limits.static_waits);
-  TEST_ASSERT_EQUAL_UINT16(700, kSpec.limits.static_text_max);
+  TEST_ASSERT_FALSE(f.wifi || f.eth_spi || f.usb_console);
+  TEST_ASSERT_EQUAL_UINT32(1u << 20, kSpec.limits.lua_heap_bytes);
+  TEST_ASSERT_TRUE(kSpec.limits.lua_heap_bytes < kVariant_n16r2.psram_bytes);
+  TEST_ASSERT_EQUAL_UINT16(256, kSpec.limits.coroutines);
   TEST_ASSERT_FALSE(kDisplay.present);
+}
+
+// KC868-A8 N16R2: GPIO16 is the PSRAM chip select of the ESP32-D0WDR2-V3 package (ESP-IDF esp_psram_impl_quad.c:121)
+// and nothing else: role Psram without capabilities, no board device names it as its interrupt pin, so the PCF8574
+// plugin never configures it; GPIO17 stays the RMII clock.
+void test_kc868a8_gpio16_psram_cs()
+{
+  using namespace board_spec::kc868_a8;
+  const BoardPin *p = board_model::detail::find_spec_pin(kSpec, 16);
+  TEST_ASSERT_NOT_NULL(p);
+  TEST_ASSERT_TRUE(p->role == Role::Psram);
+  TEST_ASSERT_EQUAL_UINT16(kCapNone, p->caps);
+  for (uint8_t i = 0; i < kSpec.device_count; ++i)
+  {
+    TEST_ASSERT_EQUAL_HEX8(0xFF, kSpec.devices[i].int_gpio);
+  }
+  TEST_ASSERT_EQUAL_UINT8(16, pin_of(kSpec, Role::Psram));
+  TEST_ASSERT_EQUAL_UINT8(0xFF, pin_of(kSpec, Role::ExpanderInt));
+  TEST_ASSERT_EQUAL_UINT8(17, pin_of(kSpec, Role::Eth, kEthLineClk));
 }
 
 // KC868-A8 network facts: the LAN8720 on RMII (PHY address 0, no power pin, clock out on GPIO17), MDC 23, MDIO 18,
@@ -1707,9 +1605,10 @@ void test_kc868_ethernet_facts()
   TEST_ASSERT_FALSE(o.ap_fallback);
 }
 
-// KC868-A8 module families and fixed set (operator 2026-10-18, Z-702): IO_MODULE_DIN_8, DIGITAL_INPUT_MINI_FM and
-// ONE_WIRE compiled, ANALOG_DIN and SMART_PANEL_FM_4 not; exactly IO_MODULE_DIN_8 then DIGITAL_INPUT_MINI_FM, locked;
-// the MDI is the ONE_WIRE hub (a catalogue hub type) of up to 20 ONEW_SENSOR, 20 sensors in all, 2 modules.
+// KC868-A8 module families and fixed set (operator 2026-10-18, Z-702, kept 2026-12-01): IO_MODULE_DIN_8,
+// DIGITAL_INPUT_MINI_FM and ONE_WIRE compiled, ANALOG_DIN and SMART_PANEL_FM_4 not; exactly IO_MODULE_DIN_8 then
+// DIGITAL_INPUT_MINI_FM, locked; the MDI is the ONE_WIRE hub (a catalogue hub type) of up to 20 ONEW_SENSOR; the
+// full-class limits of 48 modules and 160 sensors.
 void test_kc868_fixed_set_with_one_wire_hub()
 {
   using namespace board_spec::kc868_a8;
@@ -1728,9 +1627,9 @@ void test_kc868_fixed_set_with_one_wire_hub()
   grenton::devices::TypeView io;
   TEST_ASSERT_TRUE(grenton::devices::find_type(set.modules[0].type, io));
   TEST_ASSERT_FALSE(io.hub);
-  TEST_ASSERT_EQUAL_UINT8(2, kSpec.limits.tfbus_modules);
-  TEST_ASSERT_EQUAL_UINT8(20, kSpec.limits.sensors);
-  TEST_ASSERT_EQUAL_UINT8(20, kSpec.limits.sensors_per_hub);
+  TEST_ASSERT_EQUAL_UINT8(48, kSpec.limits.tfbus_modules);
+  TEST_ASSERT_EQUAL_UINT8(160, kSpec.limits.sensors);
+  TEST_ASSERT_EQUAL_UINT8(25, kSpec.limits.sensors_per_hub);
 }
 
 // KC868-A8 IO_MODULE_DIN_8 bindings: dout0-dout7 on the relays rel/k1-k8, din0-din7 on the inputs din/di1-di8.
@@ -1817,10 +1716,9 @@ void test_kc868_default_buses_free()
   TEST_ASSERT_EQUAL_UINT8(14, kc.default_buses[0].pin_a);
 }
 
-// KC868-A8 plugin tables and memory limits (operator 2026-10-16): 6 ESP32 pin channels, the two board PCF8574, 32
-// sampler samples, no Modbus, no RS485, no analog values; 80 object slots (Z-719: the 64 objects of the full fixed
-// set plus 16 for remote CLUs and virtual objects), the 24 KB script reserve above the 12 KB low-memory threshold,
-// one req: answer, 8 log entries; TFTP 128 KB per file and 256 KB in all.
+// KC868-A8 plugin tables and memory limits (operator 2026-10-16, kept 2026-12-01): 6 ESP32 pin channels, the two
+// board PCF8574, no Modbus, no RS485, no analog values; the full-class values of the S3 boards: 400 object slots, the
+// 24 KB script reserve and low-memory floor, 4 req: answers, 1000 log entries; TFTP 512 KB per file, 2 MB in all.
 void test_kc868_tables_and_limits()
 {
   const BoardSpec &kc = board_spec::kc868_a8::kSpec;
@@ -1829,84 +1727,89 @@ void test_kc868_tables_and_limits()
   TEST_ASSERT_EQUAL_UINT8(10, kc.limits.pin_sample_ms);
   TEST_ASSERT_EQUAL_UINT8(0, kc.limits.modbus_channels);
   TEST_ASSERT_FALSE(kc.features.rs485 || kc.features.modbus || kc.features.adc_value);
-  TEST_ASSERT_EQUAL_UINT16(80, kc.limits.object_slots);
+  TEST_ASSERT_EQUAL_UINT16(400, kc.limits.object_slots);
   TEST_ASSERT_EQUAL_UINT32(24u * 1024u, kc.limits.script_reserve_internal);
-  TEST_ASSERT_EQUAL_UINT32(12u * 1024u, kc.limits.heap_min_free_internal);
-  TEST_ASSERT_EQUAL_UINT8(1, kc.limits.req_answer_slots);
-  TEST_ASSERT_EQUAL_UINT16(8, kc.limits.log_slots);
-  // File store for the 128 KB partition (A-60, operator 2026-10-20): 24 KB per file, 36 KB in total.
-  TEST_ASSERT_EQUAL_UINT32(24u * 1024u, board_spec::kc868_a8::kVariant_n4.tftp_file_bytes);
-  TEST_ASSERT_EQUAL_UINT32(36u * 1024u, board_spec::kc868_a8::kVariant_n4.tftp_store_bytes);
+  TEST_ASSERT_EQUAL_UINT32(24u * 1024u, kc.limits.heap_min_free_internal);
+  TEST_ASSERT_EQUAL_UINT8(4, kc.limits.req_answer_slots);
+  TEST_ASSERT_EQUAL_UINT16(1000, kc.limits.log_slots);
+  TEST_ASSERT_EQUAL_UINT32(512u * 1024u, board_spec::kc868_a8::kVariant_n16r2.tftp_file_bytes);
+  TEST_ASSERT_EQUAL_UINT32(2u * 1024u * 1024u, board_spec::kc868_a8::kVariant_n16r2.tftp_store_bytes);
 }
 
-// KC868-A8 stack table (no PSRAM): internal stacks 20/6/4/3/6/6 KB (no dinsamp since 0.5.6), the esp-mqtt task 4 KB
-// (Z-742, no TLS), no PSRAM stack, no Lua reserve; the table validates.
+// KC868-A8 N16R2 stack table: every stack internal (the esp32 SDK package does not allow a task stack in PSRAM,
+// CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM unset), the S3 sizes 24/8/8/4/6/6 KB, the esp-mqtt task 6 KB for TLS and
+// the 10 KB Lua reserve; the table validates.
 void test_kc868_stack_table()
 {
   const StackPlan &kc = board_spec::kc868_a8::kStacks;
-  TEST_ASSERT_FALSE(has_psram(board_spec::kc868_a8::kVariant_n4));
-  TEST_ASSERT_EQUAL_UINT32(20u * 1024u, kc.grenton);
-  TEST_ASSERT_EQUAL_UINT32(6u * 1024u, kc.httpd);
-  TEST_ASSERT_EQUAL_UINT32(4u * 1024u, kc.loop_task);
-  TEST_ASSERT_EQUAL_UINT32(3u * 1024u, kc.logcon);
+  TEST_ASSERT_TRUE(has_psram(board_spec::kc868_a8::kVariant_n16r2));
+  TEST_ASSERT_EQUAL_UINT32(24u * 1024u, kc.grenton);
+  TEST_ASSERT_EQUAL_UINT32(8u * 1024u, kc.httpd);
+  TEST_ASSERT_EQUAL_UINT32(8u * 1024u, kc.loop_task);
+  TEST_ASSERT_EQUAL_UINT32(4u * 1024u, kc.logcon);
   TEST_ASSERT_EQUAL_UINT32(6u * 1024u, kc.cluplug);
   TEST_ASSERT_EQUAL_UINT32(6u * 1024u, kc.cluio);
-  TEST_ASSERT_EQUAL_UINT32(4u * 1024u, kc.mqtt_client);
+  TEST_ASSERT_EQUAL_UINT32(6u * 1024u, kc.mqtt_client);
   TEST_ASSERT_TRUE(validate_stacks(kc, board_spec::kc868_a8::kSpec) == StackError::Ok);
   TEST_ASSERT_FALSE(kc.psram);
+  TEST_ASSERT_TRUE(kc.grenton_psram);
   TEST_ASSERT_FALSE(kc.httpd_psram);
-  TEST_ASSERT_EQUAL_UINT32(0, kc.lua_c_stack_reserve);
+  TEST_ASSERT_EQUAL_UINT32(10u * 1024u, kc.lua_c_stack_reserve);
 }
 
-// Memory placement: with the psram feature PSRAM first, malloc to PSRAM, the table's stacks in PSRAM (httpd internal,
-// as the table says) and no boot step log; without it internal RAM only, no PSRAM stack even when a table asked for
-// one, and the boot steps logged.  The three board specs give these placements.
+// Memory placement (every board has PSRAM, Z-995): PSRAM first, the table's stacks in PSRAM (httpd internal, as the
+// table says) and no boot step log; a table asking for PSRAM stacks and an httpd stack in PSRAM gets both.  The board
+// specs give these placements.
 void test_placement()
 {
   namespace ws_spec = board_spec::waveshare_s3_lcd43;
-  const Placement ws = placement(ws_spec::kSpec.features, ws_spec::kStacks);
-  const Placement dk = placement(board_spec::esp32s3_devkit::kSpec.features, board_spec::esp32s3_devkit::kStacks);
-  namespace rc_spec = board_spec::waveshare_s3_rs485can;
-  const Placement rc = placement(rc_spec::kSpec.features, rc_spec::kStacks);
+  const Placement ws = placement(ws_spec::kStacks);
+  const Placement dk = placement(board_spec::esp32s3_devkit::kStacks);
+  const Placement rc = placement(board_spec::waveshare_s3_rs485can::kStacks);
   for (const Placement *p : { &ws, &dk, &rc })
   {
     TEST_ASSERT_TRUE(p->psram_first);
-    TEST_ASSERT_TRUE(p->malloc_extmem);
     TEST_ASSERT_TRUE(p->psram_stacks);
+    TEST_ASSERT_TRUE(p->task_stacks);
     TEST_ASSERT_FALSE(p->httpd_psram);
     TEST_ASSERT_FALSE(p->log_boot_steps);
   }
-  const Placement kc = placement(board_spec::kc868_a8::kSpec.features, board_spec::kc868_a8::kStacks);
-  TEST_ASSERT_FALSE(kc.psram_first);
-  TEST_ASSERT_FALSE(kc.malloc_extmem);
-  TEST_ASSERT_FALSE(kc.psram_stacks);
+  // KC868-A8 N16R2 (op. 2026-12-04, Z-1014): PSRAM first, only the grenton stack in PSRAM, the other task stacks and
+  // httpd internal.
+  const Placement kc = placement(board_spec::kc868_a8::kStacks);
+  TEST_ASSERT_TRUE(board_spec::kc868_a8::kStacks.grenton_psram);
+  TEST_ASSERT_TRUE(kc.psram_first);
+  TEST_ASSERT_TRUE(kc.psram_stacks);
+  TEST_ASSERT_FALSE(kc.task_stacks);
   TEST_ASSERT_FALSE(kc.httpd_psram);
-  TEST_ASSERT_TRUE(kc.log_boot_steps);
-  Features f = board_spec::kc868_a8::kSpec.features;
+  TEST_ASSERT_FALSE(kc.log_boot_steps);
   StackPlan s = board_spec::kc868_a8::kStacks;
+  s.grenton_psram = false;
+  const Placement none = placement(s);
+  TEST_ASSERT_FALSE(none.psram_stacks);
+  TEST_ASSERT_FALSE(none.task_stacks);
   s.psram = true;
   s.httpd_psram = true;
-  const Placement off = placement(f, s);
-  TEST_ASSERT_FALSE(off.psram_stacks);
-  TEST_ASSERT_FALSE(off.httpd_psram);
-  f.psram = true;
-  const Placement on = placement(f, s);
+  const Placement on = placement(s);
   TEST_ASSERT_TRUE(on.psram_stacks);
+  TEST_ASSERT_TRUE(on.task_stacks);
   TEST_ASSERT_TRUE(on.httpd_psram);
   TEST_ASSERT_FALSE(on.log_boot_steps);
 }
 
-// validate_stacks() rules 2-3 on a static-engine board: the Lua reserve must be 0 (1 B is refused, also a reserve
-// that would pass on a Lua board); on a Lua board 0 is refused by rule 2.
-void test_stack_rule_reserve_static_engine()
+// validate_stacks() rules 2-3 on a class without the Lua engine: the Lua reserve is not checked (0, 1 B and a reserve
+// above the grenton stack pass); on a Lua board 0 is refused by rule 2.
+void test_stack_rule_reserve_without_lua()
 {
-  const BoardSpec &kc = board_spec::kc868_a8::kSpec;
+  make_no_lua();
+  const BoardSpec &kc = g_spec;
   StackPlan p = board_spec::kc868_a8::kStacks;
+  p.lua_c_stack_reserve = 0;
   TEST_ASSERT_TRUE(validate_stacks(p, kc) == StackError::Ok);
   p.lua_c_stack_reserve = 1u;
-  TEST_ASSERT_TRUE(validate_stacks(p, kc) == StackError::ReserveNotBelowStack);
-  p.lua_c_stack_reserve = kLuaRequireGapBytes + 1u;
-  TEST_ASSERT_TRUE(validate_stacks(p, kc) == StackError::ReserveNotBelowStack);
+  TEST_ASSERT_TRUE(validate_stacks(p, kc) == StackError::Ok);
+  p.lua_c_stack_reserve = p.grenton + 1u;
+  TEST_ASSERT_TRUE(validate_stacks(p, kc) == StackError::Ok);
   StackPlan lua = board_spec::waveshare_s3_lcd43::kStacks;
   lua.lua_c_stack_reserve = 0;
   TEST_ASSERT_TRUE(validate_stacks(lua, board_spec::waveshare_s3_lcd43::kSpec) == StackError::ReserveNotAboveGap);
@@ -1924,7 +1827,7 @@ void test_resolve_and_class_index()
   TEST_ASSERT_TRUE(r.features.tfbus_slave);
   TEST_ASSERT_EQUAL_UINT8(0, class_index(def, Firmware::Full));
   TEST_ASSERT_EQUAL_UINT8(1, class_index(def, Firmware::Tfbus));
-  TEST_ASSERT_EQUAL_UINT8(2, class_index(def, Firmware::Lite));
+  TEST_ASSERT_EQUAL_UINT8(2, class_index(def, Firmware::GateAlarm));
 }
 
 // build_class(): without the experimental switch RS485 and Modbus are off, the rest of the class (limits too)
@@ -1951,7 +1854,7 @@ void test_rule23_variant_class()
 {
   BoardDef def = base_def();
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate_board(def)));
-  g_class_variants[0].firmware = Firmware::Lite;
+  g_class_variants[0].firmware = Firmware::GateAlarm;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::VariantClass), static_cast<int>(validate_board(def)));
   def = base_def();
   g_classes[1] = g_classes[0];
@@ -1963,19 +1866,19 @@ void test_rule23_variant_class()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::VariantClass), static_cast<int>(validate_board(def)));
 }
 
-// Rule 24 (operator 2026-10-23): a Full class on a board with a variant without PSRAM is refused; a board without a
-// Full class passes the rule.
-void test_rule24_full_without_psram()
+// Rule 24 (Z-995): a board variant without PSRAM is refused in every class (Full and Tfbus).
+void test_rule24_variant_without_psram()
 {
   BoardDef def = base_def();
   g_class_variants[0].psram = PsramType::None;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FullWithoutPsram), static_cast<int>(validate_board(def)));
-  TEST_ASSERT_FALSE(board_model::detail::full_has_psram(def));
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BoardVariantWithoutPsram), static_cast<int>(validate_board(def)));
+  TEST_ASSERT_FALSE(board_model::detail::variants_have_psram(def));
   def = base_def();
   g_class_variants[0].psram = PsramType::None;
   g_class_variants[0].firmware = Firmware::Tfbus;
   g_classes[0] = tfbus_class();
-  TEST_ASSERT_TRUE(board_model::detail::full_has_psram(def));
+  TEST_ASSERT_FALSE(board_model::detail::variants_have_psram(def));
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BoardVariantWithoutPsram), static_cast<int>(validate_board(def)));
 }
 
 // Rule 25: the class features of every class kind, each condition broken alone.
@@ -1991,19 +1894,6 @@ void test_rule25_class_features()
   c = static_cast<const ClassSpec &>(g_spec);
   c.features.tfbus_slave = true;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c = static_cast<const ClassSpec &>(g_spec);
-  c.firmware = Firmware::Lite;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c.features.lua = false;
-  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
-  c.features.ws_push = true;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c.features.ws_push = false;
-  c.features.clu = false;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c.features.clu = true;
-  c.features.tfbus_slave = true;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   TEST_ASSERT_TRUE(board_model::detail::class_features_ok(tfbus_class()));
   c = tfbus_class();
   c.features.lua = true;
@@ -2014,12 +1904,15 @@ void test_rule25_class_features()
   c = tfbus_class();
   c.features.tfbus_slave = false;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
+  // Tfbus uses the board's own network: Ethernet, Wi-Fi or both, never none (op. 2026-12-04).
   c = tfbus_class();
   c.features.ethernet = true;
+  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
+  c.features.wifi = false;
+  TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
+  c.features.ethernet = false;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   c = tfbus_class();
-  c.features.wifi = false;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   c.firmware = static_cast<Firmware>(4);
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   BoardDef def = base_def();
@@ -2062,8 +1955,7 @@ void test_rule25_gate_alarm_class()
     c.features.*f = false;
     TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   }
-  for (bool Features::*f : { &Features::tfbus_slave, &Features::rs485, &Features::onewire, &Features::i2c_expander,
-                             &Features::adc_value, &Features::smartpanel, &Features::display })
+  for (bool Features::*f : { &Features::tfbus_slave, &Features::smartpanel })
   {
     ClassSpec c = gate_alarm_class();
     c.features.*f = true;
@@ -2085,15 +1977,24 @@ void test_rule25_gate_alarm_class()
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
 }
 
-// Rule 25: gate_alarm only in a GateAlarm class: a Full, Lite or Tfbus class with it is refused.
+// Rule 25: a GateAlarm class may have every board feature D8 does not remove: display, analog inputs, 1-Wire, RS-485
+// and I2C expanders (op. 2026-12-04).
+void test_rule25_gate_alarm_allows_board_features()
+{
+  for (bool Features::*f : { &Features::rs485, &Features::onewire, &Features::i2c_expander, &Features::adc_value,
+                             &Features::display })
+  {
+    ClassSpec c = gate_alarm_class();
+    c.features.*f = true;
+    TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
+  }
+}
+
+// Rule 25: gate_alarm only in a GateAlarm class: a Full or Tfbus class with it is refused.
 void test_rule25_gate_alarm_only_in_its_class()
 {
   ClassSpec c = static_cast<const ClassSpec &>(g_spec);
   c.features.gate_alarm = true;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c.firmware = Firmware::Lite;
-  c.features.lua = false;
-  c.features.ws_push = false;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
   c.features.gate_alarm = false;
   TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
@@ -2102,20 +2003,16 @@ void test_rule25_gate_alarm_only_in_its_class()
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
 }
 
-// Rule 24: a GateAlarm variant needs PSRAM like Full; Lite and Tfbus do not.
+// Rule 24: a GateAlarm variant needs PSRAM like every class.
 void test_rule24_gate_alarm_needs_psram()
 {
-  TEST_ASSERT_TRUE(board_model::detail::class_needs_psram(Firmware::Full));
-  TEST_ASSERT_TRUE(board_model::detail::class_needs_psram(Firmware::GateAlarm));
-  TEST_ASSERT_FALSE(board_model::detail::class_needs_psram(Firmware::Lite));
-  TEST_ASSERT_FALSE(board_model::detail::class_needs_psram(Firmware::Tfbus));
   BoardDef def = base_def();
   g_classes[0] = gate_alarm_class();
   g_class_variants[0].firmware = Firmware::GateAlarm;
-  TEST_ASSERT_TRUE(board_model::detail::full_has_psram(def));
+  TEST_ASSERT_TRUE(board_model::detail::variants_have_psram(def));
   g_class_variants[0].psram = PsramType::None;
-  TEST_ASSERT_FALSE(board_model::detail::full_has_psram(def));
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FullWithoutPsram), static_cast<int>(validate_board(def)));
+  TEST_ASSERT_FALSE(board_model::detail::variants_have_psram(def));
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::BoardVariantWithoutPsram), static_cast<int>(validate_board(def)));
 }
 
 // GATE ALARM size block: all zero passes without the class and fails with it; with the class every size above 0,
@@ -2207,8 +2104,7 @@ void test_validate_board_every_class()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate_board(def)));
 }
 
-// Rule 14 without the CLU emulation: every script size 0 passes, a Lua heap, coroutines or a static engine size
-// refused.
+// Rule 14 without the CLU emulation: every script size 0 passes, a Lua heap or coroutines are refused.
 void test_rule14_no_clu_sizes_zero()
 {
   static_cast<ClassSpec &>(g_spec) = tfbus_class();
@@ -2217,9 +2113,6 @@ void test_rule14_no_clu_sizes_zero()
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
   static_cast<ClassSpec &>(g_spec) = tfbus_class();
   g_spec.limits.coroutines = 1;
-  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
-  static_cast<ClassSpec &>(g_spec) = tfbus_class();
-  g_spec.limits.script_line_bytes = 1;
   TEST_ASSERT_EQUAL(static_cast<int>(SpecError::ScriptLimits), static_cast<int>(validate(g_spec)));
 }
 
@@ -2237,9 +2130,6 @@ void test_board_stacks_per_class()
   g_classes[1] = tfbus_class();
   def.class_count = 2;
   TEST_ASSERT_TRUE(validate_board_stacks(p, def) == StackError::Ok);
-  g_classes[1].firmware = Firmware::Lite;
-  g_classes[1].features.clu = true;
-  TEST_ASSERT_TRUE(validate_board_stacks(p, def) == StackError::ReserveNotBelowStack);
   p.lua_c_stack_reserve = 0;
   TEST_ASSERT_TRUE(validate_board_stacks(p, def) == StackError::ReserveNotAboveGap);
 }
@@ -2270,20 +2160,18 @@ void check_rs485can_tfbus_features(const Features &f)
   TEST_ASSERT_TRUE(!f.clu && f.tfbus_slave && f.mqtt && f.notify);
 }
 
-// Gatealarm class of the three boards that offer it (docs/gate-alarm/alarm.md 1.3, 9.1): variant n16r8_gatealarm with
-// the n16r8 module facts, the class features (lua, clu, gate_alarm; no mqtt yet, no buses, modules or SmartPanel),
-// no TF-Bus module limit, no Modbus channel, no module family, no fixed module, the GATE ALARM sizes
-// 128/32/56/16/96/16; the boards without the class have an all-zero size block.
+// Gatealarm class of the two boards that offer it (op. 2026-12-02; docs/gate-alarm/alarm.md 1.3, 9.1): variant
+// n16r8_gatealarm with the n16r8 module facts, the class features (lua, clu, gate_alarm; no mqtt yet, no buses,
+// modules or SmartPanel), no TF-Bus module limit, no Modbus channel, no module family, no fixed module,
+// the GATE ALARM sizes 128/32/56/16/96/16; the boards without the class have an all-zero size block.
 void test_gatealarm_classes()
 {
-  const BoardDef *boards[] = { &board_spec::esp32s3_devkit::kBoard, &board_spec::kc868_a2v3::kBoard,
-                               &board_spec::waveshare_s3_rs485can::kBoard };
+  const BoardDef *boards[] = { &board_spec::esp32s3_devkit::kBoard, &board_spec::waveshare_s3_rs485can::kBoard };
   const Variant *variants[] = { &board_spec::esp32s3_devkit::kVariant_n16r8_gatealarm,
-                                &board_spec::kc868_a2v3::kVariant_n16r8_gatealarm,
                                 &board_spec::waveshare_s3_rs485can::kVariant_n16r8_gatealarm };
-  const GateAlarmPlan *plans[] = { &board_spec::esp32s3_devkit::kGateAlarm, &board_spec::kc868_a2v3::kGateAlarm,
+  const GateAlarmPlan *plans[] = { &board_spec::esp32s3_devkit::kGateAlarm,
                                    &board_spec::waveshare_s3_rs485can::kGateAlarm };
-  for (int b = 0; b < 3; ++b)
+  for (int b = 0; b < 2; ++b)
   {
     const BoardDef &d = *boards[b];
     TEST_ASSERT_EQUAL_STRING("n16r8_gatealarm", variants[b]->id);
@@ -2316,6 +2204,26 @@ void test_gatealarm_classes()
   TEST_ASSERT_TRUE(gate_alarm_plan_ok(board_spec::waveshare_s3_lcd43::kGateAlarm, false));
   TEST_ASSERT_EQUAL_UINT8(board_spec::kc868_a8::kBoard.class_count,
                           class_index(board_spec::kc868_a8::kBoard, Firmware::GateAlarm));
+}
+
+// KC868-A2v3 and POE-8DI-8DO have no gatealarm class (op. 2026-12-02): the A2v3 one variant n16r8 and one class
+// (full), the POE also its tfbus variant and class (op. 2026-12-04); no GateAlarm class index and an all-zero
+// GATE ALARM size block.
+void test_gatealarm_removed_from_a2v3_and_poe()
+{
+  namespace a2 = board_spec::kc868_a2v3;
+  namespace poe = board_spec::waveshare_s3_poe_8di8do;
+  TEST_ASSERT_EQUAL_UINT8(1, a2::kBoard.variant_count);
+  TEST_ASSERT_EQUAL_UINT8(1, a2::kBoard.class_count);
+  TEST_ASSERT_EQUAL_UINT8(a2::kBoard.class_count, class_index(a2::kBoard, Firmware::GateAlarm));
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(a2::kGateAlarm, false));
+  TEST_ASSERT_EQUAL_UINT8(0, a2::kGateAlarm.devices);
+  // POE: n16r8 (full) and n16r8_tfbus (tfbus, op. 2026-12-04, Z-992), still no GateAlarm class.
+  TEST_ASSERT_EQUAL_UINT8(2, poe::kBoard.variant_count);
+  TEST_ASSERT_EQUAL_UINT8(2, poe::kBoard.class_count);
+  TEST_ASSERT_EQUAL_UINT8(poe::kBoard.class_count, class_index(poe::kBoard, Firmware::GateAlarm));
+  TEST_ASSERT_TRUE(gate_alarm_plan_ok(poe::kGateAlarm, false));
+  TEST_ASSERT_EQUAL_UINT8(0, poe::kGateAlarm.devices);
 }
 
 // RS485-CAN tfbus class (docs/tfbus-spec.md 5.7): variant n16r8_tfbus with the n16r8 module facts, the class features
@@ -2391,6 +2299,77 @@ void test_rule26_tfbus_line_pins()
   TEST_ASSERT_TRUE(board_model::detail::tfbus_pins_ok(def));
 }
 
+// Rule 26, IO8 lines (Z-992): without the IO8 type every line is unset; with it eight different free input pins (a
+// hardware line, a pin without kCapDin, a repeated pin or an unset pin are refused) and an 8-channel output device.
+void test_rule26_tfbus_io8_lines()
+{
+  static const BoardPin kPins[] = {
+    { 4, Role::None, kCapDin, false, "", "" },  { 5, Role::None, kCapDin, false, "", "" },
+    { 6, Role::None, kCapDin, false, "", "" },  { 7, Role::None, kCapDin, false, "", "" },
+    { 8, Role::None, kCapDin, false, "", "" },  { 9, Role::None, kCapDin, false, "", "" },
+    { 10, Role::None, kCapDin, false, "", "" }, { 11, Role::None, kCapDin, false, "", "" },
+    { 12, Role::None, kCapDout, false, "", "" }, { 17, Role::Rs485Tx, kCapNone, false, "", "" },
+    { 18, Role::Rs485Rx, kCapNone, false, "", "" },
+  };
+  static const BoardDevice kDevs[] = {
+    { "in", "IN", DeviceKind::Pcf8574, 0x22, true, true, 0xFF, "in", 8 },
+    { "dout", "DOUT", DeviceKind::Tca9554, 0x20, false, true, 0xFF, "do", 8 },
+    { "d4", "D4", DeviceKind::Pcf8574, 0x21, false, false, 0xFF, "d", 4 },
+  };
+  BoardDef def = tfbus_def();
+  TEST_ASSERT_TRUE(board_model::detail::tfbus_io8_ok(def));
+  def.tfbus_io8.dout_device = 1;
+  TEST_ASSERT_FALSE(board_model::detail::tfbus_io8_ok(def));
+  def.tfbus_io8 = kNoTfbusIo8;
+  def.tfbus_io8.din[3] = 5;
+  TEST_ASSERT_FALSE(board_model::detail::tfbus_io8_ok(def));
+  def.pins = kPins;
+  def.pin_count = static_cast<uint8_t>(sizeof kPins / sizeof kPins[0]);
+  def.devices = kDevs;
+  def.device_count = 3;
+  def.tfbus_io8 = kNoTfbusIo8;
+  def.tfbus.module_types.io_din8 = true;
+  def.tfbus_io8.din = { 4, 5, 6, 7, 8, 9, 10, 11 };
+  def.tfbus_io8.dout_device = 1;
+  TEST_ASSERT_TRUE(board_model::detail::tfbus_io8_ok(def));
+  for (const uint8_t bad : { uint8_t{ 12 }, uint8_t{ 17 }, uint8_t{ 4 }, kNoTfbusPin, uint8_t{ 30 } })
+  {
+    def.tfbus_io8.din[7] = bad;
+    TEST_ASSERT_FALSE(board_model::detail::tfbus_io8_ok(def));
+  }
+  def.tfbus_io8.din[7] = 11;
+  for (const uint8_t bad : { uint8_t{ 0 }, uint8_t{ 2 }, uint8_t{ 3 }, kNoTfbusPin })
+  {
+    def.tfbus_io8.dout_device = bad;
+    TEST_ASSERT_FALSE(board_model::detail::tfbus_io8_ok(def));
+  }
+  def.tfbus_io8.dout_device = 1;
+  TEST_ASSERT_TRUE(board_model::detail::tfbus_io8_ok(def));
+  // Through the class check: IO8 lines without the IO8 type break rule 26.
+  def = tfbus_def();
+  def.tfbus_io8.dout_device = 0;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::TfbusPins),
+                    static_cast<int>(board_model::detail::check_class(def, tfbus_class())));
+}
+
+// POE-8DI-8DO tfbus class (op. 2026-12-04, Z-992): IO_MODULE_DIN_8 only, DIN1-8 on GPIO4-11, DOUT1-8 on the TCA9554
+// "dout"; Ethernet on the W5500 without Wi-Fi; no CLU, Lua or Modbus; MQTT and the notifier on.
+void test_poe_tfbus_class()
+{
+  namespace poe = board_spec::waveshare_s3_poe_8di8do;
+  const uint8_t i = class_index(poe::kBoard, Firmware::Tfbus);
+  TEST_ASSERT_TRUE(i < poe::kBoard.class_count);
+  const Features &f = poe::kBoard.classes[i].features;
+  TEST_ASSERT_TRUE(f.ethernet && f.eth_spi && !f.wifi);
+  TEST_ASSERT_TRUE(f.tfbus_slave && !f.clu && !f.lua && !f.modbus && f.mqtt && f.notify);
+  TEST_ASSERT_TRUE(poe::kBoard.tfbus.module_types.io_din8);
+  TEST_ASSERT_FALSE(poe::kBoard.tfbus.module_types.din_mini || poe::kBoard.tfbus.module_types.smartpanel);
+  const uint8_t din[8] = { 4, 5, 6, 7, 8, 9, 10, 11 };
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(din, poe::kBoard.tfbus_io8.din.data(), 8);
+  TEST_ASSERT_EQUAL_STRING("dout", poe::kBoard.devices[poe::kBoard.tfbus_io8.dout_device].id);
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate_board(poe::kBoard)));
+}
+
 // Rule 25 in every class: MQTT and Modbus need the CLU emulation, MQTT over TLS needs MQTT.
 void test_rule25_plugin_features()
 {
@@ -2405,10 +2384,6 @@ void test_rule25_plugin_features()
   TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
   c = tfbus_class();
   c.features.modbus = true;
-  TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
-  c = tfbus_class();
-  c.firmware = Firmware::Lite;
-  c.features.mqtt = true;
   TEST_ASSERT_FALSE(board_model::detail::class_features_ok(c));
 }
 
@@ -2425,18 +2400,19 @@ void test_rule25_mqtt_without_clu_needs_notify()
   TEST_ASSERT_TRUE(board_model::detail::class_features_ok(c));
 }
 
-// Rule 24 per variant: only a Full variant without PSRAM is refused; a Lite variant without PSRAM next to a Full
-// variant with PSRAM passes the rule.
+// Rule 24 per variant: a second variant without PSRAM is refused whatever its class (Tfbus or Full); with PSRAM
+// both variants pass the rule.
 void test_rule24_per_variant()
 {
   BoardDef def = base_def();
   g_class_variants[1] = g_variants[0];
-  g_class_variants[1].psram = PsramType::None;
-  g_class_variants[1].firmware = Firmware::Lite;
+  g_class_variants[1].firmware = Firmware::Tfbus;
   def.variant_count = 2;
-  TEST_ASSERT_TRUE(board_model::detail::full_has_psram(def));
+  TEST_ASSERT_TRUE(board_model::detail::variants_have_psram(def));
+  g_class_variants[1].psram = PsramType::None;
+  TEST_ASSERT_FALSE(board_model::detail::variants_have_psram(def));
   g_class_variants[1].firmware = Firmware::Full;
-  TEST_ASSERT_FALSE(board_model::detail::full_has_psram(def));
+  TEST_ASSERT_FALSE(board_model::detail::variants_have_psram(def));
 }
 
 // console_of() (Z-792): the KC868-A2v3 logs on the native USB port, the boards with the UART0 console pins on UART0,
@@ -2560,7 +2536,238 @@ void test_display_timing_rules()
   TEST_ASSERT_FALSE(display_timing_ok(d));
 }
 
+// Boot writes of the board outputs (board_expander.h): a PCF8574 relay device one write of 0xFF, a PCF8575
+// active-high device one write of two 0x00 bytes; a TCA9554 active-low device the output register 0xFF first, then
+// every line an output (configuration 0x00); active high the output register 0x00; an input TCA9554, an MCP23017 and a
+// TCA9554 with 0 or more than 8 channels nothing; output_off_frame() gives a TCA9554 no plain frame.
+void test_output_off_writes()
+{
+  PortWrite w[kMaxPortWrites] = {};
+  const BoardDevice rel{ "rel", "K", DeviceKind::Pcf8574, 0x24, false, true, 0xFF, "k", 8 };
+  TEST_ASSERT_EQUAL_UINT8(1, output_off_writes(rel, w));
+  TEST_ASSERT_EQUAL_UINT8(1, w[0].len);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, w[0].bytes[0]);
+  const BoardDevice d16{ "o", "O", DeviceKind::Pcf8575, 0x20, false, false, 0xFF, "o", 16 };
+  TEST_ASSERT_EQUAL_UINT8(1, output_off_writes(d16, w));
+  TEST_ASSERT_EQUAL_UINT8(2, w[0].len);
+  TEST_ASSERT_EQUAL_HEX8(0x00, w[0].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, w[0].bytes[1]);
+  BoardDevice tca{ "dout", "DO", DeviceKind::Tca9554, 0x20, false, true, 0xFF, "do", 8 };
+  TEST_ASSERT_EQUAL_UINT8(2, output_off_writes(tca, w));
+  TEST_ASSERT_EQUAL_UINT8(2, w[0].len);
+  TEST_ASSERT_EQUAL_HEX8(kTca9554RegOutput, w[0].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, w[0].bytes[1]);
+  TEST_ASSERT_EQUAL_UINT8(2, w[1].len);
+  TEST_ASSERT_EQUAL_HEX8(kTca9554RegConfig, w[1].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, w[1].bytes[1]);
+  tca.active_low = false;
+  TEST_ASSERT_EQUAL_UINT8(2, output_off_writes(tca, w));
+  TEST_ASSERT_EQUAL_HEX8(0x00, w[0].bytes[1]);
+  uint8_t frame[2] = {};
+  TEST_ASSERT_EQUAL_UINT8(0, output_off_frame(tca, frame));
+  tca.input = true;
+  TEST_ASSERT_EQUAL_UINT8(0, output_off_writes(tca, w));
+  tca.input = false;
+  tca.channels = 0;
+  TEST_ASSERT_EQUAL_UINT8(0, output_off_writes(tca, w));
+  tca.channels = 9;
+  TEST_ASSERT_EQUAL_UINT8(0, output_off_writes(tca, w));
+  const BoardDevice mcp{ "m", "M", DeviceKind::Mcp23017, 0x20, false, false, 0xFF, "m", 16 };
+  TEST_ASSERT_EQUAL_UINT8(0, output_off_writes(mcp, w));
+}
+
+// port_writes(): a plain 8-channel port one write of the low byte, a 16-channel port the low and high byte; a register
+// port the output register with the low byte, then the configuration with 0 for each output line and 1 for the rest
+// (out_mask 0x0F gives 0xF0, 0xFF gives 0x00).
+void test_port_writes()
+{
+  PortWrite w[kMaxPortWrites] = {};
+  TEST_ASSERT_EQUAL_UINT8(1, port_writes(false, 8, 0x12A5, 0x00FF, w));
+  TEST_ASSERT_EQUAL_UINT8(1, w[0].len);
+  TEST_ASSERT_EQUAL_HEX8(0xA5, w[0].bytes[0]);
+  TEST_ASSERT_EQUAL_UINT8(1, port_writes(false, 16, 0x12A5, 0xFFFF, w));
+  TEST_ASSERT_EQUAL_UINT8(2, w[0].len);
+  TEST_ASSERT_EQUAL_HEX8(0xA5, w[0].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0x12, w[0].bytes[1]);
+  TEST_ASSERT_EQUAL_UINT8(2, port_writes(true, 8, 0x00F3, 0x000F, w));
+  TEST_ASSERT_EQUAL_HEX8(0x01, w[0].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xF3, w[0].bytes[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x03, w[1].bytes[0]);
+  TEST_ASSERT_EQUAL_HEX8(0xF0, w[1].bytes[1]);
+  TEST_ASSERT_EQUAL_HEX8(0x00, tca9554_config(0x00FF));
+  TEST_ASSERT_EQUAL_HEX8(0xFF, tca9554_config(0x0000));
+}
+
+// Registers of a port read: a TCA9554 reads its pins from the input register 0x00 and its latch from the output
+// register 0x01; a plain port sends no register (kNoPortReg); only the TCA9554 kind addresses registers.
+void test_port_read_regs()
+{
+  TEST_ASSERT_EQUAL_HEX8(0x00, port_input_reg(true));
+  TEST_ASSERT_EQUAL_HEX8(0x01, port_latch_reg(true));
+  TEST_ASSERT_EQUAL_HEX8(kNoPortReg, port_input_reg(false));
+  TEST_ASSERT_EQUAL_HEX8(kNoPortReg, port_latch_reg(false));
+  TEST_ASSERT_TRUE(register_port(DeviceKind::Tca9554));
+  TEST_ASSERT_FALSE(register_port(DeviceKind::Pcf8574));
+  TEST_ASSERT_FALSE(register_port(DeviceKind::Pcf8575));
+  TEST_ASSERT_FALSE(register_port(DeviceKind::Mcp23017));
+}
+
+// API chip names of the board device kinds: every kind its own lower-case name, "" outside the enum.
+void test_device_kind_name()
+{
+  TEST_ASSERT_EQUAL_STRING("pcf8574", device_kind_name(DeviceKind::Pcf8574));
+  TEST_ASSERT_EQUAL_STRING("pcf8575", device_kind_name(DeviceKind::Pcf8575));
+  TEST_ASSERT_EQUAL_STRING("mcp23017", device_kind_name(DeviceKind::Mcp23017));
+  TEST_ASSERT_EQUAL_STRING("tca9554", device_kind_name(DeviceKind::Tca9554));
+  TEST_ASSERT_EQUAL_STRING("", device_kind_name(static_cast<DeviceKind>(9)));
+}
+
+// Rule 32 (op. 2026-11-29): a board without output devices and fixed modules states None (another kind refused); an
+// output device or a fixed module set needs Relay or Transistor (None refused); an input-only device needs nothing;
+// a value outside OutputKind is refused; every board spec keeps the rule with its stated kind.
+void test_rule32_fixed_outputs()
+{
+  BoardDef def = base_def();
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate_board(def)));
+  def.fixed_outputs = OutputKind::Relay;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::FixedOutputs), static_cast<int>(validate_board(def)));
+  def.devices = g_devices;
+  def.device_count = 1;
+  def.fixed_outputs = OutputKind::None;
+  TEST_ASSERT_TRUE(fixed_outputs_ok(def));
+  const BoardDevice out[] = { { "dout", "DO", DeviceKind::Tca9554, 0x20, false, true, 0xFF, "do", 8 } };
+  def.devices = out;
+  TEST_ASSERT_FALSE(fixed_outputs_ok(def));
+  def.fixed_outputs = OutputKind::Transistor;
+  TEST_ASSERT_TRUE(fixed_outputs_ok(def));
+  def.fixed_outputs = OutputKind::Relay;
+  TEST_ASSERT_TRUE(fixed_outputs_ok(def));
+  def.fixed_outputs = static_cast<OutputKind>(7);
+  TEST_ASSERT_FALSE(fixed_outputs_ok(def));
+  BoardDef mod = base_def();
+  static constexpr FixedModule kMods[] = { { "IO_MODULE_DIN_8", "IO_MODULE_DIN_8", nullptr, 0 } };
+  g_classes[0].module_set = ModuleSet{ kMods, 1, false, false };
+  TEST_ASSERT_FALSE(fixed_outputs_ok(mod));
+  mod.fixed_outputs = OutputKind::Relay;
+  TEST_ASSERT_TRUE(fixed_outputs_ok(mod));
+  g_classes[0].module_set = ModuleSet{ nullptr, 0, false, false };
+  TEST_ASSERT_EQUAL(static_cast<int>(OutputKind::Relay), static_cast<int>(board_spec::kc868_a8::kBoard.fixed_outputs));
+  TEST_ASSERT_EQUAL(static_cast<int>(OutputKind::Relay),
+                    static_cast<int>(board_spec::kc868_a2v3::kBoard.fixed_outputs));
+  for (const BoardDef *b : { &board_spec::esp32s3_devkit::kBoard, &board_spec::waveshare_s3_lcd43::kBoard,
+                             &board_spec::waveshare_s3_rs485can::kBoard })
+  {
+    TEST_ASSERT_EQUAL(static_cast<int>(OutputKind::None), static_cast<int>(b->fixed_outputs));
+  }
+}
+
+// The Waveshare ESP32-S3-POE-ETH-8DI-8DO spec (op. 2026-11-29, network op. 2026-12-01): valid with its stacks; no
+// display, no Wi-Fi (the radio listed, unused), Ethernet on the W5500 at 20 MHz with its six lines; Lua, PSRAM, the
+// PCF85063 RTC at 12.5 pF; the UART0 console; RS485 TX 17, RX 18, DE 21; board I2C SDA 42 / SCL 41 with the TCA9554 at
+// 0x20 and the RTC at 0x51 reserved; the TCA9554 output device do1-do8 (active low, no INT); transistor outputs;
+// GPIO1 the only free pin with an ADC, 9 ESP32 channels with DI1-DI8 active low at channels 1-8; the network offer
+// (Ethernet and the service AP only); the fixed open locked module set with 16 bindings; the classes full and
+// gatealarm (no fixed module, no expander plugin); bus maximum and the two disabled default buses.
+void test_poe_8di8do_spec()
+{
+  namespace poe = board_spec::waveshare_s3_poe_8di8do;
+  const BoardSpec &spec = poe::kSpec;
+  TEST_ASSERT_EQUAL(static_cast<int>(SpecError::Ok), static_cast<int>(validate_board(poe::kBoard)));
+  TEST_ASSERT_EQUAL(static_cast<int>(StackError::Ok), static_cast<int>(validate_stacks(poe::kStacks, spec)));
+  TEST_ASSERT_EQUAL_STRING("waveshare-s3-poe-8di8do", spec.id);
+  TEST_ASSERT_FALSE(spec.features.display);
+  TEST_ASSERT_FALSE(spec.features.wifi);
+  TEST_ASSERT_FALSE(spec.features.usb_console);
+  TEST_ASSERT_TRUE(spec.features.ethernet && spec.features.eth_spi && spec.features.i2c_expander);
+  TEST_ASSERT_TRUE(spec.features.lua && spec.features.psram && spec.features.rtc);
+  TEST_ASSERT_EQUAL_UINT8(2, spec.netif_count);
+  TEST_ASSERT_EQUAL(static_cast<int>(NetKind::EthSpiW5500), static_cast<int>(spec.netifs[0].kind));
+  TEST_ASSERT_EQUAL(static_cast<int>(NetKind::WifiNative), static_cast<int>(spec.netifs[1].kind));
+  TEST_ASSERT_EQUAL(static_cast<int>(RtcChip::Pcf85063), static_cast<int>(spec.rtc_chip));
+  TEST_ASSERT_EQUAL(static_cast<int>(RtcLoad::Pf12_5), static_cast<int>(spec.rtc_load));
+  TEST_ASSERT_EQUAL(static_cast<int>(Console::Uart0), static_cast<int>(console_of(spec)));
+  const uint8_t eth[][2] = { { kEthLineInt, 12 },     { kEthLineSpiMosi, 13 }, { kEthLineSpiMiso, 14 },
+                             { kEthLineSpiSclk, 15 }, { kEthLineSpiCs, 16 },   { kEthLineRst, 39 } };
+  for (const auto &e : eth)
+  {
+    TEST_ASSERT_EQUAL_UINT8(e[1], pin_of(spec, Role::Eth, e[0]));
+  }
+  TEST_ASSERT_EQUAL_UINT8(17, pin_of(spec, Role::Rs485Tx));
+  TEST_ASSERT_EQUAL_UINT8(18, pin_of(spec, Role::Rs485Rx));
+  TEST_ASSERT_EQUAL_UINT8(21, pin_of(spec, Role::Rs485De));
+  TEST_ASSERT_EQUAL_UINT8(42, pin_of(spec, Role::I2cSda));
+  TEST_ASSERT_EQUAL_UINT8(41, pin_of(spec, Role::I2cScl));
+  TEST_ASSERT_EQUAL_UINT8(40, pin_of(spec, Role::RtcInt));
+  TEST_ASSERT_EQUAL_UINT8(2, spec.i2c_reserved_count);
+  TEST_ASSERT_EQUAL_HEX8(0x20, spec.i2c_reserved[0].first);
+  TEST_ASSERT_EQUAL_HEX8(0x51, spec.i2c_reserved[1].first);
+  TEST_ASSERT_EQUAL_UINT8(1, spec.device_count);
+  const BoardDevice &dout = spec.devices[0];
+  TEST_ASSERT_EQUAL_STRING("dout", dout.id);
+  TEST_ASSERT_EQUAL(static_cast<int>(DeviceKind::Tca9554), static_cast<int>(dout.kind));
+  TEST_ASSERT_EQUAL_HEX8(0x20, dout.i2c_addr);
+  TEST_ASSERT_FALSE(dout.input);
+  TEST_ASSERT_TRUE(dout.active_low);
+  TEST_ASSERT_EQUAL_HEX8(0xFF, dout.int_gpio);
+  TEST_ASSERT_EQUAL_STRING("do", dout.channel_prefix);
+  TEST_ASSERT_EQUAL_UINT8(8, dout.channels);
+  TEST_ASSERT_EQUAL(static_cast<int>(OutputKind::Transistor), static_cast<int>(poe::kBoard.fixed_outputs));
+  TEST_ASSERT_EQUAL_UINT8(1, free_pin_with_cap(spec, kCapAin));
+  TEST_ASSERT_EQUAL_UINT8(1, free_pin_count_with_cap(spec, kCapOneWire));
+  TEST_ASSERT_EQUAL_UINT8(9, spec.limits.esp32_channels);
+  for (uint8_t i = 0; i < 8; ++i)
+  {
+    const uint8_t gpio = static_cast<uint8_t>(4 + i);
+    TEST_ASSERT_EQUAL_UINT8(i + 1, board_model::detail::esp32_channel_index(spec, gpio));
+    TEST_ASSERT_TRUE((board_model::detail::find_spec_pin(spec, gpio)->caps & kCapActiveLow) != 0);
+  }
+  const NetOffer offer = net_offer(spec);
+  TEST_ASSERT_TRUE(offer.eth && offer.ap_service);
+  TEST_ASSERT_FALSE(offer.wifi || offer.ap_fallback || offer.ap_off);
+  const ModuleSet &set = spec.module_set;
+  TEST_ASSERT_EQUAL_UINT8(1, set.count);
+  TEST_ASSERT_TRUE(set.locked && set.open && set.factory_inputs);
+  TEST_ASSERT_EQUAL_STRING("INTERNAL_IO_MODULE_DIN_8", set.modules[0].name);
+  TEST_ASSERT_EQUAL_UINT8(16, set.modules[0].binding_count);
+  char port[8];
+  char target[16];
+  for (uint8_t i = 0; i < 8; ++i)
+  {
+    std::snprintf(port, sizeof port, "dout%u", static_cast<unsigned>(i));
+    std::snprintf(target, sizeof target, "dout/do%u", static_cast<unsigned>(i + 1));
+    TEST_ASSERT_EQUAL_STRING(port, set.modules[0].bindings[i].port);
+    TEST_ASSERT_EQUAL_STRING(target, set.modules[0].bindings[i].target);
+    std::snprintf(port, sizeof port, "din%u", static_cast<unsigned>(i));
+    std::snprintf(target, sizeof target, "esp32/gpio%u", static_cast<unsigned>(i + 4));
+    TEST_ASSERT_EQUAL_STRING(port, set.modules[0].bindings[8 + i].port);
+    TEST_ASSERT_EQUAL_STRING(target, set.modules[0].bindings[8 + i].target);
+  }
+  TEST_ASSERT_EQUAL_UINT8(1, spec.bus_max.uart);
+  TEST_ASSERT_EQUAL_UINT8(1, spec.bus_max.onewire);
+  TEST_ASSERT_EQUAL_UINT8(0, spec.bus_max.i2c_own);
+  TEST_ASSERT_EQUAL_UINT8(2, spec.default_bus_count);
+  TEST_ASSERT_EQUAL_UINT8(kDefaultBusBoardUart, spec.default_buses[0].unit);
+  TEST_ASSERT_EQUAL_UINT8(1, spec.default_buses[1].pin_a);
+  TEST_ASSERT_FALSE(spec.default_buses[0].enabled || spec.default_buses[1].enabled);
+  PortWrite w[kMaxPortWrites] = {};
+  TEST_ASSERT_EQUAL_UINT8(2, output_off_writes(dout, w));
+}
+
 // Runs every test of this file.
+// cpu_auto_clock (Z-1014, op. 2026-12-04): only the KC868-A8 (plain ESP32 with the RMII EMAC) cannot lower the CPU
+// clock in "auto"; every other board can.
+void test_cpu_auto_clock_per_board()
+{
+  TEST_ASSERT_FALSE(board_spec::kc868_a8::kSpec.cpu_auto_clock);
+  for (const BoardSpec *b : { &board_spec::esp32s3_devkit::kSpec, &board_spec::kc868_a2v3::kSpec,
+                              &board_spec::waveshare_s3_lcd43::kSpec, &board_spec::waveshare_s3_poe_8di8do::kSpec,
+                              &board_spec::waveshare_s3_rs485can::kSpec })
+  {
+    TEST_ASSERT_TRUE(b->cpu_auto_clock);
+  }
+}
+
+// Runs the suite.
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -2575,15 +2782,12 @@ int main(int, char **)
   RUN_TEST(test_rule6_device_outside_reserved);
   RUN_TEST(test_rule7_default_buses);
   RUN_TEST(test_rule8_variant_without_psram);
-  RUN_TEST(test_rule8_no_psram_static_board);
-  RUN_TEST(test_rule8_no_psram_refuses_dynamic_features);
+  RUN_TEST(test_rule8_psram_required);
   RUN_TEST(test_rule9_smartpanels);
   RUN_TEST(test_rule10_limits_above_clu);
   RUN_TEST(test_rule11_reserve_below_heap_min);
   RUN_TEST(test_rule16_queue_and_modbus_file);
-  RUN_TEST(test_rule16_internal_budget);
   RUN_TEST(test_rule16_mqtt_start_free);
-  RUN_TEST(test_rule16_item_bounds);
   RUN_TEST(test_rule16_web_reply);
   RUN_TEST(test_buffer_limits_per_board);
   RUN_TEST(test_rule16_log_tail_bytes);
@@ -2603,9 +2807,7 @@ int main(int, char **)
   RUN_TEST(test_rule12_fixed_set_above_limit);
   RUN_TEST(test_rule13_pcf_instances_below_devices);
   RUN_TEST(test_rule14_lua_script_limits);
-  RUN_TEST(test_rule14_static_script_limits);
-  RUN_TEST(test_rule14_static_tables);
-  RUN_TEST(test_rule14_lua_static_sizes_zero);
+  RUN_TEST(test_rule14_no_lua_script_limits);
   RUN_TEST(test_rule15_fixed_type_not_compiled);
   RUN_TEST(test_rule29_fixed_module_name);
   RUN_TEST(test_rule17_smartpanel_needs_lua);
@@ -2632,7 +2834,9 @@ int main(int, char **)
   RUN_TEST(test_stack_portal);
   RUN_TEST(test_stack_rule_lua_reserve);
   RUN_TEST(test_stack_rule_psram);
+  RUN_TEST(test_stack_rule_grenton_psram);
   RUN_TEST(test_stack_rule_mqtt_tls);
+  RUN_TEST(test_stack_rule_extmem_threshold);
   RUN_TEST(test_output_off_frame);
   RUN_TEST(test_tftp_limits_per_variant);
   RUN_TEST(test_fit_object_slots);
@@ -2640,7 +2844,8 @@ int main(int, char **)
   RUN_TEST(test_rule3_w5500_refused);
   RUN_TEST(test_in_order_bindings);
   RUN_TEST(test_has_locked_binding);
-  RUN_TEST(test_kc868_spec_valid);
+  RUN_TEST(test_kc868a8_n16r2_spec);
+  RUN_TEST(test_kc868a8_gpio16_psram_cs);
   RUN_TEST(test_kc868_ethernet_facts);
   RUN_TEST(test_kc868_fixed_set_with_one_wire_hub);
   RUN_TEST(test_kc868_io8_bindings);
@@ -2650,14 +2855,16 @@ int main(int, char **)
   RUN_TEST(test_kc868_tables_and_limits);
   RUN_TEST(test_kc868_stack_table);
   RUN_TEST(test_placement);
-  RUN_TEST(test_stack_rule_reserve_static_engine);
+  RUN_TEST(test_stack_rule_reserve_without_lua);
   RUN_TEST(test_resolve_and_class_index);
   RUN_TEST(test_build_class_experimental_switch);
   RUN_TEST(test_rule23_variant_class);
-  RUN_TEST(test_rule24_full_without_psram);
+  RUN_TEST(test_rule24_variant_without_psram);
   RUN_TEST(test_rule25_class_features);
   RUN_TEST(test_gatealarm_classes);
+  RUN_TEST(test_gatealarm_removed_from_a2v3_and_poe);
   RUN_TEST(test_rule25_gate_alarm_class);
+  RUN_TEST(test_rule25_gate_alarm_allows_board_features);
   RUN_TEST(test_rule25_gate_alarm_only_in_its_class);
   RUN_TEST(test_rule24_gate_alarm_needs_psram);
   RUN_TEST(test_gate_alarm_plan);
@@ -2669,6 +2876,8 @@ int main(int, char **)
   RUN_TEST(test_rs485can_tfbus_class);
   RUN_TEST(test_lcd43_full_only);
   RUN_TEST(test_rule26_tfbus_line_pins);
+  RUN_TEST(test_rule26_tfbus_io8_lines);
+  RUN_TEST(test_poe_tfbus_class);
   RUN_TEST(test_rule25_plugin_features);
   RUN_TEST(test_rule25_mqtt_without_clu_needs_notify);
   RUN_TEST(test_rule24_per_variant);
@@ -2676,5 +2885,12 @@ int main(int, char **)
   RUN_TEST(test_rule28_usb_console);
   RUN_TEST(test_oled_address_every_board);
   RUN_TEST(test_display_timing_rules);
+  RUN_TEST(test_output_off_writes);
+  RUN_TEST(test_port_writes);
+  RUN_TEST(test_port_read_regs);
+  RUN_TEST(test_device_kind_name);
+  RUN_TEST(test_rule32_fixed_outputs);
+  RUN_TEST(test_poe_8di8do_spec);
+  RUN_TEST(test_cpu_auto_clock_per_board);
   return UNITY_END();
 }

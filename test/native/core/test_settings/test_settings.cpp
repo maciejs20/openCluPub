@@ -723,24 +723,20 @@ uint32_t rand_all_ff()
 {
   return 0xffffffffu;
 }
-// Bytes 0, 84, 85, 254 (accepted) – lowest and highest index of each of the three ranges.
+// Bytes 0x00, 0x54, 0x55, 0xfe: hex digits 0, 4, 5, E.
 uint32_t rand_edges()
 {
   return 0xfe55'5400u;
 }
 
-// The generated-key charset: 85 printable characters, none of space, quotes, backslash, O 0 I l 1.
+// The generated-key charset: uppercase hex 0-9 A-F (Z-1003), 16 characters, all printable for the CLU (F-06).
 void test_grenton_pass_charset()
 {
-  TEST_ASSERT_EQUAL_UINT32(85, sizeof settings::kGrentonPassChars - 1);
-  for (const char *c = settings::kGrentonPassChars; *c != '\0'; ++c)
-  {
-    TEST_ASSERT_TRUE(*c >= 0x21 && *c <= 0x7e);
-    TEST_ASSERT_NULL(std::strchr("\"'`\\O0Il1 ", *c));
-  }
+  TEST_ASSERT_EQUAL_STRING("0123456789ABCDEF", settings::kGrentonPassChars);
 }
 
-// make_grenton_pass(): 8 valid characters, byte → index mod 85, bytes >= 255 skipped, a dead source gives "".
+// make_grenton_pass(): 8 uppercase hex characters, byte -> index mod 16 (every byte usable, no bias with 16
+// symbols), the key validates.
 void test_grenton_pass_generate()
 {
   char key[9];
@@ -751,10 +747,9 @@ void test_grenton_pass_generate()
   std::memcpy(s.grenton_pass, key, sizeof key);
   TEST_ASSERT_TRUE(settings::validate(s).ok());
   TEST_ASSERT_TRUE(settings::make_grenton_pass(rand_edges, key));
-  TEST_ASSERT_EQUAL_STRING("!~!~!~!~", key);
-  std::memcpy(key, "xxxxxxxx", 9);
-  TEST_ASSERT_FALSE(settings::make_grenton_pass(rand_all_ff, key));
-  TEST_ASSERT_EQUAL_STRING("", key);
+  TEST_ASSERT_EQUAL_STRING("045E045E", key);
+  TEST_ASSERT_TRUE(settings::make_grenton_pass(rand_all_ff, key));
+  TEST_ASSERT_EQUAL_STRING("FFFFFFFF", key);
 }
 
 // ArduinoJson 7.3+ treats `const char[N]` as a literal and keeps only the pointer, so Settings fields must be
@@ -1511,10 +1506,42 @@ void test_screen_settings_round_trip()
   TEST_ASSERT_EQUAL_STRING("dark-wood", out.smartpanel_skin);
 }
 
-// cpu_clock default is "240" (the clock of firmware before 1.11.0, so an update changes nothing).
-void test_cpu_clock_default_is_240()
+// cpu_clock default is "auto" since 2.0.0 (Z-1012, op. 2026-12-02), with the current default revision.
+void test_cpu_clock_default_is_auto()
 {
-  TEST_ASSERT_EQUAL_STRING("240", defaults().cpu_clock);
+  TEST_ASSERT_EQUAL_STRING("auto", defaults().cpu_clock);
+  TEST_ASSERT_EQUAL_UINT8(settings::kCpuClockRev, defaults().cpu_clock_rev);
+}
+
+// Z-1012: a stored record from before 2.0.0 (no revision) with "240" moves to "auto" once.
+void test_cpu_clock_stored_240_moves_to_auto()
+{
+  Settings out;
+  TEST_ASSERT_TRUE(apply_stored(R"({"cpu_clock":"240"})", out).ok());
+  TEST_ASSERT_EQUAL_STRING("auto", out.cpu_clock);
+  TEST_ASSERT_EQUAL_UINT8(settings::kCpuClockRev, out.cpu_clock_rev);
+}
+
+// Z-1012: an old record with another clock keeps it; a record with the revision keeps a chosen "240".
+void test_cpu_clock_migration_keeps_choices()
+{
+  Settings out;
+  TEST_ASSERT_TRUE(apply_stored(R"({"cpu_clock":"160"})", out).ok());
+  TEST_ASSERT_EQUAL_STRING("160", out.cpu_clock);
+  TEST_ASSERT_TRUE(apply_stored(R"({"cpu_clock":"240","cpu_clock_rev":1})", out).ok());
+  TEST_ASSERT_EQUAL_STRING("240", out.cpu_clock);
+  TEST_ASSERT_FALSE(settings::migrate_cpu_clock(out));
+}
+
+// Z-1012: the revision is stored (Secrets::Include) and never sent to the API (Secrets::Omit).
+void test_cpu_clock_rev_stored_only()
+{
+  JsonDocument stored;
+  settings::to_json(defaults(), stored.to<JsonObject>(), settings::Secrets::Include);
+  TEST_ASSERT_EQUAL_UINT8(settings::kCpuClockRev, stored["cpu_clock_rev"].as<uint8_t>());
+  JsonDocument api;
+  settings::to_json(defaults(), api.to<JsonObject>(), settings::Secrets::Omit);
+  TEST_ASSERT_TRUE(api["cpu_clock_rev"].isNull());
 }
 
 // cpu_clock accepts exactly "80", "160", "240" and "auto".
@@ -2444,7 +2471,7 @@ void test_tfbus_apply_errors()
   TEST_ASSERT_EQUAL(static_cast<int>(base.tfbus_module), static_cast<int>(out.tfbus_module));
 }
 
-// Without the tfbus group (full and lite images): no tfbus_ key in the JSON and the keys are ignored on apply.
+// Without the tfbus group (full and gatealarm images): no tfbus_ key in the JSON and the keys are ignored on apply.
 void test_tfbus_absent_without_group()
 {
   for (int set = 0; set < 3; ++set)
@@ -2925,6 +2952,32 @@ void test_clu_sn_max_equals_device_max()
 }
 
 // Runs every settings model test with Unity; returns the Unity failure count.
+// Z-1009: the default hostname is "openclu-" + the last MAC byte in lowercase hex, a valid portal slug.
+void test_default_hostname_from_mac()
+{
+  char name[settings::kHostnameMax + 1];
+  settings::default_hostname(0x0c, name, sizeof name);
+  TEST_ASSERT_EQUAL_STRING("openclu-0c", name);
+  settings::default_hostname(0xAB, name, sizeof name);
+  TEST_ASSERT_EQUAL_STRING("openclu-ab", name);
+}
+
+// Z-1009: the shared default "openclu" (any case) moves to the board name once; other names stay.
+void test_move_default_hostname()
+{
+  JsonDocument doc;
+  doc["hostname"] = "OpenClu";
+  TEST_ASSERT_TRUE(settings::move_default_hostname(doc.as<JsonObject>(), "openclu-0c"));
+  TEST_ASSERT_EQUAL_STRING("openclu-0c", doc["hostname"].as<const char *>());
+  TEST_ASSERT_FALSE(settings::move_default_hostname(doc.as<JsonObject>(), "openclu-0c"));
+  doc["hostname"] = "openclu-kuchnia";
+  TEST_ASSERT_FALSE(settings::move_default_hostname(doc.as<JsonObject>(), "openclu-0c"));
+  TEST_ASSERT_EQUAL_STRING("openclu-kuchnia", doc["hostname"].as<const char *>());
+  JsonDocument empty;
+  TEST_ASSERT_FALSE(settings::move_default_hostname(empty.to<JsonObject>(), "openclu-0c"));
+}
+
+// Runs every test of the settings model.
 int main(int, char **)
 {
   UNITY_BEGIN();
@@ -2993,7 +3046,12 @@ int main(int, char **)
   RUN_TEST(test_smartpanel_skin_valid_ids);
   RUN_TEST(test_smartpanel_skin_invalid_is_rejected);
   RUN_TEST(test_screen_settings_round_trip);
-  RUN_TEST(test_cpu_clock_default_is_240);
+  RUN_TEST(test_cpu_clock_default_is_auto);
+  RUN_TEST(test_default_hostname_from_mac);
+  RUN_TEST(test_move_default_hostname);
+  RUN_TEST(test_cpu_clock_stored_240_moves_to_auto);
+  RUN_TEST(test_cpu_clock_migration_keeps_choices);
+  RUN_TEST(test_cpu_clock_rev_stored_only);
   RUN_TEST(test_cpu_clock_accepts_every_value);
   RUN_TEST(test_cpu_clock_rejects_other_values);
   RUN_TEST(test_cpu_clock_too_long_or_wrong_type);

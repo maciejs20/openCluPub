@@ -10,9 +10,13 @@
 //   3. bindings from the port-outputs snapshot (copied only when its seq changed): "onewire/<rom>" on the
 //      temperature port of a ONE_WIRE module or of a SmartPanel (a plain value there); the ROM is the identity
 //      across buses (the target names no bus); a bound ROM no bus holds joins the table of the first running bus
-//      with room even before a scan,
+//      with room even before a scan; after a complete scan pass the thermometers no port names are posted to the
+//      grenton task, which binds each to a hub module with room (A-131, grenton::post_onewire_bind; once the
+//      binding check after the pass ran),
 //   4. one bus operation per step, the buses taken in turn (next_bus): chosen by lib/plugins/onewire_model Cycle
-//      of that bus: a search step, the conversion of all its sensors (skip ROM, convert T), or the scratchpad
+//      of that bus (an automatic scan every cfg::kOneWireAutoScanMs, A-131; a bound ROM a pass misses stays bound,
+//      its loss comes only from failed reads): a search step, the conversion of all its sensors (skip ROM,
+//      convert T), or the scratchpad
 //      read of one sensor (match ROM, bounded retries); the wait for the conversion is a state, never a block; a
 //      cycle starts every cfg::kOneWirePeriodMs (60 s); the value a sensor reports is the average of its last
 //      cfg::kOneWireAverageReads valid readings (lib/plugins/onewire_model sensor_read, D-42).  A ROM a scan finds
@@ -52,6 +56,7 @@
 #include "core/rtos_lock.h"
 #include "core/supervisor.h"
 #include "grenton/grenton.h"
+#include "hub_sensors.h"
 #include "reading_average.h"
 #include "retry_gate.h"
 #include "sensor_link.h"
@@ -113,6 +118,7 @@ struct BusRt
   bool scan_active = false;
   uint8_t scan_steps = 0;
   uint8_t scan_found = 0;
+  bool scan_new = false;       // the pass added a ROM the table did not hold (Cycle::scan_step_done)
   bool scan_full = false;
   uint16_t scan_dups = 0;
   uint32_t last_scan_ms = 0;
@@ -140,6 +146,8 @@ struct Work
   uint32_t last_seq = 0xFFFFFFFFu;
   bool lua_loaded = false;
   uint32_t lua_loads = 0;        // grenton load counter seen last (a fast reload keeps lua_loaded true)
+  bool bind_due = false;         // a pass finished: post its unbound thermometers after the next binding check
+  grenton::OneWireBindRequest bind_req; // the request being posted (A-131)
   BindingIssues issues;
   OneWireStatus status;          // built by the cluio task, copied into `view`
   // Published copies (under s_view_mu).
@@ -263,6 +271,7 @@ bool open_bus(const ow::BusConfig &c)
   }
   BusRt *b = new (mem) BusRt{};
   b->cfg = c;
+  b->cycle.set_auto_scan(cfg::kOneWireAutoScanMs);
   s_w->bus[slot] = b;
   s_w->bus_no_memory = false;
   LOGI(kTag, "%s: bus state allocated (%u B)", c.id, static_cast<unsigned>(sizeof(BusRt)));
@@ -590,32 +599,70 @@ void refresh_bindings()
   }
 }
 
-// --- Stage 4: bus operations ---
-
-// Keeps the bound entries (with their state) of bus `b` and drops the rest before a new scan pass.
-void compact_table(BusRt &b)
+// Fills `req` with the thermometers of every bus table that the last passes found and no module port names (at most
+// cfg::kOneWireBindMax, buses in slot order).
+void collect_unbound(grenton::OneWireBindRequest &req)
 {
-  uint8_t kept = 0;
-  for (uint8_t i = 0; i < b.count; ++i)
+  req.count = 0;
+  for (const BusRt *b : s_w->bus)
   {
-    if (!b.s[i].bound)
+    for (uint8_t i = 0; b != nullptr && !b->removed && i < b->count && req.count < cfg::kOneWireBindMax; ++i)
     {
-      continue;
+      const SensorRt &x = b->s[i];
+      if (x.found && !x.bound && ow::thermometer_rom(b->roms[i]))
+      {
+        std::memcpy(req.roms[req.count++], b->roms[i].b, sizeof b->roms[i].b);
+      }
     }
-    if (kept != i)
-    {
-      b.roms[kept] = b.roms[i];
-      b.s[kept] = b.s[i];
-    }
-    b.s[kept].found = false;
-    ++kept;
   }
-  b.count = kept;
 }
 
-// Ends a scan pass of bus `b`: state, log line, bus state.
+// Posts the unbound thermometers of a finished pass to the grenton task (A-131), once the binding check after the
+// pass ran (bindings current: a bound ROM is never posted); a refused post (the previous request still waits) is
+// offered again at the next step.  An empty request clears the unbound list of the dashboard.
+void post_auto_bind()
+{
+  if (!s_w->bind_due || s_w->last_seq == 0xFFFFFFFFu)
+  {
+    return;
+  }
+  collect_unbound(s_w->bind_req);
+  s_w->bind_due = !grenton::post_onewire_bind(s_w->bind_req);
+}
+
+// --- Stage 4: bus operations ---
+
+// Prepares the table of bus `b` for a new scan pass: a start or requested pass keeps only the bound entries (with
+// their state), an automatic pass keeps every entry (an unbound thermometer seen again keeps its readings); in both
+// the found marks are cleared.  A bound entry is never dropped by a scan (A-131: loss only by failed reads).
+void compact_table(BusRt &b)
+{
+  if (!b.cycle.auto_pass())
+  {
+    b.count = ow::keep_entries(b.roms, b.s, b.count, false);
+  }
+  for (uint8_t i = 0; i < b.count; ++i)
+  {
+    b.s[i].found = false;
+  }
+}
+
+// After a complete automatic pass of bus `b` (`r` Done or NoDevices): the unbound entries the pass did not see are
+// gone from the bus and leave the table; the bound ones stay.
+void prune_after_auto_pass(BusRt &b, ow::SearchResult r)
+{
+  if (b.cycle.auto_pass() && (r == ow::SearchResult::Done || r == ow::SearchResult::NoDevices))
+  {
+    b.count = ow::keep_entries(b.roms, b.s, b.count, true);
+  }
+}
+
+// Ends a scan pass of bus `b`: state, log line (only a new problem or a changed device count), bus state.
 void finish_scan(BusRt &b, ow::SearchResult r, uint32_t now_ms)
 {
+  const ow::ScanPass prev{ b.last_scan_result, b.status.too_many, b.last_scan_found };
+  const ow::ScanPass now{ r, b.scan_full, b.scan_found };
+  const ow::ScanLog line = ow::scan_log(!b.scanned, prev, now);
   b.scan_active = false;
   b.last_scan_ms = now_ms;
   b.scanned = true;
@@ -623,8 +670,17 @@ void finish_scan(BusRt &b, ow::SearchResult r, uint32_t now_ms)
   b.last_scan_found = b.scan_found;
   b.status.too_many = b.scan_full;
   b.status.duplicate_roms = b.scan_dups;
-  LOGI(kTag, "%s scan: %u device(s), %s%s", b.cfg.id, static_cast<unsigned>(b.scan_found),
-       ow::search_result_name(r), b.scan_full ? ", table full" : "");
+  // A normal pass logs nothing (Z-1006); a new problem warns once, a changed device count is noted.
+  if (line == ow::ScanLog::Warn)
+  {
+    LOGW(kTag, "%s scan: %u device(s), %s%s", b.cfg.id, static_cast<unsigned>(b.scan_found),
+         ow::search_result_name(r), b.scan_full ? ", table full" : "");
+  }
+  else if (line == ow::ScanLog::Info)
+  {
+    LOGI(kTag, "%s scan: %u device(s), was %u", b.cfg.id, static_cast<unsigned>(b.scan_found),
+         static_cast<unsigned>(prev.found));
+  }
   if (r == ow::SearchResult::NoDevices)
   {
     set_state(b, ow::BusState::NoDevices);
@@ -659,6 +715,7 @@ bool scan_found_rom(uint8_t slot, const ow::Rom &rom)
     b.scan_full = true;
     return false;
   }
+  b.scan_new = b.scan_new || r == ow::RomPlace::Add;
   b.s[index].found = true;
   return true;
 }
@@ -674,6 +731,7 @@ void scan_step(uint8_t slot, uint32_t now_ms)
     b.scan_active = true;
     b.scan_steps = 0;
     b.scan_found = 0;
+    b.scan_new = false;
     b.scan_full = false;
     b.scan_dups = 0;
   }
@@ -697,9 +755,12 @@ void scan_step(uint8_t slot, uint32_t now_ms)
   if (finished)
   {
     finish_scan(b, r, now_ms);
+    prune_after_auto_pass(b, r);
     s_w->last_seq = 0xFFFFFFFFu; // bound ROMs dropped by compact_table() join again
+    // A complete pass: its unbound thermometers go to the grenton task after the binding check (A-131).
+    s_w->bind_due = s_w->bind_due || r == ow::SearchResult::Done || r == ow::SearchResult::NoDevices;
   }
-  b.cycle.scan_step_done(finished, now_ms, finished && r == ow::SearchResult::NoDevices);
+  b.cycle.scan_step_done(finished, now_ms, finished && r == ow::SearchResult::NoDevices, b.scan_new);
 }
 
 // Reset, skip ROM, convert T: every thermometer of bus `b` starts its conversion at once.
@@ -931,7 +992,7 @@ void deliver(BusRt &b, bool lua_reloaded)
       // A panel temperature is a plain value (PanelTemp sink); only a ONE_WIRE object takes the identity.
       ev.has_ident = !x.panel && rep.ident;
       ev.hub_sn = x.panel ? 0 : x.hub;
-      ev.sensor_sn = x.panel ? 0 : ow::clu_sensor_sn(b.roms[i]);
+      ev.sensor_sn = x.panel ? 0 : ow::sensor_serial48(b.roms[i]);
       if (grenton::post_port_value(ev))
       {
         x.value_pending = false;
@@ -1025,8 +1086,10 @@ void build_status(uint32_t now_ms)
     st.last_scan_age_s = 0;
   }
   st.binding_issues = s_w->issues.count();
+  st.awaiting_sensors = ow::awaiting_sensors(config == BoardConfigState::Missing, st.sensors);
   ow::HealthInput h;
   h.bus = st.bus;
+  h.awaiting_sensors = st.awaiting_sensors;
   h.lost = st.lost;
   h.binding_issues = st.binding_issues;
   h.crc_errors = st.crc_errors;
@@ -1240,6 +1303,42 @@ void init()
   cal_init();
 }
 
+// A scan the web page asked for (POST /api/plugins/onewire/scan) goes to every bus that is not removed.
+void apply_scan_request()
+{
+  if (!take_scan_request())
+  {
+    return;
+  }
+  for (BusRt *b : s_w->bus)
+  {
+    if (b != nullptr && !b->removed)
+    {
+      b->cycle.request_scan();
+    }
+  }
+}
+
+// Stage 5 for every bus.  Lua state: a load hands the values over again.  A status read that timed out keeps the
+// last value (Z-152).
+void deliver_all()
+{
+  const grenton::Snapshot gst = grenton::status();
+  const bool lua = status_hold::pick(gst.read_ok, gst.lua_loaded, s_w->lua_loaded);
+  const uint32_t loads = status_hold::pick(gst.read_ok, gst.lua_loads, s_w->lua_loads);
+  const bool reloaded = status_hold::lua_reloaded(lua, loads, s_w->lua_loaded, s_w->lua_loads);
+  s_w->lua_loaded = lua;
+  s_w->lua_loads = loads;
+  for (BusRt *b : s_w->bus)
+  {
+    if (b != nullptr)
+    {
+      refresh_calibration(*b);
+      deliver(*b, reloaded);
+    }
+  }
+}
+
 // The six stages of the header comment.
 void step(uint32_t now_ms)
 {
@@ -1264,35 +1363,11 @@ void step(uint32_t now_ms)
       }
     }
   }
-  if (take_scan_request())
-  {
-    for (BusRt *b : s_w->bus)
-    {
-      if (b != nullptr && !b->removed)
-      {
-        b->cycle.request_scan();
-      }
-    }
-  }
+  apply_scan_request();
   refresh_bindings();
+  post_auto_bind();
   bus_step(now_ms);
-
-  // Lua state: a load hands the values over again.  A status read that timed out keeps the last value
-  // (Z-152).
-  const grenton::Snapshot gst = grenton::status();
-  const bool lua = status_hold::pick(gst.read_ok, gst.lua_loaded, s_w->lua_loaded);
-  const uint32_t loads = status_hold::pick(gst.read_ok, gst.lua_loads, s_w->lua_loads);
-  const bool reloaded = status_hold::lua_reloaded(lua, loads, s_w->lua_loaded, s_w->lua_loads);
-  s_w->lua_loaded = lua;
-  s_w->lua_loads = loads;
-  for (BusRt *b : s_w->bus)
-  {
-    if (b != nullptr)
-    {
-      refresh_calibration(*b);
-      deliver(*b, reloaded);
-    }
-  }
+  deliver_all();
   publish_view(now_ms);
   close_removed_buses();
   if (may_close())

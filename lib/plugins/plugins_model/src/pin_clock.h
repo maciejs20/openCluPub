@@ -43,6 +43,18 @@ struct StartLate
 // Before that it adds 1 to `start.gaps`, raises `start.worst_ms` and returns false.
 bool pin_gap_counts(StartLate &start, bool clu_started, uint32_t late_ms);
 
+// Warning state of the failed sample gaps (Z-1031, esp32-cpp.md Logging): the first counted gap of a run of gaps is
+// logged, the next ones only counted, until no gap was counted for the quiet time; then the next gap is logged again.
+struct LateReport
+{
+  bool reported = false;
+  uint32_t last_gap_ms = 0;
+};
+
+// Whether the counted failed gap at `now_ms` is logged: true when none is reported, or the last counted gap is
+// `quiet_ms` or more ago (the stall recovered); records the gap either way.
+bool late_gap_logged(LateReport &report, uint32_t now_ms, uint32_t quiet_ms);
+
 // Longest high-priority cluplug pass so far: `max_us` raised to `pass_us` unless the pass ran long work at the low
 // priority (`long_work`; its time includes the higher-priority tasks that ran meanwhile, Z-770).
 uint32_t pass_max_us(uint32_t max_us, uint32_t pass_us, bool long_work);

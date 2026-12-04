@@ -111,7 +111,7 @@ void test_one()
   TEST_ASSERT_FALSE(g_out[0].silenced);
 }
 
-// 24 entries (the LITE fault_entries) keep their order; a 23-character source is kept whole.
+// 24 entries keep their order; a 23-character source is kept whole.
 void test_full_table()
 {
   std::array<Entry, 24> table;

@@ -19,7 +19,7 @@ przekierowywane, także gdy punkt dostępowy jeszcze działa. Poza trybem konfig
 Przed startem punktu dostępowego openClu skanuje wszystkie kanały (około 1,6 s) i wybiera najmniej zajęty z kanałów
 1, 6 i 11 (domyślny 6); na płytce z PSRAM ten skan zapisuje też mapę punktów dostępowych w zasięgu (do 32), z której
 w czasie pracy punktu dostępowego odpowiada `/api/wifi/scan` – bez nowego skanu, który przerywał połączenie klienta.
-Bez mapy (płytka bez PSRAM, nieudany skan) skan w czasie pracy punktu dostępowego kończy się `failed`.
+Bez mapy (nieudany skan) skan w czasie pracy punktu dostępowego kończy się `failed`.
 
 ### Kreator sieci (`/api/wifi/setup`, od 1.17.0)
 
@@ -195,6 +195,8 @@ w `/api/status`), od której zależy rejestracja trasy. Bez niej ścieżka odpow
 | GET | `/api/logs?since=<id>` | dziennik przyrostowo, najwyżej 100 wpisów w odpowiedzi; odpowiedź ma też `epoch` (czas Unix teraz, 0 gdy zegar nie jest ustawiony) i `uptime_ms` (wartość `t` wpisów na początku sekundy `epoch`) | |
 | POST 🔒 | `/api/time/sync` | synchronizacja czasu z serwerem NTP od razu; trasa wspólnej platformy, openClu jej nie rejestruje (odpowiedź 404), bo czas ustawia OM (opis w „Czas”) | – |
 | POST 🔒 | `/api/selftest` | autotest | |
+| POST 🔒 | `/api/hwtest` | start of the full hardware test (2.0.0) | |
+| GET | `/api/hwtest` | state, progress and results of the full hardware test (2.0.0) | |
 | POST 🔒 | `/api/ota[?force=1]` | aktualizacja firmware (ciało = `firmware.bin`) | OTA |
 | POST 🔒 | `/api/ota/assets` | wgranie partycji z grafiką (ciało = `assets.bin`) | OTA i `assets` |
 | GET 🔒 | `/api/coredump` | zrzut pamięci (surowy obraz) | |
@@ -217,9 +219,10 @@ Trasy zależne od płytki:
 
 - trzy trasy `/api/screen*` są tylko na płytce z ekranem,
 - dwie trasy `/api/wifi/scan` i dwie trasy `/api/wifi/setup` są tylko na płytce z Wi-Fi,
-- cztery trasy `/api/notify*` are only on boards with the `notify` feature (not LITE, from 1.23.0),
+- cztery trasy `/api/notify*` are only on boards with the `notify` feature (from 1.23.0),
 - `/api/ota` jest tylko w wariancie z OTA, a `POST /api/ota/assets` dodatkowo wymaga funkcji `assets`,
-- `PUT /api/plugins/mqtt/ca` wymaga `mqtt_tls` (nie ma jej KC868-A8),
+- `PUT /api/plugins/mqtt/ca` wymaga `mqtt_tls` (ma ją każda płytka z emulacją CLU; nie ma jej obraz bramki
+  alarmowej i modułu TF-Bus),
 - `POST /api/plugins/mqtt/listen` jest tylko w obrazach z funkcjami `clu` i `mqtt`, czyli nie w obrazie modułu
   TF-Bus,
 - dwie trasy `/api/tfbus*` są tylko w obrazie modułu TF-Bus (`tfbus_slave`),
@@ -246,7 +249,7 @@ ignoruje je w `POST /api/config`, także w przywracanej kopii z innego obrazu. S
 
 | Pole | Typ | Zakres / format |
 |---|---|---|
-| `hostname` | string | 1–32 znaki, litery, cyfry i `-`; fabrycznie `openclu` |
+| `hostname` | string | 1–32 znaki, litery, cyfry i `-`; fabrycznie `openclu-xy` (xy = ostatni bajt MAC, hex; od 2.0.0, wcześniej `openclu`, zmieniane raz) |
 | `wifi_ssid` | string | ≤ 32 znaki; puste = tylko punkt dostępowy |
 | `wifi_pass` | string | puste (sieć otwarta), 8–63 znaki albo 64 cyfry szesnastkowe; brak pola = bez zmian |
 | `net_uplink` | string | `auto` \| `eth` \| `wifi`: łącze, przez które działa openClu. Opis pod tabelą |
@@ -266,7 +269,9 @@ ignoruje je w `POST /api/config`, także w przywracanej kopii z innego obrazu. S
 | `deep_sleep_auto` | bool | automatyczny głęboki sen |
 | `deep_sleep_s` | uint | 0 albo 30–604800 – czas od wygaszenia ekranu |
 | `wake_interval_s` | uint | 0 (tylko dotyk) albo 60–604800 |
-| `cpu_clock` | string | `80` \| `160` \| `240` (domyślnie) \| `auto` (80–240 MHz zależnie od obciążenia): taktowanie procesora przy włączonym ekranie, na każdej płytce. Przy wygaszonym ekranie obowiązuje oszczędniejsze z dwóch: to ustawienie albo `auto` (`80` zostaje 80). Zmiana działa od razu, bez restartu; skrypt też ładuje się z tym taktowaniem. Inna wartość: 400 „taktowanie procesora: 80, 160, 240 albo auto” (pole `cpu_clock`) |
+| `wifi_roaming` | bool | od 2.0.0, tylko płytki z Wi-Fi: przechodzenie między punktami dostępu jednej sieci z 802.11r tam, gdzie sieć je oferuje (domyślnie `false`); działa od razu |
+| `light_sleep` | bool | od 2.0.0, tylko płytki z Wi-Fi bez Ethernetu: automatyczny light sleep przy bezczynności (domyślnie `false`); działa od razu; odmowę płytki pokazuje `power.light_sleep_refused` w `/api/status` |
+| `cpu_clock` | string | `80` \| `160` \| `240` \| `auto` (domyślnie od 2.0.0; 80–240 MHz zależnie od obciążenia; wcześniej zapisane `240` przechodzi raz na `auto`): taktowanie procesora przy włączonym ekranie, na każdej płytce. Przy wygaszonym ekranie obowiązuje oszczędniejsze z dwóch: to ustawienie albo `auto` (`80` zostaje 80). Zmiana działa od razu, bez restartu; skrypt też ładuje się z tym taktowaniem. Dozwolone wartości płytki podaje `board.cpu_clocks` w `/api/status`. Płytka bez automatycznego obniżania taktowania (KC868-A8, od 2.0.2) nie ma `auto`: domyślnie `240`, zapisane `auto` przechodzi przy wczytaniu na `240`, a wysłane `auto` daje 400 „taktowanie auto niedostępne na tej płytce: 80, 160 albo 240” (pole `cpu_clock`). Inna wartość: 400 „taktowanie procesora: 80, 160, 240 albo auto” (pole `cpu_clock`) |
 | `clu_sn` | uint | zapis: 0 (z adresu MAC) albo 1–2147483647. Przy 0 `GET /api/config` zwraca numer wyliczony z MAC, żeby dało się go odczytać i zmienić. Inna wartość: 400 „numer seryjny CLU: 0 (z MAC) albo 1-2147483647” (pole `clu_sn`). Strona wysyła 0 tylko wyborem „Z adresu MAC” (1.30.0) |
 | `clu_sn_auto` | bool | tylko w odpowiedzi `GET /api/config` (1.29.0): `true`, gdy zapisany `clu_sn` to 0 i podany numer jest wyliczony z MAC; `POST` pomija to pole |
 | `clu_sn_mac` | uint | tylko w odpowiedzi `GET /api/config` (1.30.0): numer wyliczony z MAC, zawsze (także przy własnym numerze); ta sama funkcja daje `clu_sn` przy zapisanym 0; `POST` pomija to pole |
@@ -275,7 +280,7 @@ ignoruje je w `POST /api/config`, także w przywracanej kopii z innego obrazu. S
 | `screen_mode` | string | `smartpanel` (domyślnie) \| `service`: tryb ekranu. `smartpanel` = interfejs SmartPanel sterowany przez CLU, `service` = ekran serwisowy. Ignorowane w obrazach bez ekranu |
 | `smartpanel_skin` | string | wygląd SmartPanelu: `leather` (domyślnie), `dark-wood`, `carbon`, `concrete`, `titanium`, `black`, `white`. Ignorowane, gdy `screen_mode` ≠ `smartpanel` albo nie ma ekranu |
 | `mqtt_enabled` | bool | wtyczka MQTT włączona; `true` tylko z ustawionym `mqtt_url` |
-| `mqtt_url` | string | `mqtt://host:port` albo `mqtts://host:port` (port 1–65535 wymagany; host: litery, cyfry, `-`, `.`, ≤ 63 znaki); puste tylko przy wyłączonej wtyczce. Na płytce bez `mqtt_tls` (KC868-A8) `mqtts://` jest odrzucane: 400 „TLS niedostępny na tej płytce”. Strona ustawień od 1.29.0 nie oferuje TLS: przyjmuje tylko `mqtt://`, zapisany `mqtts://` pokazuje jako `mqtt://` z ostrzeżeniem, a zapis formularza wyłącza TLS; firmware nadal obsługuje `mqtts://` przez API |
+| `mqtt_url` | string | `mqtt://host:port` albo `mqtts://host:port` (port 1–65535 wymagany; host: litery, cyfry, `-`, `.`, ≤ 63 znaki); puste tylko przy wyłączonej wtyczce. Na obrazie bez `mqtt_tls` (bramka alarmowa, moduł TF-Bus) `mqtts://` jest odrzucane: 400 „TLS niedostępny na tej płytce”. Strona ustawień od 1.29.0 nie oferuje TLS: przyjmuje tylko `mqtt://`, zapisany `mqtts://` pokazuje jako `mqtt://` z ostrzeżeniem, a zapis formularza wyłącza TLS; firmware nadal obsługuje `mqtts://` przez API |
 | `mqtt_user` | string | ≤ 48 drukowalnych znaków ASCII; puste = połączenie bez użytkownika i hasła |
 | `mqtt_pass` | string | sekret: GET zwraca tylko `mqtt_pass_set`; puste albo brak przy zapisie = bez zmian; ≤ 64 drukowalne znaki ASCII |
 | `mqtt_prefix` | string | wspólny przedrostek tematów luster, temperatur, stanu i domyślnych tematów kanałów. Opis pod tabelą |
@@ -338,7 +343,7 @@ odwrotnego apostrofu, ukośnika wstecznego oraz znaków O, 0, I, l, 1, ze sprzę
 zapisanych ustawień nie da się odczytać (`device.config_unreadable`), klucz jest wyliczany z adresu MAC.
 
 **`clu_identity`.** `clu` to CLU_ZWAVE_2 z modułami TF-Bus, `gate-modbus` to CLU_GATE_MODBUS z obiektami Modbus.
-`gate-modbus` istnieje tylko w obrazie eksperymentalnym (flaga `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991). Obraz
+`gate-modbus` istnieje tylko w obrazie eksperymentalnym (flaga `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0). Obraz
 bez tej flagi przy starcie zamienia zapisane `gate-modbus` na `clu`, dopisuje `clu_identity` do
 `config.fields_reset` w `/api/status` i działa jako CLU_ZWAVE_2; zapis ustawień utrwala `clu`.
 `gate-modbus` jest dostępne tylko na płytce, która ma je na liście `board.identities`; inaczej błąd „bramka
@@ -546,7 +551,8 @@ i `om.lua` oraz po `SYSTEM.Init()`. Wcześniej `lua` ma wartość `bez skryptów
 | `tftp` | transfer TFTP właśnie trwa |
 | `lua_loaded`, `lua` | czy skrypty się wczytały; dopiski opisane wyżej |
 | `lua_emergency` | `true`, gdy maszyna Lua wykonuje skrypt awaryjny po błędzie wczytywania (`checkAlive()` = `"emergency"`, `State` = 3, F-74) |
-| `lua_emergency_cause` | `"none"`, `"load_error"` (wczytanie projektu się nie udało), `"gate_modbus_float"` (tożsamość bramki: obiekt ModbusRTU, ModbusSlaveRTU, ModbusClient albo ModbusServer z DataType float i DataWidth 16 albo 48; symbol obiektu jest w `lua`) albo `"read_error"` (zapisany plik projektu istniał, ale nie dało się go odczytać: bez zmiany nazwy na BAD_M.LUA, bez wpisu w a:\ERROR_LUA.TXT, jedna ponowna próba po 2 s, A-128) |
+| `lua_emergency_cause` | `"none"`, `"load_error"` (wczytanie projektu się nie udało), `"gate_modbus_float"` (tożsamość bramki: obiekt ModbusRTU, ModbusSlaveRTU, ModbusClient albo ModbusServer z DataType float i DataWidth 16 albo 48; symbol obiektu jest w `lua`) albo `"read_error"` (zapisany plik projektu istniał, ale nie dało się go odczytać: bez zmiany nazwy na BAD_M.LUA, bez wpisu w a:\ERROR_LUA.TXT, jedna ponowna próba po 2 s, A-128) albo `"no_project"` (od 1.36.1: przy starcie nie było a:\MAIN.LUA; CLU uruchamia wtedy skrypt awaryjny) |
+| `awaiting_project` | od 1.36.1: `true`, gdy openClu czeka na pierwszy projekt z Object Managera (brak a:\MAIN.LUA i brak klucza projektu). Stan informacyjny strony, nie usterka: bez `clu.emergency` i `clu.noProjectKey`, `/health/ready` bez powodu `clu:`. Odpowiedzi dla OM (checkAlive, State) bez zmian, jak w CLU (A-130) |
 | `loop` | obiekt albo null: diagnostyka pętli zadania emulacji z ostatniego zakończonego okna. Opis pod tabelą. Tylko do odczytu, strona Przegląd jej nie pokazuje |
 | `gate_tcp_map_failed` | tożsamość bramki: `true`, gdy nie udało się zbudować mapy rejestrów obiektów ModbusServer (brak pamięci; zapytania Modbus TCP zostają bez odpowiedzi, ponowna próba w każdym obiegu pętli); w tożsamości CLU zawsze `false`; strona Przegląd pokazuje błąd „ModbusServer nie odpowiada” |
 | `events_dropped` | ile zdarzeń odpadło, bo nie było wolnej korutyny albo pamięci na wpis kolejki zdarzeń (każde zdarzenie i przeliczenie termostatu idzie przez wspólną kolejkę zdarzeń) |
@@ -555,7 +561,7 @@ i `om.lua` oraz po `SYSTEM.Init()`. Wcześniej `lua` ma wartość `bez skryptów
 | `therm_no_scheduler` | `true`, gdy od ostatniego wczytania skryptów termostat zastał pełną pulę obiektów Scheduler (64), więc nie ma ukrytego Schedulera, a jego Data / Min / Max zwracają nil (A-36); strona Przegląd pokazuje ostrzeżenie |
 | `lua_slice_timeouts` | ile korutyn zdarzeń i OnInit zostało od startu bieżącego projektu przerwanych po `cfg::kGrentonLuaSliceMs` (10 000 ms, D-31) bez oddania sterowania (D-10); strona Przegląd pokazuje ostrzeżenie |
 | `lua_host_errors` | kroki openClu wykonywane poza zadaniem skryptu (takt obiektu, raport klienta, wewnętrzna procedura zdarzenia albo obserwator), które od startu bieżącego projektu skończyły się błędem Lua i zostały pominięte; powyżej 0 strona Przegląd pokazuje „Błąd Lua poza skryptem” (szczegóły w dzienniku) |
-| `lua_errors` | tylko silnik Lua (brak na LITE): procedury zdarzeń (także OnInit) i korutyny wznowione po SYSTEM.Wait albo po wywołaniu zdalnym, które od startu bieżącego projektu skończyły się błędem Lua. Nie są tu liczone: błędy `req:` (mają swój wpis w dzienniku), wczytanie i koniec main.lua (`lua`, tryb awaryjny), przekroczenia czasu (`lua_slice_timeouts`), kroki openClu (`lua_host_errors`). CLU porzuca takie korutyny bez śladu; openClu zapisuje każde źródło w dzienniku, z limitem (`cfg::kGrentonLuaErrorLog*`). Pola nie ma razem z `lua_last_error`, gdy blokada stanu jest zajęta |
+| `lua_errors` | silnik Lua: procedury zdarzeń (także OnInit) i korutyny wznowione po SYSTEM.Wait albo po wywołaniu zdalnym, które od startu bieżącego projektu skończyły się błędem Lua. Nie są tu liczone: błędy `req:` (mają swój wpis w dzienniku), wczytanie i koniec main.lua (`lua`, tryb awaryjny), przekroczenia czasu (`lua_slice_timeouts`), kroki openClu (`lua_host_errors`). CLU porzuca takie korutyny bez śladu; openClu zapisuje każde źródło w dzienniku, z limitem (`cfg::kGrentonLuaErrorLog*`). Pola nie ma razem z `lua_last_error`, gdy blokada stanu jest zajęta |
 | `lua_last_error` | tylko silnik Lua: `null`, gdy `lua_errors` to 0, inaczej `{"object", "text", "age_s"}` – symbol Lua obiektu zdarzenia (`"-"`, gdy go nie ma), tekst błędu Lua (`plik:linia: komunikat`, najwyżej 159 bajtów, zachowany początek i koniec) i jego wiek w sekundach; strona Przegląd pokazuje „Błąd skryptu Lua” z tym błędem |
 | `lua_heap_used` | bajty sterty Lua zajęte teraz |
 | `lua_heap_peak` | najwyższe zajęcie sterty Lua od startu |
@@ -597,8 +603,8 @@ i `om.lua` oraz po `SYSTEM.Init()`. Wcześniej `lua` ma wartość `bez skryptów
 | `pool_full` | liczba (0–255) wywołań `OBJECT:new` z ostatniego wczytania skryptów, które zwróciły `nil`, bo pula 64 obiektów klasy wirtualnej (Timer, Calendar, Scheduler, Thermostat/MultiFanACThermostat, PIDcontroller, Push, SunriseSunsetCalendar, PresenceSensor, EventScheduler, Statistics/StatisticsPulse) była pełna – tak jak w CLU (R-1, F-75) |
 | `freedraw_overflow` | `true`, gdy w pamięci graficznej FreeDraw przepełniła się lista poleceń rysowania (`kDrawCmdCapacity = 512`); strona Przegląd pokazuje ostrzeżenie |
 | `lua_req` | powód ostatniego odrzuconego `req:`; pusty, gdy ostatnie się udało |
-| `lua_stubs` | (1.22.0) objects of the loaded Lua scripts without an openClu plugin (stubs); 0 while no scripts run and on the static engine; fault `clu.stubObjects` |
-| `lua_missing_modules` | (1.22.0) module objects of the loaded Lua scripts whose module is not on the module list; 0 while no scripts run and on the static engine; fault `clu.modulesMissing` |
+| `lua_stubs` | (1.22.0) objects of the loaded Lua scripts without an openClu plugin (stubs); 0 while no scripts run; fault `clu.stubObjects` |
+| `lua_missing_modules` | (1.22.0) module objects of the loaded Lua scripts whose module is not on the module list; 0 while no scripts run; fault `clu.modulesMissing` |
 | `phase` | `off`, `factory` albo `project` |
 | `sn`, `ip` | numer seryjny i adres, którymi CLU się przedstawia |
 | `ip_mode` | bieżący tryb adresu z ustawień: `clu` albo `static` (strona Przegląd pokazuje „CLU – DHCP”, „CLU – adres z OM” albo „Stały”) |
@@ -643,63 +649,22 @@ odrzucają zamiast tego listę modułów (`PUT /api/clu/devices`, `TooManyModule
 
 ### Silnik projektu (`/api/status` → `clu.script`)
 
-Silnik projektu to silnik statyczny na płytce bez Lua (LITE, A-100) albo silnik Lua. Klucze są takie same na
-każdej płytce. Ten sam obiekt jest polem `script` w `/health/ready`.
-
-Na płytce z silnikiem Lua `engine` ma wartość `"lua"`, a te pola podają prawdziwy stan:
-
-| Pole | Na silniku Lua |
-|---|---|
-| `loaded` | równe `lua_loaded`: działają skrypty albo skrypt awaryjny CLU |
-| `emergency` | równe `lua_emergency` |
-| `ready` | ramki `req:` dostają odpowiedź: OnInit się wykonał, a w trybie awaryjnym minęło ponad 3000 ms od jego startu (F-43), tak jak na silniku statycznym |
-| `load_error` | `no_files`; `no_interpreter` (interpretera nie dało się utworzyć przy starcie, nic się nie wczyta); w trybie awaryjnym jego przyczyna `read_error`, `load_error` albo `gate_modbus_float` (jak `lua_emergency_cause`); `emergency_failed` (projekt się nie wczytał i skrypt awaryjny też nie wystartował); w pozostałych przypadkach `none` |
-| `objects` | `used`: obiekty zadeklarowane w działających skryptach; `max`: miejsca na obiekty płytki |
-
-Pozostałe pola nie mają na silniku Lua źródła i zostają puste albo równe 0: `events`, `actions`, `variables`,
-`memory`, `anomaly_total`, `anomalies_dropped`, `anomalies`, `req`, `clients`, `events_dropped`, `action_errors`,
-`remote_failed`, `reports_dropped`, `text_cut`. Zamiast nich służą pola `lua_*` sekcji `clu`. Wartości
-`load_error` równe `no_memory`, `missing_main`, `missing_user`, `missing_om` daje tylko silnik statyczny.
+Projekt wykonuje silnik Lua. Ten sam obiekt jest polem `script` w `/health/ready`. Od 1.36.0 obiekt ma tylko pola
+silnika Lua: liczniki i lista anomalii silnika statycznego zniknęły razem z obrazem LITE.
 
 ```json
-{"engine": "static", "loaded": true, "emergency": false, "ready": true, "load_error": "none",
- "objects": {"used": 66, "max": 80}, "events": 8, "actions": 40, "variables": 2,
- "memory": {"names": 3784, "pool": 2280, "objects": 5832, "texts": 0},
- "anomaly_total": 5, "anomalies_dropped": 0,
- "anomalies": [{"kind": "user_call", "file": "om", "line": 187}],
- "req": {"answered": 214, "refused": 2, "unanswered": 0,
-         "last_refused": "if DIN2201:get(0) == 1 then return 1 end", "last_kind": "unsupported"},
- "clients": 1, "events_dropped": 0, "action_errors": 0, "remote_failed": 3, "reports_dropped": 0, "text_cut": 0}
+{"engine": "lua", "loaded": true, "emergency": false, "ready": true, "load_error": "none",
+ "objects": {"used": 66, "max": 400}}
 ```
 
 | Klucz | Znaczenie |
 |---|---|
-| `engine` | `static` (projekt wykonuje silnik statyczny) albo `lua` |
-| `loaded` | projekt działa albo trwa stan awaryjny CLU po nieudanym starcie |
-| `emergency` | stan awaryjny CLU: brak obiektów; `checkAlive()` odpowiada `emergency`, dopóki a:\EMERGNCY.LUA ma domyślną treść CLU |
-| `ready` | OnInit się wykonał: ramki `req:` dostają odpowiedź (wcześniej są porzucane tak jak w CLU, F-43) |
-| `load_error` | dlaczego ostatni start się nie udał: `none`, `no_files` (brak magazynu plików), `no_memory` (nie udało się przydzielić bloku projektu albo jego rekordy przekraczają 64 KB), `missing_main`, `missing_user` (main.lua wymaga user.lua, a go nie ma: `require` w CLU się nie udaje), `missing_om`, `read_error` (zapisany plik projektu istniał, ale nie dało się go odczytać; tryb awaryjny, jedna ponowna próba po 2 s) |
-| `objects` | obiekty zadeklarowane w ostatnim wczytaniu i limit płytki `object_slots` |
-| `events`, `actions`, `variables` | powiązane zdarzenia obiektów, rekordy akcji (ciała zdarzeń i lista wczytywania z głównego poziomu om.lua) i zmienne użytkownika z ostatniego wczytania |
-| `memory` | bajty bloków projektu: `names` – obiekty i zmienne; `pool` – miejsca zdarzeń, rekordy akcji, teksty zmiennych, lista anomalii, kolejka zdarzeń i ciała oczekujące; `objects` – komórki cech; `texts` – bloki wzięte po wczytaniu (teksty zmiennych i ciał oczekujących, rosnące po 64 B, oraz zmienne globalne utworzone przez setVar); bez projektu wszystko 0 |
-| `anomaly_total` | każda linia ostatniego wczytania, której silnik statyczny nie wykonuje (także te spoza listy) |
-| `anomalies_dropped` | anomalie, które nie zmieściły się na liście (`static_anomalies` płytki) |
-| `anomalies[]` | lista anomalii. Opis pod tabelą |
-| `req` | `answered`; `refused` (ciała spoza gramatyki silnika statycznego, A-104: bez odpowiedzi); `unanswered` (ciała przyjęte, których wywołanie się nie udało: bez odpowiedzi, F-31); `last_refused` (pierwsze 63 znaki ostatniego odrzuconego ciała); `last_kind` (rodzaj jego anomalii, `""` przed pierwszym) |
-| `clients` | zarejestrowani klienci (`SYSTEM:clientRegister`) |
-| `events_dropped` | zdarzenia porzucone (pełna kolejka zdarzeń albo brak miejsca oczekiwania dla ciała z wywołaniem zdalnym); także `clu.events_dropped` |
-| `action_errors` | ciała zdarzeń zatrzymane na akcji, na którą CLU odpowiada błędem Lua (zły typ argumentu) |
-| `remote_failed` | wywołania zdalne do CLU niewysłane albo bez odpowiedzi w czasie życia sesji (OnNoResponse) |
-| `reports_dropped` | raporty klientów większe niż `client_report_bytes` albo bez pamięci |
-| `text_cut` | wartości tekstowe obcięte na limicie tekstu płytki (`static_text_max`) albo po nieudanym powiększeniu z braku pamięci; dotyczy zmiennej użytkownika albo ciała czekającego na odpowiedź zdalną |
-
-**`anomalies[]`.** Lista potrzebuje bloków projektu: po nieudanym starcie jest pusta i liczy tylko
-`anomaly_total`. `kind` ma jedną z wartości: `user_call`, `unsupported`, `line_too_long`, `table_full`,
-`unknown_object`, `user_variable` (obiekt albo zmienna globalna CLU użyte jako zmienna użytkownika, albo wpis
-`_type` bez zadeklarowanej zmiennej), `virtual_object`, `name_too_long`, `missing` (main.lua bez części swojej
-struktury), `user_script` (user.lua zawiera instrukcje, A-101), `missing_file`, `module_type` (element modułu,
-którego płytka nie obsługuje, A-105). `file` to `om`, `main` albo `user`. `line` liczy się od 1, a 0 oznacza
-cały plik. Strona pokazuje polski tekst.
+| `engine` | zawsze `lua` |
+| `loaded` | równe `lua_loaded`: działają skrypty albo skrypt awaryjny CLU |
+| `emergency` | równe `lua_emergency` |
+| `ready` | ramki `req:` dostają odpowiedź: OnInit się wykonał, a w trybie awaryjnym minęło ponad 3000 ms od jego startu (F-43) |
+| `load_error` | `none`; `no_files`; `no_interpreter` (interpretera nie dało się utworzyć przy starcie, nic się nie wczyta); w trybie awaryjnym jego przyczyna `read_error`, `no_project` (od 1.36.1), `load_error` albo `gate_modbus_float` (jak `lua_emergency_cause`); `emergency_failed` (projekt się nie wczytał i skrypt awaryjny też nie wystartował) |
+| `objects` | `used`: obiekty zadeklarowane w działających skryptach; `max`: miejsca na obiekty płytki (`object_slots`) |
 
 ## Urządzenie (`/api/status` → `device`)
 
@@ -721,7 +686,7 @@ cały plik. Strona pokazuje polski tekst.
 | `fs_fd_exhausted` | number | te z nich, które nie otworzyły się przez pełną tablicę deskryptorów plików (EMFILE/ENFILE); pierwszy taki przypadek zapisuje raz w dzienniku tablicę deskryptorów VFS; powyżej 0 strona Przegląd pokazuje błąd |
 | `fs_open_errno` | number | errno ostatniego nieudanego otwarcia (0: nie było) |
 | `prev_log_lines` | number | linie dziennika poprzedniego uruchomienia zachowane przez restart programowy i odtworzone przy tym starcie jako linie `previous boot:` (dziennik, `/api/logs`); 0 po włączeniu zasilania, błędzie krytycznym albo resecie watchdoga |
-| `prev_log_reason` | string albo null | przyczyna restartu, który zapisał te linie: `user`, `ota`, `settings`, `heap_low`, `ota_rollback`, `board_function`, `lua_script`, `telnet`, `net_uplink`, `identity`, `lua_panic`, `crash_retry`, `wifi_lost` (w openClu wyłączona); null, gdy linii nie ma |
+| `prev_log_reason` | string albo null | przyczyna restartu, który zapisał te linie: `user`, `ota`, `settings`, `heap_low`, `ota_rollback`, `board_function`, `lua_script`, `telnet`, `net_uplink`, `identity`, `lua_panic`, `flash_io` (od 2.0.1), `crash_retry`, `wifi_lost` (w openClu wyłączona); null, gdy linii nie ma |
 
 **`reset_reason`.** Przykłady:
 
@@ -731,6 +696,7 @@ cały plik. Strona pokazuje polski tekst.
 - `"restart: net_uplink"` – zmiana `net_uplink` albo `ap_mode`,
 - `"restart: identity"` – zmiana `clu_identity`,
 - `"restart: lua_panic"` – błąd Lua poza wywołaniem chronionym,
+- `"restart: flash_io"` – wywołanie flash przekazane zadaniu `flash_io` nie skończyło się w 2 s (KC868-A8, od 2.0.1),
 - `"other watchdog (restart user/after_handlers)"` – reset awaryjny w trakcie planowanego restartu. W nawiasie
   jest przyczyna tego restartu, a po niej `in_handlers` (procedury zamykania ESP-IDF jeszcze nie skończyły) albo
   `after_handlers` (skończyły, reset przyszedł podczas restartu układu). Dopisek `/display_stopped` oznacza, że
@@ -828,7 +794,7 @@ that cannot be chosen for notifications (`sys.noAdminPassword`). The full table 
 
 The shared espPlatform notifier (`platform/docs/contract.md` §31, `sms-alerts.md`): generic MQTT contract (topic
 `<prefix>/notify`, no recovery messages, no HTTPS channel), catalogue = the image fault catalogue above, one
-allowed-hours window per severity (from 1.26.0; four before), one recipient for every message (from 1.26.0), length budget shown. Every board except LITE (`kc868a8-n4`, feature `notify`
+allowed-hours window per severity (from 1.26.0; four before), one recipient for every message (from 1.26.0), length budget shown. Every board (feature `notify`
 off, operator 2026-11-25): there none of these routes, keys or files exists. Settings file `/notify_settings.json`,
 state file `/notify_state.json`; log size, faults per message and delivery queue are the board limits
 `notify_log_entries` (100), `notify_faults_max` (20) and `notify_outbox` (16).
@@ -967,7 +933,9 @@ a strona openClu nie ma karty czasu. Synchronizację widać po zmianie `last_syn
 | `inhibit` | uint | maska blokad usypiania: bit 0 = OTA w toku, bit 1 = blokada ekranu (np. test dotyku), bit 2 = blokada zewnętrzna (API), bit 3 = weryfikacja OTA (`deep_sleep` wstrzymany), bit 4 = emulacja CLU (`deep_sleep` wstrzymany) |
 | `backlight_external` | bool | `true` – podświetleniem steruje kanał `backlight` wtyczki ESP32 (czyli CLU), a nie polityka zasilania |
 | `wake_cause` | string | przyczyna ostatniego przebudzenia: `"power-on/reset"` – włączenie zasilania albo zewnętrzny reset, `"touch"` – dotyk ekranu (wybudzenie z głębokiego snu), `"timer"` – zegar, `"other"` – inne źródło, `"?"` – wartość spoza listy (błąd firmware) |
-| `cpu_mhz` | uint | częstotliwość zegara procesora w tej chwili w MHz: przy włączonym ekranie wartość ustawienia `cpu_clock` (domyślnie 240); w trybie `auto` (ustawienie `auto` albo wygaszony ekran na płytce z ekranem) 80 albo 240 |
+| `cpu_mhz` | uint | częstotliwość zegara procesora w tej chwili w MHz: przy włączonym ekranie wartość ustawienia `cpu_clock` (domyślnie `auto`); w trybie `auto` (ustawienie `auto` albo wygaszony ekran na płytce z ekranem) 80 albo 240 |
+| `light_sleep` | bool | od 2.0.0, tylko płytki z polem ustawień `light_sleep`: automatyczny light sleep jest włączony |
+| `light_sleep_refused` | bool | od 2.0.0, jak wyżej: ustawienie `light_sleep` jest włączone, a płytka go odmówiła |
 | `cpu_mode` | string | obowiązujący tryb zegara procesora: `"80"`, `"160"`, `"240"`, `"auto"`; `"?"`, gdy stanu nie dało się odczytać. Przy włączonym ekranie wynika z ustawienia `cpu_clock`, przy wygaszonym to oszczędniejsze z dwóch: ustawienie albo `auto` |
 
 ### `POST /api/power` 🔒
@@ -992,17 +960,18 @@ i tekstem „Głęboki sen jest niedostępny na tej płytce”. Ustawienia głę
 | `internal_min` | uint | najmniejsza wolna pamięć wewnętrzna od startu [B] |
 | `internal_largest` | uint | największy wolny ciągły blok SRAM [B]. Nadzorca mierzy go co `cfg::kHeapBlockCheckPeriodMs` (5 s), a nie przy każdym zapytaniu; ta sama wartość jest w `/api/memory` i `/health/ready` |
 | `internal_min_free` | uint | to samo co `internal_min`, pod nazwą wspólną z `/api/memory` i `/health/ready` [B] |
+| `internal_min_by_hwtest` | bool | `true`, gdy od startu działał krok pamięci wewnętrznej testu sprzętu: `internal_min` pokazuje wtedy test, nie oprogramowanie, a licznika SDK nie da się wyzerować (2.0.3) |
 | `internal_free_limit` / `internal_largest_limit` | uint | progi z opisu płytki (`heap_min_free_internal`, `heap_min_block_internal`) [B]; wartość poniżej któregokolwiek przez `cfg::kHeapCheckPeriodMs` to stan `heap_low` (wpis w dzienniku `internal memory low` / `back to normal` przy każdej zmianie stanu, restart po 5 min) |
 | `stack_limit` | uint | `stack_min_free` z opisu płytki (512 B na każdej płytce): zadanie z mniejszym wolnym stosem ma `stack_low` (wpis `task X stack low` raz na zmianę stanu) |
 | `heap_low` | bool | stan braku pamięci wewnętrznej (to samo co `diag.heap_low`) |
 | `stack_low` | bool | którekolwiek zadanie z `tasks[]` ma `stack_low` |
 | `psram_free` | uint | wolna pamięć PSRAM teraz [B] |
-| `psram_total` | uint | rozmiar sterty PSRAM [B] (mniejszy niż układ, bo część zajmuje kopia kodu XIP) |
+| `psram_total` | uint | rozmiar sterty PSRAM [B] (na ESP32-S3 mniejszy niż układ, bo część zajmuje kopia kodu XIP; na KC868-A8 z modułem N16R2 prawie cały układ 2 MB) |
 | `psram_largest` | uint | największy wolny blok PSRAM teraz [B] |
 | `psram_low` | bool | wolnego PSRAM jest mniej niż `psram_low_threshold` (`cfg::kPsramLowFreeBytes`); strona Przegląd pokazuje „Mało wolnej pamięci PSRAM”, a ekran liczy to jako problem emulacji CLU |
 | `psram_low_threshold` | uint | próg `psram_low` [B] (256 KB) |
 
-Klucze są takie same na każdej płytce. Płytka bez PSRAM (`board.features.psram` równe false, czyli KC868-A8)
+Klucze są takie same na każdej płytce. Płytka bez PSRAM (`board.features.psram` równe false; od 1.36.0 żadna)
 wysyła `psram_free`, `psram_total`, `psram_largest` równe 0 i `psram_low` równe false; strona Przegląd pokazuje
 „PSRAM: brak (płytka)”. `/api/memory` stosuje tę samą regułę (obiekt `psram` z zerami i bez bloków).
 
@@ -1072,6 +1041,7 @@ bloki). Wartość nigdy nie jest ujemna.
 | `….blocks[].item_bytes` | uint, opcjonalne | rozmiar jednego obiektu, gdy wszystkie bloki wiersza są równe (liczba × rozmiar) |
 | `….blocks[].max_count` | uint, opcjonalne | największa liczba obiektów w tablicy obiektów |
 | `….blocks[].peak` / `limit` | uint, opcjonalne | szczyt i limit sterty z budżetem (`lua heap`, `lvgl pool`) [B] |
+| `psram.internal_min_by_hwtest` | bool | to samo co `internal_min_by_hwtest` w `/api/status` `memory`; pole sekcji produktu, która stoi w obiekcie `psram` (2.0.3) |
 | `psram.lvgl` | object, opcjonalne | własna pula PSRAM biblioteki LVGL (rezerwowana przy starcie, powiększana kawałkami); nie ma jej, gdy ekran nie działa, i na płytce bez ekranu |
 | `psram.lvgl.total` / `used` / `peak` / `free_biggest` | uint | rozmiar puli z dodanymi kawałkami, bajty zajęte, szczyt od startu, największy wolny blok [B] |
 | `psram.lvgl.frag_pct` | uint | fragmentacja wolnego miejsca, `100 − 100 × free_biggest / free` [%] |
@@ -1108,7 +1078,7 @@ bloki). Wartość nigdy nie jest ujemna.
 | `boot_steps[].name` / `owner` | string | nazwa kroku i znacznik modułu-właściciela. Lista pod tabelą |
 | `boot_steps[].bytes` | int | pamięć wewnętrzna zajęta przez krok: wolne przed − wolne po [B]; ujemna, gdy krok zwolnił więcej, niż zajął |
 | `boot_steps[].free_after` | uint | wolna pamięć wewnętrzna zaraz po kroku [B] |
-| `boot_steps[].largest_after` | uint | największy wolny blok wewnętrzny zaraz po kroku [B]; płytka bez PSRAM zapisuje też każdy wiersz w dzienniku (`step <owner>/<name> took N B, free N B, largest N B`) |
+| `boot_steps[].largest_after` | uint | największy wolny blok wewnętrzny zaraz po kroku [B] |
 | `boot_steps_dropped` | uint | kroki utracone przez pełną tablicę (40 wierszy) albo przekroczony czas blokady |
 | `web_replies[]` | array | każda trasa, która odpowiedziała od startu, w kolejności rejestracji: `method`, `uri` (zarejestrowana ścieżka, `/*` dla plików strony) i `peak`. Opis pod tabelą |
 
@@ -1189,7 +1159,8 @@ Na DevKitC lista jest pusta. `expander`, `display` i `touch` są wysyłane obok 
   "psram": {"build": 8388608, "found": 8388608}, "ota": true, "fs_bytes": 4063232,
   "features": ["display", "touch", "smartpanel", "assets", "deep_sleep", "backlight_channel", "wifi", "mqtt_tls",
                "onewire", "rs485", "modbus", "i2c_expander", "adc_value", "lua", "psram"],
-  "identities": ["clu", "gate-modbus"], "module_set": {"fixed": false, "locked": false, "open": false},
+  "identities": ["clu", "gate-modbus"], "cpu_clocks": ["80", "160", "240", "auto"], "module_set": {"fixed": false, "locked": false, "open": false},
+  "fixed_outputs": "none",
   "net": {"uplinks": ["wifi"], "ap_modes": ["fallback", "off"]}, "devices": [], "checks": [],
   "limits": {"modules": {"max": 48, "used": 1}, "sensors": {"max": 160, "used": 0},
              "object_slots": {"max": 400, "used": 37, "peak": 37},
@@ -1203,32 +1174,35 @@ Na DevKitC lista jest pusta. `expander`, `display` i `touch` są wysyłane obok 
 | Pole | Znaczenie |
 |---|---|
 | `id`, `title`, `variant`, `chip` | identyfikator i nazwa płytki z jej opisu, identyfikator wariantu modułu, rodzina układu (`esp32`, `esp32s3`, `esp32p4`) |
-| `firmware` | klasa obrazu: `"full"` (emulacja CLU z silnikiem Lua), `"lite"` (emulacja CLU z silnikiem statycznym) albo `"tfbus"` (openClu jako jeden moduł TF-Bus, bez emulacji CLU) |
+| `firmware` | klasa obrazu: `"full"` (emulacja CLU z silnikiem Lua), `"gatealarm"` (bramka alarmowa) albo `"tfbus"` (openClu jako jeden moduł TF-Bus, bez emulacji CLU) |
 | `env` | środowisko PlatformIO, w którym zbudowano obraz (`OPENCLU_ENV`, np. `"waveshare-s3-lcd43-n16r8"`) |
 | `flash.build` / `flash.chip` | rozmiar pamięci flash wariantu / fizyczna pamięć flash znaleziona w układzie [B] (0 = nie odczytano) |
 | `psram.build` / `psram.found` | PSRAM wariantu / PSRAM znaleziony [B] (0, jeśli PSRAM nie zainicjował się przy starcie) |
 | `ota`, `fs_bytes` | wariant ma partycje OTA; rozmiar jego partycji LittleFS [B] |
 | `features` | nazwy włączonych funkcji płytki. Lista pod tabelą |
-| `tfbus_modules` | tylko obraz modułu TF-Bus: typy modułów TF-Bus, które płytka oferuje jako wartości `tfbus_module`, w kolejności `io_din8`, `din_mini`, `smartpanel` (Waveshare RS485-CAN: `["din_mini"]`) |
+| `tfbus_modules` | tylko obraz modułu TF-Bus: typy modułów TF-Bus, które płytka oferuje jako wartości `tfbus_module`, w kolejności `io_din8`, `din_mini`, `smartpanel` (Waveshare RS485-CAN: `["din_mini"]`, Waveshare POE-ETH-8DI-8DO: `["io_din8"]`) |
 | `identities` | tożsamości, które płytka może przyjąć: `["clu"]`, a na płytce z funkcjami `rs485` i `modbus` także `"gate-modbus"`; `[]` w obrazie modułu TF-Bus; `["gate-alarm"]` w obrazie bramki alarmowej (od 1.20.0) |
+| `cpu_clocks` | wartości ustawienia `cpu_clock`, które płytka przyjmuje (od 2.0.2): `["80","160","240","auto"]`; na płytce, której sterownik Ethernet RMII trzyma stale maksymalną częstotliwość szyny APB (KC868-A8), bez `"auto"`. Strona ustawień pokazuje tylko te wartości |
 | `module_set.fixed`, `locked`, `open` | zestaw modułów z opisu płytki. Opis pod tabelą |
-| `net.uplinks`, `net.ap_modes` | dozwolone wartości `net_uplink` i `ap_mode`: płytki z Ethernetem (KC868-A8, KC868-A2v3) mają `["eth"]` i `["service"]` (bez funkcji `wifi` tryb `service` to tryb serwisowy bez punktu dostępowego), pozostałe `["wifi"]` i `["fallback","off"]` |
+| `fixed_outputs` | co przełączają stałe wyjścia płytki (od 1.35.0): `"relay"` – przekaźniki (KC868-A8, KC868-A2v3; strona pisze „Przekaźnik K1”), `"transistor"` – klucze tranzystorowe obciążeń prądu stałego (Waveshare ESP32-S3-POE-ETH-8DI-8DO; strona pisze „Wyjście DO1”), `"none"` – płytka bez stałych wyjść |
+| `net.uplinks`, `net.ap_modes` | dozwolone wartości `net_uplink` i `ap_mode`: płytki z Ethernetem (KC868-A8, KC868-A2v3, Waveshare ESP32-S3-POE-ETH-8DI-8DO) mają `["eth"]` i `["service"]` (bez funkcji `wifi` tryb `service` to tryb serwisowy bez punktu dostępowego), pozostałe `["wifi"]` i `["fallback","off"]` |
 | `devices[]` | urządzenia I2C z opisu płytki `{"id","title","state"}`; `state` to stan wtyczki PCF857x (`ok`, `no_ack`, `pin_conflict`, `addr_conflict`, `off`), a na płytce bez funkcji `i2c_expander` wartość `"no_driver"` |
 | `checks[]` | wyniki kontroli przy starcie `{"id","level","suggest_env"}`; puste przy pełnej zgodności. Opis pod tabelą |
 | `limits` | każdy limit jako `{"max","used"}`, a dla `object_slots`, `lua_heap` i `coroutines` także `peak` (najwięcej od startu). Opis pod tabelą |
 
 **`features`.** Nazwy włączonych funkcji płytki, między innymi:
 
-- `lua` – silnik Lua, `psram` – PSRAM, `clu` – emulacja CLU (obrazy pełny i LITE), `tfbus_slave` – openClu jako
+- `lua` – silnik Lua, `psram` – PSRAM, `clu` – emulacja CLU (obrazy pełny i bramki alarmowej), `tfbus_slave` – openClu jako
   jeden moduł TF-Bus, `mqtt` – sesja z brokerem MQTT (z `clu` wtyczka MQTT; w obrazie modułu TF-Bus od 1.23.0
   tylko dla powiadomień),
 - `mqtt_channels` – nazwa pochodna, nie pole `kFeatures` (od 1.23.0): kanały MQTT, lustro i temperatury (`mqtt` z
   `clu`, bez `gate_alarm`); strona pokazuje według niej pola kanałów w grupie MQTT ustawień,
-- `rtc` – zegar RTC na płytce (Waveshare ESP32-S3-RS485-CAN, KC868-A2v3),
-- `ethernet`, `eth_spi` – Ethernet; `eth_spi` oznacza układ W5500 na SPI zamiast RMII (KC868-A2v3),
+- `rtc` – zegar RTC na płytce (Waveshare ESP32-S3-RS485-CAN, Waveshare ESP32-S3-POE-ETH-8DI-8DO, KC868-A2v3),
+- `ethernet`, `eth_spi` – Ethernet; `eth_spi` oznacza układ W5500 na SPI zamiast RMII (KC868-A2v3, Waveshare
+  ESP32-S3-POE-ETH-8DI-8DO),
 - `usb_console` – konsola dziennika na natywnym porcie USB zamiast UART0 (tylko KC868-A2v3),
 - `oled_service` – serwisowy wyświetlacz OLED SSD1306 (tylko KC868-A2v3),
-- `ws_push` – WebSocket stanu `GET /api/ws` (obrazy pełne i modułu TF-Bus, nigdy LITE),
+- `ws_push` – WebSocket stanu `GET /api/ws` (obrazy pełne i modułu TF-Bus),
 - `gate_alarm` – obraz klasy GATE ALARM (zestaw obiektów GATE ALARM zamiast klas CLU; od 1.20.0 żadna płytka go
   nie ma).
 
@@ -1244,8 +1218,8 @@ Konsola na porcie 24 jest na każdej płytce.
 
 Serwer odrzuca niedozwolone zapisy (błędy `FixedModules`, `FixedBinding`, `FixedSensor` w `/api/clu/devices`),
 a strona pokazuje takie moduły tylko do odczytu. KC868-A8: `fixed` i `locked` równe true, `open` równe false.
-KC868-A2v3: wszystkie trzy równe true. Pozostałe płytki: wszystkie false. Te same wartości zwraca
-`GET /api/clu/devices`.
+KC868-A2v3 i Waveshare ESP32-S3-POE-ETH-8DI-8DO: wszystkie trzy równe true. Pozostałe płytki: wszystkie false.
+Te same wartości zwraca `GET /api/clu/devices`.
 
 **`checks[]`.** `chip_mismatch` (błąd), `flash_smaller_than_variant` (błąd; partycje poza układem – LittleFS,
 zrzut pamięci – nie są montowane), `flash_larger_than_variant` (ostrzeżenie), `partition_beyond_flash` (błąd),
@@ -1356,6 +1330,10 @@ z adresu MAC tylko w pamięci, tak jak przy `config_unreadable`. Strona Status w
 |---|---|---|
 | `present` | bool | `true` – w partycji `coredump` jest zapisany zrzut pamięci |
 | `size` | uint | rozmiar zrzutu [B]; pola nie ma, gdy `present` jest `false` |
+| `foreign` | bool | `true` – zrzut jest spoza 4 ostatnich obrazów openClu tego urządzenia (od 1.37.0) |
+
+Zrzut z `foreign` równym `true` (np. program fabryczny płytki albo inny produkt) nie jest usterką `sys.coredump`.
+Strona pokazuje go jako „Zrzut z innego oprogramowania” z przyciskami Pobierz i Usuń.
 
 ## Autotest (`POST /api/selftest`) 🔒
 
@@ -1403,6 +1381,50 @@ Sprawdzenia na płytkach:
 - ESP32-S3-DevKitC-1: `psram`, `flash`, `partycje`, `rollback`, `nvs`, `ram`, `wifi`, `czas` oraz `i2c`, gdy
   płytka ma magistralę I2C.
 - KC868-A8: `flash`, `partycje`, `rollback`, `nvs`, `ram`, `i2c`, `ethernet`, `czas`.
+
+## Full hardware test (`/api/hwtest`, from 2.0.0)
+
+`POST /api/hwtest` 🔒 has no body. It starts the full hardware test and answers `202` with the state below.
+A test that already runs gives `409` `{"error": "Test sprzętu już trwa"}`; no memory for the test state gives `500`.
+The test runs in the application loop in slices of 200 ms, never in the HTTP request, and takes tens of seconds.
+
+For its whole duration the CLU emulation is paused: Object Manager and other CLUs get no answer, the project does
+not run, the pin sampling and the watchdog keep running. Input changes from pins, MQTT and 1-Wire are not queued
+for the pause: only the latest value of each port is kept. When the test ends, each port whose latest value differs
+from the one the project last got reaches the project once, as a value change; no edge from the pause is replayed
+and a full input queue during the pause is not a fault. The emulation goes on where it stopped when the test ends.
+The test writes no flash and switches no output.
+
+`GET /api/hwtest` (open) gives the state; the page polls it while the test runs. `503` when the state stays locked.
+
+```json
+{"state": "running", "step": "flash", "progress": 41,
+ "results": [{"name": "ram", "status": "pass", "detail": "przetestowano 212 KB, błędy: 0"}]}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `state` | string | `"idle"` (no test since the start), `"running"`, `"done"` |
+| `step` | string | only while running: the current step (names below; `clu_pause` = waiting for the CLU pause) |
+| `progress` | uint | 0–100; 100 only when done |
+| `results[]` | array | one row per finished step: `name`, `status` (`"pass"`, `"warn"`, `"fail"`), `detail` (Polish) |
+| `overall` | string | only when done: the worst status of all rows |
+| `duration_ms` | uint | only when done: duration of the test [ms] |
+
+Steps in their order (each step is present only when the board has the part):
+
+| Step | What it checks |
+|---|---|
+| `clu_pause` | row only when the emulation did not pause within 3 s (`fail`) |
+| `ram` | every free internal RAM block down to the board's low-memory level, patterns 0x55, 0xAA and the address |
+| `psram` | the same on PSRAM down to 512 KB free, and the chip size against the variant |
+| `flash` | reads the whole chip sector by sector; `fail` on any read error |
+| `app_image` | the running app image: structure and SHA-256 |
+| `partitions` | every partition lies inside the chip and its first sector reads |
+| `i2c` | a fresh scan of the board I2C bus: `fail` on a bus error, `warn` when no address answers |
+| `rtc` | the board RTC answers (`fail`) and holds a valid time (`warn`) |
+| `ethernet_phy` | the Ethernet PHY registers read (BMCR and BMSR shown) |
+| `onewire` | the last reset and presence result of every enabled 1-Wire bus; `warn` when a bus has no presence |
 
 ## Bramka alarmowa (`/api/gate-alarm`, `/api/status` → `gate_alarm`, from 1.20.0)
 
@@ -1543,7 +1565,7 @@ WWW jest to zakładka „Moduły”.
 ### Limity
 
 Lista mieści najwyżej tyle modułów i czujników, ile wynosi limit płytki (`board.limits`). Na płytkach z ESP32-S3
-są to limity CLU: 48 modułów TF-Bus, 160 czujników 1-Wire i 20 czujników na jednym hubie (P-11). Moduły i czujniki
+są to limity CLU: 48 modułów TF-Bus, 160 czujników 1-Wire i 25 czujników na jednym hubie (P-11, A-30). Moduły i czujniki
 są liczone osobno. Limity płytki podaje też `GET /api/plugins/onewire/sensors` w polu `limits`.
 
 | Przekroczenie | Odpowiedź 400 | `field` |
@@ -1589,7 +1611,11 @@ Błędy 400 (`field` = `modules[i].hub`):
 
 - „czujnik 1-Wire: wybierz moduł, do którego jest podłączony”,
 - „czujnik 1-Wire: moduł nadrzędny musi być na liście (DIGITAL_INPUT_MINI_FM albo ANALOG_DIN)”,
-- „czujnik 1-Wire: najwyżej 20 czujników na jednym module”,
+- „czujnik 1-Wire: najwyżej 25 czujników na jednym module”,
+- „termometr 1-Wire <ROM> odpowiada: odłącz go przed usunięciem” (od 1.39.0, op. 2026-12-02): zapis usuwa
+  termometr z magistrali (źródło `onewire/<rom>`) albo jego hub, a termometr odpowiada. Bez `field`: wpisu nie ma
+  już w wysłanej liście, więc żaden jej indeks go nie wskazuje; ROM jest w komunikacie. Zgubiony termometr można
+  usunąć,
 - „moduł nadrzędny podaje się tylko dla czujnika 1-Wire”.
 
 ### Powiązania portów
@@ -2058,7 +2084,8 @@ Odpowiedź GET:
  "channels": {"p0": {"mode": "din", "invert": false}}}
 ```
 
-Układ płytki ma `active_low` i swoje stałe kanały, a nie ma `config` ani `rev`.
+Układ płytki ma `active_low` i swoje stałe kanały, a nie ma `config` ani `rev`. Jego `chip` pochodzi ze
+specyfikacji płytki: `pcf8574`, `pcf8575` albo `tca9554` (od 1.35.0).
 
 Ciało PUT: `{"rev": 7, "channels": {"p0": {"mode": "din", "invert": false}}}`. `rev` i `invert` są opcjonalne,
 `mode` to `din`, `dout` albo `off`. Zmieniają się tylko kanały: kanał pominięty dostaje `off`, a pola magistrali
@@ -2117,16 +2144,19 @@ zapisu listy modułów.
 | `range_mismatch` | zakres R kanału napięciowego nie pasuje do pełnej skali F wejścia AnalogIN: R > F albo 2·R < F. F = 10,05 V dla AIN1–4 i 5,05 V dla AIN5–6. Pozycja ma `port_range` (V, 10 albo 5), `channel_range` (V) i `fit` (porty, do których kanał pasuje) |
 
 Odpowiedź ma też pole `onewire` (opis przy wtyczce 1-Wire) i `expanders`, czyli listę wszystkich ekspanderów
-PCF857x:
+(PCF857x i TCA9554 płytki):
 
 ```json
-{"id", "name", "builtin", "state", "bus", "addr",
+{"id", "name", "builtin", "state", "bus", "addr", "chip",
  "channels": [{"id", "kind": "din"|"dout"|"off", "invert", "value": 0|1, "bound", "sn", "port"}]}
 ```
 
-`sn` i `port` są tylko przy kanale powiązanym. `name` ekspandera wbudowanego to pełny tytuł ze specyfikacji
-płytki (`board.devices[].title`, do 48 B UTF-8, nigdy nie jest ucinany), a ekspandera dodanego przez użytkownika
-jego nazwa (do 32 B).
+`sn` i `port` są tylko przy kanale powiązanym. `chip` (od 1.35.0) ma tylko ekspander wbudowany: układ ze
+specyfikacji płytki, `pcf8574`, `pcf8575` albo `tca9554` (Waveshare ESP32-S3-POE-ETH-8DI-8DO, wyjścia DO1–DO8).
+TCA9554 ma rejestry: wtyczka zapisuje rejestr wyjść, potem rejestr konfiguracji, a co sekundę sprawdza rejestr
+konfiguracji i po krótkim zaniku zasilania układu zapisuje oba ponownie. `name` ekspandera wbudowanego to pełny
+tytuł ze specyfikacji płytki (`board.devices[].title`, do 48 B UTF-8, nigdy nie jest ucinany), a ekspandera
+dodanego przez użytkownika jego nazwa (do 32 B).
 
 | `state` | Znaczenie |
 |---|---|
@@ -2298,8 +2328,8 @@ portu wskazującego kanał, którego już nie ma.
 Ciało: tekst PEM (`text/plain`, do 4096 B, zaczynający się od `-----BEGIN CERTIFICATE-----`). Puste ciało usuwa
 `/plugins/mqtt-ca.pem`. Odpowiedź: `{"ok", "ca_present"}`. Plik CA nie jest częścią kopii ustawień.
 
-Trasa nie jest rejestrowana na płytce bez TLS (`board.features` bez `mqtt_tls`, czyli na KC868-A8). Odpowiada
-tam 404.
+Trasa nie jest rejestrowana w obrazie bez TLS (`board.features` bez `mqtt_tls`: bramka alarmowa, moduł TF-Bus).
+Odpowiada tam 404.
 
 #### Stan: `GET /api/plugins/state` → `mqtt`
 
@@ -2423,15 +2453,16 @@ Pozostałe magistrale zostają bez zmian, a listę magistral zmienia `PUT /api/b
 
 Bez ciała. Odpowiedź: `200 {"ok": true, "queued": true}` albo `409` „wtyczka 1-Wire jest wyłączona”, gdy żadna
 magistrala nie jest włączona. Skanuje każda włączona magistrala, po zakończeniu trwającego cyklu odczytu.
-Magistrale pracują na zmianę, po jednej operacji. Wynik jest w `/api/plugins/state` i w `/api/status`
-(`onewire.buses[]`; `onewire.last_scan_*` opisuje najnowszy zakończony skan dowolnej magistrali).
+Magistrale pracują na zmianę, po jednej operacji. Od 1.39.0 każda magistrala skanuje się też sama co 60 s
+(A-131), więc to żądanie jest potrzebne tylko, gdy wynik ma być od razu. Wynik jest w `/api/plugins/state`
+i w `/api/status` (`onewire.buses[]`; `onewire.last_scan_*` opisuje najnowszy zakończony skan dowolnej magistrali).
 
 #### `GET /api/plugins/onewire/sensors`
 
 Kandydaci do tabeli „Czujniki 1-Wire” modułu-huba w zakładce „Moduły”. Tylko odczyt.
 
 ```json
-{"limits": {"per_hub": 20, "total": 160},
+{"limits": {"per_hub": 25, "total": 160},
  "bus": {"enabled": true, "state": "ok", "scanning": false, "scanned": true, "last_scan_age_s": 95},
  "buses": [{"id": "ow1", "gpio": 6, "state": "ok", "sensors": 2, "present": 2, "lost": 0, "crc_errors": 0,
             "scanning": false, "too_many": false, "duplicate_roms": 0}],
@@ -2449,8 +2480,8 @@ Kandydaci do tabeli „Czujniki 1-Wire” modułu-huba w zakładce „Moduły”
     "topic": "czujniki/salon/temperatura", "paused": false, "timeout_s": 240, "lost": false, "has_value": false}]}]}
 ```
 
-- `limits.per_hub` – liczba czujników na jednym module-hubie (20, A-30). `limits.total` – liczba czujników 1-Wire
-  na sterowniku (160, jak w CLU). Oba to limity płytki (`board.limits`).
+- `limits.per_hub` – liczba czujników na jednym module-hubie (25, A-30; do 1.38.1: 20). `limits.total` – liczba
+  czujników 1-Wire na sterowniku (160, jak w CLU). Oba to limity płytki (`board.limits`).
 - `buses[]` – każda skonfigurowana magistrala w postaci z `/api/status` → `onewire.buses[]`. `bus` to pole
   przestarzałe: sumy ze wszystkich magistral z najgorszym stanem.
 - `candidates[]` – jeden kandydat na numer ROM termometru. Najpierw termometry z tabeli magistrali (układy innej
@@ -2555,6 +2586,8 @@ Odpowiedzi:
 #### Stan: `GET /api/plugins/state` → `onewire`
 
 - `buses[]` – jak w `/api/status`.
+- `awaiting_sensors` – od 1.39.0, jak w `/api/status`: zakładka „Źródła” pokazuje wtedy pustą magistralę jako
+  „brak czujników” ze zgaszoną diodą, nie jako ostrzeżenie.
 - `sensors[]`:
 
   | Pole | Znaczenie |
@@ -2577,7 +2610,7 @@ Odpowiedzi:
 
 ### Wtyczka Modbus
 
-Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991): w obrazie publicznym
+Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0): w obrazie publicznym
 funkcje `rs485` i `modbus` są wyłączone, tej sekcji i jej tras nie ma (jak na płytce bez tych funkcji).
 
 Plik `/plugins/modbus.json` (płytki z funkcjami `rs485` i `modbus`):
@@ -2649,7 +2682,7 @@ Plik `/plugins/modbus.json` (płytki z funkcjami `rs485` i `modbus`):
 
 ## Modbus na stronie Przegląd (`/api/status` → `modbus`)
 
-Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991): w obrazie publicznym
+Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0): w obrazie publicznym
 funkcje `rs485` i `modbus` są wyłączone, tej sekcji i jej tras nie ma (jak na płytce bez tych funkcji).
 
 | Pole | Znaczenie |
@@ -2683,10 +2716,15 @@ Pozycje na stronie Przegląd (obszar „Wtyczki”):
 | `crc_errors`, `read_errors` | błędne CRC (scratchpad albo ROM); odczyty bez odpowiedzi. Oba liczone od startu |
 | `scanning`, `scanned` | skan czeka albo trwa; od startu zakończył się co najmniej jeden skan |
 | `last_scan_age_s`, `last_scan_found`, `last_scan_result` | przy `scanned`: sekundy od skanu, liczba znalezionych urządzeń, wynik: `done`, `no_devices`, `bus_error`, `crc_error`, `found` (osiągnięto limit kroków) |
-| `too_many` | ostatni skan znalazł na magistrali więcej niż 20 urządzeń albo osiągnięto limit czujników płytki |
+| `too_many` | ostatni skan znalazł na magistrali więcej niż 25 urządzeń (do 1.38.1: 20) albo osiągnięto limit czujników płytki |
 | `binding_issues`, `config` | powiązania `onewire/...` z nieprawidłowością; stan wczytania `/plugins/onewire.json` |
+| `awaiting_sensors` | od 1.36.1: `true`, gdy od startu nie znaleziono żadnego czujnika i żaden nie jest skonfigurowany ani powiązany (brak pliku `/plugins/onewire.json`, `config` `missing`, `sensors` 0). Pusta magistrala (`no_devices`) jest wtedy informacją „brak czujników”: `level` `ok`, bez usterki `onewire.busDead`, bez powiadomienia, `/health/ready` bez powodu `onewire:`. Tabela czujników jest w RAM: po restarcie magistrala, której czujniki były tylko znalezione skanem (nie ma ich w pliku ani w powiązaniach), pokazuje „brak czujników”, dopóki skan ich nie znajdzie. Gdy czujnik jest skonfigurowany, powiązany albo był widziany od startu, pusta magistrala jest usterką |
 | `calibration` | korekta termometrów: `{"enabled", "active", "pending", "no_memory", "file", "count", "applied", "max"}`, jak w `GET /api/plugins/onewire/calibration` |
 | `lost_sensors` | powiązane czujniki, które są zgubione, z obu źródeł: `{"sn", "source": "bus", "rom", "bus"}` (magistrala przestała odpowiadać) i `{"sn", "source": "mqtt", "topic"}` (wejście MQTT powiązane z czujnikiem nie dostało poprawnej wiadomości dłużej niż czas „brak danych”). `sn` to urządzenie ONE_WIRE |
+| `new_sensors` | od 1.39.0 (A-131): termometry powiązane w openClu (wpis `ONE_WIRE` ze źródłem `onewire/<rom>`), dla których wczytany projekt nie ma obiektu `ONEW_SENSOR` o tym numerze seryjnym: `{"rom", "hub_sn"}` (`hub_sn` = numer seryjny modułu-huba). Najwyżej 25; strona pokazuje dla każdego ostrzeżenie „Nowy termometr <ROM> podłączony – wykonaj discovery w projekcie Grenton (Object Manager)”, które znika, gdy OM wyśle projekt z tym czujnikiem. Sprawdzane co 5 s; to nie usterka i nie idzie do powiadomień. Pusta tablica, gdy widok jest niedostępny |
+| `new_hubs` | od 1.39.0: numery seryjne modułów `DIGITAL_INPUT_MINI_FM`, które dodało wiązanie automatyczne (gdy lista nie miała huba, op. 2026-12-02) i które niosą jeszcze nowy termometr; strona pokazuje „Nowy moduł 1-Wire <SN> dodany – wykonaj discovery w projekcie Grenton (Object Manager)”. Pamiętane tylko do restartu |
+| `new_sensors_total` | od 1.39.0: liczba wszystkich takich termometrów (także ponad 25 z `new_sensors`) |
+| `unbound_new` | od 1.39.0 (A-131): termometry z ostatniego skanu, których wiązanie automatyczne nie dopisało do listy modułów: `{"rom", "reason"}`, `reason`: `no_hub` (brak huba, a nowego nie wolno dodać: stały zestaw modułów płytki), `hub_full` (każdy hub ma 25 czujników, A-30), `list_full` (160 czujników, pełna lista albo limit modułów płytki), `no_memory` (brak pamięci na wpis), `save_failed` (lista nie przeszła kontroli albo zapisu; ponowna próba przy następnym skanie). Najwyżej 25; lista jest zastępowana po każdym pełnym skanie |
 
 Stany magistrali (`bus`, `buses[].state`), od najgorszego: `driver_error`, `pin_conflict`, `no_pin`, `bus_error`,
 `no_devices`, `ok`:
@@ -2708,7 +2746,7 @@ wyłączonej magistrali.
 
 ## Magistrale RS485 (`/api/status` → `rs485`, `GET /api/plugins/state` → `rs485`)
 
-Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0, Z-991): w obrazie publicznym
+Tylko obraz eksperymentalny (flaga kompilacji `OPENCLU_EXPERIMENTAL_BUILD`, od 1.34.0): w obrazie publicznym
 funkcje `rs485` i `modbus` są wyłączone, tej sekcji i jej tras nie ma (jak na płytce bez tych funkcji).
 
 Jeden wpis na skonfigurowaną magistralę (`/plugins/rs485-<n>.json`). Obie odpowiedzi zawierają tę samą tablicę:
@@ -2845,7 +2883,7 @@ Strona Status pokazuje sekcję „Wtyczki” i każdą z tych nieprawidłowości
 ## Wysyłanie statusu przez WebSocket (`GET /api/ws`)
 
 Trasa istnieje tylko na płytce z funkcją `ws_push` w `board.features`, czyli w każdym obrazie pełnym i w obrazie
-modułu TF-Bus. W obrazie LITE trasy nie ma (404), a strona jej nie otwiera.
+modułu TF-Bus. W obrazie bez tej funkcji trasy nie ma (404), a strona jej nie otwiera.
 
 - **Dostęp.** Bez logowania, tak jak `GET /api/status`. Połączenie jest odrzucane, dopóki nie ustawiono hasła
   administratora, oraz gdy nagłówek `Host` nie jest jedną z nazw albo adresów openClu.
@@ -2906,8 +2944,8 @@ modułu TF-Bus. W obrazie LITE trasy nie ma (404), a strona jej nie otwiera.
   the reply is `degraded` with the reason „faults: stan usterek nieznany”.
 - `memory`: pola z `/api/status` → `memory` bez pól PSRAM. `tasks[]`: wiersze z `/api/status` → `tasks[]`. Oba
   są na każdej płytce.
-- `script`: obiekt z `/api/status` → `clu.script`, czyli stan projektu. Na płytce z Lua ma `loaded`, `emergency`,
-  `ready`, `load_error` i `objects`; lista i liczniki anomalii są tylko w obrazie LITE. Pole nie dodaje
+- `script`: obiekt z `/api/status` → `clu.script`, czyli stan projektu. Ma `engine`, `loaded`, `emergency`,
+  `ready`, `load_error` i `objects`. Pole nie dodaje
   sprawdzenia, bo start awaryjny i tak obniża `clu`.
 
 Sprawdzenia (`checks`, `true` = w porządku):
@@ -3257,13 +3295,13 @@ Najpierw trzeba się zalogować, a potem z każdą zmianą wysyłać ciasteczko 
 curl -c /tmp/openclu.cookie -H "X-Requested-With: fetch" -H "Content-Type: application/json" \
      -d '{"password":"<hasło>"}' http://<ip>/api/login
 curl -b /tmp/openclu.cookie -H "X-Requested-With: fetch" -H "Content-Type: application/octet-stream" \
-     --data-binary @bin/<lite|full|tfbus>/<env>/<wersja>/firmware.bin http://<ip>/api/ota
+     --data-binary @bin/<full|tfbus|gatealarm>/<env>/<wersja>/firmware.bin http://<ip>/api/ota
 ```
 
 To samo robi skrypt:
 
 ```
-python platform/scripts/flash/ota_upload.py --host <ip> --password <hasło> bin/<lite|full|tfbus>/<env>/<wersja>/firmware.bin
+python platform/scripts/flash/ota_upload.py --host <ip> --password <hasło> bin/<full|tfbus|gatealarm>/<env>/<wersja>/firmware.bin
 ```
 
 Trasa istnieje tylko na wariancie z OTA (`board.ota`). Kontrole obrazu:
@@ -3298,7 +3336,7 @@ Zerwane połączenie w trakcie wysyłania nie dostaje odpowiedzi. Działający f
 
 ```
 curl -b /tmp/openclu.cookie -H "X-Requested-With: fetch" -H "Content-Type: application/octet-stream" \
-     --data-binary @bin/<lite|full|tfbus>/<env>/<wersja>/assets.bin http://<ip>/api/ota/assets
+     --data-binary @bin/<full|tfbus|gatealarm>/<env>/<wersja>/assets.bin http://<ip>/api/ota/assets
 ```
 
 Ciasteczko pochodzi z `POST /api/login`, jak w części OTA. To samo robi
@@ -3341,7 +3379,7 @@ odbioru ciała nie dostaje odpowiedzi i także niczego nie zmienia: stary obraz 
 ## Zrzut pamięci
 
 ```
-esp-coredump info_corefile --core coredump.bin --core-format raw bin/<lite|full|tfbus>/<env>/<wersja>/firmware.elf
+esp-coredump info_corefile --core coredump.bin --core-format raw bin/<full|tfbus|gatealarm>/<env>/<wersja>/firmware.elf
 ```
 
 Plik `firmware.elf` musi pochodzić z tej samej kompilacji co działający firmware.
@@ -3389,6 +3427,7 @@ odpowiedź to `{"uart": "not_started", "start_error": "<przyczyna>", "anomalies"
 | `loop_busy_max_us` | najdłuższy zajęty obieg zadania `tfbus` między dwoma oczekiwaniami na zdarzenie w µs: zdarzenie, które w tym czasie nadejdzie, czeka najwyżej tyle |
 | `guard_tripped` | blokada nadawania jest zatrzaśnięta (A-119) |
 | `config_received`, `page` | tylko SmartPanel: wszystkie cztery typy stron przyszły z CLU; pokazywana strona 1–4 (0 = żadna) |
+| `din`, `dout`, `dl_active` | tylko IO_MODULE_DIN_8 (od 2.0.0): wejścia po filtrze i zadane wyjścia (bit n = kanał n+1), tryb logiki rozproszonej |
 | `anomalies` | kody dla strony Przegląd. Lista pod tabelą |
 
 Kody `anomalies`, w tej kolejności (strona pokazuje polskie teksty):
@@ -3400,7 +3439,8 @@ Kody `anomalies`, w tej kolejności (strona pokazuje polskie teksty):
 - `guard_tripped`,
 - `latency_high` – odpowiedź zaczęła się po 15 ms albo później,
 - `no_memory` – model modułu nie dostał pamięci, UART jest wyłączony,
-- `copy_write_failed` – ostatni zapis kopii flash SmartPanelu do NVS się nie udał,
+- `copy_write_failed` – ostatni zapis kopii flash SmartPanelu albo grup DL modelu IO_MODULE_DIN_8 do NVS się nie
+  udał,
 - `config_missing` – SmartPanel: oczekiwanie na konfigurację skończyło się bez konfiguracji z CLU; moduł działa
   na swojej kopii flash,
 - `input_dropped` – ekran SmartPanel: kolejka wejść dotykowych do modelu modułu była co najmniej raz pełna,
@@ -3408,7 +3448,8 @@ Kody `anomalies`, w tej kolejności (strona pokazuje polskie teksty):
   pokazuje widok serwisowy,
 - `uart_errors` – `counters.uart_errors` powyżej 0,
 - `replies_late`, `stale_requests`, `line_errors`, `fifo_overflows` – każdy, gdy jego licznik wzrósł w ciągu
-  ostatnich 60 s.
+  ostatnich 60 s,
+- `outputs_failed` – IO_MODULE_DIN_8: ostatni zapis wyjść do ekspandera płytki się nie udał (od 2.0.0).
 
 ### `GET /api/tfbus`
 
@@ -3473,9 +3514,19 @@ powyżej `max`.
 - `screen_no_snapshot` – ekran nie dostał obrazu stanu od modelu w ciągu 5 s od startu i pokazuje widok
   serwisowy (anomalia `screen_no_snapshot`).
 
-**`flash_copy`** – tylko typ SmartPanel (w innych typach same `false` i 0): kopia flash modułu w NVS (A-118,
-452 B: nazwy przycisków, typy stron, nazwy, obiekty i grupy DL). Nie jest ustawieniem użytkownika, tylko do
-odczytu.
+**`io8`** – tylko typ IO_MODULE_DIN_8 (od 2.0.0), w innych typach pola nie ma:
+
+- `inputs` – wejścia DIN1–DIN8 po filtrze `Inertion` (bit n = DIN n+1),
+- `reported` – maska, którą zgłasza odpowiedź na STATUS (zatrzask),
+- `outputs` – zadane wyjścia DOUT1–DOUT8,
+- `dl_active` – tryb logiki rozproszonej (brak kontaktu z CLU ponad 5 s),
+- `direct`, `mains_hz` – wartości `SET_VOLTAGE_TYPE` i `SET_FREQUENCY`, zapisane bez skutku (A-133),
+- `outputs_failed` – ostatni zapis wyjść do płytki się nie udał (anomalia `outputs_failed`),
+- `output_writes`, `output_failures` – zapisy wyjść do płytki od startu i nieudane spośród nich.
+
+**`flash_copy`** – typ SmartPanel: kopia flash modułu w NVS (A-118, 452 B: nazwy przycisków, typy stron, nazwy,
+obiekty i grupy DL); typ IO_MODULE_DIN_8: grupy DL wejść i wyjść (A-132, 32 B); w innych typach same `false` i 0.
+Nie jest ustawieniem użytkownika, tylko do odczytu.
 
 - `stored` – w NVS jest kopia o oczekiwanym rozmiarze,
 - `bytes` – jej rozmiar (0, gdy jej nie ma),

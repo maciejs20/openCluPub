@@ -18,7 +18,6 @@ namespace grenton_screen
 struct StatusInput
 {
   bool running = false;          // the grenton task published a status
-  bool static_engine = false;    // LITE: the project line says "Projekt", there is no Lua (Z-902)
   const char *phase = nullptr;   // "off", "factory" or "project"
   const char *ip = nullptr;
   std::uint32_t sn = 0;

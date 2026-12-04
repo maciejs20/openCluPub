@@ -94,11 +94,10 @@ esp_err_t handle_ready(httpd_req_t *req)
   doc["version"] = build_info::version();
   doc["build"] = build_info::git_rev();
   doc["uptime_s"] = uptime::seconds();
-  // Memory figures and the task stacks (LITE stage 4c), the same keys as /api/status.
+  // Memory figures and the task stacks, the same keys as /api/status.
   fill_internal_memory(doc["memory"].to<JsonObject>());
   supervisor::fill_tasks(doc["tasks"].to<JsonArray>());
-  // The project engine's state with its anomaly list (LITE stage 10), the same object as grenton.script; only with the
-  // CLU emulation.
+  // The project engine's state, the same object as grenton.script; only with the CLU emulation.
   if constexpr (board::kFeatures.clu)
   {
     fill_script(doc["script"].to<JsonObject>());

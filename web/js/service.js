@@ -1,4 +1,4 @@
-// "Serwis" tab actions: self-test, restoring a settings backup (with the plugin files, docs/api.md
+// "Serwis" tab actions: self-test, full hardware test, restoring a settings backup (with the plugin files, docs/api.md
 // "Kopia ustawień i przywracanie"), restart, factory reset, deleting the core dump and the Grenton
 // actions (reload Lua, forget the project).
 // ---------------------------------------------------------------- autotest
@@ -48,6 +48,78 @@ async function runSelftest() {
   } catch (e) {
     ul.replaceChildren();
     setMsg(sum, 'Nie udało się: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------- full hardware test (Z-1016)
+
+// Polish names of the full hardware test steps (API names of docs/api.md "Full hardware test").
+var HWTEST_STEPS = {
+  clu_pause: 'Wstrzymanie CLU', ram: 'RAM wewnętrzny', psram: 'PSRAM', flash: 'Pamięć flash',
+  app_image: 'Obraz firmware', partitions: 'Partycje', i2c: 'Magistrala I2C', rtc: 'Zegar RTC',
+  ethernet_phy: 'PHY Ethernet', onewire: '1-Wire',
+};
+// Poll period of GET /api/hwtest while the test runs [ms].
+var HWTEST_POLL_MS = 1000;
+// Polls without an answer after which the page stops waiting (about 3 minutes; the test takes tens of seconds).
+var HWTEST_POLL_MAX = 180;
+
+// Summary line of a full hardware test state `r` (GET /api/hwtest): progress while running, the verdict with the
+// count of rows needing attention and the duration in seconds when done, '' when idle.
+function hwtestSummary(r) {
+  if (r.state === 'running') {
+    return `Trwa: ${HWTEST_STEPS[r.step] || r.step || '…'} (${r.progress} %)`;
+  }
+  if (r.state !== 'done') return '';
+  const bad = r.results.filter(t => t.status !== 'pass').length;
+  const head = r.overall === 'pass' ? 'Sprzęt sprawny'
+    : `${bad} ${plural(bad, 'test wymaga', 'testy wymagają', 'testów wymaga')} uwagi`;
+  return `${head} (${Math.round(r.duration_ms / 1000)} s).`;
+}
+
+// Shows the state `r` of the full hardware test: the result rows and the summary line.
+function showHwtest(r) {
+  $('#hwtest').replaceChildren(...r.results.map(t => h('li', { class: t.status },
+    h('span', { class: 'st', text: TEST_NAMES[t.status] || t.status }),
+    h('span', { text: HWTEST_STEPS[t.name] || t.name }),
+    h('span', { class: 'detail', text: t.detail || '' }))));
+  const done = r.state === 'done';
+  setMsg($('#hwtest-sum'), hwtestSummary(r), done ? (r.overall === 'pass' ? 'ok' : 'err') : '');
+}
+
+// Polls GET /api/hwtest until the test is done (or HWTEST_POLL_MAX polls passed) and shows every state.
+async function pollHwtest() {
+  for (let i = 0; i < HWTEST_POLL_MAX; i++) {
+    await new Promise(resolve => setTimeout(resolve, HWTEST_POLL_MS));
+    let r;
+    try {
+      r = await api('/api/hwtest');
+    } catch {
+      continue;
+    }
+    showHwtest(r);
+    if (r.state !== 'running') return;
+  }
+  setMsg($('#hwtest-sum'), 'Brak wyniku testu – odśwież stronę.', 'err');
+}
+
+// Asks for a confirmation (the CLU stops for the test), starts the full hardware test and follows it to the end.
+async function runHwtest() {
+  const ok = await ask({ title: 'Uruchomić pełny test sprzętu?',
+    body: ['Na czas testu (kilkadziesiąt sekund) emulacja CLU zostanie wstrzymana: Object Manager zobaczy CLU jako '
+      + 'niedostępne, a projekt nie będzie działał.',
+    'Test sprawdza całą wolną pamięć RAM i PSRAM, czyta całą pamięć flash i sprawdza układy płytki. '
+      + 'Niczego nie zapisuje i nie przełącza wyjść.'], ok: 'Uruchom test' });
+  if (!ok) return;
+  const btn = $('#hwtest-run');
+  btn.disabled = true;
+  try {
+    showHwtest(await api('/api/hwtest', { method: 'POST' }));
+    await pollHwtest();
+  } catch (e) {
+    setMsg($('#hwtest-sum'), 'Nie udało się: ' + e.message, 'err');
   } finally {
     btn.disabled = false;
   }

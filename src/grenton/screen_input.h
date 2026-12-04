@@ -7,7 +7,6 @@
 //
 // Threads: the caller's task; reads only the passed copy.
 
-#include "bsp/board.h"
 #include "grenton/grenton.h"
 #include "status_view.h"
 
@@ -20,7 +19,6 @@ inline grenton_screen::StatusInput screen_input(const Snapshot &g, const char *s
 {
   grenton_screen::StatusInput in;
   in.running = g.running;
-  in.static_engine = board::kFeatures.clu && !board::kFeatures.lua;
   in.phase = g.phase;
   in.ip = g.ip;
   in.sn = g.sn;

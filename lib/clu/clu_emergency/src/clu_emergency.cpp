@@ -105,21 +105,4 @@ bool Ticker::due(std::uint32_t now)
   return true;
 }
 
-// Compares byte by byte with the default text; a byte past its end or a different byte is a mismatch for good.
-void DefaultScriptCheck::feed(const char *data, std::size_t n)
-{
-  constexpr std::size_t kLen = sizeof kDefaultScript - 1;
-  for (std::size_t i = 0; i < n && !differs_; ++i)
-  {
-    differs_ = pos_ >= kLen || data[i] != kDefaultScript[pos_];
-    ++pos_;
-  }
-}
-
-// The whole default text and nothing more.
-bool DefaultScriptCheck::matches() const
-{
-  return !differs_ && pos_ == sizeof kDefaultScript - 1;
-}
-
 } // namespace clu_emergency

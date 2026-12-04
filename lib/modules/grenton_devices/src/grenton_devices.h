@@ -57,9 +57,9 @@ constexpr uint32_t sn_from_mac(const uint8_t mac[6])
 // dump 0xb98a8-0xb98be); the production project has b2317c2a (2989587498), above kSnMax.
 constexpr uint32_t kSnMaxOneWire = 0xffffffffu;
 // Sensors on one hub module: the CLU holds up to 160 sensors in all (OWR_MODULES_COUNT,
-// one_wire_max_elements dump 0xc3214) and has no per-hub limit; 20 per hub is the operator's
-// request of plan step 4.2 (2026-10-12), checked against that table.
-constexpr size_t kMaxSensorsPerHub = 20;
+// one_wire_max_elements dump 0xc3214) and has no per-hub limit; 25 per hub is the operator's
+// limit (A-30: 20 from plan step 4.2, 2026-10-12; 25 since op. 2026-12-02), checked against that table.
+constexpr size_t kMaxSensorsPerHub = 25;
 
 // Limits of the board the list runs on, each at most the CLU bound above (the parser keeps the CLU bounds).  A
 // board may have smaller numbers; at a limit the list is refused as the CLU refuses a list past its own.
@@ -140,6 +140,7 @@ enum class Error : uint8_t
   FixedBinding,         // a port binding of a locked module set, or a locked binding (FixedBinding::locked), differs
                         // from the board table
   FixedSensor,          // a write of a locked module set removes a 1-Wire sensor or moves it to another hub or source
+  SensorPresent,        // a write removes a 1-Wire bus thermometer that answers now (op. 2026-12-02, A-131)
 };
 
 // Module types a board offers: bit i = catalogue type at index i (type_at).  Board-dependent behaviour enters the
@@ -236,6 +237,8 @@ void count_kinds(const List &list, size_t &bus, size_t &sensors);
 void clear_list(List &list);
 // Makes `dst` a deep copy of `src` (modules, targets, rev).  false without memory: `dst` is then empty.
 bool copy_list(const List &src, List &dst);
+// Removes the last module of `list` and frees its targets (an append rolled back); nothing on an empty list.
+void remove_last_module(List &list);
 // Appends a module of `type_name` (empty name and targets, SN 0) and returns it; nullptr for an unknown type, a
 // full list (kMaxModules) or no memory.
 Module *append_module(List &list, const char *type_name);
@@ -256,8 +259,8 @@ struct ValidationResult
 {
   Error error = Error::None;
   char field[64] = {};
-  // ModuleTypeNotOnBoard: the refused type; SnInvalid: the type whose SN range was broken (both for
-  // describe_error); empty otherwise.
+  // ModuleTypeNotOnBoard: the refused type; SnInvalid: the type whose SN range was broken; SensorPresent: the ROM
+  // text of the answering thermometer (all for describe_error); empty otherwise.
   char type[kTypeMax + 1] = {};
   bool ok() const
   {
@@ -537,11 +540,15 @@ bool port_of_object(const char *type_name, ObjectClass object_class, uint8_t num
 
 // Socket from 1, like `buildModules` in device.js. The result is in the range 1..kSnMax.
 uint32_t default_sn(uint32_t clu_sn, uint32_t slot);
+// The SN a module added to `list` gets: the default SN of the first slot (from 1) that no module of `list` has, the
+// rule of the page's suggestModuleSn (web/js/modules.js, panel SN + n).  add_module() and the automatic 1-Wire hub
+// use it.
+uint32_t free_default_sn(uint32_t clu_sn, const List &list);
 
 // Returns an empty module list (no modules, rev 0).
 List make_empty();
 
-// Appends a module with the default SN (slot = count + 1) and the type as its name.  On an error `list` stays
+// Appends a module with the first free default SN (free_default_sn) and the type as its name.  On an error `list` stays
 // (TooMany with field "modules" or "sensors" past the CLU / board limits, TooManyModules past the board limit,
 // NoMemory, ModuleTypeNotOnBoard for a type outside `allowed`).
 ValidationResult add_module(List &list, uint32_t clu_sn, const char *type_name, TypeMask allowed = kAllTypes);
@@ -595,6 +602,10 @@ struct FixedMigration
 // 2026-10-13: correct them this way with a log line instead of refusing the whole file.  Used when loading
 // devices.json; a write from the web page is still refused with HubMissing / HubInvalid.
 void fix_orphan_sensors(List &list, OrphanFix &fix);
+
+// Serial number of the first hub module of `list` (list order) that carries fewer than limits().sensors_per_hub
+// sensors, or 0 when there is none.  The hub choice of fix_orphan_sensors() and auto_bind_sensor().
+uint32_t hub_with_room(const List &list);
 
 // Applies JSON onto a copy of `base`. A missing `modules` key keeps the list from
 // `base`. On error `out` is not modified. Unknown keys are ignored.

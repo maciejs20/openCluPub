@@ -1,8 +1,8 @@
 #pragma once
 
 // Version texts of the CLU firmware openClu follows (5.15.24-2635): a CLU fact, one source for the identity answers
-// of the grenton task (FirmwareVersion, JSON fwVer, port-24 `ver`) and for the static engine's FirmwareVersion
-// fallback (clu_status.h).  Constants only; any thread.
+// of the grenton task (FirmwareVersion, JSON fwVer, port-24 `ver`) and for the FirmwareVersion fallback
+// (clu_status.h).  Constants only; any thread.
 
 #include <string_view>
 

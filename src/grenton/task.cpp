@@ -1,6 +1,6 @@
 // Grenton task body: UDP/TFTP/TCP protocol handling (the loop sleeps on its sockets, Z-217), the file store, the telnet
 // log, the module list, operator requests (reload, forget) and the loop diagnostics; the project itself runs in the
-// engine of the board (grenton/engine.h: the Lua engine of src/grenton/script/ or the static engine), which this loop
+// engine of the board (grenton/engine.h: the Lua engine of src/grenton/script/), which this loop
 // calls at fixed points of every pass.  Engine-neutral: this file includes no engine library.  Everything here runs on
 // the grenton task.
 
@@ -233,11 +233,16 @@ static void step_apply_configs()
   engine::apply_settings();
 }
 
-// Polls device updates (TF-Bus modules) and applies port-output updates a lock timeout left waiting.
+// Polls device updates (TF-Bus modules), applies port-output updates a lock timeout left waiting and, on a board
+// with 1-Wire, the automatic binding of new thermometers (A-131).
 static void step_poll_devices()
 {
   poll_device_update();
   apply_pending_updates();
+  if constexpr (board::kFeatures.onewire)
+  {
+    poll_onewire_bind(host_now_ms());
+  }
 }
 
 // Handles operator requests (forget project, reload scripts, release blocked Storage saves). Forget has priority over
@@ -817,7 +822,11 @@ void task(void *arg)
 
   while (true)
   {
-    loop_pass(server, files);
+    // The full hardware test pauses the emulation (Z-1016); the loop pass waits until it ends.
+    if (!pause_step())
+    {
+      loop_pass(server, files);
+    }
   }
 }
 

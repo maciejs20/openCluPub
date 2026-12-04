@@ -1,6 +1,6 @@
 // Tests of the "Taktowanie od startu" section of the CPU card in web/js/status.js (renderCpu, cpuClockRows): rows
 // per clock in MHz with modes of the same clock merged, hidden without cpu.clock (esp32 image), last values kept on
-// a busy result without clock.  Uses the captured status fixtures of the devkit (esp32s3) and kc868-n4 (esp32).
+// a busy result without clock.  Uses the captured status fixtures of the devkit (esp32s3) and kc868-a8 (esp32).
 // Run from the project root: node --test test/web/cpu_clock/cpu_clock_test.js
 'use strict';
 
@@ -49,7 +49,7 @@ test('clock modes with the same MHz are merged into one row, sorted by clock', (
 test('the section is hidden when cpu.clock is absent (esp32 image)', () => {
   const { ctx, el } = page();
   ctx.renderCpu(cpuOf('devkit'));
-  ctx.renderCpu(cpuOf('kc868-n4'));
+  ctx.renderCpu(cpuOf('kc868-a8'));
   assert.strictEqual(el('#cpu-clock').hidden, true);
 });
 

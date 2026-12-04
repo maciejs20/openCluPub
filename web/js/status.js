@@ -6,6 +6,8 @@
 var lastStatus = null;
 var lastOkAt = 0;
 var statusFails = 0;
+// Wrong admin passwords since start before the overview mentions them (Z-1002, op. 2026-12-02: one is no news).
+const AUTH_FAILED_INFO_MIN = 3;
 // True after the quick re-poll for a missing CPU load was spent; reset by an answer with the load.
 var cpuRetried = false;
 var statusTimer = null;
@@ -151,20 +153,18 @@ function netPill(net) {
   return ['warn', 'Wi-Fi: ' + (NET_MODES[net.mode] || net.mode || '–')];
 }
 
-// Level and text of the Grenton pill (Object Manager key and the scripts), first matching state wins.  A board
-// without the Lua engine (grenton.script.engine "static", LITE) names its scripts „Projekt”, not Lua.
+// Level and text of the Grenton pill (Object Manager key and the scripts), first matching state wins.
 function grentonPill(g) {
   if (!g.enabled) {
     return ['off', !g.running ? 'CLU wyłączone' : (g.factory ? 'CLU: brak Secret Key'
         : 'CLU: brak stałych')];
   }
-  const name = staticEngine(g) ? 'Projekt' : 'Lua';
-  if (g.lua_emergency) return ['err', name + ': tryb awaryjny'];
+  if (g.lua_emergency) return ['err', 'Lua: tryb awaryjny'];
   if (!g.project_key_set) return ['warn', 'OM: brak klucza'];
-  if (!g.lua_loaded) return ['err', staticEngine(g) ? 'Projekt nie wczytany' : 'Lua nie wczytana'];
-  if (g.lua_stubs > 0) return ['warn', name + ': zaślepki'];
-  if (g.lua_missing_modules > 0) return ['warn', name + ': moduły spoza listy'];
-  return ['ok', staticEngine(g) ? 'Projekt wczytany' : 'Lua wczytana'];
+  if (!g.lua_loaded) return ['err', 'Lua nie wczytana'];
+  if (g.lua_stubs > 0) return ['warn', 'Lua: zaślepki'];
+  if (g.lua_missing_modules > 0) return ['warn', 'Lua: moduły spoza listy'];
+  return ['ok', 'Lua wczytana'];
 }
 
 // Header pills from a status: the panel's network link (#pill-net: service mode, Ethernet or Wi-Fi texts), the
@@ -204,14 +204,14 @@ function heroLinkState(st, s) {
   return null;
 }
 
-// Headline from the attention items (operator 2026-11-16: the list beside it holds every item, so the headline
-// names no item and has no line below): faults, warnings, or "Wszystko działa.".
+// Headline from the attention items (operator 2026-11-16: the list beside it holds every item, so there is no line
+// below): faults, warnings, or "Wszystko działa.".  A single fault is named in the headline ("openClu ma usterkę:
+// <title>."; op. 2026-12-02, replaces the 2026-11-16 rule that the headline names no item).
 function heroItemsState(items) {
-  const errs = items.filter(i => i.level === 'err').length;
+  const errs = items.filter(i => i.level === 'err');
   const warns = items.filter(i => i.level === 'warn').length;
-  if (errs) {
-    return { level: 'err', title: errs === 1 ? 'openClu ma usterkę.' : `openClu ma usterki (${errs}).`, sub: '' };
-  }
+  if (errs.length === 1) return { level: 'err', title: `openClu ma usterkę: ${errs[0].title}.`, sub: '' };
+  if (errs.length) return { level: 'err', title: `openClu ma usterki (${errs.length}).`, sub: '' };
   if (warns) return { level: 'warn', title: 'openClu działa, ale wymaga uwagi.', sub: '' };
   return { level: 'ok', title: 'Wszystko działa.', sub: '' };
 }
@@ -268,7 +268,10 @@ function renderHero() {
   setText('hero-title', hero.title);
   $('#hero-sub').hidden = !hero.sub;
   setText('hero-sub', hero.sub);
-  setText('power-line', line.join(' '));
+  // An empty power line (a board without a screen while it runs) is hidden, not drawn as "–".
+  const power = line.join(' ');
+  $('#power-line').hidden = !power;
+  $('#power-line').textContent = power;
   heroPowerButtons(st, s);
   renderAttention(items);
 }
@@ -635,6 +638,13 @@ function faultItems(s) {
 // Information items of the device state that are not faults (table-driven, Z-579); `s` is the whole status.
 const OPENCLU_STATE_RULES = [
   {
+    // 1-Wire on, no configuration file and no sensor ever found: information, not a dead bus (firmware decides).
+    on: (s) => !!(s.onewire || {}).awaiting_sensors,
+    item: () => ({ level: 'info', title: '1-Wire: brak czujników',
+      text: 'Magistrala 1-Wire nie znalazła jeszcze żadnego czujnika. Podłącz czujnik; openClu znajdzie go sam '
+        + 'w ciągu minuty.' }),
+  },
+  {
     on: (s) => (s.device || {}).ota_pending,
     item: () => ({ level: 'warn', title: 'Nowy firmware czeka na potwierdzenie',
       text: 'Nie wyłączaj i nie restartuj openClu przez około minutę.' }),
@@ -653,13 +663,19 @@ const OPENCLU_STATE_RULES = [
         + 'Powiadomienia.',
       action: { label: 'Otwórz Powiadomienia', run: () => selectTab('notify') } }),
   },
-  // Wrong admin passwords without a locked login (Z-872, Z-915); a locked login is the fault sys.loginLocked.
+  // Wrong admin passwords without a locked login (Z-872, Z-915); a locked login is the fault sys.loginLocked.  A
+  // single typo is no news: shown from AUTH_FAILED_INFO_MIN attempts (Z-1002, op. 2026-12-02).
   {
-    on: (s) => s.web && s.web.auth_failed > 0 && !(s.web.auth_locked > 0),
+    on: (s) => s.web && s.web.auth_failed >= AUTH_FAILED_INFO_MIN && !(s.web.auth_locked > 0),
     item: (s) => ({ level: 'info', title: 'Błędne hasła administratora',
-      text: `${s.web.auth_failed} błędnych prób logowania od startu.` }),
+      text: `${s.web.auth_failed} ${authFailedWords(s.web.auth_failed)} logowania od startu.` }),
   },
 ];
+
+// Polish word form of `n` failed login attempts (Z-1002).
+function authFailedWords(n) {
+  return plural(n, 'błędna próba', 'błędne próby', 'błędnych prób');
+}
 
 // Network items of the attention list that are not faults.
 const OPENCLU_NET_RULES = [
@@ -702,7 +718,8 @@ function attentionItems(s) {
   return out.concat(
     inArea(boardResourceIssues(s.board_resources), 'plugins'),
     inArea(cluInfoItems(grenton), 'clu'),
-    inArea(rs485InfoItems(s.rs485), 'plugins'));
+    inArea(rs485InfoItems(s.rs485), 'plugins'),
+    inArea(typeof owAutoBindItems === 'function' ? owAutoBindItems(s.onewire) : [], 'plugins'));
 }
 
 // ---------------------------------------------------------------- TF-Bus module
@@ -740,6 +757,9 @@ Object.assign(FAULT_DETAIL, {
   'tfbus.copyWriteFailed': () => ({
     text: 'Ostatni zapis kopii (NVS) się nie udał; bez CLU openClu użyje poprzedniej kopii. '
       + 'Szczegóły w dzienniku (tfbus).' }),
+  'tfbus.outputsFailed': () => ({
+    text: 'Ostatni zapis wyjść DOUT do ekspandera płytki się nie udał; '
+      + 'wyjścia mogą mieć inny stan niż zadany. Szczegóły w dzienniku (tfbus).' }),
   'tfbus.inputDropped': () => ({
     text: 'Kolejka dotknięć do modelu modułu była pełna; co najmniej jedno naciśnięcie '
       + 'nie dotarło do modułu.' }),
@@ -793,6 +813,23 @@ function renderTfbusSmartPanel(t, pane) {
   setText('tf-page', t.page ? String(t.page) : 'żadna');
 }
 
+// Eight channels of a mask as "1–8" digits, a dot for an inactive channel (bit 0 = channel 1 first).
+function channelMask(m) {
+  let out = '';
+  for (let i = 0; i < 8; i++) out += (m >> i) & 1 ? String(i + 1) : '·';
+  return out;
+}
+
+// The IO_MODULE_DIN_8 rows of the pane: shown only when the summary has the IO8 fields (din, dout, dl_active).
+function renderTfbusIo8(t, pane) {
+  const io8 = t.din !== undefined;
+  $$('.tf-io8', pane).forEach(el => { el.hidden = !io8; });
+  if (!io8) return;
+  setText('tf-din', channelMask(t.din));
+  setText('tf-dout', channelMask(t.dout));
+  setText('tf-dl', t.dl_active ? 'aktywna (brak CLU)' : 'nieaktywna');
+}
+
 // The counter rows of the pane: frames, XOR errors, broadcast replies, stale requests, longest reply, longest loop
 // pass of the tfbus task.
 function renderTfbusCounters(t) {
@@ -806,6 +843,16 @@ function renderTfbusCounters(t) {
   setText('tf-loop', t.loop_busy_max_us ? nf(t.loop_busy_max_us) + ' µs' : '–');
 }
 
+// The module and link rows of the pane: type, serial number, mode, address, last CLU contact.
+function renderTfbusLink(t) {
+  setText('tf-type', TFBUS_TYPES[t.type] || t.type || '–');
+  setText('tf-sn', t.sn !== undefined ? String(t.sn) : '–');
+  setText('tf-mode', TFBUS_MODES[t.mode] || t.mode || '–');
+  setText('tf-addr', t.address === null || t.address === undefined ? 'brak' : String(t.address));
+  setText('tf-clu', t.clu_seen_ms === null || t.clu_seen_ms === undefined ? 'nigdy'
+    : fmtDuration(Math.round(t.clu_seen_ms / 1000)) + ' temu');
+}
+
 // Draws the "Moduł TF-Bus" pane from /api/status tfbus; the reset button only while the guard is tripped.
 function renderTfbus(t) {
   const pane = document.getElementById('tfbus-diag');
@@ -815,14 +862,10 @@ function renderTfbus(t) {
     stateChip(uartOk ? 'ok' : 'bad', 'UART', TFBUS_UART[t.uart] || 'nie działa'),
     stateChip(t.guard_tripped ? 'bad' : 'ok', 'Zabezpieczenie nadawania',
       t.guard_tripped ? 'zadziałało' : 'w porządku'));
-  setText('tf-type', TFBUS_TYPES[t.type] || t.type || '–');
-  setText('tf-sn', t.sn !== undefined ? String(t.sn) : '–');
-  setText('tf-mode', TFBUS_MODES[t.mode] || t.mode || '–');
-  setText('tf-addr', t.address === null || t.address === undefined ? 'brak' : String(t.address));
-  setText('tf-clu', t.clu_seen_ms === null || t.clu_seen_ms === undefined ? 'nigdy'
-    : fmtDuration(Math.round(t.clu_seen_ms / 1000)) + ' temu');
+  renderTfbusLink(t);
   renderTfbusCounters(t);
   renderTfbusSmartPanel(t, pane);
+  renderTfbusIo8(t, pane);
   $('#tf-reset-guard').hidden = !t.guard_tripped;
 }
 
@@ -1030,14 +1073,14 @@ const EXPANDER_STATE_TEXT = {
 
 // Text of an expander that does not answer, from the facts of the last plugin state the page read (board.js
 // expanderFacts): „pcf1 (PCF8574, 0x21, magistrala i2c1) nie odpowiada – …”, a board device „Przekaźniki
-// K1–K8
-// (PCF8574 0x24) nie odpowiadają.”; without facts the name only.
+// K1–K8 (PCF8574 0x24) nie odpowiadają.” (outputs named by fixedOutputText(), e.g. „Wyjścia
+// DO1–DO8 (TCA9554 0x20)”); without facts the name only.
 function noAckText(e) {
   const f = expanderFacts[e.id];
   if (!f) return `${e.name || e.id} nie odpowiada – sprawdź adres i przewody.`;
   if (e.builtin) {
     const out = (f.channels || []).some(c => c.kind === 'dout');
-    const what = `${out ? 'Przekaźniki' : 'Wejścia'} ${expRange(f)}`;
+    const what = out ? fixedOutputText(expRange(f), true) : `Wejścia ${expRange(f)}`;
     return `${what} (${expChipName(f)} ${i2cHex(f.addr)}) nie odpowiadają.`;
   }
   return `${e.id} (${expChipName(f)}, ${i2cHex(f.addr)}, magistrala ${f.bus === 'board' ? 'płytki' : f.bus}) ` +
@@ -1346,19 +1389,16 @@ function cluKeyAction() {
   return { label: 'Ustawienia', run: () => gotoSettings('g-grenton', 'clu_pass') };
 }
 
-// Text of the "no project" fault: no project yet, the reason the scripts were rejected, or no interpreter.  LITE has
-// no Lua, so it speaks of the project (Z-902).
+// Text of the "no project" fault: no project yet, the reason the scripts were rejected, or no interpreter.
 function noProjectText(g) {
-  const reload = staticEngine(g) ? 'projekt' : 'Lua';
   // "bez skryptów" = no project yet; any other text is the reason the scripts were rejected.
   if (g.lua === 'bez skryptów') return 'openClu nie ma jeszcze skryptów projektu – wyślij projekt z Object '
     + 'Managera.';
   if (g.lua) {
     return g.lua.replace(/^./, ch => ch.toUpperCase()) + '. Popraw projekt i wyślij go ponownie z Object Managera '
-      + 'albo przeładuj ' + reload + ' na stronie „Serwis”.';
+      + 'albo przeładuj Lua na stronie „Serwis”.';
   }
-  return staticEngine(g) ? 'Projekt nie wystartował. CLU nie wykona skryptów.'
-    : 'Interpreter nie wystartował. CLU nie wykona skryptów.';
+  return 'Interpreter nie wystartował. CLU nie wykona skryptów.';
 }
 
 // Text of the value ports without data: the listed ports and how many more.
@@ -1423,24 +1463,9 @@ Object.assign(FAULT_DETAIL, {
     + 'wartość false. ' + (moduleSetLocked() ? 'Zestaw modułów tej płytki jest stały – usuń je z projektu '
       + 'w Object Managerze.' : 'Dodaj moduł na stronie „Moduły” albo usuń go z projektu w Object '
       + 'Managerze.') }),
-  'clu.liteLoadFailed': (f, s) => {
-    const why = (cluOf(s).script || {}).load_error;
-    return { text: (SCRIPT_LOAD_ERROR[why] || why || '–') + '. Wgraj projekt z Object Managera.' };
-  },
-  'clu.liteLinesSkipped': (f, s) => {
-    const n = (cluOf(s).script || {}).anomaly_total || 0;
-    return { text: n + ' ' + plural(n, 'linia', 'linie', 'linii') + ' om.lua lub main.lua poza zakresem silnika '
-      + 'LITE – lista w karcie „CLU”.' };
-  },
-  'clu.liteTextCut': (f, s) => ({ text: 'Tekst zmiennej użytkownika lub odpowiedzi innego CLU przekroczył limit '
-    + 'płytki albo zabrakło pamięci na większy bufor – został przycięty (razy: '
-    + ((cluOf(s).script || {}).text_cut || 0) + ').' }),
-  'clu.liteActionErrors': (f, s) => ({ text: 'Akcja z błędnym argumentem przerwała obsługę zdarzenia (razy: '
-    + ((cluOf(s).script || {}).action_errors || 0) + ').' }),
   'clu.eventsDropped': (f, s) => {
     const g = cluOf(s);
-    return { text: (staticEngine(g) ? 'Pełna kolejka zdarzeń albo brak miejsca na oczekujące wywołanie innego CLU.'
-      : 'Brak wolnej korutyny.') + ' Odrzucone: ' + (g.events_dropped || 0) + '.' };
+    return { text: 'Brak wolnej korutyny. Odrzucone: ' + (g.events_dropped || 0) + '.' };
   },
   'clu.eventLoop': (f, s) => ({ text: 'Projekt wywołuje zdarzenia w pętli: przerwano '
     + (cluOf(s).event_pass_limits || 0) + ' razy.' }),
@@ -1592,6 +1617,12 @@ Object.assign(FAULT_DETAIL, {
 function cluInfoItems(g) {
   if (!g) return [];
   const out = [];
+  // No MAIN.LUA and no project key: a new openClu waits for Object Manager; the firmware decides it (A-130).
+  if (g.awaiting_project) {
+    out.push({ level: 'info', title: 'CLU czeka na konfigurację z Object Managera', text: 'openClu nie ma jeszcze '
+      + 'projektu. Dodaj go w Object Managerze i wyślij projekt. Do tego czasu CLU odpowiada OM jak bez projektu '
+      + '(checkAlive = "emergency").' });
+  }
   if (g.client_reports_cloud > 0) {
     out.push({ level: 'info', title: 'Raporty klientów MQTT', text: 'Klienci zarejestrowani przez mqttRegister '
       + 'dostają raporty przez chmurę producenta CLU, której openClu nie obsługuje (A-21). Niewysłane raporty: '
@@ -1620,90 +1651,10 @@ function shellChip(g) {
   return ['ok', g.telnet_shell_client ? 'podłączony' : 'czeka'];
 }
 
-// Level and state of the Lua chip (the project chip of the static engine).
+// Level and state of the Lua chip.
 function luaChip(g) {
   if (g.lua_emergency) return ['warn', 'tryb awaryjny'];
-  // „Projekt” (static engine) is masculine, „Lua” feminine.
-  const loaded = staticEngine(g) ? 'wczytany' : 'wczytana';
-  return g.lua_loaded ? ['ok', loaded] : ['warn', 'nie ' + loaded];
-}
-
-// True on a board whose project runs in the static engine (LITE, no Lua interpreter).
-function staticEngine(g) {
-  return !!g.script && g.script.engine === 'static';
-}
-
-// Polish text of an anomaly kind of the static engine (/api/status grenton.script.anomalies[].kind) and why the line
-// is not run.
-const SCRIPT_ANOMALY = {
-  user_call: ['Wywołanie funkcji użytkownika', 'LITE nie wykonuje user.lua (A-101).'],
-  unsupported: ['Konstrukcja spoza gramatyki LITE', 'Silnik bez Lua wykonuje tylko proste akcje (A-100).'],
-  line_too_long: ['Linia za długa', 'Dłuższa niż bufor linii płytki.'],
-  table_full: ['Brak miejsca w programie', 'Limit obiektów płytki albo program większy niż 64 KB.'],
-  unknown_object: ['Nieznany obiekt', 'Nazwa nie jest obiektem projektu.'],
-  user_variable: ['Nieznana zmienna', 'Nazwa nie jest zmienną użytkownika zadeklarowaną w om.lua (A-102).'],
-  virtual_object: ['Obiekt wirtualny', 'LITE nie uruchamia obiektów wirtualnych (A-103).'],
-  name_too_long: ['Nazwa za długa', 'Nazwa obiektu lub funkcji dłuższa niż silnik przechowuje.'],
-  missing: ['Niepełny main.lua', 'Brak części stałego kształtu main.lua.'],
-  user_script: ['user.lua nie jest wykonywany', 'Plik zawiera instrukcje, a LITE go nie uruchamia (A-101).'],
-  missing_file: ['Brak pliku projektu', 'Plik wymagany przez main.lua – projekt nie wystartował.'],
-  module_type: ['Moduł spoza zestawu płytki', 'Element modułu, którego płytka nie obsługuje (A-105).'],
-};
-const SCRIPT_FILE = { om: 'om.lua', main: 'main.lua', user: 'user.lua' };
-// Polish reason of a failed start of the static engine (grenton.script.load_error).
-const SCRIPT_LOAD_ERROR = {
-  no_files: 'brak plików skryptów',
-  no_memory: 'brak pamięci na program',
-  missing_main: 'brak main.lua',
-  missing_user: 'brak user.lua wymaganego przez main.lua',
-  missing_om: 'brak om.lua wymaganego przez main.lua',
-  read_error: 'błąd odczytu zapisanych plików projektu',
-  no_interpreter: 'brak pamięci interpretera',
-  emergency_failed: 'skrypt awaryjny nie wystartował',
-};
-
-// State of the static engine's project in words.
-function scriptStateText(sc) {
-  const why = SCRIPT_LOAD_ERROR[sc.load_error];
-  if (sc.emergency) return 'tryb awaryjny CLU' + (why ? ' – ' + why : '');
-  if (!sc.loaded) return 'nie działa' + (why ? ' – ' + why : '');
-  return sc.ready ? 'działa' : 'wczytany, czeka na OnInit';
-}
-
-// One row of the anomaly list: the place (file and line) as the badge, the kind and why it is not run.
-function scriptAnomalyRow(a) {
-  const k = SCRIPT_ANOMALY[a.kind] || ['Linia niewykonana', a.kind];
-  const where = (SCRIPT_FILE[a.file] || a.file) + (a.line ? ' ' + a.line : '');
-  return h('li', { class: a.kind === 'missing_file' ? 'fail' : 'warn' },
-    h('span', { class: 'st mono', text: where }),
-    h('span', { text: k[0] }),
-    h('span', { class: 'detail', text: a.line ? k[1] : k[1] + ' Dotyczy całego pliku.' }));
-}
-
-// Draws the „Projekt LITE” block of the Grenton section (only with the static engine).
-function renderScript(g) {
-  const sc = g.script || {};
-  const on = staticEngine(g);
-  document.getElementById('g-script').hidden = !on;
-  if (!on) return;
-  const used = (t) => (t && t.used || 0) + ' z ' + (t && t.max || 0);
-  setText('g-script-state', scriptStateText(sc));
-  setText('g-script-objects', used(sc.objects));
-  setText('g-script-events', 'zdarzenia ' + (sc.events || 0) + ', akcje ' + (sc.actions || 0)
-    + ', zmienne ' + (sc.variables || 0));
-  const m = sc.memory || {};
-  setText('g-script-memory', ((m.names || 0) + (m.pool || 0) + (m.objects || 0)) + ' B');
-  const q = sc.req || {};
-  setText('g-script-req', 'odpowiedzi ' + (q.answered || 0) + ', odrzucone ' + (q.refused || 0)
-    + ', bez odpowiedzi ' + (q.unanswered || 0));
-  showOptionalRow('g-script-last-label', 'g-script-last', !!q.last_refused, q.last_refused);
-  const list = sc.anomalies || [];
-  const total = sc.anomaly_total || 0;
-  setText('g-script-sum', total === 0 ? 'Każda linia projektu jest wykonywana.'
-    : total + ' ' + plural(total, 'linia niewykonana', 'linie niewykonane', 'linii niewykonanych')
-      + (sc.anomalies_dropped ? ' (na liście ' + list.length + ', pominięte ' + sc.anomalies_dropped + ')' : '')
-      + '.');
-  $('#g-script-anomalies').replaceChildren(...list.map(scriptAnomalyRow));
+  return g.lua_loaded ? ['ok', 'wczytana'] : ['warn', 'nie wczytana'];
 }
 
 // The state chips of the module and its ports (first half of the Grenton chips).
@@ -1722,7 +1673,7 @@ function grentonPortChips(g) {
 }
 
 // The state chips of the project key, the scripts, the consoles and the measuring ports (second half).  The port 24
-// console runs with the Lua engine only (board feature "lua"; A-106: off on LITE), so a board without it has no
+// console runs with the Lua engine only (board feature "lua"), so a board without it has no
 // console chip rather than a red „brak portu”.
 function grentonScriptChips(g) {
   const noData = g.value_ports_no_data > 0;
@@ -1730,7 +1681,7 @@ function grentonScriptChips(g) {
   const shell = shellChip(g);
   return [
     stateChip(!g.enabled || g.project_key_set ? 'ok' : 'warn', 'Klucz projektu', g.project_key_set ? 'jest' : 'brak'),
-    stateChip(lua[0], staticEngine(g) ? 'Projekt' : 'Lua', lua[1]),
+    stateChip(lua[0], 'Lua', lua[1]),
     stateChip('ok', 'Telnet', telnetChipState(g)),
     hasFeature('lua') ? stateChip(shell[0], 'Konsola 24', shell[1]) : null,
     stateChip(noData ? 'warn' : 'ok', 'Porty pomiarowe',
@@ -1804,9 +1755,7 @@ function renderGrenton(g, net) {
   setText('g-ip', g.ip || '–');
   setText('g-ip-mode', ipModeText(g));
   renderGrentonAddresses(g, net);
-  setText('g-lua-label', staticEngine(g) ? 'Skrypty' : 'Lua');
   setText('g-lua', g.lua || (g.lua_loaded ? 'wczytana' : 'nie wczytana'));
-  renderScript(g);
 }
 
 // Head of the „Sieć” pane: Ethernet with a link LED („Ethernet · 100 Mb/s, pełny dupleks”), Wi-Fi
@@ -1869,7 +1818,7 @@ function renderNetPane(net) {
 }
 
 // Polish names of the firmware classes of board.firmware (docs/api.md).
-var FIRMWARE_NAMES = { full: 'Pełny (CLU z Lua)', lite: 'LITE (CLU bez Lua)', tfbus: 'Moduł TF-Bus' };
+var FIRMWARE_NAMES = { full: 'Pełny (CLU z Lua)', tfbus: 'Moduł TF-Bus' };
 
 // The device facts of the overview: host name (top bar, side bar, page title), version, firmware class, build,
 // uptime, reset and wake causes and the clock.
@@ -1965,6 +1914,7 @@ function renderStatus(s) {
   if (hasPortal(s)) setText('s-portal', portalText(s));
   if (typeof refreshNetGroup === 'function' && configLoaded) refreshNetGroup();
   if (typeof refreshIdentityRow === 'function' && configLoaded) refreshIdentityRow();
+  if (typeof refreshCpuClocks === 'function' && configLoaded) refreshCpuClocks();
   // The warning count on the "Powiadomienia" entry also while that page is not open (only with the notifier).
   if (s.notifyWarnings !== undefined) setBadge('notify', s.notifyWarnings);
   // GATE identity: hides the Modbus channels ([data-hide-gate]) and switches the module page to its empty state.
@@ -1987,15 +1937,25 @@ function renderStatus(s) {
 function renderSections(s, net) {
   renderCpu(s.cpu || {});
   renderFlashWrites(s.flash_writes);
+  renderPinSampling((s.plugins || {}).sampler);
   if (typeof renderAssetsOta === 'function') renderAssetsOta(s.assets);
   renderBoard(s);
   renderTfbus(s.tfbus);
   renderGrenton(s.clu || {}, net);
   renderPlugins(s.plugins || {}, s.clu || {}, s.mqtt, s.onewire);
-  $('#coredump-row').hidden = !(s.coredump && s.coredump.present);
+  renderCoredump(s.coredump || {});
   const gUp = !!(s.clu && s.clu.running);
   for (const row of document.querySelectorAll('.grenton-row')) row.hidden = !gUp;
   if (typeof refreshScreenGroup === 'function') refreshScreenGroup();
+}
+
+// The core dump row of the service section: shown while a dump is stored; a dump of another image (coredump.foreign,
+// Z-997) is named so, with the same download and delete, and is no fault.
+function renderCoredump(cd) {
+  const foreign = !!cd.foreign;
+  $('#coredump-row').hidden = !cd.present;
+  $('#coredump-title').textContent = foreign ? 'Zrzut z innego oprogramowania' : 'Zrzut pamięci z awarii';
+  $('#coredump-foreign').hidden = !foreign;
 }
 
 // BSP chips of hw.devices[]: `ok` false means the chip failed.  The other entries are I2C devices of the board
@@ -2051,6 +2011,22 @@ function renderFlashWrites(fw) {
     h('span', { text: `${w.ops} op., ${kbText(w.bytes)}` }))));
 }
 
+// Draws the measured pin sampling of the cluplug task in the CPU pane (Z-1007, op. 2026-12-02): target period,
+// longest pass, the last late read and the missed samples against the tolerance (/api/status plugins.sampler).
+// Hidden when the board reports no sampler.
+function renderPinSampling(sm) {
+  const on = !!(sm && sm.period_ms);
+  $('#pin-sampling').hidden = !on;
+  if (!on) return;
+  const row = (name, value) => h('div', { class: 'task' }, h('b', { text: name }), h('span', { text: value }));
+  $('#pin-sampling-rows').replaceChildren(
+    row('Okres', 'co ' + sm.period_ms + ' ms'),
+    row('Najdłuższy przebieg', nf(sm.pass_max_us / 1000, 1) + ' ms'),
+    row('Ostatnie spóźnienie', sm.last_late_ms ? sm.last_late_ms + ' ms (tolerancja ' + sm.tolerance_ms + ' ms)'
+      : 'brak'),
+    row('Pominięte próbki', String(sm.missed || 0)));
+}
+
 // Draws the CPU load per core and per task; a busy result (cpu.busy, Z-165) keeps the last values on the page.
 // The clock times come with a busy result too (they do not depend on the load sampling); a busy result without them
 // keeps the last ones.
@@ -2068,9 +2044,21 @@ function renderCpu(cpu) {
     $(`#cpu-core${i}-bar`).style.width = cores[i] === undefined ? '0' : `${cores[i] / 10}%`;
   }
   if (cpu.window_ms) setText('cpu-window', nf(cpu.window_ms / 1000, 1));
-  $('#cpu-tasks').replaceChildren(...(cpu.tasks || []).map(t => h('div', { class: 'task' },
-    h('b', { text: t.name }),
-    h('span', { text: cpuTaskPlace(t) + ` · ${pct(t.permille)}` }))));
+  $('#cpu-tasks').replaceChildren(...cpuTaskGroups(cpu.tasks || []).map(g => h('div', { class: 'cpu-group' },
+    h('h3', { class: 'legend', text: g.title }),
+    h('div', { class: 'tasks' }, ...g.tasks.map(t => h('div', { class: 'task' },
+      h('b', { text: t.name }),
+      h('span', { text: cpuTaskPlace(t) + ` · ${pct(t.permille)}` })))))));
+}
+
+// Tasks of the CPU card grouped by their pinned core (Z-1011): core 0, core 1, then the tasks without affinity;
+// each group keeps the order of `tasks` (by load); empty groups are left out.
+function cpuTaskGroups(tasks) {
+  const groups = [{ title: 'Rdzeń 0', core: 0 }, { title: 'Rdzeń 1', core: 1 },
+    { title: 'Dowolny rdzeń', core: -1 }];
+  const coreOf = t => (0 > t.core ? -1 : t.core);
+  return groups.map(g => ({ title: g.title, tasks: tasks.filter(t => coreOf(t) === g.core) }))
+    .filter(g => g.tasks.length > 0);
 }
 
 // Compact place of a task on the „Procesor” card: FreeRTOS priority and core, e.g. „p5 · r0” (0.5.10, Z-770);

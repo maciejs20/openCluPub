@@ -28,6 +28,7 @@
 #include "clu_emergency.h"
 #include "save_retry.h"
 #include "send_failures.h"
+#include "drop_burst.h"
 
 #include <atomic>
 #include <cstddef>
@@ -132,6 +133,9 @@ struct Workspace
   // the burst (the next handled frame) logged once, with the sender of the last one.  Grenton task only.
   task_loop::SendFailures frames_not_opened;
   task_loop::SendFailures frames_rejected;
+  // Running burst of both kinds of dropped frames, ended by a handled frame or cfg::kCluDropBurstWindowMs without a
+  // drop (Z-1027); feeds the fault clu.framesRejected.  Grenton task only.
+  task_loop::DropBurst frames_drop_burst{cfg::kCluDropBurstWindowMs};
   // IPv4 address of the sender of the last dropped frame (network order; 0 = none yet).
   std::uint32_t frames_refused_from = 0;
   // Period of the emergency telnet line (logging_emergency_task, Z-106).  Grenton task only.
@@ -153,6 +157,27 @@ struct PendingRefreshConfig
   bool armed = false;
   std::uint32_t send_at = 0;
   Route route{};
+};
+
+// Store of the 1-Wire automatic binding (A-131): the request slot the cluio task fills and the view the httpd task
+// copies, both under Runtime::ow_bind_mu; the work copies belong to the grenton task.  One PSRAM block, allocated in
+// grenton::start() on a board with 1-Wire.
+struct OneWireBindBox
+{
+  grenton::OneWireBindRequest request{};
+  bool request_full = false;  // `request` waits for the grenton task
+  grenton::OneWireBindView view{};
+  // Grenton task only: the request taken from the slot and the view being built.
+  grenton::OneWireBindRequest work_request{};
+  grenton::OneWireBindView work_view{};
+  std::uint32_t last_check_ms = 0; // last recheck of the new sensors (cfg::kOneWireNewCheckMs)
+  bool checked = false;            // a recheck ran since start
+  bool commit_failed = false;      // a binding was not saved; logged once until a save succeeds
+  // Hub modules created by the automatic binding since start (RAM only; the warning of a new sensor names them).
+  std::uint32_t created_hubs[cfg::kOneWireNewHubsMax] = {};
+  std::uint8_t created_count = 0;
+  // Grenton task only: the result of each thermometer of the work request.
+  devices::AutoBind results[cfg::kOneWireBindMax] = {};
 };
 
 struct Runtime
@@ -224,6 +249,11 @@ struct Runtime
   // Set once (release) after `work` is built; the httpd functions check it (acquire) before using
   // `work`, so they never read the pointer while the grenton task writes it.
   std::atomic<bool> work_ready{false};
+  // 1-Wire automatic binding (A-131): PSRAM store and its mutex, created in grenton::start() on a board with 1-Wire
+  // before the cluio task posts.
+  OneWireBindBox *ow_bind = nullptr;
+  SemaphoreHandle_t ow_bind_mu = nullptr;
+  StaticSemaphore_t ow_bind_mu_buf{};
 
   // Wi-Fi station MAC: the identity seed of the serial number and the derived Secret Key (kept on Ethernet boards so
   // SN and key do not change, Z-869).  Written once at task start.
@@ -294,6 +324,14 @@ struct Runtime
 // The one runtime state of the module (static).  Grenton task, other tasks only through its atomics and locks.
 Runtime &runtime();
 
+// One pass of the CLU emulation pause (grenton::set_paused, Z-1016): true while paused (the pass fed the watchdog,
+// dropped the waiting UDP datagrams, drained the port queues keeping the latest value per port and slept), false
+// when the loop runs normally; the first false pass after a pause delivers the changed ports.  Grenton task only.
+bool pause_step();
+// True from the pause request until the grenton task has left the pause: port queue refusals then do not count
+// toward the overflow fault (task_loop::counts_port_overflow).  Any task.
+bool pause_active();
+
 // True when the build contains the factory key, so factory-phase frames can be decrypted.
 bool factory_ready();
 // Publishes the dashboard snapshot of the module.  Grenton task.
@@ -319,6 +357,22 @@ void check_clu_ip();
 void ensure_devices();
 // Applies a module list the web server queued and signals the result back.  Grenton task loop.
 void poll_device_update();
+// Outcome of commit_list().
+enum class CommitOutcome : std::uint8_t
+{
+  Ok = 0,
+  NotRead, // the stored list was not read at start (Z-891): nothing saved
+  Publish, // the list does not fit its JSON copy: nothing changed
+  Save,    // devices.json not written: the live list stays and is published again
+};
+// Publishes and saves `next` and makes it the live list (catalog.cpp).  Grenton task.
+CommitOutcome commit_list(Runtime &rt, devices::List &next);
+// The 1-Wire automatic binding (A-131): applies a bind request of the bus plugin and refreshes the view of new and
+// unbound thermometers (modules/onewire_bind.cpp).  Grenton task loop, on boards with 1-Wire.
+void poll_onewire_bind(std::uint32_t now_ms);
+// Refusal of a write that removes a 1-Wire bus thermometer answering now (devices::check_sensor_removal with the
+// bus plugin's sensor views; op. 2026-12-02); ok on a board without 1-Wire.  Grenton task (modules/onewire_bind.cpp).
+devices::ValidationResult check_bus_sensor_removal(const devices::List &base, const devices::List &next);
 // Updates one DOUT value in the port-outputs snapshot under mutex.
 // dout_number is the number of the DOUT object within its class (0-7).
 // Called from the grenton task when io_din8 fires the dout_change_cb.
@@ -396,12 +450,10 @@ void send_resp(const Route &route, std::uint32_t session, std::string_view resul
 // sealed and sent to `ip` over the QoS link when `qos` is 1, else by UDP; true also for openClu's own address (not
 // sent); false when nothing was sent (counted when too long).  Grenton task.
 bool send_remote_call(std::uint32_t ip, std::uint32_t session, const char *body, std::uint8_t qos);
-// Publishes the project engine report and the anomaly list of the last load for the dashboard
-// (internal/script_report.cpp; each engine's fill_status calls it).  Grenton task.
-// The list is read through `entry(ctx, i, out)` for i < count (no copy of the list on the caller's stack).
-void publish_script_report(const ScriptReport &report, std::size_t count,
-                           void (*entry)(const void *ctx, std::size_t i, ScriptAnomaly &out), const void *ctx);
-// CLU object host functions of both engines (clu/clu_host.cpp): NTPServer / TimeZone into openClu's settings
+// Publishes the project engine report for the dashboard (internal/script_report.cpp; the engine's fill_status calls
+// it).  Grenton task.
+void publish_script_report(const ScriptReport &report);
+// CLU object host functions of the engine (clu/clu_host.cpp): NTPServer / TimeZone into openClu's settings
 // (nullptr / a negative zone: unchanged; true when accepted, D-23), the a:\LOGS.ON check and the append of one entry
 // with CRLF to a:\LOG.TXT (false past the store limits, like a full CLU disk).  Grenton task.
 bool store_time_config(const char *ntp_server, std::int64_t time_zone);

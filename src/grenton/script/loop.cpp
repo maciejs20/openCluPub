@@ -6,16 +6,16 @@
 #include "grenton/script/script.h"
 
 #include <Arduino.h>
-#include <esp_heap_caps.h>
 
 #include <cstring>
 #include <string_view>
 
 #include "app/app_config.h"
 #include "bsp/board.h"
-#include "core/heap_timing.h"
+#include "class_catalog.h"
 #include "core/log.h"
 #include "core/psram.h"
+#include "grenton_devices.h"
 #include "grenton/clu/files/user_storage.h"
 #include "grenton/script/smartpanel/panel_hooks.h"
 #include "task_loop.h"
@@ -74,7 +74,7 @@ void step_advance_lua(std::uint32_t now)
 }
 
 // Logs the first Lua heap refusal of each kind: the limit reached, or PSRAM without a block while the limit allowed
-// the growth (with the free PSRAM and its largest block, Z-187; the internal heap on a board without PSRAM).
+// the growth (with the free PSRAM and its largest block, Z-187).
 void step_log_lua_heap_denied()
 {
   const ScriptState &s = script();
@@ -88,27 +88,11 @@ void step_log_lua_heap_denied()
     }
     if (task_loop::should_log_lua_heap_denied(lua_failed_seen, s.lua_budget->failed()))
     {
-      // The memory the blocks come from (decided at compile time from the board placement): PSRAM, or the internal
-      // heap on a board without PSRAM, where psram::stats() is all zeros.
-      std::size_t free_b = 0;
-      std::size_t largest = 0;
-      const char *kind = "PSRAM";
-      if constexpr (board::kPlacement.psram_first)
-      {
-        const psram::Stats st = psram::stats();
-        free_b = st.free;
-        largest = st.largest;
-      }
-      else
-      {
-        static heap_timing::Site s_site{"lua denied largest"};
-        kind = "internal";
-        free_b = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        largest = heap_timing::largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, s_site);
-      }
-      LOGE(kTag, "lua %s allocation failed at %u B used: %s free %u B, largest block %u B", kind,
-           static_cast<unsigned>(s.lua_budget->used()), kind, static_cast<unsigned>(free_b),
-           static_cast<unsigned>(largest));
+      // The Lua blocks come from PSRAM (every openClu board has it, Z-995).
+      const psram::Stats st = psram::stats();
+      LOGE(kTag, "lua PSRAM allocation failed at %u B used: PSRAM free %u B, largest block %u B",
+           static_cast<unsigned>(s.lua_budget->used()), static_cast<unsigned>(st.free),
+           static_cast<unsigned>(st.largest));
     }
   }
 }
@@ -144,6 +128,14 @@ void step_log_lua_host_errors()
 
 namespace grenton::engine
 {
+
+// A lookup in the object table of the open Vm (runtime::find_module_element).
+bool onewire_object(std::uint32_t sn)
+{
+  const internal::ScriptState &s = internal::script();
+  return s.lua != nullptr && s.lua->opened() &&
+         runtime::find_module_element(s.lua->state(), devices::kLuaClassOneWire, sn, 0) >= 0;
+}
 
 // The port-input queue to the DIN objects, the module-side output timing, the value-input queue to the value objects,
 // then the SmartPanel input of the module `module_sn` (to the PANEL objects of the open Vm, dropped without one).

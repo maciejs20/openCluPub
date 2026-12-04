@@ -8,6 +8,34 @@
 // util.js is used.
 'use strict';
 
+// Names of the board's fixed outputs, one and several, by the kind its spec states (GET /api/status
+// board.fixed_outputs, op. 2026-11-29): relays on the KC868 boards, transistor outputs on the Waveshare
+// ESP32-S3-POE-ETH-8DI-8DO.
+var FIXED_OUTPUT_NAMES = { relay: ['Przekaźnik', 'Przekaźniki'], transistor: ['Wyjście', 'Wyjścia'] };
+
+// Kind of the board's fixed outputs from board.fixed_outputs of the first status (boot.js boardInfo) or the last
+// one; '' before a status.
+function fixedOutputKind() {
+  const b = (typeof boardInfo !== 'undefined' && boardInfo) ||
+    (typeof lastStatus !== 'undefined' && lastStatus && lastStatus.board);
+  return (b && b.fixed_outputs) || '';
+}
+
+// Name of the board's fixed outputs: one („Przekaźnik”, „Wyjście”) or, with `many`, several
+// („Przekaźniki”, „Wyjścia”); '' while the kind is unknown (before the first status) or has no name, so
+// a relay board never shows a wrong word.
+function fixedOutputName(many) {
+  const names = FIXED_OUTPUT_NAMES[fixedOutputKind()];
+  return names ? names[many ? 1 : 0] : '';
+}
+
+// Text `rest` after the output name („Przekaźnik K1”, „Wyjścia DO1–DO8”), `rest` alone while the name is
+// unknown (fixedOutputName()).
+function fixedOutputText(rest, many) {
+  const name = fixedOutputName(many);
+  return name ? `${name} ${rest}` : rest;
+}
+
 // Module port kind -> channel kinds that may be bound to it (input ports take analog inputs through their
 // threshold).  MQTT input channels feed inputs and numeric inputs, MQTT output channels read outputs and analog
 // outputs (docs/clu-plugins.md 12); a 1-Wire thermometer feeds the temperature port of a ONE_WIRE sensor module or of
@@ -118,14 +146,14 @@ function connKindOf(target) {
 
 // Name of a channel in the dialog and the save bar: { main, sub } – an ESP32 pin by its connector on the board
 // („P7 pin 1 (FIO1)”, sub „GPIO4”), the backlight as „Podświetlenie ekranu”, a board relay or input by
-// its terminal („Przekaźnik K1”), any other channel by its label.
+// its terminal („Przekaźnik K1”, „Wyjście DO1” by fixedOutputText()), any other channel by its label.
 function connSourceText(ch) {
   if (ch.target === 'esp32/backlight') return { main: 'Podświetlenie ekranu', sub: '' };
   if (ch.esp) {
     const gpio = ch.gpio !== undefined ? 'GPIO' + ch.gpio : '';
     return { main: ch.connector || gpio || ch.label, sub: ch.connector ? gpio : '' };
   }
-  if (ch.builtin) return { main: (ch.kind === 'dout' ? 'Przekaźnik ' : 'Wejście ') + ch.label, sub: '' };
+  if (ch.builtin) return { main: ch.kind === 'dout' ? fixedOutputText(ch.label) : 'Wejście ' + ch.label, sub: '' };
   return { main: ch.label, sub: '' };
 }
 

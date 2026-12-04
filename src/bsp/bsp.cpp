@@ -22,6 +22,7 @@
 #include "bsp/ssd1306/ssd1306.h"
 #include "app/app_config.h"
 #include "bsp/board.h"
+#include "board_expander.h"
 #include "core/log.h"
 #include "core/rtos_lock.h"
 #include "core_clock.h"
@@ -104,23 +105,26 @@ void do_scan()
   snap.seq = s_scan.seq + 1;
   s_scan = snap;
 }
-// Writes the off level to every output expander of the board spec (board_model::output_off_frame); a chip that does
-// not answer is logged and left to the expander plugin, which reports it on the web page.  Called from init().
+// Writes the off level to every output expander of the board spec (board_model::output_off_writes: one port write of
+// a PCF857x, the output and then the configuration register of a TCA9554, which has no reset line and keeps its
+// outputs over a software restart until this runs); a write that fails is logged, the rest of that chip is skipped
+// and left to the expander plugin, which reports it on the web page.  Runs in every class, also without the plugin.
+// Called from init().
 void outputs_off()
 {
   for (uint8_t i = 0; i < board::kSpec.device_count; ++i)
   {
     const board_model::BoardDevice &d = board::kSpec.devices[i];
-    uint8_t frame[2] = {};
-    const uint8_t len = board_model::output_off_frame(d, frame);
-    if (len == 0)
+    board_model::PortWrite writes[board_model::kMaxPortWrites] = {};
+    const uint8_t n = board_model::output_off_writes(d, writes);
+    for (uint8_t w = 0; w < n; ++w)
     {
-      continue;
-    }
-    const i2c_bus::Result r = i2c_bus::write(d.i2c_addr, frame, len);
-    if (r != i2c_bus::Result::Ok)
-    {
-      LOGW(kTag, "%s: outputs off at 0x%02X failed (%s)", d.id, d.i2c_addr, i2c_bus::result_name(r));
+      const i2c_bus::Result r = i2c_bus::write(d.i2c_addr, writes[w].bytes, writes[w].len);
+      if (r != i2c_bus::Result::Ok)
+      {
+        LOGW(kTag, "%s: outputs off at 0x%02X failed (%s)", d.id, d.i2c_addr, i2c_bus::result_name(r));
+        break;
+      }
     }
   }
 }

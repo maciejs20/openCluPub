@@ -41,10 +41,14 @@ struct StackPlan
   // esp_http_client and the JSON check of the answer; always internal RAM (Z-878): its TCP connect asserts in lwIP
   // when the calling task's stack is in PSRAM.
   uint32_t portal;
-  // Stacks of grenton, logcon, cluplug and cluio in PSRAM (core/task_start); only on a board with the psram
-  // feature (every variant has PSRAM).  loopTask, ui, net, mqtt_task and portal are always internal.
+  // Stacks of grenton, logcon, cluplug, cluio and mqttio in PSRAM (core/task_start).  loopTask, ui, net, mqtt_task,
+  // portal and flash_io are always internal.
   bool psram;
-  // Stack of the httpd task in PSRAM (httpd_config_t::task_caps); only on a board with the psram feature.
+  // Stack of the grenton (clu) task alone in PSRAM, the others as `psram` says (op. 2026-12-04, Z-1014: on the
+  // KC868-A8 only the clu stack moves; its LittleFS and NVS calls go through the flash I/O task of espPlatform,
+  // platform/docs/contract.md §32).  Redundant, but allowed, with `psram` true.
+  bool grenton_psram;
+  // Stack of the httpd task in PSRAM (httpd_config_t::task_caps).
   // A task with its stack in PSRAM must not map flash (esp_partition_mmap, otadata reads, image verify: the cache and
   // PSRAM are off meanwhile, IDF asserts in spi_flash_disable_interrupts_caches_and_other_cpu) and the web handlers
   // do (self-test, OTA, partition list), so it is false on every board (operator 2026-10-16).
@@ -52,40 +56,51 @@ struct StackPlan
   // C-stack guard of the Lua VM on the grenton stack (Z-545, Z-557): a Lua API entry with less than this many bytes
   // left raises "C stack overflow".  0 on a board without the lua feature (no Lua VM, validate_stacks() rule 3).
   uint32_t lua_c_stack_reserve;
+  // Plain malloc/new above this many bytes goes to PSRAM first (heap_caps_malloc_extmem_enable, cfg::
+  // kMallocExtmemThreshold); a request of exactly this size stays internal.  Within kMinMallocExtmemThreshold..
+  // kMaxMallocExtmemThreshold (validate_stacks() rule 6).  1024 on the S3 boards, 512 on the KC868-A8 (op. 2026-12-04,
+  // Z-1014).
+  uint32_t malloc_extmem_threshold;
 };
 
-// Memory placement of a board, decided at compile time from its spec (Features::psram, StackPlan::psram and
-// StackPlan::httpd_psram): the allocation helpers (core/psram), the malloc threshold of setup(), the task stacks
-// (core/task_start, cfg::kTask*) and the boot memory breakdown (core/mem_steps) read only this.  A board without the
-// psram feature has one path: internal RAM by design, no PSRAM attempt, no fallback warning (validate() rule 8 and
-// validate_stacks() rule 4 already refuse PSRAM variants and PSRAM stacks there).
+// Memory placement of a board, decided at compile time from its stack table (StackPlan::psram,
+// StackPlan::grenton_psram and StackPlan::httpd_psram): the allocation helpers (core/psram), the task stacks
+// (core/task_start, cfg::kTask*) and the boot memory breakdown (core/mem_steps) read only this.  Every openClu board
+// has PSRAM (op. 2026-12-01, Z-995; validate() rule 8), so blocks always go to PSRAM first; psram_first and
+// log_boot_steps stay because the espPlatform contract reads them (platform/docs/contract.md, board::kPlacement).
 struct Placement
 {
   bool psram_first;    // blocks are tried in PSRAM first; an internal block is a fallback and is warned about
-  bool malloc_extmem;  // plain malloc/new above cfg::kMallocExtmemThreshold goes to PSRAM first
-  bool psram_stacks;   // the tasks of StackPlan::psram get their stacks from PSRAM
+  bool psram_stacks;   // at least one task stack is in PSRAM (cfg::kPsramStacks, read by espPlatform core/task_start)
+  bool task_stacks;    // the tasks of StackPlan::psram (logcon, cluplug, cluio, mqttio) get their stacks from PSRAM
   bool httpd_psram;    // the httpd stack is in PSRAM
   bool log_boot_steps; // every new boot memory step is logged with the internal free bytes and largest block
 };
 
-// Placement of a board with features `f` and stack table `s`: with the psram feature PSRAM first (and the stacks the
-// table puts there); without it internal RAM only, and the boot steps are logged (the only RAM of the board, Z-515).
-constexpr Placement placement(const Features &f, const StackPlan &s)
+// Placement of a board with stack table `s`: PSRAM first, the stacks the table puts in PSRAM, no boot step log.
+// The grenton stack is in PSRAM when `psram_stacks` is true: either flag of the table puts it there.
+constexpr Placement placement(const StackPlan &s)
 {
-  return Placement{ f.psram, f.psram, f.psram && s.psram, f.psram && s.httpd_psram, !f.psram };
+  return Placement{ true, s.psram || s.grenton_psram, s.psram, s.httpd_psram, false };
 }
 
 // Longest stretch of the grenton stack between two guard checks: the `require` path from `findfile` to
 // `lua_pushlstring` (searchpath 4160 B + luaL_gsub 4176 B + about 100 B, scripts/build/stack_budget.py, Z-557).
 // The Lua reserve must be larger.
 inline constexpr uint32_t kLuaRequireGapBytes = 4160u + 4176u + 100u;
-// Floor of every stack in the table: a sanity bound against a typo (a size in KB instead of bytes); 3 KB is the
-// smallest stack in use (logcon of the KC868-A8).  The real per-env margin of each task is checked by
-// scripts/build/stack_budget.py.
+// Floor of every stack in the table: a sanity bound against a typo (a size in KB instead of bytes); 3 KB was the
+// smallest stack in use (logcon of the KC868-A8 LITE image until 1.36.0), the smallest today is 4 KB.  The real per-env
+// margin of each task is checked by scripts/build/stack_budget.py.
 inline constexpr uint32_t kMinTaskStackBytes = 3u * 1024u;
 // Stack of the esp-mqtt client task on a board with MQTT over TLS: the mbedTLS handshake runs on it, and the ESP-IDF
 // default of the client is 6 KB as well (validate_stacks() rule 5).
 inline constexpr uint32_t kMqttTlsStackBytes = 6u * 1024u;
+// Lowest malloc PSRAM threshold a board may set: the audit of Z-1014 (2026-12-04) covered the plain allocations of
+// 513-1024 B that run on an image (none is touched by an ISR that runs with the cache off, by DMA or inside a flash
+// write window); a smaller threshold needs a new audit.
+inline constexpr uint32_t kMinMallocExtmemThreshold = 512u;
+// Highest malloc PSRAM threshold: the SDK default CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (4096) of both SDK packages.
+inline constexpr uint32_t kMaxMallocExtmemThreshold = 4096u;
 
 // True when `request` bytes may come from internal RAM that has `free_bytes` free now and must keep `reserve` free
 // (the Lua heap and the per-object state of the script when PSRAM has no block, Limits::script_reserve_internal):

@@ -40,6 +40,7 @@ constexpr Row kWantTasks[] = {
     {"Tfbus", "tfbus", 7, "cfg::kTaskTfbus.priority"},
     {"Portal", "portal", 8, "cfg::kTaskPortal.priority"},
     {"MqttIo", "mqttio", 9, "cfg::kTaskMqttIo.priority"},
+    {"FlashIo", "flash_io", 10, "cfg::kTaskFlashIo.priority"},
 };
 
 constexpr Row kWantStages[] = {
@@ -81,6 +82,7 @@ constexpr Row kWantStages[] = {
     {"Faults", "faults", 35, ""},
     {"NotifyPass", "notify_pass", 36, ""},
     {"MqttIo", "mqttio", 37, ""},
+    {"HwTest", "hwtest", 38, ""},
 };
 
 constexpr Row kWantRestarts[] = {
@@ -96,10 +98,11 @@ constexpr Row kWantRestarts[] = {
     {"NetUplink", "net_uplink", 9, "Other"},
     {"Identity", "identity", 10, "Other"},
     {"LuaPanic", "lua_panic", 11, "LuaPanic"},
+    {"FlashIo", "flash_io", 12, "Other"}, // 2.0.1: flash I/O task timeout (Z-1014)
     // Appended by espPlatform after the product list (PLATFORM_OWN_RESTART_REASONS, espPlatform 0.10.5, R01-01).
-    {"CrashRetry", "crash_retry", 12, "Other"},
-    {"WifiLost", "wifi_lost", 13, "Other"},
-    {"WifiSetup", "wifi_setup", 14, "User"}, // espPlatform 0.31.0: the Wi-Fi setup wizard stored the network
+    {"CrashRetry", "crash_retry", 13, "Other"},
+    {"WifiLost", "wifi_lost", 14, "Other"},
+    {"WifiSetup", "wifi_setup", 15, "User"}, // espPlatform 0.31.0: the Wi-Fi setup wizard stored the network
 };
 
 constexpr Row kWantServices[] = {
@@ -171,7 +174,7 @@ template <std::size_t N> constexpr int rows(const Row (&)[N])
 void test_tasks_equal_table()
 {
   check_rows(kWantTasks, rows(kWantTasks), kTasks, rows(kTasks));
-  TEST_ASSERT_EQUAL_INT(10, static_cast<int>(supervisor::Task::Count));
+  TEST_ASSERT_EQUAL_INT(11, static_cast<int>(supervisor::Task::Count));
 }
 
 // Stack list of the memory page: the tasks of 0.5.69 without the TF-Bus sniffer (removed in 0.16.0), in its order,
@@ -191,6 +194,8 @@ void test_known_stacks_equal_table()
       {"cfg::kTaskTfbus.name", "cfg::kTaskTfbus.stack_bytes", 0, "cfg::kTaskTfbusBuilt"},
       {"cfg::kTaskPortal.name", "cfg::kTaskPortal.stack_bytes", 0, "true"},
       {"cfg::kTaskMqttIo.name", "cfg::kTaskMqttIo.stack_bytes", 0, "cfg::kTaskMqttIoBuilt"},
+      {"cfg::kTaskFlashIo.name", "cfg::kTaskFlashIo.stack_bytes", 0,
+       "board_model::flash_proxy(board::kSpec.chip, cfg::kPsramStacks)"},
   };
   check_rows(kWant, rows(kWant), kStacks, rows(kStacks));
 }
@@ -199,14 +204,14 @@ void test_known_stacks_equal_table()
 void test_stages_equal_table()
 {
   check_rows(kWantStages, rows(kWantStages), kStages, rows(kStages));
-  TEST_ASSERT_EQUAL_INT(38, static_cast<int>(supervisor::Stage::Count));
+  TEST_ASSERT_EQUAL_INT(39, static_cast<int>(supervisor::Stage::Count));
 }
 
 // Restart reason numbers, names and escalation classes.
 void test_restart_reasons_equal_table()
 {
   check_rows(kWantRestarts, rows(kWantRestarts), kRestarts, rows(kRestarts));
-  TEST_ASSERT_EQUAL_INT(15, static_cast<int>(supervisor::RestartReason::Count));
+  TEST_ASSERT_EQUAL_INT(16, static_cast<int>(supervisor::RestartReason::Count));
 }
 
 // Socket service numbers (the order of /api/status), API ids and planned maxima.

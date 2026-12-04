@@ -1,0 +1,9 @@
+{
+  "name": "power_radio",
+  "version": "0.1.0",
+  "description": "Pure decisions of the run-time radio options (2.0.0): 802.11r only when the platform accepted roaming (Z-1023), when light sleep is switched and when it counts as refused (Z-1018). No hardware, no logging; any thread, no shared state.",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

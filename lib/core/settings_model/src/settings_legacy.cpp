@@ -121,4 +121,35 @@ HostnameMigration migrate_stored_hostname(JsonObject doc, char *old_out, size_t 
   return m;
 }
 
+// Default hostname "openclu-<last MAC byte>" (contract in settings_model.h).
+void default_hostname(uint8_t mac_last, char *out, size_t cap)
+{
+  std::snprintf(out, cap, "%s-%02x", kNewHostBase, static_cast<unsigned>(mac_last));
+}
+
+// Default hostname of this board, or the plain default without a MAC (contract in settings_model.h).
+void board_hostname(bool mac_read, uint8_t mac_last, char *out, size_t cap)
+{
+  if (mac_read)
+  {
+    default_hostname(mac_last, out, cap);
+    return;
+  }
+  std::snprintf(out, cap, "%s", kNewHostBase);
+}
+
+// One-time move of the shared default "openclu" to the board's own name (contract in settings_model.h).
+bool move_default_hostname(JsonObject doc, const char *new_name)
+{
+  const char *host = doc.isNull() ? nullptr : doc[kHostnameKey].as<const char *>();
+  // A new name equal to the shared default (MAC not read, board_hostname()) moves nothing: retried at the next start.
+  if (host == nullptr || new_name == nullptr || strcasecmp(host, kNewHostBase) != 0 ||
+      strcasecmp(new_name, kNewHostBase) == 0)
+  {
+    return false;
+  }
+  doc[kHostnameKey] = new_name;
+  return true;
+}
+
 } // namespace settings

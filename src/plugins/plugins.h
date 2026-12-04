@@ -112,6 +112,11 @@ bool started();
 // for the dashboard and log a warning.  Any task (atomic).
 void note_clu_started();
 
+// The hardware test (diag/hwtest) started (`running` true) or ended: while it runs and for
+// cfg::kHwtestAfterEffectMs after its end, a failed pin-sample gap is the test's own load (its flash reads stop the
+// cache on both cores of a plain ESP32), neither counted nor logged as a warning (Z-1031).  Any task (atomics).
+void note_hwtest(bool running);
+
 // Keeps the current output levels and holds the GPIO before deep sleep (4.6: the outputs keep
 // their state, not the safe value).  Called by power_manager before esp_deep_sleep_start(); waits
 // at most cfg::kCluPlugShutdownWaitMs.  Returns at once if the cluplug task is not running.
@@ -395,7 +400,7 @@ struct MqttListenTopicView
 MqttStatus mqtt_status();
 
 // The MQTT image parts (compile-time, G3): the module channels with their mirrors, temperatures, channel file and web
-// API in the full and LITE images; the alarm gateway of the gatealarm image instead (docs/gate-alarm/alarm.md 6.4);
+// API in the full image; the alarm gateway of the gatealarm image instead (docs/gate-alarm/alarm.md 6.4);
 // neither in the tfbus image, whose broker session serves only the notifier (operator 2026-11-25, no CLU emulation).
 // Callers of the channel functions above check kMqttChannels, callers of the gateway functions below kMqttGate.
 inline constexpr bool kMqttChannels = board::kFeatures.mqtt && board::kFeatures.clu && !board::kFeatures.gate_alarm;
@@ -538,6 +543,7 @@ struct OneWireStatus
   uint16_t duplicate_roms = 0;   // sum of the buses' duplicate_roms
   BoardConfigState config = BoardConfigState::Missing; // load state of /plugins/onewire.json
   bool no_memory = false;        // a bus is on, but the working state got no memory: 1-Wire off (idle status)
+  bool awaiting_sensors = false; // onewire_model::awaiting_sensors(): an empty bus is information, not a fault
   uint8_t bus_count = 0;         // entries of `buses`: every bus of the configuration in effect
   OneWireBusStatus buses[onewire_model::kBusMax];
 };

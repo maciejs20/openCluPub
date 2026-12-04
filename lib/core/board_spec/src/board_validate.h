@@ -2,10 +2,9 @@
 
 // Compile-time validation of a board (board_types.h) and of its task stack table (StackPlan, board_memory.h).
 // validate() and validate_stacks() check a BoardSpec (a board with one class); validate_board() and
-// validate_board_stacks() check a BoardDef: its class rules (23-28) and then every class with the first two.  Every
-// board spec in src/bsp/boards/ ends with static_assert(validate_board(kBoard) == SpecError::Ok) and
-// static_assert(validate_board_stacks(kStacks, kBoard) == StackError::Ok); the native test checks one failing case
-// per rule.  All return the first rule broken, in the order of their enumerators.
+// validate_board_stacks() check a BoardDef: rules 23-28 and 32, then every class with the first two.  Every board
+// spec in src/bsp/boards/ asserts both (validate_board(kBoard) == SpecError::Ok, validate_board_stacks(kStacks,
+// kBoard) == StackError::Ok); the native test checks one failing case per rule; each returns the first rule broken.
 //
 // Only constexpr functions: call from any task.
 
@@ -38,18 +37,17 @@ enum class SpecError : uint8_t
                           //     bus with a pin, without the transceiver roles or without the rs485 feature
   DefaultBusCount,        // (7) more default buses of a kind than bus_max (a board-UART bus not counted, as in
                           //     resource_alloc), or more than one board-UART default bus
-  VariantWithoutPsram,    // (8) the psram feature on and a variant without PSRAM
-  VariantPsramUnused,     // (8) the psram feature off and a variant with PSRAM
-  NoPsramDynamicFeature,  // (8) the psram feature off with lua, display, smartpanel or assets
+  PsramFeatureOff,        // (8) the psram feature off (every openClu board has PSRAM, op. 2026-12-01, Z-995)
+  VariantWithoutPsram,    // (8) a variant without PSRAM
   SmartpanelLimit,        // (9) smartpanels > 1, or > 0 without the smartpanel feature
   LimitAboveClu,          // (10) a limit above the CLU (48 modules, 160 sensors, 400 object slots)
   ReserveBelowHeapMin,    // (11) script_reserve_internal below heap_min_free_internal
   FixedAboveLimit,        // (12) more fixed modules than tfbus_modules
   PcfBelowDevices,        // (13) pcf_instances below the number of board devices
-  ScriptLimits,           // (14) Lua heap/coroutines not matching the lua feature, static engine sizes 0 without it
+  ScriptLimits,           // (14) Lua heap/coroutines not matching the lua feature (both above 0 with it, 0 without)
   FixedTypeNotCompiled,   // (15) a fixed module of a type whose family ModuleTypes leaves out
-  BufferLimits,           // (16) buffers: telnet queue above the CLU, a Modbus file without Modbus, or (no PSRAM) the
-                          //      start blocks above their internal budget or one operation block above the heap floor
+  BufferLimits,           // (16) buffers: telnet queue above the CLU, a Modbus file without Modbus, the MQTT start
+                          //      threshold, the web reply chunk, the socket counts or the log tail out of bounds
   SmartpanelWithoutLua,   // (17) the smartpanel feature without lua (the SmartPanel objects run in the Lua engine),
                           //      unless the image is the TF-Bus SmartPanel module (tfbus_slave and the board's
                           //      kTfbus.module_types.smartpanel: the screen shows the module model)
@@ -62,14 +60,16 @@ enum class SpecError : uint8_t
   FixedEsp32Channel,      // (22) a fixed binding to the ESP32 plugin that is not "esp32/gpio<n>" of a pin with an
                           //      ESP32 channel (a channel pin among the first esp32_channels of the table)
   VariantClass,           // (23) a variant whose firmware has not exactly one class, or a class no variant names
-  FullWithoutPsram,       // (24) a variant of the Full or GateAlarm class without PSRAM (operator 2026-10-23, Q1)
-  ClassFeatures,          // (25) class features not matching the class: Full lua, clu, no tfbus_slave; Lite no lua,
-                          //      clu, no tfbus_slave; Tfbus no lua, no clu, tfbus_slave, no mqtt, no ethernet, wifi;
-                          //      GateAlarm lua, clu, gate_alarm, no TF-Bus, bus, SmartPanel or display feature, no
-                          //      module family or fixed module; gate_alarm only in GateAlarm; in every class mqtt
-                          //      and modbus need clu, mqtt_tls needs mqtt
+  BoardVariantWithoutPsram, // (24) a board variant without PSRAM, of any class (op. 2026-12-01, Z-995)
+  ClassFeatures,          // (25) class features not matching the class: Full lua, clu, no tfbus_slave; Tfbus no
+                          //      lua, no clu, tfbus_slave, Ethernet or Wi-Fi (op. 2026-12-04); GateAlarm lua, clu,
+                          //      gate_alarm, no TF-Bus module, Modbus or SmartPanel, no module family or fixed
+                          //      module (D8; other board features allowed, op. 2026-12-04); gate_alarm only
+                          //      in GateAlarm; in every class mqtt and modbus need
+                          //      clu, mqtt_tls needs mqtt
   TfbusPins,              // (26) a Tfbus class without the TF-Bus UART, TX or RX of TfbusSpec, a TF-Bus line that is
-                          //      no pin with a hardware role (a user GPIO), or DE on a strapping pin
+                          //      no pin with a hardware role (a user GPIO), or DE on a strapping pin; IO8 lines not
+                          //      matching the IO8 type (tfbus_io8_ok, Z-992)
   TfbusSmartpanel,        // (27) a Tfbus class offering the SmartPanel module type without a display
   UsbConsole,             // (28) the usb_console feature on a chip other than the ESP32-S3, with Wi-Fi, or on a
                           //      board whose pin table has no USB-Serial-JTAG pin (Role::UsbJtag)
@@ -77,6 +77,7 @@ enum class SpecError : uint8_t
   FaultLimits,            // (30) fault_instances outside 1..16 or above fault_entries
   NotifyLimits,           // (31) with the notify feature: notifier log entries outside 1..100, faults per message
                           //      outside 1..20 or delivery queue outside 1..16; without it: any of them not 0
+  FixedOutputs,           // (32) fixed_outputs not matching the output devices and fixed modules (fixed_outputs_ok())
 };
 
 // CLU limits a board may not exceed (rule 10).
@@ -85,16 +86,6 @@ constexpr uint8_t kCluMaxSensors = 160;
 constexpr uint16_t kCluMaxObjectSlots = 400;
 // Telnet 23 log queue of the CLU (rule 16; telnet_log kQueueBytes).
 constexpr uint32_t kCluTelnetQueueBytes = 10000;
-// Upper bounds of one item of the start blocks counted by rule 16 (checked in test_board_spec against the real
-// sizes): a log ring slot with its 200-character text (logring::LogRing::storage_size(1, 200) = 216), a memory registry
-// row (mem_registry::Entry, 64 B) and a tracked block (mem_registry::Block, 12 B on the ESP32, 16 B on a 64-bit host).
-constexpr uint32_t kLogSlotBytesMax = 216;
-constexpr uint32_t kRegistryRowBytesMax = 72;
-constexpr uint32_t kRegistryBlockBytesMax = 16;
-// The Grenton TCP block of one frame is at most this many times the frame (cipher, plaintext and two body rewrite
-// buffers, grenton/proto/tcp/tcp_io.cpp) plus kTcpFrameBlockExtra.
-constexpr uint32_t kTcpFrameBlockFactor = 4;
-constexpr uint32_t kTcpFrameBlockExtra = 256;
 // Web reply chunk bounds (rule 16, Z-743): at least 256 B, so the chunk framing (hex length and two CRLF, at most 10 B)
 // stays below 4 % of a chunk; at most 16 KB, above which the chunk buffer holds a whole reply again.
 constexpr uint32_t kHttpChunkMin = 256;
@@ -345,57 +336,35 @@ constexpr uint8_t board_uart_bus_count(const BoardSpec &spec)
   return n;
 }
 
-// Rule 8: the psram feature decides the memory model of the board.  On: every variant has PSRAM (the Lua heap, the
-// stacks of most tasks and the large buffers live there, operator 2026-10-17).  Off: no variant has PSRAM and the
-// board is a static-engine board without display, SmartPanel and assets (the no-PSRAM exception of the LITE
-// variant, operator 2026-10-18, docs/architektura.md "LITE variant").
+// Rule 8: every openClu board has PSRAM (operator 2026-10-17 for the Lua heap and the large buffers; the path without
+// PSRAM removed after the LITE line, op. 2026-12-01, Z-995): the psram feature on and PSRAM on every variant.  The
+// feature stays a spec field because espPlatform reads it (platform/docs/contract.md, board::kFeatures).
 constexpr SpecError check_psram(const BoardSpec &spec)
 {
-  const Features &f = spec.features;
+  if (!spec.features.psram)
+  {
+    return SpecError::PsramFeatureOff;
+  }
   for (uint8_t v = 0; v < spec.variant_count; ++v)
   {
-    const bool has = spec.variants[v].psram != PsramType::None;
-    if (f.psram != has)
+    if (spec.variants[v].psram == PsramType::None)
     {
-      return f.psram ? SpecError::VariantWithoutPsram : SpecError::VariantPsramUnused;
+      return SpecError::VariantWithoutPsram;
     }
-  }
-  if (!f.psram && (f.lua || f.display || f.smartpanel || f.assets))
-  {
-    return SpecError::NoPsramDynamicFeature;
   }
   return SpecError::Ok;
 }
 
-// Rule 14: true when every static engine size is 0.
-constexpr bool static_sizes_zero(const Limits &l)
-{
-  return l.script_line_bytes == 0 && l.static_anomalies == 0 && l.static_waits == 0 && l.static_text_max == 0;
-}
-
-// Rule 14: true when every static engine size is above 0.
-constexpr bool static_sizes_set(const Limits &l)
-{
-  return l.script_line_bytes > 0 && l.static_anomalies > 0 && l.static_waits > 0 && l.static_text_max > 0;
-}
-
-// Rule 14: true when the script sizes match the engine.  Lua: a Lua heap and coroutines, every static engine size 0
-// (that engine is not compiled).  Static engine (no lua): no Lua heap or coroutine, and a parser line buffer, the
-// anomaly list, the waiting bodies and the text limit above 0 (Z-719; the program tables are sized by each load,
-// 2026-10-19; P-45).  No CLU emulation (no clu, the tfbus class): no script engine, every size 0.
+// Rule 14: true when the script sizes match the engine: with the Lua engine a Lua heap and coroutines, without it
+// (no CLU emulation, the tfbus class) both 0.
 constexpr bool script_limits_ok(const BoardSpec &spec)
 {
   const Limits &l = spec.limits;
-  const bool lua_zero = l.lua_heap_bytes == 0 && l.coroutines == 0;
-  if (!spec.features.clu)
-  {
-    return lua_zero && static_sizes_zero(l);
-  }
   if (spec.features.lua)
   {
-    return l.lua_heap_bytes > 0 && l.coroutines > 0 && static_sizes_zero(l);
+    return l.lua_heap_bytes > 0 && l.coroutines > 0;
   }
-  return lua_zero && static_sizes_set(l);
+  return l.lua_heap_bytes == 0 && l.coroutines == 0;
 }
 
 // Rule 22: true when `gpio` is a pin of a board function of `spec`.
@@ -640,30 +609,6 @@ constexpr SpecError check_limits(const BoardSpec &spec)
   return SpecError::Ok;
 }
 
-// Rule 16: internal RAM the start blocks take without PSRAM: log ring, telnet queue, MQTT outbox, memory registry and
-// the MQTT picker (last message of every input channel and listen topic).
-constexpr uint32_t fixed_internal_bytes(const Limits &l)
-{
-  const BufferLimits &b = l.buffers;
-  return l.log_slots * kLogSlotBytesMax + b.telnet_queue_bytes + b.mqtt_outbox_bytes +
-         b.registry_rows * kRegistryRowBytesMax + b.registry_blocks * kRegistryBlockBytesMax +
-         static_cast<uint32_t>(l.mqtt_last_payload_bytes) * (l.mqtt_channels + l.mqtt_listen_topics);
-}
-
-// Rule 16: the largest block one operation takes (TCP frame block, built file, plugin files); 0 when all are 0.
-constexpr uint32_t largest_operation_bytes(const BufferLimits &b)
-{
-  const uint32_t tcp = b.tcp_frame_bytes > 0 ? b.tcp_frame_bytes * kTcpFrameBlockFactor + kTcpFrameBlockExtra : 0;
-  const uint32_t sizes[] = { tcp, b.generated_file_bytes,
-                             b.cluplug_file_bytes, b.mqtt_file_bytes, b.modbus_file_bytes };
-  uint32_t most = 0;
-  for (const uint32_t n : sizes)
-  {
-    most = n > most ? n : most;
-  }
-  return most;
-}
-
 // Log tail part of rule 16 (Z-881): none (0) or kLogTailMin..kLogTailMax bytes.
 constexpr bool log_tail_ok(const BufferLimits &b)
 {
@@ -673,9 +618,7 @@ constexpr bool log_tail_ok(const BufferLimits &b)
 // Rule 16: buffer sizes.  Every board: the telnet queue at most the CLU's, no Modbus file without the modbus feature,
 // the MQTT start threshold at least the low-memory floor plus both esp-mqtt buffers (Z-742), the web reply chunk
 // within kHttpChunkMin..kHttpChunkMax (Z-743), 1..kCluTcpClients TCP 2001 connections and at least kHttpClientsMin web
-// clients (Z-877), a log tail of 0 or kLogTailMin..kLogTailMax bytes (Z-881).  Without PSRAM: no /api/status reply
-// cache (Z-743), the start blocks within fixed_internal_budget, and no operation block above heap_min_free_internal
-// (one operation must not take the room the low-memory restart keeps).
+// clients (Z-877), a log tail of 0 or kLogTailMin..kLogTailMax bytes (Z-881).
 constexpr bool buffer_limits_ok(const BoardSpec &spec)
 {
   const BufferLimits &b = spec.limits.buffers;
@@ -696,16 +639,7 @@ constexpr bool buffer_limits_ok(const BoardSpec &spec)
   {
     return false;
   }
-  if (!log_tail_ok(b))
-  {
-    return false;
-  }
-  if (spec.features.psram)
-  {
-    return true;
-  }
-  return b.status_cache_bytes == 0 && fixed_internal_bytes(spec.limits) <= b.fixed_internal_budget &&
-         largest_operation_bytes(b) <= spec.limits.heap_min_free_internal;
+  return log_tail_ok(b);
 }
 
 // Rules 14–16 and 29: script sizes of the engine, families and names of the fixed module set, buffer sizes.
@@ -785,7 +719,7 @@ constexpr uint8_t kNotifyFaultsMax = 20;
 constexpr uint8_t kNotifyOutboxMax = 16;
 
 // Rule 31: with the notify feature the notifier sizes of the board are within the bounds above, each at least 1;
-// without it (LITE, operator 2026-11-25) all three are 0, since nothing uses them.
+// without it all three are 0, since nothing uses them.
 constexpr SpecError check_notify_limits(const BufferLimits &b, bool notify)
 {
   if (!notify)
@@ -860,20 +794,13 @@ constexpr bool variant_classes_ok(const BoardDef &def)
   return true;
 }
 
-// True for a firmware class whose image needs PSRAM: Full (operator 2026-10-23, Q1) and GateAlarm (the Lua engine,
-// docs/gate-alarm/alarm.md 1.3).
-constexpr bool class_needs_psram(Firmware fw)
-{
-  return fw == Firmware::Full || fw == Firmware::GateAlarm;
-}
-
-// Rule 24 (operator 2026-10-23, Q1): true when every variant of a class that needs PSRAM (Full, GateAlarm: the Lua
-// engine and the SmartPanel need it) has PSRAM; a variant without PSRAM builds only lite or tfbus.
-constexpr bool full_has_psram(const BoardDef &def)
+// Rule 24 (op. 2026-12-01, Z-995): true when every variant of the board has PSRAM, whatever its class (before: only
+// the Full and GateAlarm classes, operator 2026-10-23, Q1).
+constexpr bool variants_have_psram(const BoardDef &def)
 {
   for (uint8_t v = 0; v < def.variant_count; ++v)
   {
-    if (class_needs_psram(def.variants[v].firmware) && def.variants[v].psram == PsramType::None)
+    if (def.variants[v].psram == PsramType::None)
     {
       return false;
     }
@@ -888,28 +815,26 @@ constexpr bool plugin_features_ok(const Features &f)
   return !(f.mqtt && !f.clu && !f.notify) && !(f.mqtt_tls && !f.mqtt) && !(f.modbus && !f.clu);
 }
 
-// Rule 25: true when a GateAlarm class runs the GATE ALARM identity alone (docs/gate-alarm/alarm.md 1.3, 7.2, 9.1):
-// the Lua engine and the CLU emulation with the gate_alarm set, and none of the TF-Bus module, RS-485, Modbus,
-// 1-Wire, I2C expander, analog input, SmartPanel and display features, no module family and an empty fixed module
-// set.
+// Rule 25: true when a GateAlarm class runs the GATE ALARM identity (docs/gate-alarm/alarm.md 1.3, 9.1, D8): the Lua
+// engine and the CLU emulation with the gate_alarm set, and none of what D8 leaves out: the TF-Bus module, Modbus
+// (GATE MODBUS mode) and SmartPanel features, no module family and an empty fixed module set.  Display, analog inputs,
+// 1-Wire, RS-485 and I2C expanders are allowed where the board has them (op. 2026-12-04).
 constexpr bool gate_alarm_class_ok(const ClassSpec &cls)
 {
   const Features &f = cls.features;
   const ModuleTypes &t = cls.module_types;
   const bool needed = f.lua && f.clu && f.gate_alarm;
-  const bool none = !f.tfbus_slave && !f.rs485 && !f.modbus && !f.onewire && !f.i2c_expander && !f.adc_value &&
-                    !f.smartpanel && !f.display;
+  const bool none = !f.tfbus_slave && !f.modbus && !f.smartpanel;
   const bool no_modules = !t.io_din8 && !t.din_mini && !t.analog_din && !t.one_wire && !t.smartpanel &&
                           cls.module_set.count == 0;
   return needed && none && no_modules;
 }
 
 // Rule 25: true when the class features match the class (docs/tfbus-spec.md 1.3, 5.7): Full runs the CLU emulation in
-// the Lua engine, Lite in the static engine, Tfbus is one TF-Bus module without the CLU emulation and Ethernet,
+// the Lua engine, Tfbus is one TF-Bus module without the CLU emulation and Ethernet,
 // configured over Wi-Fi (its MQTT broker session only for the notifier, operator 2026-11-25), GateAlarm as
 // gate_alarm_class_ok().  Only a GateAlarm class has gate_alarm.  In every class the Modbus plugin needs the CLU
-// emulation (the plugin host), MQTT without it the notifier, and MQTT over TLS needs MQTT.  The WebSocket
-// status push is never in a Lite image (operator 2026-11-02).
+// emulation (the plugin host), MQTT without it the notifier, and MQTT over TLS needs MQTT.
 constexpr bool class_features_ok(const ClassSpec &cls)
 {
   const Features &f = cls.features;
@@ -921,10 +846,8 @@ constexpr bool class_features_ok(const ClassSpec &cls)
   {
   case Firmware::Full:
     return f.lua && f.clu && !f.tfbus_slave;
-  case Firmware::Lite:
-    return !f.lua && f.clu && !f.tfbus_slave && !f.ws_push;
   case Firmware::Tfbus:
-    return !f.lua && !f.clu && f.tfbus_slave && !f.ethernet && f.wifi;
+    return !f.lua && !f.clu && f.tfbus_slave && (f.ethernet || f.wifi);
   case Firmware::GateAlarm:
     return gate_alarm_class_ok(cls);
   }
@@ -949,6 +872,47 @@ constexpr bool tfbus_pins_ok(const BoardDef &def)
     return false;
   }
   return t.de == kNoTfbusPin || tfbus_line_ok(def, t.de, true);
+}
+
+// Rule 26: true when the IO_MODULE_DIN_8 lines (BoardDef::tfbus_io8) match the type: without module_types.io_din8
+// every line is
+// kNoTfbusPin; with it DIN1..DIN8 are eight different free pins with kCapDin (never a hardware line) and DOUT1..DOUT8
+// one output board device of 8 channels (Z-992).
+constexpr bool tfbus_io8_ok(const BoardDef &def)
+{
+  const TfbusIo8 &t = def.tfbus_io8;
+  if (!def.tfbus.module_types.io_din8)
+  {
+    for (const uint8_t g : t.din)
+    {
+      if (g != kNoTfbusPin)
+      {
+        return false;
+      }
+    }
+    return t.dout_device == kNoTfbusPin;
+  }
+  for (std::size_t i = 0; i < t.din.size(); ++i)
+  {
+    const BoardPin *p = find_spec_pin(def, t.din[i]);
+    if (p == nullptr || p->role != Role::None || (p->caps & kCapDin) == 0)
+    {
+      return false;
+    }
+    for (std::size_t k = 0; k < i; ++k)
+    {
+      if (t.din[k] == t.din[i])
+      {
+        return false;
+      }
+    }
+  }
+  if (t.dout_device >= def.device_count)
+  {
+    return false;
+  }
+  const BoardDevice &d = def.devices[t.dout_device];
+  return !d.input && d.channels == 8;
 }
 
 // Rule 28 (operator 2026-10-27, Z-792): true when the class has no USB console, or has it on an ESP32-S3 (the chip
@@ -978,7 +942,7 @@ constexpr SpecError check_class(const BoardDef &def, const ClassSpec &cls)
   }
   if (cls.firmware == Firmware::Tfbus)
   {
-    if (!tfbus_pins_ok(def))
+    if (!tfbus_pins_ok(def) || !tfbus_io8_ok(def))
     {
       return SpecError::TfbusPins;
     }
@@ -991,6 +955,13 @@ constexpr SpecError check_class(const BoardDef &def, const ClassSpec &cls)
 }
 
 } // namespace detail
+
+// True when `spec` keeps rule 8: the psram feature on and PSRAM on every variant.  src/bsp/board.h asserts it for the
+// build's board with its own message, so a spec without PSRAM stops the build with a clear reason (Z-995).
+constexpr bool psram_required_ok(const BoardSpec &spec)
+{
+  return detail::check_psram(spec) == SpecError::Ok;
+}
 
 // Returns SpecError::Ok when `spec` keeps rules 1–22, else the first rule it breaks.
 constexpr SpecError validate(const BoardSpec &spec)
@@ -1055,17 +1026,17 @@ constexpr SpecError validate(const BoardSpec &spec)
   return detail::fixed_esp32_channels(spec) ? SpecError::Ok : SpecError::FixedEsp32Channel;
 }
 
-// Returns SpecError::Ok when board `def` keeps rules 23-27 and every class of it rules 1-22 (validate() of the board
-// with that class), else the first rule broken: the class rules first, then the classes in table order.
+// Returns SpecError::Ok when board `def` keeps rules 23-27 and 32 and every class of it rules 1-22 (validate() of the
+// board with that class), else the first rule broken: class rules, then the classes in table order, then rule 32.
 constexpr SpecError validate_board(const BoardDef &def)
 {
   if (!detail::variant_classes_ok(def))
   {
     return SpecError::VariantClass;
   }
-  if (!detail::full_has_psram(def))
+  if (!detail::variants_have_psram(def))
   {
-    return SpecError::FullWithoutPsram;
+    return SpecError::BoardVariantWithoutPsram;
   }
   for (uint8_t c = 0; c < def.class_count; ++c)
   {
@@ -1083,7 +1054,7 @@ constexpr SpecError validate_board(const BoardDef &def)
       return one;
     }
   }
-  return SpecError::Ok;
+  return fixed_outputs_ok(def) ? SpecError::Ok : SpecError::FixedOutputs;
 }
 
 // Result of validate_stacks(): Ok or the first rule the stack table breaks.
@@ -1092,42 +1063,41 @@ enum class StackError : uint8_t
   Ok = 0,
   StackBelowMinimum,    // (1) a stack below kMinTaskStackBytes
   ReserveNotAboveGap,   // (2) Lua board: the Lua reserve not above the require gap (kLuaRequireGapBytes, Z-557)
-  ReserveNotBelowStack, // (3) Lua board: the Lua reserve not below the grenton stack; static-engine board: not 0
-                        //     (a class without the CLU emulation runs no script engine and is not checked)
-  PsramWithoutPsram,    // (4) PSRAM stacks (psram or httpd_psram) on a board without the psram feature or with a
-                        //     variant without PSRAM
+  ReserveNotBelowStack, // (3) Lua board: the Lua reserve not below the grenton stack (a class without the Lua
+                        //     engine runs no script engine and is not checked)
+  PsramWithoutPsram,    // (4) PSRAM stacks (psram or httpd_psram) on a board with a variant without PSRAM
   MqttStackBelowTls,    // (5) mqtt_tls board: the esp-mqtt task stack below kMqttTlsStackBytes
+  ExtmemThresholdRange, // (6) malloc_extmem_threshold outside kMinMallocExtmemThreshold..kMaxMallocExtmemThreshold
 };
 
 namespace detail
 {
 
-// Stack rules 2-3: the C-stack guard of the Lua VM above the require gap and below the grenton stack; a static-engine
-// board has no Lua VM and its reserve is 0; a class without the CLU emulation runs no script engine (not checked).
+// Stack rules 2-3: the C-stack guard of the Lua VM above the require gap and below the grenton stack; a class without
+// the Lua engine runs no script engine (not checked).
 constexpr StackError check_lua_reserve(const StackPlan &stacks, const BoardSpec &spec)
 {
-  if (spec.features.lua && stacks.lua_c_stack_reserve <= kLuaRequireGapBytes)
+  if (!spec.features.lua)
+  {
+    return StackError::Ok;
+  }
+  if (stacks.lua_c_stack_reserve <= kLuaRequireGapBytes)
   {
     return StackError::ReserveNotAboveGap;
   }
-  if (spec.features.lua ? stacks.lua_c_stack_reserve >= stacks.grenton
-                        : spec.features.clu && stacks.lua_c_stack_reserve != 0)
+  if (stacks.lua_c_stack_reserve >= stacks.grenton)
   {
     return StackError::ReserveNotBelowStack;
   }
   return StackError::Ok;
 }
 
-// Stack rule 4: true when PSRAM stacks (task or httpd) come only with the psram feature and PSRAM on every variant.
+// Stack rule 4: true when PSRAM stacks (tasks, grenton alone or httpd) come only with PSRAM on every variant.
 constexpr bool psram_stacks_ok(const StackPlan &stacks, const BoardSpec &spec)
 {
-  if (!(stacks.psram || stacks.httpd_psram))
+  if (!(stacks.psram || stacks.grenton_psram || stacks.httpd_psram))
   {
     return true;
-  }
-  if (!spec.features.psram)
-  {
-    return false;
   }
   for (uint8_t v = 0; v < spec.variant_count; ++v)
   {
@@ -1141,7 +1111,7 @@ constexpr bool psram_stacks_ok(const StackPlan &stacks, const BoardSpec &spec)
 
 } // namespace detail
 
-// Returns StackError::Ok when `stacks` of board `spec` keeps rules 1-5, else the first rule it breaks.
+// Returns StackError::Ok when `stacks` of board `spec` keeps rules 1-6, else the first rule it breaks.
 constexpr StackError validate_stacks(const StackPlan &stacks, const BoardSpec &spec)
 {
   for (const uint32_t bytes : { stacks.grenton, stacks.httpd, stacks.loop_task, stacks.logcon, stacks.cluplug,
@@ -1165,10 +1135,15 @@ constexpr StackError validate_stacks(const StackPlan &stacks, const BoardSpec &s
   {
     return StackError::MqttStackBelowTls;
   }
+  if (stacks.malloc_extmem_threshold < kMinMallocExtmemThreshold ||
+      stacks.malloc_extmem_threshold > kMaxMallocExtmemThreshold)
+  {
+    return StackError::ExtmemThresholdRange;
+  }
   return StackError::Ok;
 }
 
-// Returns StackError::Ok when `stacks` keeps rules 1-5 with every class of board `def` (validate_stacks() of the
+// Returns StackError::Ok when `stacks` keeps rules 1-6 with every class of board `def` (validate_stacks() of the
 // board with that class), else the first rule broken.
 constexpr StackError validate_board_stacks(const StackPlan &stacks, const BoardDef &def)
 {

@@ -19,6 +19,8 @@
 //   gate_alarm_forget(), gate_alarm_confirm_hub(), gate_alarm_restore_map() – httpd task (wait for the grenton task)
 //   gate_alarm_status(), gate_alarm_view_copy(), gate_alarm_map_json(), gate_alarm_restore_check() – any task
 //   project_stored()     – any task
+//   post_onewire_bind()  – cluio task (never waits)
+//   copy_onewire_bind()  – any task (copies under a mutex with timeout)
 //
 // Dependency exception (CLAUDE.md §1): the grenton task calls power_manager (power_manager.h only):
 // set_grenton_inhibit() (D-07), status() for the LCD state, and set_cpu_boost() around every script
@@ -27,8 +29,10 @@
 #include <ArduinoJson.h>
 
 #include "bsp/board.h"
+#include "app/app_config.h"
 #include "grenton_devices.h"
 #include "port_reading.h"
+#include "sensor_autobind.h"
 #include "loop_meter.h"
 #include "tree_names.h"
 
@@ -51,13 +55,16 @@ using PortOutputsSnapshot = devices::Outputs;
 
 // Why the Lua VM runs the CLU emergency script: none, a load error of the project, (GATE identity) a ModbusRTU
 // object with DataType float and DataWidth 16 or 48, which sends the GATE into emergency mode (M:6304), or a stored
-// project file that existed but could not be read (Z-881, openClu addition A-128: no rename, one retry).
+// project file that existed but could not be read (Z-881, openClu addition A-128: no rename, one retry), or no
+// a:\MAIN.LUA and no a:\BAD_M.LUA stored at the start (the CLU's own reaction, overview "Lua_Task"; the page
+// treats it as the wait for Object Manager while no project key is set, A-130).
 enum class EmergencyCause : uint8_t
 {
   None = 0,
   LoadError,
   GateModbusFloat,
   ReadError,
+  NoProject,
 };
 
 struct Snapshot
@@ -209,6 +216,8 @@ struct Snapshot
   // last dropped one ("" = none yet);
   std::uint16_t frames_not_opened = 0;
   std::uint16_t frames_rejected = 0;
+  // frames dropped in the running burst (not opened + rejected), 0 once a frame is handled again (Z-1002);
+  std::uint16_t frames_dropped_burst = 0;
   // req: answers lost because every deferred slot (cfg::kGrentonDeferredReqMax) was used, since start (A3-08);
   std::uint32_t req_queue_full = 0;
   char frames_refused_from[16] = {};
@@ -223,7 +232,7 @@ struct Snapshot
   bool key_derived = false;
   bool key_seed_volatile = false;
   // Objects without an openClu plugin (stubs) and module objects whose module is not on the module list, of the
-  // loaded Lua scripts (0 while none are loaded, and on the static engine); /api/status clu.lua_stubs,
+  // loaded Lua scripts (0 while none are loaded); /api/status clu.lua_stubs,
   // lua_missing_modules and the fault model read the numbers instead of the "lua" text.
   std::uint16_t lua_stubs = 0;
   std::uint16_t lua_missing_modules = 0;
@@ -234,6 +243,9 @@ void start();
 // True when a:\\MAIN.LUA is stored on LittleFS (stat(), not fopen: Z-881); false while the storage is not mounted.
 // Any task; used by setup() before start() (serial wait, Z-882).
 bool project_stored();
+// True when a:\BAD_M.LUA (a project set aside after a failed start) is stored; same probe and tasks as
+// project_stored().
+bool bad_main_stored();
 Snapshot status();
 
 // Use of the board limits by the module (/api/status "board.limits"): TF-Bus modules and 1-Wire sensors of the
@@ -393,6 +405,13 @@ enum class Request : std::uint8_t
 // false when the grenton task is not running (nothing recorded).
 bool request(Request action);
 
+// Pauses (true) or resumes (false) the CLU emulation for the full hardware test (Z-1016): the grenton task stops
+// serving Object Manager and the project within one loop pass and goes on where it stopped after the resume.  Any
+// task, never waits.
+void set_paused(bool paused);
+// True while the grenton task stands in the pause.  Any task.
+bool paused();
+
 // Lista modułów TF-Bus (docs/grenton.md 8.3, D-22). Odczyt i zapis wolno wołać
 // spoza zadania grenton: odczyt jest kopią, zapis wykonuje to zadanie.
 // Largest devices.json, from the board limit (board::kLimits.devices_json_bytes, 64 KB: 48 modules with every port
@@ -450,7 +469,7 @@ struct PortValueEvent
   bool lost = false;
   bool has_ident = false;
   std::uint32_t hub_sn = 0;
-  std::uint32_t sensor_sn = 0;
+  std::uint64_t sensor_sn = 0; // 48-bit sensor serial (Z-1004)
   bool pause_report = false;
   bool paused = false;
 };
@@ -514,50 +533,22 @@ ReadingsCopy copy_module_readings(std::uint8_t index, devices::ModuleReadings &o
 // the lock wait ran out (`out` unchanged).
 bool copy_loop_report(task_loop::LoopReport &out);
 
-// One anomaly of the project the static engine runs (LITE, A-100), for the dashboard: the ids of lib/clu
-// clu_static_script (kind "user_call", "unsupported", ..., "missing_file", "module_type"; file "om", "main", "user")
-// as string literals of the firmware, valid for the whole run; line 0 = the whole file.
-struct ScriptAnomaly
-{
-  const char *kind = "";
-  const char *file = "";
-  std::uint16_t line = 0;
-};
-
-// State of the project engine for the dashboard (/api/status grenton.script, /health/ready): the static engine
-// (LITE) fills every field; the Lua engine fills `engine` "lua", loaded, emergency, ready, load_error and the object
-// counts, and its other fields stay empty or zero (the same JSON on every board, G6).
-// The counters count since start (the program counts per load).
+// State of the project engine for the dashboard (/api/status grenton.script, /health/ready), filled by the Lua engine:
+// loaded, emergency, ready, load_error and the object counts.
 struct ScriptReport
 {
-  // "lua" or "static"; the default names the engine of this image, so an empty report (before the first publish, or
-  // a lock wait that ran out) never says "lua" on LITE (Z-901).
-  const char *engine = board::kFeatures.clu && !board::kFeatures.lua ? "static" : "lua";
-  bool loaded = false;             // the project (or the CLU emergency state) runs
-  bool emergency = false;          // the CLU emergency state after a failed start
-  bool ready = false;              // OnInit ran: req: frames are answered (F-43)
-  // none, no_files, read_error; static engine: no_memory, missing_main, missing_user, missing_om; Lua engine:
-  // load_error, gate_modbus_float, no_interpreter, emergency_failed.
+  // The engine of the image: "lua" (the key stays for the API, G6).
+  const char *engine = "lua";
+  bool loaded = false;    // the project (or the CLU emergency state) runs
+  bool emergency = false; // the CLU emergency state after a failed start
+  bool ready = false;     // OnInit ran: req: frames are answered (F-43)
+  // none, no_files, read_error, load_error, gate_modbus_float, no_interpreter, emergency_failed.
   const char *load_error = "none";
   std::uint16_t objects = 0, objects_max = 0; // declared objects and the board's object slots
-  std::uint16_t events = 0, actions = 0, variables = 0; // bound events, action records, user variables
-  // Bytes of the names block, the action pool and the object state block of the loaded project (0 without one), and
-  // of the text blocks taken since the load (grown variable and wait texts, globals setVar created; P-45, P-46).
-  std::uint32_t names_bytes = 0, pool_bytes = 0, object_bytes = 0, text_bytes = 0;
-  std::uint16_t anomaly_total = 0;     // every anomaly of the load, also those not kept in the list
-  std::uint16_t anomalies_dropped = 0; // anomalies not kept (the list is full)
-  std::uint16_t clients = 0;           // registered clients (clientRegister)
-  std::uint32_t req_answered = 0, req_refused = 0, req_unanswered = 0;
-  const char *req_last_kind = "";      // anomaly kind id of the last refused body ("" before the first)
-  char req_last_refused[64] = {};      // the start of the last refused body
-  std::uint32_t events_dropped = 0, action_errors = 0, remote_failed = 0, reports_dropped = 0;
-  std::uint32_t text_cut = 0; // string values cut at the text bound of a variable or a waiting body (P-45)
 };
-// Copy of the report (empty with the image's `engine` before the first publish); any task, under the module's lock (a
-// lock wait that runs out gives the last copy the caller passed in unchanged and false).
+// Copy of the report (the empty report before the first publish); any task, under the module's lock (a lock wait that
+// runs out gives the last copy the caller passed in unchanged and false).
 bool copy_script_report(ScriptReport &out);
-// Copies at most `cap` anomalies of the last load into `out`; their count (0 on a Lua board).  Any task.
-std::size_t copy_script_anomalies(ScriptAnomaly *out, std::size_t cap);
 
 // Copies the Polish reason why devices.json was not used (empty when it was loaded or absent) into `dst` of `cap`
 // bytes, under the status mutex.  Any task.  false = the lock wait ran out (`dst` is then empty).
@@ -632,6 +623,53 @@ enum class DevicesQueue : std::uint8_t
 DevicesQueue queue_devices_doc(JsonDocument *doc, std::uint32_t &id);
 // true = zlecenie `id` skończone i `out` jest wypełnione.
 bool devices_result(std::uint32_t id, DevicesReply &out);
+
+// --- 1-Wire automatic binding (A-131, op. 2026-12-02; docs/clu-plugins.md 12.1) ---
+
+// Thermometers a finished scan pass found that no module names (the ROM codes, 8 bytes each, at most
+// cfg::kOneWireBindMax); the grenton task binds each to a hub module with room (devices::auto_bind_sensor).
+struct OneWireBindRequest
+{
+  std::uint8_t count = 0;
+  std::uint8_t roms[cfg::kOneWireBindMax][8] = {};
+};
+
+// Hands a request to the grenton task; false when the previous one was not taken yet, the lock is busy or the
+// request store is missing (the plugin posts again after its next pass).  cluio task, never waits.
+bool post_onewire_bind(const OneWireBindRequest &request);
+
+// A thermometer bound in openClu (ONE_WIRE entry, source "onewire/<rom>") whose SN has no ONEW_SENSOR object in the
+// loaded project: Object Manager needs a discovery.
+struct OneWireNewSensor
+{
+  char rom[17] = {};
+  std::uint32_t hub_sn = 0;
+};
+
+// A thermometer of the last request that was not bound, and why.
+struct OneWireUnbound
+{
+  char rom[17] = {};
+  devices::AutoBind reason = devices::AutoBind::NoHub;
+};
+
+// The view of /api/status "onewire": the new sensors (first cfg::kOneWireBindMax of `new_total`) and the
+// thermometers of the last request left unbound.
+struct OneWireBindView
+{
+  std::uint16_t new_total = 0;
+  std::uint8_t new_count = 0;
+  OneWireNewSensor news[cfg::kOneWireBindMax] = {};
+  std::uint8_t unbound_count = 0;
+  OneWireUnbound unbound[cfg::kOneWireBindMax] = {};
+  // Hub modules the automatic binding created (op. 2026-12-02) that still carry a new sensor: discovery needed.
+  std::uint8_t hub_count = 0;
+  std::uint32_t new_hubs[cfg::kOneWireNewHubsMax] = {};
+};
+
+// Copies the view; false (with `out` empty) without a view or on a lock timeout.  Any task; `out` is about 1 KB:
+// keep it off the stack.
+bool copy_onewire_bind(OneWireBindView &out);
 
 // Per-object state of the running script (feature cells, event lists, object tables) for /api/memory: all bytes
 // at the last memory publish and the bytes that fell back to internal RAM (0 when PSRAM took every block).

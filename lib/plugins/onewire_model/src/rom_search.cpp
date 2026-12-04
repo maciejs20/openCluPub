@@ -100,4 +100,28 @@ const char *search_result_name(SearchResult r)
   return "bus_error";
 }
 
+namespace
+{
+// True when pass `p` is a problem pass (not Done, or the table full).
+bool scan_problem(const ScanPass &p)
+{
+  return p.result != SearchResult::Done || p.full;
+}
+} // namespace
+
+// Log decision of a finished pass (contract in rom_search.h).
+ScanLog scan_log(bool first, const ScanPass &prev, const ScanPass &now)
+{
+  if (scan_problem(now))
+  {
+    const bool same = !first && scan_problem(prev) && prev.result == now.result && prev.full == now.full;
+    return same ? ScanLog::None : ScanLog::Warn;
+  }
+  if (first || prev.found == now.found)
+  {
+    return ScanLog::None;
+  }
+  return ScanLog::Info;
+}
+
 } // namespace onewire_model

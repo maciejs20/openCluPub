@@ -383,25 +383,46 @@ devices::FileLoad load_device_file(Runtime &rt)
   return load;
 }
 
-// Finishes a validated PUT: publishes `next`, saves it, and only when both succeed makes it the live list (MD-2).  A
-// failed publish drops `next` (the live list and the published rev stay); a failed save publishes the live list
-// again, so the next PUT with the old rev is accepted and OM never keeps the unsaved list.  Grenton task.
+// Finishes a validated PUT through commit_list() and signals the outcome with its Polish message to the handler.
+// Grenton task.
 void commit_device_put(Runtime &rt, devices::List &next)
 {
-  if (!devices::file_save_allowed(rt.devices_file))
+  switch (commit_list(rt, next))
   {
-    // The stored list was not read at start (Z-891): this save would replace it with one built on the default list.
+  case CommitOutcome::NotRead:
     finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Storage),
                       "zapisana lista modułów nie została odczytana: uruchom openClu ponownie", "");
     return;
+  case CommitOutcome::Publish:
+    finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Storage),
+                      "lista modułów nie mieści się w odpowiedzi", "");
+    return;
+  case CommitOutcome::Save:
+    finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Storage), "zapis listy modułów nieudany", "");
+    return;
+  case CommitOutcome::Ok:
+    finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Ok), "", "");
+    return;
+  }
+}
+
+} // namespace
+
+// Publishes `next`, saves it, and only when both succeed makes it the live list (MD-2).  A failed publish drops `next`
+// (the live list and the published rev stay); a failed save publishes the live list again, so the next PUT with the
+// old rev is accepted and OM never keeps the unsaved list.  NotRead: the stored list was not read at start (Z-891),
+// so a save would replace it with one built on the default list.  Grenton task (a PUT, the 1-Wire automatic binding).
+CommitOutcome commit_list(Runtime &rt, devices::List &next)
+{
+  if (!devices::file_save_allowed(rt.devices_file))
+  {
+    return CommitOutcome::NotRead;
   }
   const char *saved = nullptr;
   std::size_t saved_n = 0;
   if (!publish_device_list(next, &saved, &saved_n))
   {
-    finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Storage),
-                      "lista modułów nie mieści się w odpowiedzi", "");
-    return;
+    return CommitOutcome::Publish;
   }
   if (rt.files_ok && rt.files != nullptr && !rt.files->save_devices_json(saved, saved_n))
   {
@@ -410,8 +431,7 @@ void commit_device_put(Runtime &rt, devices::List &next)
     {
       LOGW(kTag, "devices json: live list not published again");
     }
-    finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Storage), "zapis listy modułów nieudany", "");
-    return;
+    return CommitOutcome::Save;
   }
   rt.work->devices = std::move(next);
   rt.devices_ok = rt.work->devices.count > 0;
@@ -422,10 +442,8 @@ void commit_device_put(Runtime &rt, devices::List &next)
   set_devices_file_reason(rt, "");
   // Refresh the targets snapshot (module configuration changed).
   publish_outputs_targets();
-  finish_device_put(static_cast<std::uint8_t>(grenton::DevicesStatus::Ok), "", "");
+  return CommitOutcome::Ok;
 }
-
-} // namespace
 
 // Loads devices.json from LittleFS and applies it to the runtime (on a board with a fixed module set the file is
 // brought to the set: devices::build_module_set).  On parse failure, refusal or missing file, installs the default
@@ -529,8 +547,9 @@ void poll_device_update()
   {
     // The new list is built apart from the live one (PSRAM through the devices allocator).
     devices::List next;
-    const devices::ValidationResult checked = devices::apply_json(
+    devices::ValidationResult checked = devices::apply_json(
         rt.sn, rt.work->devices, doc->as<JsonObjectConst>(), next, true, nullptr, grenton::module_types());
+    checked = checked.ok() ? check_bus_sensor_removal(rt.work->devices, next) : checked;
     doc.reset();
     if (!checked.ok())
     {

@@ -1,20 +1,16 @@
-# req: body vectors shared by the Lua engine (test/native/clu/test_req_vectors) and the static engine
-# (test/native/clu/test_static_req): the same body and object state must give the same answer text (LITE plan row 9,
-# A-104).  Fields are separated by one TAB.  Lines:
+# req: body vectors of the Lua engine (test/native/clu/test_req_vectors): the answer text of a body in a given object
+# state.  Fields are separated by one TAB.  Lines:
 #   alive	<id>                          checkAlive() id of main.lua (the Lua side runs the production main.lua)
 #   object	<NAME>	<kind>                clu, element, module, storage, remote or virtual (Lua: a plain table object)
 #   value	<NAME>	<f>	<Lua literal>       what NAME:get(f) returns (no line: nil)
 #   rep	<NAME>	<f>	<count>	<char>        get(f) returns <count> times <char>
 #   result	<NAME>	<m>	<Lua literal>      what NAME:execute(m, ...) returns (no line: nil); set returns nil
 #   var	<NAME>	<type>	<Lua literal>       a user variable of om.lua: `NAME = <literal> -- <type>` and
-#                                           `_type["NAME"] = "<type>"` with the OM helpers (Z-740); the static side
-#                                           runs the vectors naming one against the executor (test_static_engine)
-#   global	<NAME>                       a global the vectors' setVar creates (no declaration, P-46): vectors naming it
-#                                           run in file order against the executor like the user variables
+#                                           `_type["NAME"] = "<type>"` with the OM helpers (Z-740)
+#   global	<NAME>                       a global the vectors' setVar creates (no declaration, P-46)
 #   report_max	<bytes>                   client report bound for the vectors below (0 = none)
-#   answer	<body>	<text>               both engines answer exactly <text>
-#   none	<body>	<kind>                 neither answers; <kind> is the static anomaly kind or NoAnswer reason
-#   reject	<kind>	<body>               static engine only: refused with anomaly <kind> (A-104), Lua not asked
+#   answer	<body>	<text>               the engine answers exactly <text>
+#   none	<body>	<kind>                 no answer; <kind> names the reason
 # A field "@rep <n> <c>" is <n> times the character <c>; "@pad <n> <text>" is <text> padded with spaces to <n> bytes;
 # "@crlf <text>" is <text> followed by CR LF (as Object Manager ends its req: frames, docs/grenton-pomiary.md P-11).
 alive	0d1cef01
@@ -224,29 +220,6 @@ none	nil+1	CallError
 none	"1e"+1	CallError
 none	DOU4914:set(0, DOU4914:get(5)-1)	CallError
 none	@rep 2048 1	LineTooLong
-# refused by the static engine only (A-104); the Lua engine answers or fails differently
-reject	UserVariable	getVar("DOU4914")
-reject	UserVariable	getVar("SYSTEM")
-reject	UserVariable	getVar("EventsFor_DIN1_0")
-reject	UserCall	restScript_Swiatla_10_10_11_210_1180("LEDKUCH")
-reject	VirtualObject	TIM1:get(0)
-reject	Unsupported	CLU2:execute(0, "DOU4914:execute(0)")
-reject	Unsupported	{DOU4914:get(0)}
-reject	Unsupported	DOU4914:get(0), DOU4914:get(1)
-reject	Unsupported	DOU4914:get(256)
-reject	Unsupported	DOU4914:execute(0, 1, 2, 3, 4, 5)
-reject	Unsupported	DOU4914
-reject	Unsupported	1 % 2
-reject	Unsupported	2^3
-reject	Unsupported	"a".."b"
-reject	Unsupported	DOU4914:get(0) == 1
-reject	Unsupported	1+2+3+4+5+6+7+8+9
-reject	Unsupported	1*(2*(3*(4*5)))
-reject	Unsupported	CLU2:execute(0, "DOU4914:get(0)")+1
-reject	Unsupported	SYSTEM:mqttRegister(1,"x",{})
-reject	UserVariable	SYSTEM:fetchValues({"SYSTEM"})
-reject	UnknownObject	SYSTEM:clientRegister("10.0.0.1",4344,9,{{NOPE,1}})
-reject	VirtualObject	SYSTEM:fetchValues({{TIM1,0}})
 # cluBridge health template (src/health/expression.js, Z-854): tostring() of each feature, "?" nil global, "!" text
 # global, '|' as '/'; the generator joins the lines with LF, Lua reads the spaces the same way
 answer	(function() local alive = "-" local ca = rawget(_G, "checkAlive") if type(ca) == "function" then local ok, r = pcall(ca) if ok then alive = tostring(r) else alive = "!" end end local q = {{"DOU4914",0},{"DOU4914",1},{"DOU4914",6},{"DOU4914",9},{"DOU4914",7},{"DOU4914",8},{"DOU4914",4},{"DOU4914",3},{"DOU4914",10},{"STO99999",1},{"CLU220000001",17},{"DIN1",5},{"NOPE1",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. (string.gsub(alive, "|", "/")) .. "|" .. table.concat(out, "|") end)()	health:0d1cef01|1|0.5|1e+61|1e+60|-0.004|9223372036854775807|true|abc|a/b|0.0|5.15.24-2635|nil|?
@@ -255,8 +228,3 @@ answer	(function() local alive = "-" local ca = rawget(_G, "checkAlive") if type
 answer	(function() local q = {{"DIN1",0};{"DIN1",1};} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()	health:0|1
 answer	(function() local q = {{"vStr",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()	health:!
 none	(function() local q = {{"DIN1",0},{"vNum",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()	CallError
-reject	VirtualObject	(function() local q = {{"DIN1",0},{"TIM1",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()
-reject	Unsupported	(function() local q = {{"CLU2",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()
-reject	Unsupported	(function() local q = {{"DIN1",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. (string.gsub(alive, "|", "/")) .. "|" .. table.concat(out, "|") end)()
-reject	Unsupported	(function() local q = {{"DIN1",256}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()
-reject	UserVariable	(function() local q = {{"SYSTEM",0}} local out = {} for k = 1, #q do local o = rawget(_G, q[k][1]) local v = "?" if o ~= nil then local ok, r = pcall(o.get, o, q[k][2]) if ok then v = tostring(r) else v = "!" end end out[k] = (string.gsub(v, "|", "/")) end return "health:" .. table.concat(out, "|") end)()

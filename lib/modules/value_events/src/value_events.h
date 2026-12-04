@@ -227,7 +227,7 @@ struct OneWire
   std::int16_t prev = kOwNoReading;
   std::int16_t status = kOwDisconnected;
   std::uint32_t hub_sn = 0;
-  std::uint32_t sensor_sn = 0;
+  std::uint64_t sensor_sn = 0; // 48-bit sensor serial, reported unsigned (Z-1004)
 };
 
 // one_wire_is_temperatur_valid (dump:374510-374535): 850 (85.0, the DS18B20 power-on value) and

@@ -1,11 +1,9 @@
 #pragma once
 
-// Reader of the shared req: vectors (req_vectors.txt in this directory, format in its header) for the Lua engine
-// suite test_req_vectors and the static engine suites test_static_req and test_static_engine: the checkAlive id, the
-// fake objects with their get values and execute results, the user variables, and the vectors with their expected
-// answer.  Pure C++ (no Lua, no static engine), single-threaded tests.
+// Reader of the req: vectors (req_vectors.txt in this directory, format in its header) for the Lua engine suite
+// test_req_vectors: the checkAlive id, the fake objects with their get values and execute results, the user variables,
+// and the vectors with their expected answer.  Pure C++ (no Lua), single-threaded tests.
 
-#include <cctype>
 #include <cstddef>
 #include <cstdlib>
 #include <fstream>
@@ -29,9 +27,8 @@ struct VecObject
 // Kind of one vector line.
 enum class VecKind
 {
-  Answer, // both engines answer `expect`
-  None,   // neither answers; `anomaly` is the static outcome name
-  Reject, // static engine only: refused with anomaly `anomaly`
+  Answer, // the engine answers `expect`
+  None,   // no answer; `anomaly` names the reason
 };
 
 // One vector.
@@ -61,32 +58,6 @@ struct VectorSet
   std::vector<VecVar> vars;
   std::vector<std::string> globals; // names the vectors' setVar creates (P-46): no declaration
   std::vector<Vector> vectors;
-
-  // True when `body` names one of the user variables, or one of the created globals as a whole word (such vectors
-  // run against an executor with them, in file order).
-  bool names_var(const std::string &body) const
-  {
-    for (const VecVar &v : vars)
-    {
-      if (body.find(v.name) != std::string::npos)
-      {
-        return true;
-      }
-    }
-    for (const std::string &g : globals)
-    {
-      for (std::size_t at = body.find(g); at != std::string::npos; at = body.find(g, at + 1))
-      {
-        const std::size_t end = at + g.size();
-        const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
-        if ((at == 0 || !word(body[at - 1])) && (end >= body.size() || !word(body[end])))
-        {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
 };
 
 // The om.lua text of the vector user variables as OM writes it (configurations/i.java, Z-740): `_type = {}`, the
@@ -237,13 +208,6 @@ inline VectorSet load_req_vectors()
       v.kind = VecKind::None;
       v.body = expand_field(f[1]);
       v.anomaly = f[2];
-      set.vectors.push_back(v);
-    }
-    else if (f[0] == "reject" && f.size() >= 3)
-    {
-      v.kind = VecKind::Reject;
-      v.anomaly = f[1];
-      v.body = expand_field(f[2]);
       set.vectors.push_back(v);
     }
     else

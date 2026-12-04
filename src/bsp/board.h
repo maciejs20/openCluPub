@@ -30,8 +30,12 @@ inline constexpr const board_model::ModuleTypes &kModuleTypes = kClass.module_ty
 inline constexpr const board_model::ModuleSet &kModuleSet = kClass.module_set;
 // Task stack sizes, their placement and the Lua C-stack reserve of the board (cfg::kTask* in app_config.h).
 inline constexpr const board_model::StackPlan &kStacks = board_select::kStacks;
-// Memory placement of the board (PSRAM first or internal RAM only, stacks, boot step log), from kFeatures and kStacks.
-inline constexpr board_model::Placement kPlacement = board_model::placement(kFeatures, kStacks);
+// Every openClu board has PSRAM (op. 2026-12-01, Z-995): a spec without the psram feature or with a variant without
+// PSRAM stops the build here with this message (validate() rule 8 gives the same answer in the native tests).
+static_assert(board_model::psram_required_ok(kSpec),
+              "openClu needs PSRAM: the board spec must set the psram feature and PSRAM on every variant (Z-995)");
+// Memory placement of the board (PSRAM first, stacks, boot step log), from kStacks.
+inline constexpr board_model::Placement kPlacement = board_model::placement(kStacks);
 // Network choices of the board (uplinks, AP modes): the defaults and validation of net_uplink / ap_mode and the net
 // task's uplink decisions.
 inline constexpr board_model::NetOffer kNetOffer = board_model::net_offer(kSpec);

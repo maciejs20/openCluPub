@@ -289,11 +289,11 @@ ReadyIssue ready_issue(const ReadyInput &in)
   {
     return ReadyIssue::NotRunning;
   }
-  if (in.emergency)
+  if (in.emergency && !in.awaiting_project)
   {
     return ReadyIssue::Emergency;
   }
-  if (!in.loaded && (in.load_failed || in.project_key_set))
+  if (!in.awaiting_project && !in.loaded && (in.load_failed || in.project_key_set))
   {
     return ReadyIssue::NoProject;
   }
@@ -302,6 +302,18 @@ ReadyIssue ready_issue(const ReadyInput &in)
     return ReadyIssue::NoUdp;
   }
   return in.key_store_failed ? ReadyIssue::KeyStore : ReadyIssue::None;
+}
+
+// See task_loop.h.
+bool awaiting_project(bool no_main_file, bool project_key_set)
+{
+  return no_main_file && !project_key_set;
+}
+
+// See task_loop.h.
+bool no_project_files(bool main_stored, bool bad_main_stored)
+{
+  return !main_stored && !bad_main_stored;
 }
 
 // See task_loop.h.

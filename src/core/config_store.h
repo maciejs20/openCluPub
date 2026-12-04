@@ -14,6 +14,7 @@
 
 #include <cstdint>
 
+#include "app/app_config.h"
 #include "bsp/board.h"
 #include "core/build_switch.h"
 #include "core/psram.h"
@@ -32,11 +33,14 @@ namespace config_store
 // channel fields (no module channels, docs/gate-alarm/alarm.md 6.4) and, alone, the alarm gateway fields (7.2).  The
 // tfbus image has the broker fields too (its session serves only the notifier, operator 2026-11-25) and no channel
 // fields: the channel group = plugins::kMqttChannels (MQTT with the CLU emulation, not gatealarm).
+// The Wi-Fi roaming field exists with Wi-Fi, the light sleep field with Wi-Fi and without Ethernet (Z-1023, Z-1018).
 inline constexpr settings::FieldSet kFields{ board::kFeatures.clu,         board::kFeatures.mqtt,
                                              board::kFeatures.tfbus_slave, build_switch::kStartupPortal,
                                              !board::kFeatures.gate_alarm,
                                              board::kFeatures.clu && !board::kFeatures.gate_alarm,
-                                             board::kFeatures.gate_alarm };
+                                             board::kFeatures.gate_alarm,
+                                             board::kFeatures.wifi,
+                                             board::kFeatures.wifi && !board::kFeatures.ethernet };
 
 // Changed-group bits (argument to listeners): defined with their decision in lib settings_diff.h (Z-933, K-09).
 using Changed = settings::Changed;
@@ -132,10 +136,10 @@ bool reset_to_defaults();
 // unchanged).
 bool factory_network_into(settings::Settings &dst);
 
-// At most kMaxListeners listeners, registered from any task, also after httpd started (Z-866).  The full image
-// registers seven (identity, net, power, ui, MQTT plugin, 1-Wire thermometer correction, notifier time zone), one slot
-// stays free; the tfbus image adds the TF-Bus module one instead of the CLU ones.
-constexpr int kMaxListeners = 8;
+// At most kMaxListeners listeners, registered from any task, also after httpd started (Z-866); the slot count and the
+// modules that register are in cfg::kConfigListenerSlots.  False when the table is full or the lock wait ran out;
+// the caller then reports note_listener_missing().
+constexpr int kMaxListeners = cfg::kConfigListenerSlots;
 bool add_listener(Listener listener);
 // Records that the settings listener of `module` (a static name, e.g. "mqtt") could not be registered: its settings
 // changes apply only after a restart (fault sys.listenerMissing).  At most kMaxListeners names; a repeat is kept

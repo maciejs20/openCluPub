@@ -16,6 +16,7 @@
 #include "settings_model.h"
 #include "tfbus_codes.h"
 #include "tfbus_guard.h"
+#include "tfbus_io8_status.h"
 #include "tfbus_stats.h"
 
 namespace tfbus::status
@@ -130,6 +131,7 @@ struct Snapshot
   Rises rises;                      // clocks of the last rise of late replies, stale requests, line errors, overflows
   CopyStore copy;                   // SmartPanel flash copy in NVS (A-118); all false/0 for another type
   SpStatus sp;                      // SmartPanel model state; present false for another type
+  Io8Status io8;                    // IO_MODULE_DIN_8 model state; present false for another type
   uint32_t taken_ms = 0;
 };
 
@@ -144,22 +146,23 @@ struct Limits
 };
 
 // Anomaly bits (anomalies()).
-constexpr uint16_t kAnomalyUartFailed = 1u << 0;
-constexpr uint16_t kAnomalyNoClu = 1u << 1;
-constexpr uint16_t kAnomalyAddressLost = 1u << 2;
-constexpr uint16_t kAnomalyXorRising = 1u << 3;
-constexpr uint16_t kAnomalyGuardTripped = 1u << 4;
-constexpr uint16_t kAnomalyLatencyHigh = 1u << 5;
-constexpr uint16_t kAnomalyNoMemory = 1u << 6;
-constexpr uint16_t kAnomalyCopyWriteFailed = 1u << 7;
-constexpr uint16_t kAnomalyConfigMissing = 1u << 8;
-constexpr uint16_t kAnomalyInputDropped = 1u << 9;
-constexpr uint16_t kAnomalyScreenNoSnapshot = 1u << 10;
-constexpr uint16_t kAnomalyUartErrors = 1u << 11;
-constexpr uint16_t kAnomalyRepliesLate = 1u << 12;
-constexpr uint16_t kAnomalyStaleRequests = 1u << 13;
-constexpr uint16_t kAnomalyLineErrors = 1u << 14;
-constexpr uint16_t kAnomalyFifoOverflows = 1u << 15;
+constexpr uint32_t kAnomalyUartFailed = 1u << 0;
+constexpr uint32_t kAnomalyNoClu = 1u << 1;
+constexpr uint32_t kAnomalyAddressLost = 1u << 2;
+constexpr uint32_t kAnomalyXorRising = 1u << 3;
+constexpr uint32_t kAnomalyGuardTripped = 1u << 4;
+constexpr uint32_t kAnomalyLatencyHigh = 1u << 5;
+constexpr uint32_t kAnomalyNoMemory = 1u << 6;
+constexpr uint32_t kAnomalyCopyWriteFailed = 1u << 7;
+constexpr uint32_t kAnomalyConfigMissing = 1u << 8;
+constexpr uint32_t kAnomalyInputDropped = 1u << 9;
+constexpr uint32_t kAnomalyScreenNoSnapshot = 1u << 10;
+constexpr uint32_t kAnomalyUartErrors = 1u << 11;
+constexpr uint32_t kAnomalyRepliesLate = 1u << 12;
+constexpr uint32_t kAnomalyStaleRequests = 1u << 13;
+constexpr uint32_t kAnomalyLineErrors = 1u << 14;
+constexpr uint32_t kAnomalyFifoOverflows = 1u << 15;
+constexpr uint32_t kAnomalyOutputsFailed = 1u << 16;
 
 // Mode of the link: Listen without transmitting, NoClu while the SmartPanel model is in NO CLU, else Addressed or
 // Unaddressed by the own address.
@@ -171,29 +174,30 @@ Mode mode_of(bool transmit, uint8_t address, bool no_clu = false) noexcept;
 // window; the guard tripped; the largest reply latency at or above the limit; the last flash-copy write failed; the
 // SmartPanel screen lost a touch input (queue full) or got no snapshot within its time-out; a UART write was refused
 // or short, or a flush of the own echo failed; late replies, stale requests, line errors or FIFO overflows rose
-// within the rise window.
+// within the rise window; the IO8 outputs could not be written (Io8Status::outputs_failed).
 // FORCEASK collisions (broadcast replies) are no anomaly.
-uint16_t anomalies(const Snapshot &s, const Limits &limits) noexcept;
+uint32_t anomalies(const Snapshot &s, const Limits &limits) noexcept;
 
 // API names: mode ("listen", "unaddressed", "addressed", "no_clu"), UART state ("starting", "up", "failed",
 // "no_memory") and anomaly bit ("uart_failed", "no_clu", "address_lost", "xor_rising", "guard_tripped",
 // "latency_high", "no_memory", "copy_write_failed", "config_missing", "input_dropped", "screen_no_snapshot",
-// "uart_errors", "replies_late", "stale_requests", "line_errors", "fifo_overflows"; "?" for another value).
+// "uart_errors", "replies_late", "stale_requests", "line_errors", "fifo_overflows", "outputs_failed"; "?" for
+// another value).
 const char *mode_name(Mode m) noexcept;
 const char *uart_name(UartState u) noexcept;
-const char *anomaly_name(uint16_t bit) noexcept;
+const char *anomaly_name(uint32_t bit) noexcept;
 
 // Writes the last frame as upper-case hex without separators into `out` (2 × len + 1 bytes, at most 65); "" when
 // empty.
 void frame_hex(const Snapshot &s, char (&out)[2 * link::kFrameCapacity + 1]) noexcept;
 
 // GET /api/tfbus: module, uart, link, counters, latency_us, loop_busy_max_us, guard, last_frame, flash_copy,
-// smartpanel (SmartPanel only), anomalies (docs/api.md).
+// smartpanel (SmartPanel only), io8 (IO_MODULE_DIN_8 only), anomalies (docs/api.md).
 void to_json(const Snapshot &s, const Limits &limits, JsonObject out) noexcept;
 
 // The "tfbus" object of /api/status: type, sn, uart, mode, address, clu_seen_ms, frames, xor_errors,
 // broadcast_replies, stale_requests, latency_max_us, loop_busy_max_us, guard_tripped, (SmartPanel only)
-// config_received and page, anomalies.
+// config_received and page, (IO_MODULE_DIN_8 only) din, dout and dl_active, anomalies.
 void summary_json(const Snapshot &s, const Limits &limits, JsonObject out) noexcept;
 
 // The lines of the TF-Bus card on the service screen (Polish, '\n' between lines), at most `cap` - 1 characters:

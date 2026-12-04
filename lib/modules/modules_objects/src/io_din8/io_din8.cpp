@@ -2,7 +2,7 @@
 //
 // The CLU behaviour of DOUT (output switching, timed returns, module report on the next tick, hidden voltage/overload
 // features) and DIN (TF-Bus gate, InputType, press timing, Inertion, module RESET) is lib/modules/module_logic
-// (io8.h), shared with the static engine; this file binds it to the Vm: it reads the Lua arguments like the CLU
+// (io8.h); this file binds it to the Vm: it reads the Lua arguments like the CLU
 // (luaL_checknumber / luaL_checkinteger, so a wrong type raises the same Lua error), stores the module SN and
 // element number of every element, seeds the feature cells, registers the class tables, the tick and the reset hook,
 // and passes every call to the core with a LuaFeatureHost.

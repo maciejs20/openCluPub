@@ -1,8 +1,7 @@
 #pragma once
 
-// Purpose: the feature tables of the module element classes as the CLU has them, shared by both engines (the Lua
-// adapters of modules_objects register them as class tables, the static engine of src/grenton/lite/ sizes and types
-// its feature cells from them): the OM interface XML features (lib/clu/clu_xml_tables; the native test
+// Purpose: the feature tables of the module element classes as the CLU has them, registered by the Lua
+// adapters of modules_objects as class tables: the OM interface XML features (lib/clu/clu_xml_tables; the native test
 // test_feature_tables compares every copied row with it) plus the hidden class features of the CLU property tables
 // that the XML lacks.  Data only (constexpr, in flash); any task.
 

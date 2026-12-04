@@ -99,7 +99,7 @@ void test_time_power_fields()
 // The CPU clock setting raises the power bit (applied live by the power module, 1.11.0).
 void test_cpu_clock_raises_power()
 {
-  expect_bits(settings::kChangedPower, [](Settings &s) { set(s.cpu_clock, "auto"); });
+  expect_bits(settings::kChangedPower, [](Settings &s) { set(s.cpu_clock, "240"); }); // default is "auto"
 }
 
 // Every part of the admin hash and the legacy clear password raise the auth bit (Z-915).

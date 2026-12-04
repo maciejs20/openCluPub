@@ -10,7 +10,7 @@ const char *need_name(Need need)
 {
   static constexpr const char *kNames[] = { "always",   "psram",       "ethernet", "portal",  "display",
                                             "touch",    "assets",      "assets+display", "display+smartpanel",
-                                            "rtc",      "oled_service", "clu",     "lua",     "lite",
+                                            "rtc",      "oled_service", "clu",     "lua",
                                             "adc_value", "i2c_expander", "mqtt",   "mqtt_tls", "mqtt+clu", "onewire",
                                             "rs485",    "modbus",      "tfbus",    "tfbus+smartpanel", "clu+rs485",
                                             "gate_alarm" };

@@ -70,4 +70,24 @@ private:
 // API text of a result ("found", "done", "no_devices", "bus_error", "crc_error"; docs/api.md).
 const char *search_result_name(SearchResult r);
 
+// Log line for a finished scan pass (Z-1006, op. 2026-12-02: a normal pass logs nothing).
+enum class ScanLog : uint8_t
+{
+  None = 0, // nothing to log: a clean pass, or the same problem as the previous pass (already reported)
+  Warn,     // a problem pass (not Done, or the table full) whose result differs from the previous pass
+  Info,     // a clean pass that found a different number of devices than the previous pass
+};
+
+// One finished pass: its result, whether the table was full, the devices found.
+struct ScanPass
+{
+  SearchResult result;
+  bool full;
+  uint8_t found;
+};
+
+// Log decision for pass `now`; `prev` is the previous pass of the bus, `first` true when there was none.  A first
+// clean pass logs nothing; a problem repeated in every pass is logged once, again only after a change.
+ScanLog scan_log(bool first, const ScanPass &prev, const ScanPass &now);
+
 } // namespace onewire_model

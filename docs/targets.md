@@ -6,25 +6,22 @@ PlatformIO (`env`). Zasady budowania i wybierania funkcji opisuje [architektura.
 
 Uwagi do poszczególnych płytek: [boards/waveshare_s3_lcd43.md](boards/waveshare_s3_lcd43.md),
 [boards/esp32s3_devkit.md](boards/esp32s3_devkit.md), [boards/waveshare_s3_rs485can.md](boards/waveshare_s3_rs485can.md),
-[boards/kc868_a2v3.md](boards/kc868_a2v3.md), [boards/kc868_a8.md](boards/kc868_a8.md). Opis sprzętu każdej płytki
+[boards/kc868_a2v3.md](boards/kc868_a2v3.md), [boards/kc868_a8.md](boards/kc868_a8.md),
+[boards/waveshare_s3_poe_8di8do.md](boards/waveshare_s3_poe_8di8do.md). Opis sprzętu każdej płytki
 jest w [HARDWARE.md](../HARDWARE.md). Ten plik zawiera tabelę celów, limity, piny dla wtyczek oraz opis kompilacji
 i wgrywania.
 
-Na sprzęcie sprawdzono dwie płytki: Kincony KC868-A2v3 i Waveshare ESP32-S3-Touch-LCD-4.3. Pozostałe są
-tylko kompilowane i objęte testami automatycznymi.
+Na sprzęcie sprawdzono trzy płytki: Kincony KC868-A2v3, Waveshare ESP32-S3-Touch-LCD-4.3 i Kincony KC868-A8
+(wersja 2.0.3); Waveshare ESP32-S3-POE-ETH-8DI-8DO uruchomiono z wersją 2.0.3. ESP32-S3-DevKitC-1 i Waveshare
+ESP32-S3-RS485-CAN są tylko kompilowane i objęte testami automatycznymi.
 
-**PSRAM.** Każda płytka z ESP32-S3 musi mieć PSRAM. Jeśli układ go nie ma, kontrola przy starcie zgłasza błąd
-`psram_missing`. Płytka bez PSRAM może być tylko celem LITE: bez Lua, ekranu, SmartPanelu i partycji z grafiką.
-Jedyną taką płytką jest Kincony KC868-A8.
+**PSRAM.** Każda płytka musi mieć PSRAM. Opis płytki bez PSRAM nie przechodzi kompilacji.
+Jeśli układ go nie ma, kontrola przy starcie zgłasza błąd `psram_missing`. Linię LITE dla płytek bez PSRAM usunięto
+w 1.36.0; KC868-A8 działa tylko z modułem ESP32-WROOM-32E-N16R2.
 
 ## 1. Tabela celów
 
-Rodzaj obrazu wynika z pola `Firmware` wariantu płytki:
-
-- **pełny** (`full`) – emulacja CLU ze skryptami Lua,
-- **LITE** (`lite`) – emulacja CLU z silnikiem statycznym zamiast Lua,
-- **moduł TF-Bus** (`tfbus`) – płytka jest jednym modułem na magistrali TF-Bus prawdziwego CLU,
-- **bramka alarmowa** (`gatealarm`, od 1.20.0) – emulacja CLU_GATE_ALARM ze skryptami Lua, bez modułów TF-Bus.
+Obraz każdej płytki to obraz pełny (`full`): emulacja CLU ze skryptami Lua.
 
 Rozmiar obrazu to plik `firmware.bin` wersji 1.9.0. Zajętość liczona jest względem jednego slotu aplikacji.
 
@@ -32,48 +29,43 @@ Rozmiar obrazu to plik `firmware.bin` wersji 1.9.0. Zajętość liczona jest wzg
 |---|---|---|---|---|---|---|---|---|
 | `waveshare-s3-lcd43-n16r8` (domyślne; także `-ota`, `-test`) | pełny | Waveshare ESP32-S3-Touch-LCD-4.3 | ESP32-S3-WROOM-1-N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota_assets.csv` | 3 217 609 B | 61,4 % z 5 MB |
 | `esp32s3-devkit-n16r8` | pełny | ESP32-S3-DevKitC-1 N16R8 (albo zgodny klon) | ESP32-S3-WROOM-1-N16R8 albo zgodny moduł N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 656 213 B | 50,7 % z 5 MB |
-| `esp32s3-devkit-n16r8-gatealarm` | bramka alarmowa | ESP32-S3-DevKitC-1 N16R8 (albo zgodny klon) | ESP32-S3-WROOM-1-N16R8 albo zgodny moduł N16R8 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 141 221 B (1.20.0) | 40,8 % z 5 MB |
 | `waveshare-s3-rs485can-n16r8` (także `-ota`) | pełny | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 662 429 B | 50,8 % z 5 MB |
-| `waveshare-s3-rs485can-n16r8-gatealarm` | bramka alarmowa | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 2 147 221 B (1.20.0) | 41,0 % z 5 MB |
-| `waveshare-s3-rs485can-n16r8-tfbus` | moduł TF-Bus | Waveshare ESP32-S3-RS485-CAN | ESP32-S3R8 + W25Q128 | 16 MB / 8 MB | Wi-Fi | `16mb_ota.csv` | 1 566 345 B | 29,9 % z 5 MB |
 | `kc868-a2v3-n16r8` (także `-ota`) | pełny | Kincony KC868-A2v3 | ESP32-S3-WROOM-1 N16R8 | 16 MB / 8 MB | Ethernet W5500 (SPI), DHCP, bez Wi-Fi | `16mb_ota.csv` | 2 441 833 B | 46,6 % z 5 MB |
-| `kc868-a2v3-n16r8-gatealarm` | bramka alarmowa | Kincony KC868-A2v3 | ESP32-S3-WROOM-1 N16R8 | 16 MB / 8 MB | Ethernet W5500 (SPI), DHCP, bez Wi-Fi | `16mb_ota.csv` | 1 811 209 B (1.20.0) | 34,5 % z 5 MB |
-| `kc868a8-n4` | LITE | Kincony KC868-A8 V1.4 | ESP32-WROOM-32 | 4 MB / brak | Ethernet LAN8720 (RMII), DHCP, bez Wi-Fi | `4mb_ota.csv` | 1 754 750 B | 89,3 % z 1 920 KB |
+| `waveshare-s3-poe-8di8do-n16r8` (także `-ota`) | pełny | Waveshare ESP32-S3-POE-ETH-8DI-8DO | ESP32-S3-WROOM-1U-N16R8 | 16 MB / 8 MB | Ethernet W5500 (SPI, PoE), DHCP, bez Wi-Fi | `16mb_ota.csv` | 2 778 512 B (1.35.0) | 53,0 % z 5 MB |
+| `kc868a8-n16r2` (także `-ota`) | pełny | Kincony KC868-A8 V1.4 z wymienionym modułem | ESP32-WROOM-32E-N16R2 (ESP32-D0WDR2-V3) | 16 MB / 2 MB | Ethernet LAN8720 (RMII), DHCP, bez Wi-Fi | `16mb_ota.csv` | 2 260 409 B (1.36.0) | 43,1 % z 5 MB |
 
 Uwagi do tabeli:
 
-- PSRAM 8 MB jest typu octal. Tablice `16mb_*.csv` są w `platform/partitions/`, a `4mb_ota.csv` w
-  `src/bsp/boards/partitions/`.
+- PSRAM 8 MB jest typu octal, 2 MB modułu N16R2 typu quad. Tablice `16mb_*.csv` są w `platform/partitions/`.
 - Ekran: Waveshare Touch-LCD-4.3 ma panel RGB 800×480 z dotykiem GT911. KC868-A2v3 ma OLED SSD1306 128×64, który
   pokazuje ekran serwisowy przez 5 minut po starcie. Pozostałe płytki nie mają wyświetlacza.
-- Obraz modułu TF-Bus na RS485-CAN to moduł `DIGITAL_INPUT_MINI_FM` na nadajniku płytki (UART1, TX 17 / RX 18 /
-  DE 21).
+- Waveshare ESP32-S3-POE-ETH-8DI-8DO: wyjścia DO1–DO8 to klucze tranzystorowe prądu stałego do 40 V DC; nigdy nie
+  podłączaj do płytki 230 V AC (ostrzeżenie w jej sekcji niżej).
 - Każdy cel ma aktualizację przez sieć (OTA). Środowiska `-ota` i `-test` nie są budowane przez `build_all.sh`.
 - Poza tabelą są środowiska `native` i `native_cov` do testów na komputerze.
 
-Obrazy trafiają wyłącznie do `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/`.
+Obrazy trafiają do `bin/full/<env>/<wersja>/`.
 
 ## 2. Funkcje i limity płytek
 
-Funkcje płytki (`kFeatures`) i limity (`kLimits`) pochodzą ze specyfikacji. Tabele poniżej dotyczą obrazu pełnego,
-a dla KC868-A8 obrazu LITE. Różnice obrazu modułu TF-Bus są opisane osobno.
+Funkcje płytki (`kFeatures`) i limity (`kLimits`) pochodzą ze specyfikacji. Tabele poniżej dotyczą obrazu pełnego.
 
-| Funkcja | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 |
-|---|---|---|---|---|---|
-| ekran, dotyk, SmartPanel, partycja z grafiką, głębokie uśpienie, kanał podświetlenia | tak | nie | nie | nie | nie |
-| Wi-Fi (`wifi`) | tak | tak | tak | nie | nie |
-| Ethernet (`ethernet`) | nie | nie | nie | tak (RMII) | tak (W5500 na SPI, `eth_spi`) |
-| emulacja CLU (`clu`) | tak | tak | tak | tak | tak |
-| MQTT (`mqtt`) | tak | tak | tak | tak | tak |
-| MQTT przez TLS (`mqtt_tls`) | tak | tak | tak | nie | tak |
-| 1-Wire, ekspander I2C | tak | tak | tak | tak | tak |
-| RS485, Modbus, pomiar ADC | tak | tak | tak | nie | tak |
-| silnik Lua (`lua`); bez niego silnik statyczny | tak | tak | tak | nie | tak |
-| PSRAM (`psram`) | tak | tak | tak | nie | tak |
-| zegar RTC płytki (`rtc`) | nie | nie | tak (PCF85063) | nie | tak (DS3231) |
-| dziennik na natywnym USB (`usb_console`) | nie | nie | nie | nie | tak |
-| ekran serwisowy OLED (`oled_service`) | nie | nie | nie | nie | tak |
-| odświeżanie strony przez WebSocket (`ws_push`) | tak | tak | tak | nie | tak |
+| Funkcja | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 | POE-8DI-8DO |
+|---|---|---|---|---|---|---|
+| ekran, dotyk, SmartPanel, partycja z grafiką, głębokie uśpienie, kanał podświetlenia | tak | nie | nie | nie | nie | nie |
+| Wi-Fi (`wifi`) | tak | tak | tak | nie | nie | nie |
+| Ethernet (`ethernet`) | nie | nie | nie | tak (RMII) | tak (W5500 na SPI, `eth_spi`) | tak (W5500 na SPI, `eth_spi`) |
+| emulacja CLU (`clu`) | tak | tak | tak | tak | tak | tak |
+| MQTT (`mqtt`) | tak | tak | tak | tak | tak | tak |
+| MQTT przez TLS (`mqtt_tls`) | tak | tak | tak | tak | tak | tak |
+| 1-Wire, ekspander I2C | tak | tak | tak | tak | tak | tak |
+| RS485, Modbus, pomiar ADC | tak | tak | tak | nie | tak | tak |
+| silnik Lua (`lua`) | tak | tak | tak | tak | tak | tak |
+| PSRAM (`psram`) | tak | tak | tak | tak (2 MB quad) | tak | tak |
+| zegar RTC płytki (`rtc`) | nie | nie | tak (PCF85063) | nie | tak (DS3231) | tak (PCF85063) |
+| dziennik na natywnym USB (`usb_console`) | nie | nie | nie | nie | tak | nie |
+| ekran serwisowy OLED (`oled_service`) | nie | nie | nie | nie | tak | nie |
+| odświeżanie strony przez WebSocket (`ws_push`) | tak | tak | tak | tak | tak | tak |
 
 Zegar RTC: czas jest odczytywany z układu przy starcie i zapisywany do niego po każdej synchronizacji SNTP oraz
 po `SetDateTime` (odstępstwo A-110).
@@ -83,72 +75,58 @@ po `SetDateTime` (odstępstwo A-110).
 i KC868-A2v3 mają wszystkie. KC868-A8 ma `IO_MODULE_DIN_8`, `DIGITAL_INPUT_MINI_FM` i `ONE_WIRE`. Każdy typ użyty
 w stałym zestawie modułów płytki musi być wkompilowany.
 
-Konsola serwisowa CLU (telnet, port 24) działa na każdej płytce z Lua. Obraz bez Lua jej nie ma (odstępstwo A-71).
+Konsola serwisowa CLU (telnet, port 24) działa na każdej płytce z Lua.
 
-| Najwięcej magistral (`BusMax`) | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 |
-|---|---|---|---|---|---|
-| UART (RS485) | 2, w tym nadajnik płytki | 2 | 2, w tym nadajnik płytki | 0 | 2, w tym nadajnik płytki |
-| magistrale 1-Wire | 1 | 4 | 4 | 1 | 4 |
-| własne magistrale I2C | 1 | 2 | 1 | 0 | 1 |
-
-| Limit | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 | CLU |
+| Najwięcej magistral (`BusMax`) | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 | POE-8DI-8DO |
 |---|---|---|---|---|---|---|
-| moduły TF-Bus | 48 | 48 | 48 | 2 (stały zestaw) | 48 | 48 |
-| SmartPanele | 1 | 0 | 0 | 0 | 0 | – |
-| czujniki 1-Wire: razem / na hub | 160 / 20 | 160 / 20 | 160 / 20 | 20 / 20 (A-105) | 160 / 20 | 160 / – |
-| sloty obiektów | 400 | 400 | 400 | 80 | 400 | 400 |
-| sterta Lua | 2 MB | 2 MB | 2 MB | 0 (bez Lua) | 2 MB | 2 MB |
-| korutyny | 256 | 256 | 256 | 0 (bez Lua) | 256 | 256 |
-| rezerwa wewnętrznej pamięci RAM dla skryptów (`script_reserve_internal`) | 24 KB | 24 KB | 24 KB | 24 KB | 24 KB | – |
-| silnik statyczny: bufor linii / lista anomalii / oczekujące bloki | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 512 B / 64 / 8 | 0 / 0 / 0 | – |
-| silnik statyczny: najdłuższy tekst zmiennej użytkownika lub oczekującego bloku (`static_text_max`) | 0 | 0 | 0 | 700 B | 0 | – |
-| odpowiedzi `req` czekające jednocześnie (`req_answer_slots`) | 4 | 4 | 4 | 1 | 4 | – |
-| okres próbkowania pinów wejściowych (`pin_sample_ms`) | 10 ms | 10 ms | 10 ms | 10 ms | 10 ms | IO8 5 ms, DFM 2 ms (A-108) |
-| kanały pinów ESP32 (`esp32_channels`) | 8 | 8 | 8 | 6 | 12 | – |
-| instancje ekspanderów PCF857x (`pcf_instances`) | 10 | 10 | 10 | 2 | 10 | – |
-| kanały MQTT / kanały Modbus | 16 / 32 | 16 / 32 | 16 / 32 | 4 / 0 | 16 / 32 | – |
-| wpisy dziennika | 1000 | 1000 | 1000 | 8 | 1000 | – |
-| `devices.json` / raport klienta / treść `POST /api/config` | 64 / 16 / 36 KB | 64 / 16 / 36 KB | 64 / 16 / 36 KB | 6 / 4 / 6 KB | 64 / 16 / 36 KB | – |
-| wolna wewnętrzna sterta: minimum / najmniejszy blok | 24 / 8 KB | 24 / 8 KB | 24 / 8 KB | 12 / 4 KB | 24 / 8 KB | – |
-| magazyn plików (TFTP, dzienniki CLU): na plik / razem | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | 24 / 36 KB | 512 KB / 2 MB | – |
+| UART (RS485) | 2, w tym nadajnik płytki | 2 | 2, w tym nadajnik płytki | 0 | 2, w tym nadajnik płytki | 1 (nadajnik płytki) |
+| magistrale 1-Wire | 1 | 4 | 4 | 1 | 4 | 1 |
+| własne magistrale I2C | 1 | 2 | 1 | 0 | 1 | 0 |
+
+| Limit | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 | POE-8DI-8DO | CLU |
+|---|---|---|---|---|---|---|---|
+| moduły TF-Bus | 48 | 48 | 48 | 48 (2 stałe, własne za nimi) | 48 | 48 | 48 |
+| SmartPanele | 1 | 0 | 0 | 0 | 0 | 0 | – |
+| czujniki 1-Wire: razem / na hub | 160 / 25 | 160 / 25 | 160 / 25 | 160 / 25 | 160 / 25 | 160 / 25 | 160 / – |
+| sloty obiektów | 400 | 400 | 400 | 400 | 400 | 400 | 400 |
+| sterta Lua | 2 MB | 2 MB | 2 MB | 1 MB (połowa 2 MB PSRAM) | 2 MB | 2 MB | 2 MB |
+| korutyny | 256 | 256 | 256 | 256 | 256 | 256 | 256 |
+| rezerwa wewnętrznej pamięci RAM dla skryptów (`script_reserve_internal`) | 24 KB | 24 KB | 24 KB | 24 KB | 24 KB | 24 KB | – |
+| odpowiedzi `req` czekające jednocześnie (`req_answer_slots`) | 4 | 4 | 4 | 4 | 4 | 4 | – |
+| okres próbkowania pinów wejściowych (`pin_sample_ms`) | 10 ms | 10 ms | 10 ms | 10 ms | 10 ms | 10 ms | IO8 5 ms, DFM 2 ms (A-108) |
+| kanały pinów ESP32 (`esp32_channels`) | 8 | 8 | 8 | 6 | 12 | 9 | – |
+| instancje ekspanderów PCF857x (`pcf_instances`) | 10 | 10 | 10 | 2 | 10 | 10 | – |
+| kanały MQTT / kanały Modbus | 16 / 32 | 16 / 32 | 16 / 32 | 16 / 0 | 16 / 32 | 16 / 32 | – |
+| wpisy dziennika | 1000 | 1000 | 1000 | 1000 | 1000 | 1000 | – |
+| `devices.json` / raport klienta / treść `POST /api/config` | 64 / 16 / 36 KB | 64 / 16 / 36 KB | 64 / 16 / 36 KB | 64 / 16 / 48,5 KB | 64 / 16 / 36 KB | 64 / 16 / 36 KB | – |
+| wolna wewnętrzna sterta: minimum / najmniejszy blok | 24 / 8 KB | 24 / 8 KB | 24 / 8 KB | 24 / 8 KB | 24 / 8 KB | 24 / 8 KB | – |
+| magazyn plików (TFTP, dzienniki CLU): na plik / razem | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | 512 KB / 2 MB | – |
+
+Na KC868-A8 pliki wtyczek mają limit 12 KB (na płytkach ESP32-S3 4 KB): bez pliku Modbus tylko ten limit mieści
+plik korekty 160 czujników 1-Wire (11 245 B), dlatego treść `POST /api/config` to 48,5 KB.
 
 Kanały pinów ESP32 obejmują pierwsze wolne piny z tabeli płytki. Na KC868-A2v3 jest ich 12, czyli po jednym na
 każdy wolny pin, razem z przekaźnikami na GPIO39/40. Po przekroczeniu limitu slotów obiektów `OBJECT:new` zwraca
 `nil`, tak jak CLU przy 400 obiektach.
-
-**Obraz modułu TF-Bus (ALFA).** Komunikacja z CLU po magistrali TF-Bus zamiast przez sieć jest zaimplementowana wstępnie i nie była testowana. Autor włączy ją i dokończy, jeśli będzie zainteresowanie. Obraz jest budowany tylko dla płytki Waveshare ESP32-S3-RS485-CAN i na razie wyłącznie nasłuchuje magistrali. Kod emulacji `SMART_PANEL_FM_4` po TF-Bus jest w repozytorium, ale żadne środowisko go nie buduje. W obrazie `tfbus` włączona jest funkcja `tfbus_slave`, a wyłączone są `clu`, `lua`,
-`mqtt`, `mqtt_tls`, `onewire`, `rs485`, `modbus`, `i2c_expander` i `adc_value`. Nie jest wkompilowany żaden typ
-modułu CLU. Limity różnią się od obrazu pełnego: sterta Lua 0, korutyny 0, kanały Modbus 0, treść
-`POST /api/config` najwyżej 24 KB.
-
-**Obraz bramki alarmowej** (`-gatealarm`, od 1.20.0; DevKitC, RS485-CAN, KC868-A2v3). Object Manager widzi
-CLU_GATE_ALARM: skrypty Lua, funkcje użytkownika, GATE Timer, obiekty Satel i atrapy Jablotron. Włączone są
-`clu`, `lua`, `psram`, `gate_alarm`, `ws_push` oraz sieć, zegar RTC, konsola USB i ekran serwisowy jak w obrazie
-pełnym tej płytki. Wyłączone są `mqtt`, `mqtt_tls`, `onewire`, `rs485`, `modbus`, `i2c_expander`, `adc_value`,
-`smartpanel` i `display`; nie jest wkompilowany żaden typ modułu ani klasy CLU_ZWAVE_2. MQTT włączy następny etap,
-do tego czasu obiekty Satel pokazują brak połączenia. Limity różnią się od obrazu pełnego: moduły TF-Bus 0, czujniki
-1-Wire 1 / 1 (rozmiar tablicy korekty w kopii ustawień), kanały Modbus 0, treść `POST /api/config` najwyżej 24 KB.
-Rozmiary bramki (`kGateAlarm`): 128 urządzeń, 32 strefy, 56 scen, 16 nieaktualnych tematów, nazwy do 96 B,
-kolejka 16 poleceń.
 
 **Stosy zadań** (`kStacks` w specyfikacji płytki). Funkcja `validate_stacks()` sprawdza, że każdy stos ma co
 najmniej 3 KB, że rezerwa stosu C dla Lua mieści się poniżej stosu zadania `clu` i że stosy w PSRAM są tylko
 na płytkach, których każdy wariant ma PSRAM. Stosy zadań `ui` (9 KB) i `net` (6 KB) są takie same na każdej
 płytce i leżą w wewnętrznej pamięci RAM (`src/app/app_config.h`).
 
-| Stos | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 |
-|---|---|---|---|---|---|
-| `grenton` | 24 KB | 24 KB | 24 KB | 20 KB | 24 KB |
-| `httpd` | 8 KB | 8 KB | 8 KB | 6 KB | 8 KB |
-| `loopTask` | 8 KB | 8 KB | 8 KB | 4 KB | 8 KB |
-| `logcon` | 4 KB | 4 KB | 4 KB | 3 KB | 4 KB |
-| `cluplug` | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB |
-| `cluio` | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB |
-| `mqtt_task` (klient MQTT, zawsze wewnętrzna pamięć RAM) | 6 KB | 6 KB | 6 KB | 4 KB | 6 KB |
-| `tfbus` (tylko w obrazie modułu TF-Bus, zawsze wewnętrzna pamięć RAM) | 4 KB | 4 KB | 4 KB | 4 KB | 4 KB |
-| `grenton`, `logcon`, `cluplug`, `cluio` w PSRAM | tak | tak | tak | nie | tak |
-| `httpd` w PSRAM | nie | nie | nie | nie | nie |
-| rezerwa stosu C dla Lua | 10 KB | 10 KB | 10 KB | 0 | 10 KB |
+| Stos | Waveshare LCD | DevKitC | RS485-CAN | KC868-A8 | KC868-A2v3 | POE-8DI-8DO |
+|---|---|---|---|---|---|---|
+| `grenton` | 24 KB | 24 KB | 24 KB | 24 KB | 24 KB | 24 KB |
+| `httpd` | 8 KB | 8 KB | 8 KB | 8 KB | 8 KB | 8 KB |
+| `loopTask` | 8 KB | 8 KB | 8 KB | 8 KB | 8 KB | 8 KB |
+| `logcon` | 4 KB | 4 KB | 4 KB | 4 KB | 4 KB | 4 KB |
+| `cluplug` | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB |
+| `cluio` | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB |
+| `mqtt_task` (klient MQTT, zawsze wewnętrzna pamięć RAM) | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB | 6 KB |
+| `flash_io` (odczyty i zapisy flash, tylko KC868-A8, zawsze wewnętrzna pamięć RAM) | – | – | – | 3 KB | – | – |
+| `grenton`, `logcon`, `cluplug`, `cluio` w PSRAM | tak | tak | tak | tylko `grenton` | tak | tak |
+| `httpd` w PSRAM | nie | nie | nie | nie | nie | nie |
+| rezerwa stosu C dla Lua | 10 KB | 10 KB | 10 KB | 10 KB | 10 KB | 10 KB |
 
 ### Waveshare ESP32-S3-Touch-LCD-4.3
 
@@ -206,9 +184,46 @@ Piny dostępne dla wtyczek:
 | 48 | dioda RGB (v1.1: 38, v1.0: 48) obciąża linię | we, wy, 1-Wire, UART, I2C | – |
 <!-- board-pins:esp32s3_devkit end -->
 
-### Kincony KC868-A8 (LITE)
+### Kincony KC868-A8 z modułem ESP32-WROOM-32E-N16R2
 
-Uwagi: [boards/kc868_a8.md](boards/kc868_a8.md).
+Sprzęt: [HARDWARE.md](../HARDWARE.md), rozdz. 4. Uwagi: [boards/kc868_a8.md](boards/kc868_a8.md).
+
+Specyfikacja: `src/bsp/boards/kc868_a8/board_spec.h` (identyfikator `kc868-a8`). Środowiska: `kc868a8-n16r2` i
+`kc868a8-n16r2-ota`. Decyzje operatora z 2026-12-01:
+
+- Obraz działa tylko na płytce z modułem wymienionym na ESP32-WROOM-32E-N16R2 (ESP32-D0WDR2-V3, 16 MB flash,
+  2 MB PSRAM quad). Linię LITE dla fabrycznego modułu 4 MB usunięto w 1.36.0; obrazu dla tego
+  modułu nie ma.
+- Tablica partycji `16mb_ota.csv` płytek ESP32-S3.
+- Zmiana tablicy partycji: pierwsza instalacja to wgranie przez USB
+  (`python3 platform/scripts/flash/flash.py kc868a8-n16r2 --port <port>`), nie OTA z obrazu LITE. Wymieniony moduł
+  jest nowy i nie ma danych, więc nic nie jest przenoszone; ustawienia wracają tylko z pliku kopii zrobionej na
+  starej płytce (Serwis › Kopia ustawień).
+- Sieć bez zmian: Ethernet LAN8720 (RMII), `wifi` wyłączone i nie budowane (jak KC868-A2v3).
+- Stały zestaw modułów i hub 1-Wire bez zmian; wyjścia to przekaźniki.
+- Wszystkie stosy zadań w wewnętrznej pamięci RAM, PSRAM tylko na stertę (sterta Lua i duże bufory). Ta decyzja
+  zastępuje wcześniejszą z tego samego dnia (stosy w PSRAM jak na ESP32-S3). Powód: klasyczny ESP32 nie wykonuje
+  kodu z PSRAM, więc każdy odczyt i zapis flash przez sterownik (LittleFS, NVS) wyłącza pamięć podręczną, a ESP-IDF
+  v5.5.4 sprawdza wtedy, czy stos wołającego zadania jest wewnętrzny (`components/spi_flash/cache_utils.c:56-64`
+  i `:125-127`; `components/spi_flash/spi_flash_os_func_app.c:29`). Zadania `clu` i `cluplug` czytają i zapisują
+  pliki, więc stos w PSRAM zatrzymałby firmware przy pierwszym dostępie do flash. Pakiet SDK dla esp32 i tak nie
+  pozwala na stos w PSRAM (`CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM` wyłączone).
+
+GPIO16 jest linią CS pamięci PSRAM modułu (ESP-IDF v5.5.4 `components/esp_psram/esp32/esp_psram_impl_quad.c:120-121`,
+`897-905`; zegar PSRAM to zegar flash GPIO6). Opis płytki daje mu rolę `Psram`, a wejścia PCF8574 nie mają linii
+przerwania. Bufor U17 odbiornika 433 MHz na tej linii trzeba usunąć albo odciąć jego wyjście; na płytce operatora
+jest usunięty (operator 2026-12-01).
+
+Wyjście INT układu PCF8574 wejść (0x22) jest połączone z nóżką 27 modułu, czyli GPIO16 na WROOM-32E (operator
+2026-12-01, test ciągłości). Przy zmianie wejścia PCF8574 ściąga INT do masy, a więc także CS pamięci PSRAM; PSRAM
+odpowiada wtedy 0xFF. Na 1.36.0 zwarcie DI1 zawiesiło płytkę (zrzut: zadanie cluio w `notify::take_zone`,
+`platform/src/notify/notify_runtime.cpp:209`, zwalnia 0xffffffff z `std::string` w PSRAM), a po restarcie PSRAM nie
+został znaleziony (`board.psram.found` 0, `psram_missing`), bo INT zostaje w stanie niskim do odczytu wejść; firmware
+działał w trybie bezpiecznym po serii awarii. Samo usunięcie U17 nie wystarcza: nóżkę INT trzeba odgiąć albo przeciąć
+jej ścieżkę i zostawić niepodłączoną (op. 2026-12-01: INT nie idzie do żadnego innego GPIO; firmware odpytuje układ co
+10 ms bez INT), zanim ten moduł zacznie pracować. Firmware nie może tego zabezpieczyć. Dowód: po odgięciu nóżki INT
+(operator 2026-12-01) przełączanie DI8 nie restartuje płytki, `board.psram.found` zostaje 2097152, a `crash_streak` 0
+(odczyt API).
 
 Wejścia DI1–DI8 i przekaźniki K1–K8 są podłączone przez układy PCF8574. Firmware widzi je jako wbudowane
 instancje wtyczki PCF857x `din` i `rel` (porty wiąże się jako `din/di1`, `rel/k1`; [clu-plugins.md](clu-plugins.md)).
@@ -221,13 +236,15 @@ Znany problem: po resecie linią EN (wgranie przez USB albo przycisk RST) łącz
 płytka nie zostanie odłączona od zasilania i włączona ponownie. Opis jest w
 [boards/kc868_a8.md](boards/kc868_a8.md).
 
-Stały zestaw modułów (`kFixedModules`, zablokowany, odstępstwo A-105):
+Stały zestaw modułów (`kFixedModules`, zablokowany, op. 2026-11-09):
 
 - `IO_MODULE_DIN_8` na pozycji 1: wyjścia `dout0`–`dout7` na przekaźnikach `rel/k1`–`rel/k8`, wejścia
   `din0`–`din7` na wejściach `din/di1`–`din/di8`.
-- `DIGITAL_INPUT_MINI_FM` na pozycji 2: hub `ONE_WIRE` dla najwyżej 20 czujników `ONEW_SENSOR` na magistrali
+- `DIGITAL_INPUT_MINI_FM` na pozycji 2: hub `ONE_WIRE` dla najwyżej 25 czujników `ONEW_SENSOR` na magistrali
   `ow1`. Jego wejścia dostają po kolei wolne wejścia płytki z listy `kFreeInputs`: `din0` → `esp32/gpio13`
-  (TEM/HUMI 2#), `din1` → `esp32/gpio32` (TEM/HUMI 3#). GPIO33, 34 i 35 zostają wolne.
+  (TEM/HUMI 2#), `din1` → `esp32/gpio32` (TEM/HUMI 3#). GPIO33, 34 i 35 zostają wolne. Limit płytki to 48
+  modułów i 160 czujników klasy `full`. Od 2.0.0 za stałymi modułami można dodać własne; stałe zostają
+  zablokowane.
 
 Piny dostępne dla wtyczek:
 
@@ -247,8 +264,7 @@ Piny dostępne dla wtyczek:
 Sprzęt: [HARDWARE.md](../HARDWARE.md). Uwagi: [boards/waveshare_s3_rs485can.md](boards/waveshare_s3_rs485can.md).
 
 Specyfikacja: `src/bsp/boards/waveshare_s3_rs485can/board_spec.h` (identyfikator `waveshare-s3-rs485can`).
-Środowiska: `waveshare-s3-rs485can-n16r8`, `waveshare-s3-rs485can-n16r8-ota` i
-`waveshare-s3-rs485can-n16r8-tfbus`. Nie ma środowiska `-test`.
+Środowiska: `waveshare-s3-rs485can-n16r8` i `waveshare-s3-rs485can-n16r8-ota`. Nie ma środowiska `-test`.
 
 **Wariant.** ESP32-S3R8 z pamięcią W25Q128JVSI: 16 MB flash, 8 MB PSRAM octal w układzie, OTA, tablica partycji
 `16mb_ota.csv` (bez wyświetlacza i bez partycji z grafiką).
@@ -321,7 +337,7 @@ Zachowanie jest takie samo na każdej płytce z RTC:
 **CAN** nie jest używany, bo CLU nie ma CAN. GPIO15/16 są zarezerwowane.
 
 **Ustawienia.** Płytka nie dodaje żadnego pola ustawień ani nie zmienia wartości domyślnych: łącze `wifi`, tryb
-punktu dostępowego `fallback`, tożsamość `gate-modbus` dozwolona, bo płytka ma Modbus. API JSON jest takie samo
+punktu dostępowego `fallback`, API JSON jest takie samo
 jak na pozostałych płytkach.
 
 ### Kincony KC868-A2v3
@@ -424,6 +440,96 @@ Piny dostępne dla wtyczek:
 | 40 | P11 przekaźnik K1 | wy | – |
 <!-- board-pins:kc868_a2v3 end -->
 
+### Waveshare ESP32-S3-POE-ETH-8DI-8DO
+
+Sprzęt: [HARDWARE.md](../HARDWARE.md). Specyfikacja z decyzjami i źródłami:
+[boards/waveshare_s3_poe_8di8do.md](boards/waveshare_s3_poe_8di8do.md).
+
+> **OSTRZEŻENIE – ZAGROŻENIE ŻYCIA.** Do zacisków tej płytki nigdy nie podłączaj napięcia sieci 230 V AC ani
+> żadnego innego napięcia przemiennego. Wyjścia DO1–DO8 to klucze tranzystorowe prądu stałego do 40 V DC.
+> Urządzenia zasilane z sieci załączaj tylko przez zewnętrzny przekaźnik albo stycznik, którego cewkę zasila
+> napięcie stałe z wyjścia DO. Obwody 230 V podłącza tylko osoba z uprawnieniami elektrycznymi, przy wyłączonym
+> zasilaniu.
+
+Specyfikacja: `src/bsp/boards/waveshare_s3_poe_8di8do/board_spec.h` (identyfikator `waveshare-s3-poe-8di8do`).
+Środowiska: `waveshare-s3-poe-8di8do-n16r8` i `waveshare-s3-poe-8di8do-n16r8-ota`. Nie ma środowiska `-test`.
+Płytka działa z wersją 2.0.3 bez usterek; wyjść pod obciążeniem nie sprawdzano.
+
+**Wariant.** ESP32-S3-WROOM-1U N16R8: 16 MB flash QIO, 8 MB PSRAM octal, OTA, sloty aplikacji po 5 MB, magazyn
+plików 512 KB na plik i 2 MB razem, tablica partycji `16mb_ota.csv`.
+
+**Funkcje, typy modułów, limity i stosy:** tabele wyżej. Wi-Fi jest wyłączone, sieć to Ethernet na W5500 z PoE, zegar
+RTC to PCF85063. Limity są takie
+jak na KC868-A2v3, poza liczbą kanałów pinów ESP32 (9: GPIO1 i wejścia DI1–DI8).
+
+**Najwięcej magistral:** UART 1 (nadajnik RS485 płytki; własna magistrala potrzebuje dwóch wolnych pinów, a płytka
+ma jeden), 1-Wire 1 (GPIO1), własne I2C 0. Ekspandery użytkownika działają na magistrali płytki (`"board"`), która
+jest wyprowadzona na zaciski SDA/SCL.
+
+**Piny zajęte przez płytkę:** GPIO0 – przycisk BOOT; 2/3 – CAN TX/RX (nieużywany); 12–16 i 39 – W5500
+INT/MOSI/MISO/SCLK/CS/RST; 17/18/21 – RS485 TXD/RXD/DE; 19/20 – USB-Serial-JTAG (USB-C); 35–37 – PSRAM; 38 – dioda
+RGB WS2812 (nieużywana); 40 – przerwanie PCF85063; 41/42 – I2C płytki SCL/SDA; 43/44 – konsola UART0 (złącze TX0,
+RX0); 45 – pin rozruchowy i microSD D0; 46 – pin rozruchowy i brzęczyk (nieużywany); 47/48 – microSD CMD/CLK
+(nieużywane). Piny nieużywanych części mają najbliższą istniejącą rolę: dioda i CAN `usb_can`, microSD `sd_spi`,
+brzęczyk i GPIO45 `strap`; opis pinu na stronie podaje prawdziwą funkcję. Wolny jest tylko GPIO1.
+
+**Wejścia DI1–DI8** (GPIO4–GPIO11): transoptory, stan niski na GPIO przy aktywnym wejściu („aktywne niskim”,
+kanał fabrycznie odwrócony: wejście aktywne = 1), wewnętrzne podciąganie.
+
+**Wyjścia DO1–DO8**: ekspander TCA9554 pod adresem 0x20 (linie P0–P7), urządzenie płytki `dout` z kanałami
+`do1`…`do8`, dalej transoptory i ULN2803A (klucz do masy, do 500 mA na kanał, 5–40 V DC). Poziom aktywny jest niski
+(bit 0 = wyjście załączone); potwierdza to obwód płytki prześledzony 2026-12-01. Przy starcie firmware wyłącza wyjścia:
+najpierw rejestr wyjść
+(0x01), potem rejestr konfiguracji (0x03 = 0x00). TCA9554 nie ma linii resetu, więc po restarcie programowym,
+z watchdoga albo po OTA wyjścia trzymają stan do tego zapisu. Wtyczka ekspandera zapisuje oba rejestry przy każdej
+zmianie wyjść i co sekundę sprawdza rejestr konfiguracji; układ, który po krótkim zaniku zasilania wrócił z liniami
+jako wejścia, dostaje wyjścia ponownie (jedna linia ostrzeżenia w dzienniku).
+
+**Konsola.** UART0 na GPIO43/44 (złącze TX0/RX0), bez mostka USB-UART, jak na RS485-CAN. Wgrywanie przez natywny
+port USB-C (na macOS `/dev/cu.usbmodem*`).
+
+**I2C** (`kI2cReserved`): 0x20 – TCA9554 (wyjścia DO1–DO8), 0x51 – PCF85063 (zegar RTC płytki, obciążenie kwarcu
+12,5 pF jak w przykładzie Waveshare).
+
+**Sieć.** Ethernet W5500 na SPI z zegarem 20 MHz, zasilanie z PoE (IEEE 802.3af) albo z zacisku 7–36 V. Jedyne
+łącze to `eth`, jedyny tryb punktu dostępowego to `service`, jak na KC868-A2v3. Pierwsza konfiguracja odbywa się
+przez Ethernet z adresem z DHCP.
+
+**Domyślne magistrale** (`kDefaultBuses`), wyłączone: `rs485` na nadajniku płytki (`"uart":"board"`, DE GPIO21),
+`ow1` na GPIO1 (zacisk IO1).
+
+**Zestaw modułów.** Płytka ma jeden stały moduł fabryczny `IO_MODULE_DIN_8` na pozycji 1, o nazwie
+`INTERNAL_IO_MODULE_DIN_8`. Wszystkie szesnaście portów odpowiada okablowaniu płytki:
+
+| Port modułu | Źródło | Zacisk |
+|---|---|---|
+| `dout0`–`dout7` | `dout/do1`–`dout/do8` | wyjścia DO1–DO8 |
+| `din0`–`din7` | `esp32/gpio4`–`esp32/gpio11` | wejścia DI1–DI8 |
+
+Zestaw jest zablokowany i otwarty, jak na KC868-A2v3: powiązań nie da się zmienić, a za modułem fabrycznym można
+dodawać kolejne moduły. Strona WWW nazywa wyjścia „Wyjście DO1” (`board.fixed_outputs` = `transistor`).
+
+**Ustawienia.** Płytka nie dodaje pól ustawień: łącze `eth` i tryb punktu dostępowego `service`.
+
+**Odstępstwa od CLU.** Płytka nie wnosi nowych. Ethernet, wejścia, wyjścia, RS485 i `IO_MODULE_DIN_8` to funkcje
+samego CLU, zegar RTC to A-110, a CAN, dioda RGB, brzęczyk i karta microSD nie są elementami CLU.
+
+Piny dostępne dla wtyczek:
+
+<!-- board-pins:waveshare_s3_poe_8di8do begin -->
+| GPIO | Złącze | Możliwości | Uwagi |
+|---|---|---|---|
+| 1 | złącze (1), zacisk IO1 | we, wy, analog, 1-Wire | – |
+| 4 | DI1 (transoptor) | we, aktywne niskim | – |
+| 5 | DI2 (transoptor) | we, aktywne niskim | – |
+| 6 | DI3 (transoptor) | we, aktywne niskim | – |
+| 7 | DI4 (transoptor) | we, aktywne niskim | – |
+| 8 | DI5 (transoptor) | we, aktywne niskim | – |
+| 9 | DI6 (transoptor) | we, aktywne niskim | – |
+| 10 | DI7 (transoptor) | we, aktywne niskim | – |
+| 11 | DI8 (transoptor) | we, aktywne niskim | – |
+<!-- board-pins:waveshare_s3_poe_8di8do end -->
+
 ### Pierwsze uruchomienie płytki
 
 Kompilację, wgrywanie, aktualizację przez sieć i zrzut pamięci opisuje rozdział 6. Po pierwszym uruchomieniu
@@ -439,21 +545,26 @@ sprawdź:
 - **RS485.** Nadajnik 3,3 V (MAX3485, SP3485) z automatycznym przełączaniem kierunku albo z pinem DE.
   Terminator 120 Ω na obu końcach linii. Wspólna masa urządzeń. Nadajnik 5 V wymaga konwertera poziomów na
   linii RX.
-- **1-Wire.** Rezystor podciągający 4,7 kΩ między linią danych a 3,3 V.
+- **1-Wire.** Rezystor podciągający 4,7 kΩ między linią danych a 3,3 V. Włączoną magistralę openClu skanuje co
+  60 s (od 1.39.0, A-131) i podpina nowy termometr do pierwszego modułu-huba z wolnym miejscem (do 25 na hub). Gdy na
+  liście modułów nie ma żadnego huba, openClu dodaje `DIGITAL_INPUT_MINI_FM`. Przegląd ostrzega „Nowy termometr
+  … podłączony – wykonaj discovery w projekcie Grenton (Object Manager)”; ostrzeżenie znika po wysłaniu
+  projektu z tym czujnikiem. Termometru, który odpowiada na magistrali, nie da się usunąć z listy modułów;
+  zgubiony można. `SensorSerialNumber` to cały 48-bitowy numer czujnika (od 2.0.0).
 - **DevKitC.** Piny z ADC2 i dioda RGB: [boards/esp32s3_devkit.md](boards/esp32s3_devkit.md).
 
 ## 4. Co widać w Object Managerze
 
 - Limity są takie jak w CLU. Wyjątkiem jest moduł SmartPanel: najwyżej jeden (I-8), a na płytce bez wyświetlacza
   żaden (I-28).
+- Płytka bez projektu (bez `MAIN.LUA` i klucza projektu z OM) pokazuje informację „CLU czeka na konfigurację z
+  Object Managera”, nie usterkę (A-130, od 1.36.1).
 - Płytki z Ethernetem: jeśli przy ustawieniach fabrycznych płytka nie dostanie adresu w ciągu 60 s od startu,
   przechodzi w tryb serwisowy (A-61). Punktu dostępowego nie ma, bo te płytki nie mają Wi-Fi. W trybie
   serwisowym nie działa emulacja CLU, wtyczki ani MQTT.
 - Polecenie telnet `phyinfo` na płytkach z Wi-Fi: I-3.
 - Modbus: transport RTU i kanały rejestrów na portach modułów działają. Tożsamość GATE włącza ustawienie
-  `grenton_identity` = `gate-modbus` na płytkach z funkcją `modbus`. Obejmuje obiekt CLU bramy, `ModbusRTU`,
-  tryb slave RTU oraz Modbus TCP (`ModbusClient`, `ModbusServer`); szczegóły w [zgodnosc.md](zgodnosc.md). Nie
-  sprawdzono tego z prawdziwą bramą GATE.
+  `grenton_identity` = `gate-modbus` na płytkach z funkcją `modbus`; tylko obraz eksperymentalny (niżej).
 
 ## 5. Dodawanie płytki
 
@@ -492,14 +603,23 @@ Kompilacja jest sprawdzona na Linuksie. Wgrywać można z każdego komputera, kt
 | wszystkie cele | `bash platform/scripts/build/build_all.sh` |
 | jeden cel | `pio run -e <env>`, np. `pio run -e esp32s3-devkit-n16r8` |
 
-- Obrazy trafiają do `bin/<lite|full|tfbus|gatealarm>/<env>/<wersja>/`, np. `bin/full/waveshare-s3-lcd43-n16r8/1.9.0/`
-  albo `bin/lite/kc868a8-n4/1.9.0/`. Zestaw zawiera `firmware.bin`, bootloader, tablicę partycji, `assets.bin`
+- Obrazy trafiają do `bin/full/<env>/<wersja>/`, np. `bin/full/waveshare-s3-lcd43-n16r8/1.9.0/`
+  albo `bin/full/kc868a8-n16r2/1.36.0/`. Zestaw zawiera `firmware.bin`, bootloader, tablicę partycji, `assets.bin`
   (na płytkach z grafiką), `flash_args`, `upload.sh` (`./upload.sh --port <port>` wgrywa zestaw przez USB),
   `target.json`, `FLASH_USB.txt` i `firmware.elf`.
-- Podkatalog `lite`, `full`, `tfbus` albo `gatealarm` wynika z pola `Firmware` wariantu w specyfikacji płytki. Numer wersji
+- Kopia `firmware.elf` każdej zbudowanej wersji zostaje też w `bin/elf/<rodzaj>/<env>/<wersja>/firmware.elf`
+  (od espPlatform 0.55.0). Ta kopia nie znika, gdy porządkowanie usuwa stare zestawy.
+- Podkatalog `full` wynika z pola `Firmware` wariantu w specyfikacji płytki. Numer wersji
   to pierwszy nagłówek w `CHANGELOG.md`. Układ katalogów wyznacza `platform/scripts/build/bin_layout.py`.
-- `build_all.sh` buduje dziewięć celów z tabeli (bez `-ota` i `-test`). Dla każdego wypisuje jedną linię: wynik,
-  zajętość RAM i flash oraz kontrolę ramek stosu.
+- `build_all.sh` buduje cele wybranego poziomu (bez `-ota` i `-test`). Dla każdego wypisuje jedną linię: wynik,
+  zajętość RAM i flash oraz kontrolę ramek stosu. Poziom wybiera `--tier 1|2|3` (domyślnie 1), `--list` wypisuje
+  wybór. Poziomy dotyczą tylko osób rozwijających projekt, nie użytkownika gotowych obrazów (op. 2026-12-02):
+
+  | Poziom | Kiedy | Cele |
+  |---|---|---|
+  | 1 | każde wydanie | `kc868-a2v3-n16r8`, `kc868a8-n16r2`, `waveshare-s3-rs485can-n16r8`, `waveshare-s3-poe-8di8do-n16r8` |
+  | 2 | wydanie x.y.0 albo na zlecenie | cele poziomu 1 oraz `esp32s3-devkit-n16r8`, `waveshare-s3-lcd43-n16r8` |
+  | 3 | tylko na zlecenie | obrazy, których nie ma w wydaniach publicznych |
 - Ponowna kompilacja tej samej wersji nadpisuje tylko jej katalog. Inne wersje zostają.
 - Dowiązanie `bin/<rodzaj>/<env>/current` i plik `CURRENT.txt` wskazują najwyższą obecną wersję, więc
   zbudowanie starszej wersji ich nie cofa. Skrypty biorą wersję z `--version`, a gdy jej nie podasz – z
@@ -510,9 +630,9 @@ Kompilacja jest sprawdzona na Linuksie. Wgrywać można z każdego komputera, kt
   repozytorium, czytany po `platformio.ini`) zdefiniuj sekcję `[private_build]` z kluczem `src_flags`. Każda
   płytka dopisuje tę wartość do swoich `build_src_flags`. Wynik sprawdzisz poleceniem
   `pio project config --json-output`.
-- Flagi, które przełączają kod: `-DPLATFORM_STARTUP_PORTAL=1` (rejestracja w startupPortal, Z-932) i
+- Flagi, które przełączają kod: `-DPLATFORM_STARTUP_PORTAL=1` (rejestracja w startupPortal) i
   `-DOPENCLU_EXPERIMENTAL_BUILD=1` (obraz eksperymentalny: magistrala RS485, kanały Modbus i tożsamość
-  CLU_GATE_MODBUS na płytkach z funkcjami `rs485` i `modbus`, op. 2026-11-27, Z-991). Obie są domyślnie wyłączone,
+  CLU_GATE_MODBUS na płytkach z funkcjami `rs485` i `modbus`, op. 2026-11-27). Obie są domyślnie wyłączone,
   obraz publiczny nie ustawia żadnej. Przykład sekcji prywatnej kompilacji:
   `[private_build]` z `src_flags = -DPLATFORM_STARTUP_PORTAL=1 -DOPENCLU_EXPERIMENTAL_BUILD=1`.
 
@@ -593,7 +713,8 @@ python3 platform/scripts/flash/coredump.py waveshare-s3-lcd43-n16r8 --version 1.
 - `--analyze` uruchamia analizę od razu po pobraniu.
 - Analiza potrzebuje pliku `firmware.elf` tej samej wersji. Jest w zestawie
   (`bin/<rodzaj>/<env>/<wersja>/firmware.elf`); inny plik wskażesz przez `--elf <plik>`. Bez niego w wyniku nie
-  ma nazw funkcji.
+  ma nazw funkcji. Gdy zestawu tej wersji już nie ma, podaj kopię z archiwum:
+  `--elf bin/elf/<rodzaj>/<env>/<wersja>/firmware.elf`.
 - `--ignore-sha` pozwala na analizę z plikiem ELF zbudowanym ponownie z tego samego commita. Skrypt ostrzega, że
   nazwy mogą się nie zgadzać, jeśli kod się różni.
 - Wynik pokazuje zadanie, które uległo awarii (`Crashed task`), ślad stosu (`CURRENT THREAD STACK`) i tabelę

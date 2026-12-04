@@ -13,6 +13,7 @@
 #include <atomic>
 
 #include "app/app_config.h"
+#include "board_expander.h"
 #include "bsp/board.h"
 #include "core/log.h"
 #include "core/rtos_lock.h"
@@ -208,18 +209,20 @@ bool running(uint8_t index)
   return index < board_model::kMaxI2cBuses && s_up[index].load(std::memory_order_acquire);
 }
 
-// The board bus through bsp; an own bus under its mutex with requestFrom().
-i2c_bus::Result read(uint8_t index, uint8_t addr, uint8_t *out, size_t len, uint32_t lock_wait_ms)
+namespace
 {
-  if (index == kBoardBus)
-  {
-    return board::kHasBoardI2c ? i2c_bus::read(addr, out, len, lock_wait_ms) : i2c_bus::Result::NotReady;
-  }
+
+// One read of `rq` on running own bus `index` under its mutex (wait rq.lock_wait_ms); with a register other than
+// board_model::kNoPortReg the register byte goes first with a repeated START (a TCA9554 register).
+i2c_bus::Result read_own(uint8_t index, const RegRead &rq)
+{
+  const uint8_t addr = rq.addr;
+  const size_t len = rq.len;
   if (!running(index))
   {
     return i2c_bus::Result::NotReady;
   }
-  rtos::MutexLock lock(s_mu[index], pdMS_TO_TICKS(lock_wait_ms));
+  rtos::MutexLock lock(s_mu[index], pdMS_TO_TICKS(rq.lock_wait_ms));
   if (!lock.locked())
   {
     return i2c_bus::Result::Busy;
@@ -229,6 +232,16 @@ i2c_bus::Result read(uint8_t index, uint8_t addr, uint8_t *out, size_t len, uint
     return i2c_bus::Result::NotReady;
   }
   TwoWire &w = wire_of(index);
+  if (rq.reg != board_model::kNoPortReg)
+  {
+    w.beginTransmission(addr);
+    w.write(rq.reg);
+    const i2c_bus::Result r = from_wire(w.endTransmission(false)); // repeated START
+    if (r != i2c_bus::Result::Ok)
+    {
+      return r;
+    }
+  }
   const size_t got = w.requestFrom(addr, len, true);
   if (got != len)
   {
@@ -240,9 +253,32 @@ i2c_bus::Result read(uint8_t index, uint8_t addr, uint8_t *out, size_t len, uint
   }
   for (size_t i = 0; i < len; ++i)
   {
-    out[i] = static_cast<uint8_t>(w.read());
+    rq.out[i] = static_cast<uint8_t>(w.read());
   }
   return i2c_bus::Result::Ok;
+}
+
+} // namespace
+
+// The board bus through bsp; an own bus under its mutex with requestFrom().
+i2c_bus::Result read(uint8_t index, uint8_t addr, uint8_t *out, size_t len, uint32_t lock_wait_ms)
+{
+  if (index == kBoardBus)
+  {
+    return board::kHasBoardI2c ? i2c_bus::read(addr, out, len, lock_wait_ms) : i2c_bus::Result::NotReady;
+  }
+  return read_own(index, { addr, board_model::kNoPortReg, out, len, lock_wait_ms });
+}
+
+// The board bus through bsp (read_reg8 with the caller's wait); an own bus under its mutex.
+i2c_bus::Result read_reg(uint8_t index, const RegRead &rq)
+{
+  if (index == kBoardBus)
+  {
+    return board::kHasBoardI2c ? i2c_bus::read_reg8(rq.addr, rq.reg, rq.out, rq.len, rq.lock_wait_ms)
+                               : i2c_bus::Result::NotReady;
+  }
+  return read_own(index, rq);
 }
 
 // The board bus through bsp; an own bus under its mutex.

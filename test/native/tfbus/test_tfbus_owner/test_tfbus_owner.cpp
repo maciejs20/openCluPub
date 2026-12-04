@@ -62,6 +62,14 @@ struct FlagModel final : tl::TypeModel
   uint32_t ms_to_next_poll(uint32_t) const noexcept override { return next_ms; }
   // The flag.
   bool main_loop_blocked() const noexcept override { return blocked; }
+  // The owner's clock at each byte (kept to check it reaches the model before the link).
+  void set_time(uint32_t now_ms) noexcept override
+  {
+    time_at = now_ms;
+    ++times;
+  }
+  uint32_t time_at = 0;
+  int times = 0;
 };
 
 // What one fed frame caused: the frames sent and whether a reset request came.
@@ -102,6 +110,25 @@ void test_bytes_dropped_before_tick0()
   TEST_ASSERT_FALSE(o.frame);
   TEST_ASSERT_EQUAL_UINT32(0, feed(owner, sink, ping, 99).sent.size());
   TEST_ASSERT_EQUAL_UINT32(1, feed(owner, sink, ping, 100).sent.size());
+}
+
+// Every byte the link gets brings the owner's clock to the model first (TypeModel::set_time); a byte dropped before
+// tick 0 does not.
+void test_model_gets_time_of_each_byte()
+{
+  Sink sink;
+  FlagModel m;
+  m.origin = 100;
+  tl::Link link(kSn, tl::kIdentitySmartPanel, m, sink, m.origin);
+  tl::Owner owner(link, &m);
+  owner.on_byte(0xAA, 99);
+  TEST_ASSERT_EQUAL_INT(0, m.times);
+  owner.on_byte(0xAA, 150);
+  TEST_ASSERT_EQUAL_INT(1, m.times);
+  TEST_ASSERT_EQUAL_UINT32(150, m.time_at);
+  owner.on_byte(0xFF, 151);
+  TEST_ASSERT_EQUAL_INT(2, m.times);
+  TEST_ASSERT_EQUAL_UINT32(151, m.time_at);
 }
 
 // A reset request restarts the model at the frame time and the link at the model's new tick 0: silent for 5 ms,
@@ -323,5 +350,6 @@ int main()
   RUN_TEST(test_stale_status_then_other_module);
   RUN_TEST(test_single_frame_not_stale);
   RUN_TEST(test_stale_setlocaddr_not_applied);
+  RUN_TEST(test_model_gets_time_of_each_byte);
   return UNITY_END();
 }

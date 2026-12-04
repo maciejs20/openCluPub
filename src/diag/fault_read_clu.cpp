@@ -6,6 +6,7 @@
 
 #include <cstring>
 
+#include "app/app_config.h"
 #include "bsp/board.h"
 
 namespace faults
@@ -20,6 +21,7 @@ CluEmergency emergency_of(grenton::EmergencyCause e)
   switch (e)
   {
   case grenton::EmergencyCause::LoadError:
+  case grenton::EmergencyCause::NoProject:
     return CluEmergency::LoadError;
   case grenton::EmergencyCause::GateModbusFloat:
     return CluEmergency::GateFloat;
@@ -31,7 +33,7 @@ CluEmergency emergency_of(grenton::EmergencyCause e)
   return CluEmergency::None;
 }
 
-// The ready issue of /health/ready and the project engine rows (the static engine report).
+// The ready issue of /health/ready from the project engine report.
 void read_project(CluInputs &c, const grenton::Snapshot &g)
 {
   grenton::ScriptReport report;
@@ -46,16 +48,15 @@ void read_project(CluInputs &c, const grenton::Snapshot &g)
   r.project_key_set = g.project_key_set;
   r.udp = g.udp;
   r.key_store_failed = g.key_store_failed;
+  r.awaiting_project =
+      grenton::task_loop::awaiting_project(g.lua_emergency == grenton::EmergencyCause::NoProject, g.project_key_set);
+  c.awaiting_project = r.awaiting_project;
   c.issue = grenton::task_loop::ready_issue(r);
   c.emergency_read_error = g.lua_emergency == grenton::EmergencyCause::ReadError;
   c.lua_loaded = g.lua_loaded;
   c.emergency = emergency_of(g.lua_emergency);
   c.lua_stubs = g.lua_stubs;
   c.lua_missing_modules = g.lua_missing_modules;
-  c.lite_load_failed = load_failed;
-  c.lite_lines_skipped = report.anomaly_total > 0;
-  c.lite_text_cut = report.text_cut > 0;
-  c.lite_action_errors = report.action_errors > 0;
 }
 
 // Setup, module list, listening ports and the port 24 shell.
@@ -104,7 +105,9 @@ void read_run(CluInputs &c, const grenton::Snapshot &g)
   c.storage_load_failed = g.storage_load_failed;
   c.storage_save_failed = g.storage_save_failed;
   c.object_settings_failed = g.object_settings_failed;
-  c.frames_rejected = g.frames_not_opened > 0 || g.frames_rejected > 0;
+  // A few dropped frames are normal while OM re-keys the CLU during a discovery (7 seen 2026-12-02, Z-1002): only a
+  // running burst of cfg::kCluDroppedFramesFault frames is a fault; it ends when a frame is handled again.
+  c.frames_rejected = g.frames_dropped_burst >= cfg::kCluDroppedFramesFault;
   c.replies_lost = g.req_queue_full > 0;
 }
 
@@ -166,7 +169,6 @@ void read_clu(Inputs &in, const grenton::Snapshot &g, ReadHold &hold)
   CluInputs &c = in.clu;
   c.present = true;
   c.lua = board::kFeatures.lua;
-  c.static_engine = !board::kFeatures.lua;
   c.smartpanel = board::kFeatures.smartpanel;
   c.gate_identity = std::strcmp(grenton::identity_name(), "clu") != 0;
   read_setup(c, g);

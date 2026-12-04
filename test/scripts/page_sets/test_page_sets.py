@@ -1,9 +1,10 @@
 # Page check of the file sets the images embed (Z-935 D1/P1): for each sample env of project_config.LAYOUT_SAMPLES
-# (full, lite, tfbus) the mock server serves the page without the page scripts of the board features that env lacks
+# (full, tfbus) the mock server serves the page without the page scripts of the board features that env lacks
 # (the same rule as embed_web.py: board_features.parse_flags + web_files.FEATURE_FILES), and
 # platform/scripts/web/web_shots.py loads the overview; an uncaught script error fails the test.  One more case serves
-# the LITE scenario without mqtt.js (an image without the mqtt feature but with the CLU emulation).  ModuleRows checks
-# the module rows of the modules page (op. 2026-11-07, Z-935): on the phone layout a summary row of at least 52 px and
+# the KC868-A8 scenario without mqtt.js (an image without the mqtt feature but with the CLU emulation).  ModuleRows
+# checks the module rows of the modules page (op. 2026-11-07, Z-935): on the phone layout a summary row of at least 52
+# px and
 # one row open at a time; on the desktop layout several rows stay open.
 # Needs Playwright and Chromium (PLAYWRIGHT_CHROMIUM); without them the tests are skipped and reported as not run.
 # Run from the project root: python3 -m unittest test/scripts/page_sets/test_page_sets.py
@@ -27,7 +28,7 @@ sys.path.insert(0, os.path.join(ROOT, "platform", "scripts", "build"))
 import board_features  # noqa: E402
 
 # Mock scenario (test/web/fixtures/<name>) photographed for each firmware class of LAYOUT_SAMPLES["envs"].
-SCENARIO_OF_CLASS = {"full": "ok", "lite": "kc868-n4", "tfbus": "tfbus"}
+SCENARIO_OF_CLASS = {"full": "ok", "tfbus": "tfbus"}
 # Output label below build/web-shots/ (never committed).
 LABEL = "page-sets-test"
 
@@ -71,17 +72,13 @@ class PageSets(unittest.TestCase):
         """Full image file set."""
         self.check_env(*self.sample("full"))
 
-    def test_lite_set(self):
-        """LITE image file set."""
-        self.check_env(*self.sample("lite"))
-
     def test_tfbus_set(self):
         """tfbus image file set."""
         self.check_env(*self.sample("tfbus"))
 
     def test_clu_without_mqtt(self):
         """An image with the CLU emulation but without mqtt.js (Z-935 D1)."""
-        run = shoot("kc868-n4", ["mqtt", "modbus", "display", "ws_push"])
+        run = shoot("kc868-a8", ["mqtt", "modbus", "display", "ws_push"])
         self.assertEqual(run.returncode, 0, (run.stdout + run.stderr)[-2000:])
 
     @staticmethod

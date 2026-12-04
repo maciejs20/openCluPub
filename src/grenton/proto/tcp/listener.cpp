@@ -2,7 +2,7 @@
 // 5.15.24: INADDR_ANY:2001 without options, backlog 0, a failed open leaves the channel closed until the next start;
 // every client is read once per loop pass, one recv = one frame, the answer goes back on the same socket; a client is
 // closed only when its socket reports the end or an error.  openClu serves at most cfg::kGrentonTcpConnMax
-// connections (30 like the CLU on the PSRAM boards, shared with the QoS link; 2 on the KC868-A8, I-21); a further
+// connections (30 like the CLU on every board, shared with the QoS link, I-21); a further
 // client waits unaccepted in the lwIP backlog.  Grenton task only.
 
 #include "grenton/proto/tcp/tcp.h"

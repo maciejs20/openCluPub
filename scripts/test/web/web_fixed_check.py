@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Check of the board-dependent views of the web page (docs/testy.md 154, web/js/modules_fixed.js): a board with a
-# fixed, locked module set (scenario kc868-n4, board.module_set.locked) shows modules and bindings read-only, without
-# any attach, detach or rebind control, no capacity warning for its full module set, no port 24 console chip (no Lua
-# engine, A-106), no Wi-Fi network row and no Wi-Fi scan; the S3 scenarios (ok, devkit) keep every control, the
-# console chip and the module capacity warning of a full configurable list.  Both show the live port values of
-# "Moduły" (0.5.13, GET /api/clu/ports, docs/testy.md 161): refreshed every 5 s, paused on another tab.  The
+# Check of the board-dependent views of the web page (docs/testy.md 154, web/js/modules_fixed.js): a board with a fixed,
+# locked module set (scenario kc868-a8, board.module_set.locked) shows modules and bindings read-only, without any
+# attach, detach or rebind control, no capacity warning for its full module set, the port 24 console chip (the KC868-A8
+# runs the Lua engine since 1.36.0), no Wi-Fi network row and no Wi-Fi scan; the S3 scenarios (ok, devkit) keep every
+# control, the console chip and the module capacity warning of a full configurable list.  Both show the live port values
+# of "Moduły" (0.5.13, GET /api/clu/ports, docs/testy.md 161): refreshed every 5 s, paused on another tab.  The
 # connection pages of the KC868-A2v3 (scenario kc868-a2v3, docs/web-connections.md stage 1, 0.5.54): ports named as in
 # Object Manager without RW/RO and without a supply voltage row (the voltage in the module's fact line), the port
 # count without it, a suggested serial number for a new module, the line after a save, the „Wtyczka” link landing on
@@ -19,7 +19,8 @@
 # thermometer, new
 # on top, Podepnij with its hub choice, D9 before Odepnij, the correction switch and its columns, the hub line of
 # "Moduły"; a locked board read-only.  Płytka (stage 5, 0.5.58): pin strip cells link to their terminal row, the pin
-# table folded.
+# table folded.  Output names by board.fixed_outputs (1.35.0): „Przekaźnik K1” on the KC868-A8,
+# „Wyjście DO1” and the TCA9554 chip name on the Waveshare ESP32-S3-POE-ETH-8DI-8DO (scenario poe-8di8do).
 #
 # Drives the page in Chromium against the mock API of platform/scripts/web/web_preview.py, logged in with the mock
 # password.
@@ -39,8 +40,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import web_shots  # noqa: E402
 import web_page  # noqa: E402
 
-# Attention item title of a nearly full limit (web/js/board.js boardIssues).
-CAPACITY_TITLE = "Pojemność prawie wyczerpana"
+# Attention item title of a nearly full limit: catalogue text of board.limitNearFull (ok/faults_catalog.json).
+CAPACITY_TITLE = "Pojemnosc plytki prawie wyczerpana"
+# Save buttons of the shared save bar (platform shell.js saveBar: no id of its own, the bar has one).
+SAVE_MOD = "#mod-savebar button.primary"
+SAVE_PLUG = "#plug-savebar button.primary"
 # Texts of the controls a locked board must not offer (buttons and links).
 LOCKED_CONTROL_TEXTS = ["Podepnij", "Odepnij", "Usuń moduł", "Podepnij kolejno…", "Zmień podpięcie →"]
 
@@ -125,12 +129,14 @@ def locked_live_values(p, expect):
     p.page.wait_for_function("document.querySelectorAll('#mod-list .pval[data-v]').length > 0")
     expect("dout0 on", live_value(p, 100000027, "dout0") == "wł.", live_value(p, 100000027, "dout0"))
     expect("dout1 off", live_value(p, 100000027, "dout1") == "wył.", live_value(p, 100000027, "dout1"))
-    expect("supply 24,0 V", live_value(p, 100000027, "voltage") == "24,0 V", live_value(p, 100000027, "voltage"))
+    # The supply voltage is not shown (op. 2026-11-26, web/js/modules.js): no row, no value cell.
+    expect("no supply voltage cell", p.count("#mod-list .pval[data-port='voltage']") == 0, "cell found")
     expect("MDI din1 on", live_value(p, 100000028, "din1") == "wł.", live_value(p, 100000028, "din1"))
     expect("sensor 21,6 °C", live_value(p, 100000038, "temp") == "21,6 °C", live_value(p, 100000038, "temp"))
     expect("sensor below zero", live_value(p, 100000033, "temp") == "-3,5 °C", live_value(p, 100000033, "temp"))
     expect("sensor without data", live_value(p, 100000029, "temp") == "–", live_value(p, 100000029, "temp"))
-    expect("period note", "co 5 s" in p.text("#mod-live"), p.text("#mod-live"))
+    # No line about the refresh period (op. 2026-11-26, web/js/modvalues.js): the line holds only a read failure.
+    expect("no period note", p.text("#mod-live") == "", p.text("#mod-live"))
     p.page.evaluate("document.querySelector('#mod-list .pval').dataset.mark = '1'")
     first = p.requests("GET /api/clu/ports")
     p.page.wait_for_timeout(5600)
@@ -171,12 +177,18 @@ def locked_plugins(p, expect):
     expect("group line of a device", p.count("#plug-channels .tline.grp") > 0, "none")
 
 
-# "Przegląd" of a locked Ethernet board without Lua: no capacity warning for the full set, no console chip, no
-# Wi-Fi network row.
+# Text of the CLU state chips of "Przegląd", also the ones folded into „Pokaż listę” (status.js renderStateGroup).
+def chips_text(p):
+    return p.page.evaluate("[...document.querySelectorAll('#g-chips, #g-chips-more')].map(e => e.textContent)"
+                           ".join(' | ')")
+
+
+# "Przegląd" of a locked Ethernet board with Lua: no capacity warning for the full set, the console chip, no Wi-Fi
+# network row.
 def locked_status(p, expect):
     att = p.text("#attention")
     expect("no capacity warning", CAPACITY_TITLE not in att, att[:160])
-    expect("no console chip", "Konsola 24" not in p.text("#g-chips"), p.text("#g-chips")[:160])
+    expect("console chip", "Konsola 24" in chips_text(p), chips_text(p)[:160])
     expect("no Wi-Fi network row", not p.visible("#s-ssid"), "visible")
     expect("Ethernet mode", p.text("#s-net-mode") == "Ethernet", p.text("#s-net-mode"))
 
@@ -213,12 +225,14 @@ def open_plugins(p, expect):
 
 # "Przegląd" of an S3 board with Lua: the port 24 console chip is shown.
 def open_status(p, expect):
-    expect("console chip", "Konsola 24" in p.text("#g-chips"), p.text("#g-chips")[:160])
+    expect("console chip", "Konsola 24" in chips_text(p), chips_text(p)[:160])
 
 
-# "Przegląd" of the DevKitC with its full module list (2 of 2): the capacity warning stays.
+# "Przegląd" of the DevKitC with its full module list (2 of 2): since 1.21.0 the capacity warning is the firmware
+# fault board.limitNearFull (fixture faults list), titled by the catalogue text, with the limit named in the item.
 def devkit_status(p, expect):
-    expect("capacity warning", CAPACITY_TITLE in p.text("#attention"), p.text("#attention")[:160])
+    att = p.text("#attention")
+    expect("capacity warning", CAPACITY_TITLE in att and "Moduły TF-Bus: 2 z 2 na tej płytce." in att, att[:160])
 
 
 # Texts of the port names of the module row with serial number `sn` (unfolded first).
@@ -229,39 +243,47 @@ def port_names(p, sn):
                            str(sn))
 
 
-# "Moduły" of the KC868-A2v3 (stage 1): OM port names, ids in the title, no RW/RO, supply voltage in the fact line,
-# counts without the voltage port, the suggested serial number and the line after a save.
+# Texts of the port rows of the read-only table of the built-in module with serial number `sn` (unfolded first).
+def fixed_port_names(p, sn):
+    return p.page.evaluate("sn => { const d = document.querySelector(`#mod-list details[data-sn='${sn}']`); "
+                           "d.open = true; return [...d.querySelectorAll('.ptbl tbody th b')]"
+                           ".map(b => b.textContent); }",
+                           str(sn))
+
+
+# "Moduły" of the KC868-A2v3 (stage 1): the built-in module is a read-only table of its four bound ports (OM port
+# names, ids in the title, no RW/RO, no supply voltage: op. 2026-11-26), the free mini module has chips; counts, the
+# suggested serial number and the line after a save.  The 12 unbound ports of the built-in module are not shown
+# (fixed board I/O, op. 2026-11-09).
 def a2v3_modules(p, expect):
-    io = port_names(p, 100000024)
-    expect("OM port names", io[0] == "DIN 1" and io[-1] == "DOUT 8" and len(io) == 16, str(io))
-    mdi = port_names(p, 100000025)
+    io = fixed_port_names(p, A2V3_IO)
+    expect("OM port names", io == ["DOUT 1", "DOUT 2", "DIN 1", "DIN 2"], str(io))
+    mdi = port_names(p, A2V3_MDI)
     expect("MDI port names", mdi == ["DIN 1", "DIN 2"], str(mdi))
-    title = p.page.evaluate("document.querySelector(`#mod-list details[data-sn='100000024'] .pl-port`).title")
+    title = p.page.evaluate("document.querySelector(`#mod-list details[data-sn='100000024'] .ptbl tbody th b`).title")
     expect("id in the title", title == "dout0 · odczyt i zapis", title)
     expect("no RW/RO badge", p.count("#mod-list .acc") == 0, "badges %d" % p.count("#mod-list .acc"))
-    facts = p.page.evaluate("[...document.querySelector(`#mod-list details[data-sn='100000024'] .mfacts`)"
-                            ".children].map(c => c.firstChild.textContent).join('|')")
-    expect("fact line", facts == "stały – nie można go usunąć ani zmienić numeru|zasilanie ", facts)
-    supply = p.count("#mod-list .mfacts .pval[data-port='voltage']")
-    expect("supply value in the fact line", supply == 2, "cells %d" % supply)
+    facts = p.page.evaluate("document.querySelector(`#mod-list details[data-sn='100000024'] .mfacts`).textContent")
+    expect("fact line", facts == "Moduł wbudowany, bez możliwości modyfikacji.", facts)
+    supply = p.count("#mod-list .pval[data-port='voltage']")
+    expect("no supply voltage cell", supply == 0, "cells %d" % supply)
     p.page.wait_for_function("document.querySelectorAll('#mod-list .pval[data-v]').length > 0")
-    volts = live_value(p, 100000024, "voltage")
-    expect("supply 24,0 V", volts == "24,0 V", volts)
     pills = p.text("#mod-list summary > .badge")
-    expect("count without voltage", pills == "podpięte 4 z 16 | podpięte 0 z 2", pills)
+    expect("count without voltage", pills == "4 porty płytki | podpięte 0 z 2", pills)
+    expect("module count", p.text("#mod-count") == "2 z 48", p.text("#mod-count"))
     p.page.click("#mod-add")
     sn = p.page.evaluate("document.activeElement.name + '=' + document.activeElement.value")
-    expect("suggested serial number", sn.endswith("-sn=1164473663"), sn)
-    p.page.click("#mod-save")
+    expect("suggested serial number", sn.endswith("-sn=100000026"), sn)
+    p.page.click(SAVE_MOD)
     p.page.wait_for_function("document.querySelector('#mod-msg').classList.contains('ok')")
     msg = p.text("#mod-msg")
     expect("line after a save", msg == "Zapisano. W Object Managerze kliknij „Odśwież moduły”.", msg)
 
 
-# The „Wtyczka” link of port DOUT 1 opens "Wtyczki" with the row of its pin (GPIO40) focused.
+# The „Źródło” link of port DOUT 1 opens "Źródła" with the row of its pin (GPIO40) focused.
 def a2v3_plugin_link(p, expect):
-    port_names(p, 100000024)
-    p.page.locator("#mod-list details[data-sn='100000024'] .pl-src-name").first.click()
+    fixed_port_names(p, A2V3_IO)
+    p.page.locator("#mod-list details[data-sn='100000024'] .ptbl button.link").first.click()
     p.page.wait_for_function("document.activeElement && document.activeElement.id === 'chan-gpio40'", timeout=5000)
     expect("pin row focused", p.page.evaluate("location.hash") == "#plugins", p.page.evaluate("location.hash"))
 
@@ -337,39 +359,33 @@ def closed(p):
     p.page.wait_for_function("!connOpen")
 
 
-# Text of a save bar as „<count>: <words>”.
+# Text of a save bar: the one detail line „<count> zmiana: <words>” (the separate count span is gone).
 def bar(p, prefix):
-    return "%s: %s" % (p.text("#%s-save-count" % prefix), p.text("#%s-save-list" % prefix))
+    return p.text("#%s-save-list" % prefix)
 
 
-# Port lines, lock, chips and the fields of a fixed and a free module on „Moduły” (no select, no „ustawi:”).
+# The built-in module (read-only table, no control) and the free module (chips, name and number behind the edit link,
+# no select) of the A2v3 on „Moduły”, then the sheet from a chip at 390 px.
 def a2v3_lines(p, expect):
-    port_names(p, A2V3_IO)
+    fixed_port_names(p, A2V3_IO)
     port_names(p, A2V3_MDI)
     io = "#mod-list details[data-sn='%d'] " % A2V3_IO
     mdi = "#mod-list details[data-sn='%d'] " % A2V3_MDI
     expect("no select", p.count(io + "select") + p.count(mdi + "select") == 0, "select found")
-    expect("4 bound lines", p.count(io + ".pline:not(.cols)") == 4, str(p.count(io + ".pline:not(.cols)")))
-    expect("4 locks, no Zmień", p.count(io + ".lock") == 4 and p.count(io + ".pl-act button") == 0,
-           "%d %d" % (p.count(io + ".lock"), p.count(io + ".pl-act button")))
-    expect("12 chips", p.count(io + "button.chip") == 12, str(p.count(io + "button.chip")))
-    expect("no fields on the fixed module", p.count(io + "input") == 0 and p.controls("Usuń moduł") == 0, "fields")
-    links = (p.count(io + ".mfacts button"), p.count(mdi + ".mfacts button"))
-    expect("edit link only on the free module", links == (0, 1), str(links))
+    expect("4 bound rows", p.count(io + ".ptbl tbody tr") == 4, str(p.count(io + ".ptbl tbody tr")))
+    expect("no chip, no field, no Zmień on the built-in module",
+           p.count(io + "button.chip") + p.count(io + "input") + p.count(io + ".pl-act button") == 0, "control")
+    expect("no edit link on the built-in module", p.count(io + ".medit-btn") == 0, "link")
+    expect("2 chips on the free module", p.count(mdi + "button.chip") == 2, str(p.count(mdi + "button.chip")))
+    expect("no Usuń moduł yet", p.controls("Usuń moduł") == 0, "found")
     expect("fields closed", p.count(mdi + "input[name$='-sn']") == 0, "open")
-    p.page.click(mdi + ".mfacts button")
+    p.page.click(mdi + ".medit-btn")
     expect("edit opens the fields", p.count(mdi + "input[name$='-sn']") == 1, "closed")
     expect("Usuń moduł behind edit", p.controls("Usuń moduł") == 1, "missing")
-    heights = p.page.evaluate("[...new Set([...document.querySelectorAll('#mod-list .pline:not(.cols)')].map("
-                              "e => e.getBoundingClientRect().height))]")
-    expect("fixed row height 40 px", heights == [40], str(heights))
     p.page.set_viewport_size({"width": 390, "height": 800})
-    heights = p.page.evaluate("[...new Set([...document.querySelectorAll('#mod-list .pline:not(.cols)')].map("
-                              "e => e.getBoundingClientRect().height))]")
-    expect("fixed card height 56 px", heights == [56], str(heights))
-    chip = p.page.locator(io + "button.chip").first.bounding_box()
+    chip = p.page.locator(mdi + "button.chip").first.bounding_box()
     expect("chip 28 px", chip["height"] == 28, str(chip))
-    open_port(p, A2V3_IO, "dout2")
+    open_port(p, A2V3_MDI, "din0")
     box = p.page.locator("#conn-dlg").bounding_box()
     expect("sheet full width", box["width"] == 390 and box["x"] == 0, str(box))
     small = p.page.evaluate("Math.min(...[...document.querySelectorAll('#conn-opts label')].map("
@@ -377,17 +393,19 @@ def a2v3_lines(p, expect):
     expect("items at least 44 px", small >= 44, str(small))
 
 
-# Flow A: DOUT 3 from a port: the list, the wording, the save bar, the two writes in order, the line after a save.
-def a2v3_dout(p, expect):
+# Flow A: DIN 1 of the free mini module from a port: the list, the wording, the save bar, the two writes in order, the
+# line after a save.  The built-in module has no „Podłącz” (fixed board I/O) and no output port is free on this
+# board, so this flow runs on an input port.
+def a2v3_din_flow(p, expect):
     writes = record_writes(p)
-    open_port(p, A2V3_IO, "dout2")
-    expect("title", p.text("#conn-title") == "Podłącz DOUT 3", p.text("#conn-title"))
-    expect("sub", p.text("#conn-sub") == "x1164473661_DOUT_03 · IO_MODULE_DIN_8", p.text("#conn-sub"))
+    open_port(p, A2V3_MDI, "din0")
+    expect("title", p.text("#conn-title") == "Podłącz DIN 1", p.text("#conn-title"))
+    expect("sub", p.text("#conn-sub") == "x1164473662_DIN_01 · DIGITAL_INPUT_MINI_FM", p.text("#conn-sub"))
     items = dialog_items(p)
     expect("free pin", "P7 pin 1 (FIO1)|GPIO4|wolny||on" in items, str(items))
     expect("taken pin with its reason",
-           "P11 przekaźnik K1|GPIO40|zajęty|DOUT 1 – stałe podpięcie płytki|off" in items, str(items))
-    expect("input-only pin left out", not any("DI1" in i for i in items), str(items))
+           "P6 DI1 (transoptor)|GPIO16|zajęty|DIN 1 – stałe podpięcie płytki|off" in items, str(items))
+    expect("no output-only pin", not any("K1" in i or "K2" in i for i in items), str(items))
     expect("1-Wire bus pin left out", not any("TMP1" in i for i in items), str(items))
     expect("7 free and 2 taken", sum("|wolny|" in i for i in items) == 7 and sum("|zajęty|" in i for i in items) == 2,
            str(items))
@@ -396,55 +414,51 @@ def a2v3_dout(p, expect):
     expect("kinds", kinds == ["Zaciski płytki 9 on", "MQTT off", "Modbus off"], str(kinds))
     why = p.text("#conn-kinds-why")
     expect("reason in text", why == "MQTT: brak kanałów MQTT pasujących do tego portu – dodaj je w "
-           "„Źródła” › MQTT. "
-           "Modbus: brak kanałów Modbus pasujących do tego portu – dodaj je w „Źródła” › Modbus.",
+           "„Źródła” › „MQTT”. "
+           "Modbus: brak kanałów Modbus pasujących do tego portu – dodaj je w „Źródła” › „Modbus”.",
            why)
     note = p.text("#conn-note")
-    expect("accepted sentence", note == "Wolny zacisk podłączony do portu DOUT zostanie przełączony na wyjście "
-           "cyfrowe. Po starcie wyłączone; stan ustawia projekt Lua.", note)
+    expect("accepted sentence", note == "Wolny zacisk podłączony do portu DIN zostanie przełączony na wejście "
+           "cyfrowe.", note)
     expect("no Odłącz on a free port", not p.visible("#conn-detach"), "visible")
     expect("Podłącz off before a choice", p.page.is_disabled("#conn-ok"), "enabled")
     choose(p, "P7 pin 1 (FIO1)")
     words = bar(p, "mod")
-    expect("save bar words", words == "1 zmiana: DOUT 3 ← P7 pin 1 (FIO1); GPIO4 będzie wyjściem cyfrowym", words)
-    expect("changed line", p.count("#mod-list .pline.changed") == 1, str(p.count("#mod-list .pline.changed")))
-    expect("focus back on Zmień", p.page.evaluate("document.activeElement.dataset.port") == "dout2",
+    expect("save bar words", words == "1 zmiana: DIN 1 ← P7 pin 1 (FIO1); GPIO4 będzie wejściem cyfrowym", words)
+    expect("changed line", p.count("#mod-list .pfree .chip.changed, #mod-list .pline.changed") >= 1, "no mark")
+    expect("focus back on the port", p.page.evaluate("document.activeElement.dataset.port") == "din0",
            str(p.page.evaluate("document.activeElement.textContent")))
-    p.page.click("#mod-save")
+    p.page.click(SAVE_MOD)
     p.page.wait_for_function("document.querySelector('#mod-msg').classList.contains('ok')")
     order = [w[1] for w in writes]
     expect("write order", order == ["api/plugins/config?id=esp32", "api/clu/devices"], str(order))
     cfg = writes[0][2]["channels"]
-    expect("mode in the first write", cfg["gpio4"]["mode"] == "dout", str(cfg["gpio4"]))
+    expect("mode in the first write", cfg["gpio4"]["mode"] == "din", str(cfg["gpio4"]))
     expect("other pins unchanged", cfg["gpio5"]["mode"] == "off" and cfg["gpio40"]["mode"] == "dout", str(cfg))
-    io = next(m for m in writes[1][2]["modules"] if m["sn"] == A2V3_IO)
-    expect("binding in the second write", io["ports"]["dout2"] == "esp32/gpio4" and writes[1][2]["rev"] == 2, str(io))
+    mini = next(m for m in writes[1][2]["modules"] if m["sn"] == A2V3_MDI)
+    expect("binding in the second write", mini["ports"]["din0"] == "esp32/gpio4" and writes[1][2]["rev"] == 2,
+           str(mini))
     expect("line after a save", p.text("#mod-msg") == SAVED_LINE, p.text("#mod-msg"))
 
 
-# DIN with an off pin: listed „wolny”, gets „wejście cyfrowe”; a pin chosen and let go again keeps its mode.
+# A pin chosen for DIN 1 is taken for DIN 2 until it is let go; letting it go again writes no mode.
 def a2v3_din(p, expect):
     writes = record_writes(p)
-    open_port(p, A2V3_IO, "din2")
-    items = dialog_items(p)
-    expect("off pin free for an input", "P7 pin 1 (FIO1)|GPIO4|wolny||on" in items, str(items))
-    note = p.text("#conn-note")
-    expect("input sentence", note == "Wolny zacisk podłączony do portu DIN zostanie przełączony na wejście "
-           "cyfrowe.", note)
+    open_port(p, A2V3_MDI, "din0")
     choose(p, "P7 pin 1 (FIO1)")
     words = bar(p, "mod")
-    expect("input words", words == "1 zmiana: DIN 3 ← P7 pin 1 (FIO1); GPIO4 będzie wejściem cyfrowym", words)
-    open_port(p, A2V3_IO, "din3")
-    taken = "P7 pin 1 (FIO1)|GPIO4|zajęty|DIN 3 – IO_MODULE_DIN_8|off"
+    expect("input words", words == "1 zmiana: DIN 1 ← P7 pin 1 (FIO1); GPIO4 będzie wejściem cyfrowym", words)
+    open_port(p, A2V3_MDI, "din1")
+    taken = "P7 pin 1 (FIO1)|GPIO4|zajęty|DIN 1 – DIGITAL_INPUT_MINI_FM|off"
     expect("pending binding takes the pin", taken in dialog_items(p), str(dialog_items(p)))
     p.page.click("#conn-dlg button[value=cancel]")
     closed(p)
-    open_port(p, A2V3_IO, "din2")
+    open_port(p, A2V3_MDI, "din0")
     expect("current item", "P7 pin 1 (FIO1)|GPIO4|podłączony tutaj||on" in dialog_items(p), str(dialog_items(p)))
     p.page.click("#conn-detach")
     closed(p)
-    expect("let go: no mode, no change word", bar(p, "mod").startswith("Niezapisane zmiany modułów"), bar(p, "mod"))
-    p.page.click("#mod-save")
+    expect("let go: no change word", "zmiana:" not in bar(p, "mod"), bar(p, "mod"))
+    p.page.click(SAVE_MOD)
     p.page.wait_for_function("document.querySelector('#mod-msg').classList.contains('ok')")
     expect("no mode write", [w[1] for w in writes] == ["api/clu/devices"], str(writes))
 
@@ -453,19 +467,19 @@ def a2v3_din(p, expect):
 def a2v3_conflict(p, expect):
     writes = record_writes(p)
     p.page.evaluate("modulesState.rev = 1")
-    open_port(p, A2V3_IO, "dout2")
+    open_port(p, A2V3_MDI, "din0")
     choose(p, "P7 pin 1 (FIO1)")
-    p.page.click("#mod-save")
+    p.page.click(SAVE_MOD)
     p.page.wait_for_selector("#dlg[open]")
     p.page.click("#dlg button[value=cancel]")
     err = p.text("#mod-save-err")
     expect("error in the save bar", err == SECOND_WRITE_ERROR, err)
     expect("save bar stays", p.visible("#mod-savebar"), "hidden")
-    expect("change kept", p.page.evaluate("modulesState.modules[0].ports.dout2") == "esp32/gpio4", "dropped")
+    expect("change kept", p.page.evaluate("modulesState.modules[1].ports.din0") == "esp32/gpio4", "dropped")
     order = [w[1] for w in writes]
     expect("first write went", order == ["api/plugins/config?id=esp32", "api/clu/devices"], str(order))
     p.page.evaluate("modulesState.rev = 2")
-    p.page.click("#mod-save")
+    p.page.click(SAVE_MOD)
     p.page.wait_for_function("document.querySelector('#mod-msg').classList.contains('ok')")
     order = [w[1] for w in writes]
     expect("retry only the binding", order[2:] == ["api/clu/devices"], str(order))
@@ -486,23 +500,22 @@ def a2v3_pin(p, expect):
     p.page.wait_for_selector("#conn-dlg[open]")
     expect("no kind switch", not p.page.locator("#conn-kinds").is_visible(), "visible")
     items = dialog_items(p)
-    expect("port free", "DOUT 3|x1164473661_DOUT_03|wolny||on" in items, str(items))
-    expect("port of another module", "DIN 1|x1164473662_DIN_01|wolny||on" in items, str(items))
-    expect("port taken with its reason", "DOUT 1|x1164473661_DOUT_01|zajęty|stałe podpięcie płytki|off" in items,
-           str(items))
-    expect("groups", p.text("#conn-opts .grp") == "IO_MODULE_DIN_8 · SN 100000024 | "
-           "DIGITAL_INPUT_MINI_FM · SN 100000025", p.text("#conn-opts .grp"))
-    p.page.locator("#conn-opts label", has_text="x1164473661_DOUT_03").click()
+    expect("port free", "DIN 1|x1164473662_DIN_01|wolny||on" in items, str(items))
+    expect("second port free", "DIN 2|x1164473662_DIN_02|wolny||on" in items, str(items))
+    # The ports of the built-in module are fixed board I/O (op. 2026-11-09): not offered, not even as „zajęty”.
+    expect("no port of the built-in module", not any("x1164473661" in i for i in items), str(items))
+    expect("group", p.text("#conn-opts .grp") == "DIGITAL_INPUT_MINI_FM · SN 100000025", p.text("#conn-opts .grp"))
+    p.page.locator("#conn-opts label", has_text="x1164473662_DIN_01").click()
     note = p.text("#conn-note")
-    expect("sentence follows the port", note.startswith("Wolny zacisk podłączony do portu DOUT"), note)
+    expect("sentence follows the port", note.startswith("Wolny zacisk podłączony do portu DIN"), note)
     p.page.click("#conn-ok")
     closed(p)
     mode = p.page.evaluate("plugView.edit.channels.gpio4.mode")
-    expect("mode set", mode == "dout", mode)
+    expect("mode set", mode == "din", mode)
     expect("Zmień", p.text("#ch-gpio4-bind") == "Zmień", p.text("#ch-gpio4-bind"))
     words = bar(p, "plug")
-    expect("save bar words", words == "1 zmiana: DOUT 3 ← P7 pin 1 (FIO1); GPIO4 będzie wyjściem cyfrowym", words)
-    p.page.click("#plug-save")
+    expect("save bar words", words == "1 zmiana: DIN 1 ← P7 pin 1 (FIO1); GPIO4 będzie wejściem cyfrowym", words)
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("document.querySelector('#plug-msg').classList.contains('ok')")
     order = [w[1] for w in writes]
     expect("write order", order == ["api/plugins/config?id=esp32", "api/clu/devices"], str(order))
@@ -516,14 +529,14 @@ def a2v3_pin_conflict(p, expect):
     p.page.evaluate("plugView.devices.rev = 1")
     p.page.click("#term-free > summary")
     p.page.click("#ch-gpio4-bind")
-    p.page.locator("#conn-opts label", has_text="x1164473661_DOUT_03").click()
+    p.page.locator("#conn-opts label", has_text="x1164473662_DIN_01").click()
     p.page.click("#conn-ok")
     closed(p)
-    p.page.click("#plug-save")
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("!document.querySelector('#plug-save-err').hidden")
     err = p.text("#plug-save-err")
     expect("error in the save bar", err == SECOND_WRITE_ERROR, err)
-    expect("change kept", p.page.evaluate("plugView.edit.bind.gpio4") == "100000024:dout2", "dropped")
+    expect("change kept", p.page.evaluate("plugView.edit.bind.gpio4") == "100000025:din0", "dropped")
 
 
 # MQTT and Modbus through the dialog on the S3 mock: no pin write, „zajęty” between ports of two modules.
@@ -541,7 +554,7 @@ def ok_sources(p, expect):
     choose(p, "kanal3")
     words = bar(p, "mod")
     expect("words", words.startswith("1 zmiana: DIN 2 ← MQTT"), words)
-    p.page.click("#mod-save")
+    p.page.click(SAVE_MOD)
     p.page.wait_for_function("document.querySelector('#mod-msg').classList.contains('ok')")
     expect("only the list written", [w[1] for w in writes] == ["api/clu/devices"], str(writes))
 
@@ -554,9 +567,9 @@ def locked_no_dialog(p, expect):
 
 
 # Page name (D1), the alias and the terminal table of the A2v3: used rows on top, free folded with their names, one
-# fixed height, no select in a row, the plugin name under the settings (D7), a full option text in the title.
+# fixed height, no select in a row, a full option text in the title.
 def a2v3_terminals(p, expect):
-    expect("page name", p.text("#plugins-title") == "Źródła sygnałów", p.text("#plugins-title"))
+    expect("page name", p.text("#plugins-title") == "Źródła", p.text("#plugins-title"))
     menu = p.text("#shell-nav a[data-id=plugins] span")
     expect("menu name", menu == "Źródła", menu)
     expect("alias #plugins", p.page.evaluate("location.hash") == "#plugins", p.page.evaluate("location.hash"))
@@ -571,9 +584,8 @@ def a2v3_terminals(p, expect):
     expect("free names listed", "P7 pin 1 (FIO1)" in summary and "P6 TMP2 (1-Wire)" in summary, summary)
     expect("count line", p.text("#term-count").endswith("wolnych") or "woln" in p.text("#term-count"),
            p.text("#term-count"))
-    expect("plugin name folded", not p.visible("#plug-name") and not p.visible("#plug-reload"), "visible")
-    p.page.click("#plug-settings > summary")
-    expect("D7 under settings", p.visible("#plug-name") and p.visible("#plug-reload"), "hidden")
+    # The plugin name and reload fields (D7) went with the cleaner „Źródła” of 1.14.0.
+    expect("no plugin name or reload", p.count("#plug-name, #plug-reload, #plug-settings") == 0, "found")
     heights = p.page.evaluate("[...new Set([...document.querySelectorAll('#plug-channels .tline:not(.cols):not(.grp)')]"
                               ".map(e => e.getBoundingClientRect().height))]")
     expect("fixed row height 40 px", heights == [40], str(heights))
@@ -637,7 +649,7 @@ def devkit_expander(p, expect):
     p.page.select_option("#ch-pcf1-p0-mode", "dout")
     p.page.click("#dlg-ok")
     p.page.wait_for_function("!document.querySelector('#dlg').open")
-    p.page.click("#plug-save")
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("document.querySelector('#plug-savebar').hidden")
     expect("only the expander written", [w[1] for w in writes] == ["api/plugins/config?id=pcf1"], str(writes))
     expect("mode and rev", writes[0][2]["channels"]["p0"]["mode"] == "dout" and writes[0][2]["rev"] == 5,
@@ -658,7 +670,7 @@ def devkit_off_expander(p, expect):
     choose(p, "pcf1 p7")
     words = bar(p, "mod")
     expect("save bar words", "pcf1 p7 będzie wyjściem cyfrowym" in words, words)
-    p.page.click("#mod-save")
+    p.page.click(SAVE_MOD)
     p.page.wait_for_function("document.querySelector('#mod-msg').classList.contains('ok')")
     order = [w[1] for w in writes]
     expect("write order", order == ["api/plugins/config?id=pcf1", "api/clu/devices"], str(order))
@@ -682,7 +694,7 @@ def ok_mqtt_bind(p, expect):
     closed(p)
     expect("pending pill", "nie zapisano" in p.text("#mqtt-in-rows .mq-link"), p.text("#mqtt-in-rows .mq-link")[:120])
     expect("save bar", bar(p, "plug").startswith("1 zmiana:"), bar(p, "plug"))
-    p.page.click("#plug-save")
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("document.querySelector('#plug-msg').classList.contains('ok')")
     order = [w[1] for w in writes]
     expect("only the list written", order == ["api/clu/devices"], str(order))
@@ -711,7 +723,7 @@ def add_new_sensor(p):
 def a2v3_thermometers(p, expect):
     writes = record_writes(p)
     ow_ready(p)
-    expect("heading", p.text("#ow-title") == "Termometry 1-Wire", p.text("#ow-title"))
+    expect("heading", p.text("#ow-title") == "Termometry 1-Wire i symulowane z MQTT", p.text("#ow-title"))
     n = p.count("#ow-sensors .tline.ow:not(.cols)")
     expect("9 lines", n == 9, str(n))
     heights = p.page.evaluate("[...new Set([...document.querySelectorAll('#ow-sensors .tline.ow:not(.cols)')]"
@@ -722,9 +734,10 @@ def a2v3_thermometers(p, expect):
     expect("bus chip", "ow1" in buses and "GPIO18" in buses and "9 z 9 odpowiada" in buses and "wyłączona" in buses,
            buses)
     expect("link to Płytka", p.controls("Magistrale – Płytka →") == 1, "missing")
-    row = p.text("#ow-sensors [data-ow='28b4c73bb222074a']")
-    expect("line", "33,4 °C" in row and "x2990262196_ONEW_SENSOR_01" in row and "odpowiada" in row and
-           "Odepnij" in row, row)
+    row = p.text("#ow-sensors [data-ow='28000000000003fc']")
+    expect("line", "33,4 °C" in row and "x2990262196_ONEW_SENSOR_01" in row and "odpowiada" in row, row)
+    # op. 2026-12-02 (onewire_bind.js owUnbindAllowed): a bus thermometer that answers cannot be unbound.
+    expect("no Odepnij while it answers", "Odepnij" not in row, row)
     expect("limits", p.text("#ow-count") == "9 podpiętych · limit 20 na moduł, 160 razem", p.text("#ow-count"))
     add_new_sensor(p)
     first = p.page.evaluate("document.querySelector('#ow-sensors .tline.ow:not(.cols)').dataset.ow")
@@ -734,7 +747,7 @@ def a2v3_thermometers(p, expect):
     p.page.locator("#ow-sensors [data-ow='%s'] button" % NEW_ROM).click()
     expect("one hub: no dialog", p.count("#dlg[open]") == 0, "dialog")
     expect("save bar", bar(p, "plug") == "1 zmiana: termometr 1W %s podpięty" % NEW_ROM, bar(p, "plug"))
-    p.page.click("#plug-save")
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("document.querySelector('#plug-msg').classList.contains('ok')")
     order = [w[1] for w in writes]
     expect("only the list", order == ["api/clu/devices"], str(order))
@@ -745,11 +758,14 @@ def a2v3_thermometers(p, expect):
 
 
 # D9: „Odepnij” asks first; a „nie” keeps it; a yes drops the module of the sensor on save, the hub of the
-# others stays.
+# others stays.  Since op. 2026-12-02 a bus thermometer is offered „Odepnij” only while it is lost, so the sensor
+# is marked lost in the page data first.
 def a2v3_unbind(p, expect):
     writes = record_writes(p)
     ow_ready(p)
-    btn = "#ow-sensors [data-ow='28b4c73bb222074a'] button"
+    p.page.evaluate("oneWireView.sensors.candidates.find(c => c.rom === '28000000000003fc').sources.forEach("
+                    "x => { x.lost = true; }); renderOneWireLines(true);")
+    btn = "#ow-sensors [data-ow='28000000000003fc'] button"
     p.page.click(btn)
     p.page.wait_for_selector("#dlg[open]")
     body = p.text("#dlg-body")
@@ -761,10 +777,10 @@ def a2v3_unbind(p, expect):
     p.page.click("#dlg-ok")
     p.page.wait_for_function("!document.querySelector('#plug-savebar').hidden")
     words = bar(p, "plug")
-    expect("words", words == "1 zmiana: termometr 1W 28b4c73bb222074a odpięty", words)
+    expect("words", words == "1 zmiana: termometr 1W 28000000000003fc odpięty", words)
     row = p.page.evaluate("document.querySelector('#ow-sensors .tline.ow:not(.cols)').dataset.ow")
-    expect("back among the new", row == "28b4c73bb222074a", row)
-    p.page.click("#plug-save")
+    expect("back among the new", row == "28000000000003fc", row)
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("document.querySelector('#plug-msg').classList.contains('ok')")
     sns = [m["sn"] for m in writes[0][2]["modules"]]
     expect("sensor gone from the list", 100000038 not in sns and 100000031 in sns, str(sns))
@@ -779,8 +795,9 @@ def a2v3_two_hubs(p, expect):
     expect("no fixed target", "trafi do" not in row, row)
     p.page.locator("#ow-sensors [data-ow='%s'] button" % NEW_ROM).click()
     p.page.wait_for_selector("#dlg[open]")
-    expect("hub choice", p.count("#ow-hub option") == 2, str(p.count("#ow-hub option")))
-    p.page.select_option("#ow-hub", "555")
+    hubs = p.count("#ow-place option[value^='hub:']")
+    expect("hub choice", hubs == 2 and p.count("#ow-place option[value='hub:555']") == 1, str(hubs))
+    p.page.select_option("#ow-place", "hub:555")
     p.page.click("#dlg-ok")
     p.page.wait_for_function("plugView.edit.ow.add.length === 1")
     hub = p.page.evaluate("plugView.edit.ow.add[0].hub")
@@ -800,8 +817,8 @@ def a2v3_correction(p, expect):
                               ".map(e => e.getBoundingClientRect().height))]")
     expect("height with the columns", heights == [40], str(heights))
     expect("save bar", "korekta termometrów" in bar(p, "plug"), bar(p, "plug"))
-    p.page.locator("#ow-sensors [data-ow='28b4c73bb222074a'] input[type=number]").first.fill("1.1")
-    p.page.click("#plug-save")
+    p.page.locator("#ow-sensors [data-ow='28000000000003fc'] input[type=number]").first.fill("1.1")
+    p.page.click(SAVE_PLUG)
     p.page.wait_for_function("document.querySelector('#plug-savebar').hidden")
     expect("partial settings write", writes[0][:2] == ("POST", "api/config") and writes[0][2] ==
            {"ow_calibration": True}, str(writes[0]))
@@ -812,13 +829,11 @@ def a2v3_correction(p, expect):
     expect("no sideways scroll on a phone", over <= 0, str(over))
 
 
-# D8 in „Ustawienia”: no switch, a link to the section.
+# D8 in „Ustawienia”: neither the switch nor a link to the section (the link went with the settings rework of 1.29.0;
+# the switch lives only in the thermometer section of „Źródła”).
 def a2v3_settings_link(p, expect):
     expect("no switch", p.count("[name=ow_calibration]") == 0, "switch")
-    p.page.click("#ow-cal-link")
-    p.page.wait_for_function("location.hash === '#plugins'")
-    p.page.wait_for_selector("#ow-title")
-    expect("page opened", p.visible("#ow-title"), "hidden")
+    expect("no link to the section", p.count("#ow-cal-link") == 0, "link")
 
 
 # „Moduły” of the A2v3: the hub table goes, one line with a link; the link lands on the section.
@@ -827,7 +842,7 @@ def a2v3_hub_line(p, expect):
     mdi = "#mod-list details[data-sn='%d'] " % A2V3_MDI
     expect("no hub table", p.count(mdi + ".ow-hub") == 0, "table")
     line = p.text(mdi + ".ow-hubline")
-    expect("hub line", line == "Termometry 1-Wire: 9 z 20 · wszystkie odpowiadają · Termometry →", line)
+    expect("hub line", line == "Termometry: 9 z 20 · wszystkie odpowiadają · Termometry →", line)
     p.page.click(mdi + ".ow-hubline button")
     p.page.wait_for_function("document.activeElement && document.activeElement.id === 'ow-view'", timeout=5000)
     expect("section focused", p.page.evaluate("location.hash") == "#plugins", p.page.evaluate("location.hash"))
@@ -902,6 +917,8 @@ def logic(p, expect):
     expect("detach words", run("connBindText('DOUT 3','')") == "DOUT 3 bez źródła", "")
     expect("analog note", run("connModeNote('value','ain0')") == "Wolny zacisk podłączony do portu AIN zostanie "
            "przełączony na wejście analogowe – napięcie.", "")
+    expect("output note", run("connModeNote('out','dout0')") == "Wolny zacisk podłączony do portu DOUT zostanie "
+           "przełączony na wyjście cyfrowe. Po starcie wyłączone; stan ustawia projekt Lua.", "")
     expect("no note for an analog output", run("connModeNote('value_out','aout0')") == "", "")
     expect("active modes", run("connActiveModes({a:'dout',b:'din'},new Set(['esp32/a']))") == {"a": "dout"}, "")
     body = run("connConfigWithModes({name:'n',fields:[{id:'mode',default:'off'},{id:'invert',default:false,"
@@ -971,35 +988,71 @@ def logic(p, expect):
            "limit 2 czujników na jednym module", "")
     expect("total full", run("connOwNoRoom(9,[{hub:1},{hub:2},{hub:3}],%s)" % lim) ==
            "limit 3 czujników 1-Wire na sterowniku", "")
-    expect("hub line empty", run("connOwHubLine(0,20,0)") == "Termometry 1-Wire: 0 z 20", "")
-    expect("hub line silent", run("connOwHubLine(9,20,2)") == "Termometry 1-Wire: 9 z 20 · nie odpowiada: 2", "")
+    expect("hub line empty", run("connOwHubLine(0,20,0)") == "Termometry: 0 z 20", "")
+    expect("hub line silent", run("connOwHubLine(9,20,2)") == "Termometry: 9 z 20 · nie odpowiada: 2", "")
     off = run("channelOffer({target:'esp32/g',kind:'din',off:true},'A',{id:'din0',kind:'in'},'',false)")
     expect("off channel never offered by kind", off is None, str(off))
 
 
+# Names of the board outputs in the built-in module card by board.fixed_outputs (op. 2026-11-29): the KC868-A8 relays
+# „Przekaźnik K1”…, never „Wyjście”, and no DC/230 V warning (relay board).
+def locked_relay_names(p, expect):
+    srcs = p.text("#mod-list .prow-src")
+    expect("relays named Przekaźnik", "Przekaźnik K1" in srcs and "Przekaźnik K8" in srcs, srcs[:200])
+    expect("no output word", "Wyjście" not in srcs, srcs[:200])
+    expect("no DC warning", p.count("#mod-list .mfixed-warn") == 0, "warnings %d" % p.count("#mod-list .mfixed-warn"))
+
+
+# "Moduły" of the Waveshare ESP32-S3-POE-ETH-8DI-8DO (scenario poe-8di8do, board.fixed_outputs "transistor"): the
+# built-in module shows its 16 bound ports, the outputs as „Wyjście DO1”…„Wyjście DO8” and no
+# „Przekaźnik”, and the DC/230 V warning in its note (operator decision 4 of 2026-11-29).
+def poe_modules(p, expect):
+    srcs = p.text("#mod-list .prow-src")
+    expect("outputs named Wyjście", "Wyjście DO1" in srcs and "Wyjście DO8" in srcs, srcs[:200])
+    expect("no relay word", "Przekaźnik" not in srcs, srcs[:200])
+    expect("16 bound ports", p.count("#mod-list .prow-src") == 16, "rows %d" % p.count("#mod-list .prow-src"))
+    warn = p.text("#mod-list .mfixed-warn")
+    expect("DC/230 V warning", warn == "Wyjścia to klucze tranzystorowe prądu stałego do 40 V DC. Nie podłączaj "
+           "230 V AC – urządzenia sieciowe tylko przez zewnętrzny przekaźnik lub stycznik.", warn[:200])
+
+
+# "Przegląd" of the poe-8di8do scenario with the TCA9554 silent: the attention item asks for the plugin state once;
+# with it the text of the silent board device names the outputs by board.fixed_outputs and the chip from
+# "chip": "tca9554" (status.js noAckText), not a PCF8574 guessed from the address.
+def poe_status(p, expect):
+    p.page.wait_for_function("typeof expanderFacts !== 'undefined' && !!expanderFacts.dout", timeout=10000)
+    text = p.page.evaluate("noAckText({id: 'dout', builtin: true})")
+    expect("silent outputs named", text == "Wyjścia DO1–DO8 (TCA9554 0x20) nie odpowiadają.", text)
+    att = p.text("#attention")
+    expect("no PCF8574 guess", "PCF8574" not in att and "TCA9554" in att, att[:200])
+
+
 # Every scenario, tab and check function of the run.
 CHECKS = [
-    ("kc868-n4", "modules", locked_modules), ("kc868-n4", "modules", locked_live_values),
-    ("kc868-n4", "plugins", locked_plugins),
-    ("kc868-n4", "status", locked_status), ("kc868-n4", "board", locked_board),
-    ("kc868-n4", "settings", locked_settings),
+    ("kc868-a8", "modules", locked_modules), ("kc868-a8", "modules", locked_live_values),
+    ("kc868-a8", "plugins", locked_plugins),
+    ("kc868-a8", "status", locked_status), ("kc868-a8", "board", locked_board),
+    ("kc868-a8", "settings", locked_settings),
     ("ok", "modules", open_modules), ("ok", "modules", open_live_values), ("ok", "plugins", open_plugins),
         ("ok", "status", open_status),
     ("devkit", "status", devkit_status),
     ("kc868-a2v3", "modules", a2v3_modules), ("kc868-a2v3", "modules", a2v3_plugin_link),
     ("kc868-a2v3", "plugins", a2v3_plugins), ("kc868-a2v3", "board", a2v3_board), ("ok", "board", open_board),
-    ("kc868-a2v3", "modules", a2v3_lines), ("kc868-a2v3", "modules", a2v3_dout), ("kc868-a2v3", "modules", a2v3_din),
+    ("kc868-a2v3", "modules", a2v3_lines), ("kc868-a2v3", "modules", a2v3_din_flow),
+    ("kc868-a2v3", "modules", a2v3_din),
     ("kc868-a2v3", "modules", a2v3_conflict), ("kc868-a2v3", "plugins", a2v3_pin),
     ("kc868-a2v3", "plugins", a2v3_pin_conflict), ("ok", "modules", ok_sources),
-    ("kc868-n4", "modules", locked_no_dialog), ("kc868-a2v3", "modules", logic),
+    ("kc868-a8", "modules", locked_no_dialog), ("kc868-a2v3", "modules", logic),
     ("kc868-a2v3", "plugins", a2v3_terminals), ("kc868-a2v3", "plugins", a2v3_term_dialog),
     ("devkit", "plugins", devkit_expander), ("devkit", "modules", devkit_off_expander),
     ("ok", "plugins", ok_mqtt_bind),
     ("kc868-a2v3", "plugins", a2v3_thermometers), ("kc868-a2v3", "plugins", a2v3_unbind),
     ("kc868-a2v3", "plugins", a2v3_two_hubs), ("kc868-a2v3", "plugins", a2v3_correction),
     ("kc868-a2v3", "settings", a2v3_settings_link), ("kc868-a2v3", "modules", a2v3_hub_line),
-    ("kc868-n4", "plugins", locked_thermometers),
-    ("kc868-a2v3", "board", a2v3_strip), ("kc868-n4", "board", locked_strip),
+    ("kc868-a8", "plugins", locked_thermometers),
+    ("kc868-a2v3", "board", a2v3_strip), ("kc868-a8", "board", locked_strip),
+    ("kc868-a8", "modules", locked_relay_names), ("poe-8di8do", "modules", poe_modules),
+    ("poe-8di8do", "status", poe_status),
 ]
 
 

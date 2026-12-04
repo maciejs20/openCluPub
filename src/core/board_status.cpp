@@ -119,8 +119,8 @@ void init()
   read_flash(s_facts);
   s_facts.partition_end = partition_end();
   // The SDK is built with CONFIG_SPIRAM=y for every chip (0.2.47, 8b49aa08): on a module without PSRAM psramInit()
-  // fails, yet esp_psram_get_size() still reports the size of the failed probe (2 MB on the KC868-A8 WROOM).  Only
-  // an initialized PSRAM counts as found, as in the self-test.
+  // fails, yet esp_psram_get_size() still reports the size of the failed probe (2 MB was seen on a stock
+  // ESP32-WROOM-32 module).  Only an initialized PSRAM counts as found, as in the self-test.
   s_facts.psram_found = esp_psram_is_initialized() ? static_cast<uint32_t>(esp_psram_get_size()) : 0u;
   s_report = board_model::check_board(board::kSpec, board::kVariant, s_facts);
   LOGI(kTag, "%s %s (%s): chip %s rev %u, flash %lu B (header %lu B), partitions end %lu B, PSRAM %lu B",

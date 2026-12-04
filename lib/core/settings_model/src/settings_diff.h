@@ -28,6 +28,7 @@ enum Changed : uint32_t
   kChangedTfbusSensors = 1u << 10, // tfbus_temp_c, tfbus_light (applied live by the tfbus task, no restart)
   kChangedPortal = 1u << 11, // portal_enabled, portal_url, portal_token (startupPortal registration, net task, live)
   kChangedGateAlarm = 1u << 12, // gate_alarm_* (MQTT alarm gateway of the gatealarm image, cluio task, live)
+  kChangedRadio = 1u << 13,  // wifi_roaming, light_sleep (applied live by the app loop, Z-1023, Z-1018)
 };
 
 // Returns the Changed bits of every group where `a` and `b` differ; 0 when they are equal.  A change of the address

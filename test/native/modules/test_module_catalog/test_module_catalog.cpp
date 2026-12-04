@@ -1,5 +1,5 @@
 // Module catalogue of plan step 4.2: ANALOG_DIN, DIGITAL_INPUT_MINI_FM and 1-Wire sensors (ONE_WIRE)
-// in the module list - identity, ports and value channels, the hub rule (at most 20 sensors per hub),
+// in the module list - identity, ports and value channels, the hub rule (at most 25 sensors per hub),
 // the 32-bit sensor SN, devices.json round trip with `hub`, the order and format of config.txt
 // against the production CLU (config.txt of CLU220000001 of a real installation: `05f5e105:19:02:01`,
 // `05f5e106:37:02:01`, then `035f8451:ff:28:03`), CONFIG.JSON without sensors, the AnalogOUT value
@@ -272,8 +272,8 @@ void test_orphan_sensors_fixed_on_load()
   TEST_ASSERT_EQUAL_UINT32(5u, list.modules[0].sn);
   TEST_ASSERT_EQUAL_UINT32(1u, static_cast<uint32_t>(fix.dropped));
   TEST_ASSERT_EQUAL_UINT32(7u, fix.dropped_sn[0]);
-  // A full hub (20 sensors) has no room: the orphan goes to the next hub.
-  std::string json = hub_with_sensors(20);
+  // A full hub (25 sensors) has no room: the orphan goes to the next hub.
+  std::string json = hub_with_sensors(25);
   json.insert(json.size() - 2, ",{\"type\":\"ANALOG_DIN\",\"sn\":3000,\"name\":\"A\"},"
                                "{\"type\":\"ONE_WIRE\",\"sn\":8,\"name\":\"X\"}");
   deserializeJson(doc, json);
@@ -283,15 +283,15 @@ void test_orphan_sensors_fixed_on_load()
   TEST_ASSERT_EQUAL_UINT32(3000u, list.modules[list.count - 1].hub);
 }
 
-// 20 sensors on one hub are accepted, the 21st is refused (HubFull on the 21st sensor).
+// 25 sensors on one hub are accepted, the 26th is refused (HubFull on the 26th sensor; A-30, op. 2026-12-02).
 void test_twenty_sensors_per_hub()
 {
   static List list;
-  TEST_ASSERT_TRUE(apply(hub_with_sensors(19).c_str(), list).ok());
-  TEST_ASSERT_TRUE(apply(hub_with_sensors(20).c_str(), list).ok());
-  TEST_ASSERT_EQUAL_UINT8(21, list.count);
-  expect_error(Error::HubFull, "modules[21].hub", apply(hub_with_sensors(21).c_str(), list));
-  TEST_ASSERT_EQUAL_STRING("czujnik 1-Wire: najwyżej 20 czujników na jednym module",
+  TEST_ASSERT_TRUE(apply(hub_with_sensors(24).c_str(), list).ok());
+  TEST_ASSERT_TRUE(apply(hub_with_sensors(25).c_str(), list).ok());
+  TEST_ASSERT_EQUAL_UINT8(26, list.count);
+  expect_error(Error::HubFull, "modules[26].hub", apply(hub_with_sensors(26).c_str(), list));
+  TEST_ASSERT_EQUAL_STRING("czujnik 1-Wire: najwyżej 25 czujników na jednym module",
                            grenton::devices::error_message(Error::HubFull));
 }
 

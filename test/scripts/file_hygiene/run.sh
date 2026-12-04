@@ -1,12 +1,12 @@
 #!/bin/bash
 # File hygiene convention test (testing.md §Convention-enforcing tests, core §7; Z-933 X-06): every tracked text file
 # has LF line ends, no UTF-8 BOM and ends with a newline.  Binary files (git attribute -text by content) are skipped.
-# Allow-list (kAllow, extended regex on the path): vendor captures under docs/non-free/ kept byte for byte, the CRLF
-# Lua fixtures of test_static_engine (real exported input; the engine must read CRLF), the RTF capture log and the
-# unchanged third-party font licences.  Size limit: not checked (the project has no size limit value yet).
+# Allow-list (kAllow, extended regex on the path): vendor captures under docs/non-free/ kept byte for byte, the RTF
+# capture log and the unchanged third-party font licences.  Size limit: not checked (the project has no size limit value
+# yet).
 # Usage: test/scripts/file_hygiene/run.sh (from the project root).  Exit 0 = clean, 1 = findings, 2 = wrong directory.
 set -u
-kAllow='^(docs/non-free/|test/native/clu/test_static_script/kc868_board_(main|om)\.lua$'
+kAllow='^(docs/non-free/'
 kAllow+='|docs/tf-bus/seria5/log\.txt\.rtf$|assets/fonts/[^/]+\.txt$)'
 readonly kAllow
 

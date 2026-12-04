@@ -12,6 +12,7 @@
 
 #include "clu_registry.h"
 #include "storage/storage.h"
+#include "task_loop.h"
 
 #include "app/app_config.h"
 #include "bsp/board.h"
@@ -264,7 +265,10 @@ void load_configured_scripts(runtime::Vm &vm)
     seed_panel_sensors();
   }
   const std::uint32_t load_start_ms = static_cast<std::uint32_t>(millis());
-  note_emergency_cause(EmergencyCause::LoadError);
+  // No MAIN.LUA fails the start like any load error (the CLU path); the cause only tells the page why (A-130).  A
+  // BAD_M.LUA means a project was there and failed, so that is a load error, not a board without a project.
+  const bool none = task_loop::no_project_files(project_stored(), bad_main_stored());
+  note_emergency_cause(none ? EmergencyCause::NoProject : EmergencyCause::LoadError);
   begin_project_load();
   if (vm.load_main(runtime::clu_env::kMainFile, host_now_ms, cfg::kGrentonLuaLoadMaxMs, feed_lua_load))
   {

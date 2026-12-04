@@ -37,6 +37,9 @@ public:
   virtual uint32_t ms_to_next_poll(uint32_t now_ms) const noexcept = 0;
   // True while the module's main loop does not run (the link's main-loop part is skipped then, Z-820).
   virtual bool main_loop_blocked() const noexcept = 0;
+  // The owner's clock at a received byte, before the link handles it, so a request handler that starts a module
+  // timer (the IO8 BLINK deadline) knows the time of its request.  A model without such a handler ignores it.
+  virtual void set_time(uint32_t now_ms) noexcept { (void)now_ms; }
 };
 
 // The owner rules over one link and its optional type model.
@@ -47,7 +50,8 @@ public:
   // at the model's tick_origin().
   Owner(Link &link, TypeModel *model) noexcept : link_(link), model_(model) {}
 
-  // One received byte at now_ms: dropped while the model is not running (Outcome all false); else fed to the link,
+  // One received byte at now_ms: dropped while the model is not running (Outcome all false); else the model gets the
+  // time (TypeModel::set_time) and the byte goes to the link,
   // and a reset request restarts the model at now_ms and the link at the model's tick 0 (without a model: at now_ms).
   // The returned Outcome keeps reset_request for the caller's counters and log.
   Outcome on_byte(uint8_t byte, uint32_t now_ms) noexcept { return on_byte(byte, now_ms, false); }

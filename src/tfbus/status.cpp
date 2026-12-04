@@ -40,7 +40,7 @@ std::atomic<bool> s_guard_reset{false};
 std::atomic<bool> s_tripped{false};
 std::atomic<uint8_t> s_uart{static_cast<uint8_t>(status::UartState::Starting)};
 // Anomaly bits of the last published snapshot (fault model input).  Writer: tfbus task; readers: any.  SRAM.
-std::atomic<uint16_t> s_anomalies{0};
+std::atomic<uint32_t> s_anomalies{0};
 // Why no snapshot was ever published (status::StartError; Z-864, audit A6-02): set once, first cause wins.  SRAM.
 std::atomic<uint8_t> s_start_error{static_cast<uint8_t>(status::StartError::None)};
 
@@ -233,7 +233,7 @@ const char *fault()
 
 // See tfbus/tfbus.h: the bits stored by the last publish (anomalies() is pure on the snapshot, so they equal the bits
 // of /api/status without copying the snapshot onto the caller's stack).
-std::uint16_t anomaly_bits()
+std::uint32_t anomaly_bits()
 {
   return s_anomalies.load(std::memory_order_relaxed);
 }

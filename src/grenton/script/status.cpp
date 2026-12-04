@@ -77,7 +77,7 @@ void fill_lua_limits(const ScriptState &s, Snapshot &next)
 }
 
 // Publishes the Lua state in the project engine report (the httpd task reads the copy, never the Vm).  The snapshot's
-// own lua_loaded and lua_emergency feed it, so both reports agree; the counts only the static engine has stay 0.
+// own lua_loaded and lua_emergency feed it, so both reports agree.
 void publish_lua_report(const ScriptState &s, const Snapshot &next)
 {
   runtime::lua_report::Input in;
@@ -86,6 +86,7 @@ void publish_lua_report(const ScriptState &s, const Snapshot &next)
   in.emergency = next.lua_emergency != EmergencyCause::None;
   in.read_error = next.lua_emergency == EmergencyCause::ReadError;
   in.gate_float = next.lua_emergency == EmergencyCause::GateModbusFloat;
+  in.no_project = next.lua_emergency == EmergencyCause::NoProject;
   in.interpreter_failed = s.interpreter_failed;
   in.emergency_failed = s.emergency_failed;
   in.vm_open = s.lua != nullptr && s.lua->opened();
@@ -100,7 +101,7 @@ void publish_lua_report(const ScriptState &s, const Snapshot &next)
   r.load_error = state.load_error;
   r.objects = state.objects;
   r.objects_max = board::kLimits.object_slots;
-  publish_script_report(r, 0, nullptr, nullptr);
+  publish_script_report(r);
 }
 
 } // namespace

@@ -101,20 +101,4 @@ private:
   std::uint32_t next_ = 0;
 };
 
-// Content check of a:\EMERGNCY.LUA for an engine that cannot run Lua (the static engine, A-100): the file is fed in
-// chunks split anywhere; matches() tells after the last chunk whether it was kDefaultScript byte for byte (its
-// checkAlive answers "emergency").
-class DefaultScriptCheck
-{
-public:
-  // Takes the next `n` bytes of the file.
-  void feed(const char *data, std::size_t n);
-  // The bytes fed so far are exactly kDefaultScript.
-  bool matches() const;
-
-private:
-  std::size_t pos_ = 0;
-  bool differs_ = false;
-};
-
 } // namespace clu_emergency

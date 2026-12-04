@@ -100,7 +100,7 @@ esp_err_t device_config_get(httpd_req_t *req, int d)
   doc["type"] = kType;
   doc["builtin"] = true;
   doc["name"] = dev.title;
-  doc["chip"] = dev.kind == board_model::DeviceKind::Pcf8575 ? "pcf8575" : "pcf8574";
+  doc["chip"] = board_model::device_kind_name(dev.kind);
   doc["bus"] = "board";
   doc["addr"] = dev.i2c_addr;
   if (dev.int_gpio != plugins::kPcfNoGpio)
@@ -351,6 +351,12 @@ void fill_expander_state(JsonArray out)
     o["state"] = plugins::pcf_state_name(v.state);
     o["bus"] = static_cast<const char *>(v.bus);
     o["addr"] = v.addr;
+    // The chip of a board device from its spec (a TCA9554 is not told apart from a PCF8574 by its address).
+    const int d = v.builtin ? device_index(v.id) : -1;
+    if (d >= 0)
+    {
+      o["chip"] = board_model::device_kind_name(board::kSpec.devices[d].kind);
+    }
     JsonArray chans = o["channels"].to<JsonArray>();
     for (uint8_t b = 0; b < v.count; ++b)
     {

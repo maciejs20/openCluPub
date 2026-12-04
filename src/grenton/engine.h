@@ -2,10 +2,9 @@
 
 // Engine facade of the grenton module: the one interface through which the always-built Grenton code (the task loop
 // in task.cpp, grenton::start(), the frame handlers of src/grenton/proto/, the status snapshot, forget) reaches the
-// engine that runs the project of Object Manager.  Exactly one engine is built per board, chosen at compile time from
-// the board spec (scripts/build/features.py): the Lua engine of src/grenton/script/ (board::kFeatures.lua) or the
-// static engine of src/grenton/lite/ (requires_off lua, LITE stage 10).  This header includes no engine library, so
-// it compiles on every board; the callers call it unconditionally.
+// engine that runs the project of Object Manager: the Lua engine of src/grenton/script/ (board::kFeatures.lua,
+// scripts/build/features.py).  This header includes no engine library, so it compiles on every board; the callers call
+// it unconditionally.
 //
 // Threads: prepare() from grenton::start() (app task, before the grenton task runs); every other function from the
 // grenton task only (the engine state, the project files and the sockets belong to it).
@@ -54,6 +53,10 @@ void forget();
 // Applies the settings the engine mirrors (CLU features 22/23, D-23) after a settings change.  Grenton task, every
 // loop pass.
 void apply_settings();
+
+// True when the open project has a ONEW_SENSOR object (class 23, number 0) with serial number `sn`; false without an
+// open engine.  Grenton task (the 1-Wire automatic binding, A-131).
+bool onewire_object(std::uint32_t sn);
 
 // --- loop pass (in this order) ---
 

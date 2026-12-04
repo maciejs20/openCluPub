@@ -3,7 +3,7 @@
 // Purpose: CLU behaviour of the ONEW_SENSOR object (class 23, l1WireClass) and of its hub module without Lua: the
 // feature map (Value, Threshold, MinValue, MaxValue, Status, the serial numbers), the report of a 1-Wire data source
 // (identity, loss, reading) passed through the model of the hub module (value_events hub_report.h, N-3/N-4) and the
-// sensor limit of a hub.  The hub of the LITE fixed set is the DIGITAL_INPUT_MINI_FM (Z-702); its DIN inputs are
+// sensor limit of a hub.  The hub of the KC868-A8 fixed set is the DIGITAL_INPUT_MINI_FM (Z-702); its DIN inputs are
 // io8.h (the same CLU DIN class).  The fields live in a value_events::OneWire and a HubSensor owned by the engine.
 // Threads: the grenton task only (and a native test).  Invariant: the fields hold tenths of a degree.
 
@@ -57,7 +57,7 @@ struct Report
 {
   bool has_ident = false; // identity report first (vector 7)
   std::uint32_t hub_sn = 0;
-  std::uint32_t sensor_sn = 0;
+  std::uint64_t sensor_sn = 0; // 48-bit sensor serial (Z-1004)
   bool lost = false;      // the source lost the sensor (read failed)
   bool has_value = false; // reading in hundredths of a degree (the hub's raw16 * 6 + raw16 / 4)
   std::int32_t hundredths = 0;
@@ -76,7 +76,7 @@ void set_feature(grenton::value_events::OneWire &fields, int feature, double deg
 void apply_report(FeatureHost &host, int slot, grenton::value_events::OneWire &fields,
                   grenton::value_events::HubSensor &hub, const Report &report);
 // True when a hub that carries `sensors_on_hub` sensors takes one more under the board limit `limit`
-// (board::kLimits.sensors_per_hub, 20 on the LITE board).
+// (board::kLimits.sensors_per_hub, 20 on the boards with the CLU modules).
 bool hub_accepts(std::uint8_t sensors_on_hub, std::uint8_t limit);
 
 } // namespace module_logic::one_wire

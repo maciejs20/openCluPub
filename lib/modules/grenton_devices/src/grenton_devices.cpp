@@ -797,7 +797,7 @@ bool copy_outputs(const Outputs &src, Outputs &dst)
 namespace
 {
 
-// Polish user-facing texts of Error, indexed by its value (None first, FixedSensor last).
+// Polish user-facing texts of Error, indexed by its value (None first, SensorPresent last).
 constexpr const char *kErrorMessages[] = {
     "ok",
     "nieobsługiwana wersja listy urządzeń",
@@ -816,7 +816,7 @@ constexpr const char *kErrorMessages[] = {
     "Panel dotykowy: dozwolony tylko jeden moduł SMART_PANEL_FM_4",
     "czujnik 1-Wire: wybierz moduł, do którego jest podłączony",
     "czujnik 1-Wire: moduł nadrzędny musi być na liście (DIGITAL_INPUT_MINI_FM albo ANALOG_DIN)",
-    "czujnik 1-Wire: najwyżej 20 czujników na jednym module",
+    "czujnik 1-Wire: najwyżej 25 czujników na jednym module",
     "moduł nadrzędny podaje się tylko dla czujnika 1-Wire",
     "typu urządzenia nie można zmienić – usuń je i dodaj nowe",
     "typ modułu jest niedostępny na tej płytce",
@@ -824,8 +824,9 @@ constexpr const char *kErrorMessages[] = {
     "zestaw modułów tej płytki jest stały – nie można dodać, usunąć ani zmienić modułu",
     "moduł wbudowany ma stałe podłączenia do wejść i wyjść płytki – nie można ich zmienić",
     "czujnik 1-Wire tej płytki nie może zostać odpięty ani przeniesiony",
+    "termometr 1-Wire odpowiada: odłącz go przed usunięciem",
 };
-static_assert(sizeof kErrorMessages / sizeof kErrorMessages[0] == static_cast<size_t>(Error::FixedSensor) + 1,
+static_assert(sizeof kErrorMessages / sizeof kErrorMessages[0] == static_cast<size_t>(Error::SensorPresent) + 1,
               "one text per Error value");
 
 } // namespace
@@ -876,6 +877,10 @@ void describe_error(const ValidationResult &result, char *out, size_t cap)
     std::snprintf(out, cap, "numer seryjny: liczba od 1 do %lu", static_cast<unsigned long>(type->sn_max));
     return;
   }
+  case Error::SensorPresent:
+    // The ROM of the answering thermometer (check_sensor_removal); it fits the 80-byte PUT message.
+    std::snprintf(out, cap, "termometr 1-Wire %s odpowiada: odłącz go przed usunięciem", result.type);
+    return;
   case Error::TooManyModules:
     std::snprintf(out, cap, "Limit tej płytki: %u moduły TF-Bus", static_cast<unsigned>(lim.bus_modules));
     return;
@@ -1528,6 +1533,25 @@ size_t held_value_reports(const Outputs &outputs, HeldValueReport *out, size_t c
   return total;
 }
 
+// First slot from 1 whose default SN no module of `list` has (at most kMaxModules + 1 slots looked at).
+uint32_t free_default_sn(uint32_t clu_sn, const List &list)
+{
+  for (uint32_t slot = 1; slot <= kMaxModules + 1u; ++slot)
+  {
+    const uint32_t sn = default_sn(clu_sn, slot);
+    bool used = false;
+    for (uint8_t i = 0; i < list.count && !used; ++i)
+    {
+      used = list.modules[i].sn == sn;
+    }
+    if (!used)
+    {
+      return sn;
+    }
+  }
+  return default_sn(clu_sn, kMaxModules + 1u);
+}
+
 // Computes the default serial number for slot `slot` (1-based) relative to
 // `clu_sn`, matching the algorithm in tools/grenton-sim/lib/device.js.
 uint32_t default_sn(uint32_t clu_sn, uint32_t slot)
@@ -1662,6 +1686,12 @@ ValidationResult check_single_panel(const List &list)
 
 } // namespace
 
+// Drops the last module of `list` (remove_last).
+void remove_last_module(List &list)
+{
+  remove_last(list);
+}
+
 // Appends a new module of `type_name` with a default SN to `list`.
 // Rolls back and returns the error if validation fails after insertion.
 ValidationResult add_module(List &list, uint32_t clu_sn, const char *type_name, TypeMask allowed)
@@ -1671,7 +1701,7 @@ ValidationResult add_module(List &list, uint32_t clu_sn, const char *type_name, 
   {
     return fail(Error::TypeUnknown, "type");
   }
-  const uint32_t sn = default_sn(clu_sn, static_cast<uint32_t>(list.count) + 1u);
+  const uint32_t sn = free_default_sn(clu_sn, list);
   Module *module = append_module(list, type->name);
   if (module == nullptr)
   {

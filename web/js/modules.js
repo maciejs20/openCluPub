@@ -226,11 +226,12 @@ function valueRange(port) {
 }
 
 // Group label of the channels of expander `e` in the binding select: „Wejścia płytki (PCF8574 0x22)”,
-// „Przekaźniki płytki” for the board devices, „Ekspander pcf1” for an operator one.
+// „Przekaźniki płytki” or „Wyjścia płytki” (fixedOutputText()) for the board devices,
+// „Ekspander pcf1” for an operator one.
 function expGroupLabel(e) {
   if (!e.builtin) return 'Ekspander ' + e.id;
   const out = (e.channels || []).some(c => c.kind === 'dout');
-  return out ? 'Przekaźniki płytki' : `Wejścia płytki (${expChipName(e)} ${i2cHex(e.addr)})`;
+  return out ? fixedOutputText('płytki', true) : `Wejścia płytki (${expChipName(e)} ${i2cHex(e.addr)})`;
 }
 
 // Channels of the expanders of a state answer, board devices first: a board channel that is off is left out, a channel
@@ -672,7 +673,7 @@ function owSilentCount(hub) {
 
 // The line of a hub module on an editable board: count, whether they answer, the link to „Termometry” (D2).
 function hubLine(hub) {
-  const lim = (modulesOneWire && modulesOneWire.limits) || { per_hub: 20 };
+  const lim = (modulesOneWire && modulesOneWire.limits) || { per_hub: 25 };
   return h('p', { class: 'ow-hubline' },
     connOwHubLine(sensorsOf(hub.sn).length, lim.per_hub, owSilentCount(hub)), ' · ',
     h('button', { type: 'button', class: 'link', text: 'Termometry →', onclick: () => openPluginPane('ow-view') }));
@@ -681,7 +682,7 @@ function hubLine(hub) {
 // Read-only table „Czujniki 1-Wire” of hub module `hub` on a locked board: legend with the count, „Skanuj”, the
 // candidates and the sensors of this hub without a known source.
 function hubTable(hub, id) {
-  const lim = (modulesOneWire && modulesOneWire.limits) || { per_hub: 20, total: 160 };
+  const lim = (modulesOneWire && modulesOneWire.limits) || { per_hub: 25, total: 160 };
   const mine = sensorsOf(hub.sn);
   const cands = (modulesOneWire && modulesOneWire.candidates) || [];
   const shown = new Set();
@@ -721,7 +722,8 @@ function portNo(id) {
 }
 
 // Sources of a bulk bind of `mod`: per expander and channel kind whose channels free for this module cover every
-// port of the matching kind, { label, pairs: [{ port, target, ch }] } in channel order.
+// port of the matching kind, { label, pairs: [{ port, target, ch }] } in channel order; a board device's outputs are
+// named by fixedOutputText() („Przekaźniki K1–K8”, „Wyjścia DO1–DO8”).
 function bulkSources(mod) {
   const out = [];
   const byGroup = {};
@@ -741,7 +743,7 @@ function bulkSources(mod) {
     const name = x => (ch0.builtin ? x.toUpperCase() : x);
     const span = `${name(pairs[0].ch.id)}–${name(pairs[pairs.length - 1].ch.id)}`;
     const src = !ch0.builtin ? `Ekspander ${ch0.exp} ${span}`
-      : (kind === 'out' ? `Przekaźniki ${span}` : `Wejścia ${span} płytki`);
+      : (kind === 'out' ? fixedOutputText(span, true) : `Wejścia ${span} płytki`);
     out.push({ label: `${src} → ${portNo(pairs[0].port)}–${portNo(pairs[pairs.length - 1].port)}`, pairs });
   }
   return out;

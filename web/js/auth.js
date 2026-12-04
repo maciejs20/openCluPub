@@ -32,7 +32,8 @@ function forgetStoredPassword() {
   try { localStorage.removeItem('adminPass'); } catch { /* storage blocked: nothing stored either */ }
 }
 
-// Draws state `mode`: the access state of the shell header (setAccess) and the setup form.  Before the first
+// Draws state `mode`: the access state of the shell header (setAccess; `setup` makes the shell hide its navigation,
+// bar and access text and button, contract 12.3, Z-961) and the setup form.  Before the first
 // password the panel answers /api/status with 401, so setup stops the status poll and leaving setup starts it at once
 // (R04-11); the style shows only the setup form while data-auth is "setup".
 function applyAuthMode(mode) {
@@ -45,8 +46,13 @@ function applyAuthMode(mode) {
     pollStatus();
   }
   document.documentElement.dataset.auth = mode;
-  setAccess({ passwordSet: mode === 'admin' || mode === 'viewer', loggedIn: mode === 'admin' });
+  setAccess({
+    passwordSet: mode === 'admin' || mode === 'viewer', loggedIn: mode === 'admin', setup: mode === 'setup',
+  });
   $('#auth-setup').hidden = mode !== 'setup';
+  // The section shown() hooks of openclu_page.js hide every product section in setup (outsideSetup); entering or
+  // leaving setup re-reads them (shell refreshSections, contract 12.3).
+  if ((mode === 'setup') !== wasSetup && typeof refreshSections === 'function') refreshSections();
 }
 
 // Moves to the state that event `ev` leads to (authTransition) and draws it when it changed.

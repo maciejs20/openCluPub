@@ -1,6 +1,6 @@
 # openClu – instrukcja użytkownika
 
-Instrukcja dotyczy openClu w wersjach 1.33.x.
+Instrukcja dotyczy openClu w wersji 2.0.x.
 
 Część I (rozdziały 1–13) jest dla właściciela domu, który nie jest programistą: co to jest, na jakiej płytce to
 uruchomić, jak zacząć i co robić, gdy coś nie działa. Część II (od rozdziału 14) to opis szczegółowy dla osób,
@@ -71,7 +71,14 @@ kosztownych modułów.
 openClu może zawierać błędy. Działa w prawdziwej instalacji autora, ale autor nie gwarantuje, że działa bezbłędnie.
 Nie stosuj go tam, gdzie awaria mogłaby zagrozić zdrowiu, życiu lub mieniu (piec, zawór gazu, zamek drzwi bez
 drugiego zabezpieczenia). Przekaźniki płytek mogą przełączać napięcie sieciowe 230 V: podłączenie takich odbiorników
-zleć elektrykowi.
+zleć elektrykowi. Wyjścia płytki Waveshare ESP32-S3-POE-ETH-8DI-8DO to nie przekaźniki: przełączają tylko prąd stały
+do 40 V DC.
+
+> **OSTRZEŻENIE – ZAGROŻENIE ŻYCIA.** Do zacisków płytki Waveshare ESP32-S3-POE-ETH-8DI-8DO nigdy nie podłączaj
+> napięcia sieci 230 V AC ani żadnego innego napięcia przemiennego. Wyjścia DO1–DO8 to klucze tranzystorowe prądu
+> stałego do 40 V DC. Lampy, gniazda, grzałki i silniki zasilane z 230 V załączaj wyłącznie przez zewnętrzny
+> przekaźnik albo stycznik, którego cewkę zasila napięcie stałe z wyjścia DO. Obwody 230 V podłącza tylko osoba
+> z uprawnieniami elektrycznymi, przy wyłączonym zasilaniu.
 
 Dla kogo jest:
 
@@ -120,9 +127,9 @@ bez gwarancji, a autor nie odpowiada za szkody wynikłe z jego użycia.
 - **Środowisko (env)** – nazwa obrazu dla danej płytki, na przykład `kc868-a2v3-n16r8`. Jest w nazwie pliku do
   pobrania.
 - **Flash i PSRAM** – dwa rodzaje pamięci płytki: flash trzyma firmware, PSRAM pomaga mu w pracy. Pełny obraz
-  wymaga 16 MB flash i 8 MB PSRAM.
+  wymaga PSRAM: 8 MB na płytkach z ESP32-S3, 2 MB na KC868-A8.
 - **Secret Key** – 8-znakowy kod openClu, który wpisujesz w OM przy dodawaniu CLU (w prawdziwym CLU jest na
-  naklejce).
+  naklejce). Wygenerowany klucz składa się z cyfr i wielkich liter A–F.
 - **Router, DHCP, podsieć** – router domowy przydziela urządzeniom adresy automatycznie (to jest DHCP). Urządzenia
   jednej podsieci widzą się bezpośrednio, na przykład komputer i openClu pod jednym routerem.
 - **Pin, GPIO, GND (masa)** – pin to wyprowadzenie układu, GPIO to jego numer (GPIO5), GND to przewód masy,
@@ -184,22 +191,52 @@ zasilacza 24 V DC (sprawdź, czy ma zapas mocy).
 
 *Waveshare ESP32-S3-RS485-CAN: ESP32-S3 z zegarem RTC. Zdjęcie: Waveshare.*
 
-Kincony KC868-A8 (`kc868a8-n4`). Osiem przekaźników i osiem wejść na klasycznym ESP32 bez PSRAM. Sieć: Ethernet (DHCP),
-bez Wi-Fi. To jedyna płytka bez PSRAM na liście: działa w odchudzonej wersji LITE, bez skryptów Lua, bez timerów,
-harmonogramów i termostatów, najwyżej 80 obiektów, z dwoma stałymi modułami (8 przekaźników i 8 wejść, hub 1-Wire), do
-których nie podłączysz innych źródeł (rozdz. 14). Obraz dla KC868-A8 jest jeszcze w wydaniach 1.33.x; linia LITE zniknie
-w całości i pozostanie tylko pełna wersja, na płytkach z PSRAM. Następca, KC868-A8v3 z ESP32-S3, spełnia wymagania
-pełnej wersji, lecz openClu nie ma dla niego obrazu i nie jest on obecnie planowany.
+Waveshare ESP32-S3-POE-ETH-8DI-8DO (`waveshare-s3-poe-8di8do-n16r8`, od 1.35.0). Do rozdzielnicy: osiem wejść
+DI1–DI8 na styki bezpotencjałowe (płytka sama zasila wejścia: styk zwiera DIx z masą wejść), osiem wyjść
+tranzystorowych DO1–DO8 dla obciążeń prądu stałego 5–40 V DC, RS485, zegar RTC. Sieć: Ethernet (DHCP) z zasilaniem
+przez PoE, bez Wi-Fi. Zasilanie także 7–36 V DC na zacisku albo USB-C 5 V. Wyjście DO
+jest załączone, gdy port w projekcie ma wartość 1; po włączeniu zasilania wszystkie wyjścia są wyłączone. Źródło:
+obwód płytki prześledzony 2026-12-01 ([boards/waveshare_s3_poe_8di8do.md](boards/waveshare_s3_poe_8di8do.md)).
+Uruchomiona na sprzęcie z wersją 2.0.3, bez usterek.
+
+> **OSTRZEŻENIE – ZAGROŻENIE ŻYCIA.** Do zacisków płytki Waveshare ESP32-S3-POE-ETH-8DI-8DO nigdy nie podłączaj
+> napięcia sieci 230 V AC ani żadnego innego napięcia przemiennego. Wyjścia DO1–DO8 to klucze tranzystorowe prądu
+> stałego do 40 V DC. Lampy, gniazda, grzałki i silniki zasilane z 230 V załączaj wyłącznie przez zewnętrzny
+> przekaźnik albo stycznik, którego cewkę zasila napięcie stałe z wyjścia DO. Obwody 230 V podłącza tylko osoba
+> z uprawnieniami elektrycznymi, przy wyłączonym zasilaniu.
+
+Kincony KC868-A8 (`kc868a8-n16r2`). Osiem przekaźników i osiem wejść, sieć: Ethernet (DHCP), bez Wi-Fi. **Płytka
+wymaga przeróbki sprzętu**, bez niej openClu na niej nie działa:
+
+1. Wymień fabryczny moduł ESP32-WROOM-32 (4 MB, bez PSRAM) na ESP32-WROOM-32E-N16R2 (16 MB flash, 2 MB PSRAM).
+2. Usuń bufor U17 odbiornika 433 MHz (albo odetnij jego wyjście): jego wyjście jest połączone z GPIO16, czyli z
+   linią wyboru układu PSRAM.
+3. Odegnij nóżkę INT układu PCF8574 wejść (adres 0x22) od nóżki 27 modułu (GPIO16) albo przetnij jej
+   ścieżkę i zostaw nóżkę niepodłączoną. Bez tego zmiana wejścia DI blokuje pamięć PSRAM i płytka się
+   zawiesza, a po restarcie nie widzi PSRAM. Firmware nie może tego obejść.
+4. Pierwsze wgranie zrób przez USB, z podłączonym zasilaczem 12 V: mostek USB-UART płytki zasila się z płytki, a
+   nie z USB.
+5. Port USB zwykle nie działa przy kablu USB-C – USB-C (zgłoszone na komputerze Mac). Użyj kabla USB-A – USB-C
+   albo przejściówki.
+
+Na tak przerobionej płytce działa pełna wersja z Lua. Sprawdzona na sprzęcie z wersją 2.0.3: wysłanie projektu
+z OM, Storage, konsola na porcie 24, zmiana klucza i adresu CLU z OM, pełny test sprzętu. Dwa moduły są stałe (8
+przekaźników i 8 wejść, hub
+1-Wire) i nie podłączysz do nich innych źródeł; od 2.0.0 możesz dodać własne moduły za stałymi (rozdz. 16).
+Odchudzoną wersję LITE dla fabrycznego modułu usunięto w 1.36.0; ostatni obraz LITE jest w wydaniu 1.34.3. Następca,
+KC868-A8v3 z ESP32-S3, spełnia wymagania pełnej wersji, lecz openClu nie ma dla niego
+obrazu i nie jest on obecnie planowany.
 
 <img src="img/boards/kc868_a8.jpg" width="420" alt="Kincony KC868-A8">
 
 *Kincony KC868-A8: osiem przekaźników i osiem wejść, Ethernet. Zdjęcie: KinCony.*
 
-Ethernet mają tylko KC868-A2v3 i KC868-A8; wszystkie płytki Waveshare i DevKitC łączą się tylko przez Wi-Fi.
+Ethernet mają KC868-A2v3, KC868-A8 i Waveshare ESP32-S3-POE-ETH-8DI-8DO; pozostałe płytki Waveshare i DevKitC łączą
+się tylko przez Wi-Fi.
 Połączenie przez Ethernet jest stabilniejsze niż Wi-Fi, dlatego do pracy na stałe zalecamy płytkę z Ethernetem,
 na przykład KC868-A2v3.
 
-Pełny obraz wymaga ESP32-S3 z 16 MB pamięci flash i 8 MB PSRAM.
+Pełny obraz wymaga 16 MB pamięci flash i PSRAM: 8 MB na ESP32-S3, 2 MB na KC868-A8.
 
 ---
 
@@ -232,9 +269,10 @@ Co możesz zrobić:
 
 - dodać do instalacji Grenton wirtualne moduły (na przykład moduł z 8 wejściami i 8 wyjściami) i połączyć ich porty
   z pinami płytki, przekaźnikami, ekspanderami wejść i wyjść, czujnikami i MQTT,
-- podłączyć czujniki temperatury 1-Wire: do 20 na jedną magistralę i do 20 na jeden moduł-hub. Waveshare
-  Touch-LCD-4.3 i KC868-A8 mają jedną magistralę (20 czujników), DevKitC, RS485-CAN i KC868-A2v3 do czterech (80).
-  Razem z termometrami z MQTT openClu przyjmie 160 czujników, jak CLU,
+- podłączyć czujniki temperatury 1-Wire: do 25 na jedną magistralę i do 25 na jeden moduł-hub. Waveshare
+  Touch-LCD-4.3 i KC868-A8 mają jedną magistralę (25 czujników), DevKitC, RS485-CAN i KC868-A2v3 do czterech (100).
+  Razem z termometrami z MQTT openClu przyjmie 160 czujników, jak CLU. Nowy termometr openClu znajduje i podpina
+  sam w ciągu minuty,
 - skalibrować każdy termometr 1-Wire osobno: korekta odczytu y = a · x + b, ustawiana na stronie WWW (na przykład po
   pomiarze w wodzie z lodem i w ciepłej wodzie), zob.
   [Korekta wskazań termometrów 1-Wire](#korekta-wskazań-termometrów-1-wire),
@@ -265,7 +303,7 @@ Czego openClu nie robi:
 - nie zastępuje w pełni prawdziwego CLU. Autor ocenia zgodność na 81 % elementów CLU z listy w
   [zgodnosc.md](zgodnosc.md) (stan z wersji 1.13.2), a z ponad 30 typów modułów TF-Bus działają tylko cztery, więc
   instalacji zbudowanej z modułów przekaźnikowych, roletowych albo ze ściemniaczami openClu nie zastąpi,
-- obraz LITE (KC868-A8, linia wygaszana) nie ma skryptów Lua ani części funkcji (rozdz. 14).
+- KC868-A8 działa tylko po wymianie modułu na ESP32-WROOM-32E-N16R2 (rozdz. 3).
 
 ---
 
@@ -302,9 +340,9 @@ ale to przypuszczenie.
 
 ## 7. Pierwsze uruchomienie krok po kroku
 
-Potrzebujesz: płytki z listy (rozdz. 3) i jej zasilacza (KC868: 12 albo 24 V), kabla USB, komputera z przeglądarką
-i z programem Object Manager, domowego routera (przydziela adresy automatycznie, to jest DHCP), a dla płytek KC868
-także kabla sieciowego.
+Potrzebujesz: płytki z listy (rozdz. 3) i jej zasilacza (KC868-A2v3: 12 albo 24 V, KC868-A8: 12 V, POE-8DI-8DO: PoE albo
+7–36 V), kabla USB, komputera z przeglądarką i z programem Object Manager, domowego routera (przydziela adresy
+automatycznie, to jest DHCP), a dla płytek z Ethernetem (KC868, POE-8DI-8DO) także kabla sieciowego.
 
 ### Krok 1. Pobierz obraz
 
@@ -328,8 +366,14 @@ Pierwsze wgranie zawsze odbywa się przez USB. Najpierw podłącz płytkę:
 - Waveshare RS485-CAN: jedyne USB-C; w razie potrzeby przytrzymaj BOOT i naciśnij RESET.
 - KC868-A2v3: jedyne USB-C; tryb wgrywania włącza przycisk S2 przytrzymany przy włączaniu zasilania. Podłącz też
   zasilanie 12/24 V: samo USB-C może nie zasilać płytki.
-- KC868-A8: złącze USB płytki (mostek CH340). Jak wejść w tryb wgrywania, nie sprawdzono; zajrzyj do dokumentacji
-  płytki.
+- Waveshare POE-ETH-8DI-8DO: jedyne USB-C (wbudowany port USB układu, na macOS `/dev/cu.usbmodem*`); w razie potrzeby
+  przytrzymaj BOOT i naciśnij RESET. Zworka „USB-OUT” musi stać w pozycji NC, inaczej płytka podaje 5 V na USB-C.
+- KC868-A8: złącze USB płytki (mostek CH340). Podłącz też zasilacz 12 V: USB płytki nie zasila. Użyj kabla
+  USB-A – USB-C albo przejściówki, bo przy kablu USB-C – USB-C port zwykle nie działa. Jak wejść w tryb
+  wgrywania, nie sprawdzono; zajrzyj do dokumentacji płytki.
+
+Jeśli komputer nie widzi portu płytki, spróbuj kabla USB-A – USB-C zamiast USB-C – USB-C; ten problem może
+dotyczyć także innych płytek.
 
 Nazwa portu: Linux `/dev/ttyUSB0` albo `/dev/ttyACM0`, macOS `/dev/cu.usbmodem*` albo `/dev/cu.wch*`, Windows `COM3`
 i podobne (Menedżer urządzeń).
@@ -378,7 +422,8 @@ Płytki z Wi-Fi (Waveshare Touch-LCD-4.3, DevKitC, RS485-CAN):
    ponownie i łączy z nią. Przy błędnym haśle strona wyświetli komunikat i niczego nie zapisze. Ten sam wybór sieci jest
    też w Ustawienia → Sieć (przycisk „Szukaj”).
 5. Po połączeniu płytki z siecią punkt dostępowy wyłącza się po 120 s. Telefon wróci wtedy do zwykłej sieci.
-6. Znajdź adres openClu: na liście urządzeń routera (nazwa `openclu`) albo na ekranie serwisowym płytki z ekranem.
+6. Znajdź adres openClu: na liście urządzeń routera (nazwa `openclu-xy`, gdzie xy to ostatni bajt adresu MAC, dwa
+   znaki szesnastkowe) albo na ekranie serwisowym płytki z ekranem.
    Otwórz go w przeglądarce, na przykład `http://192.0.2.50` (Twój adres będzie inny).
 
 ![Ustawienia, grupa Sieć, z listą sieci Wi-Fi](img/ok-settings-network-1280.png)
@@ -386,7 +431,7 @@ Płytki z Wi-Fi (Waveshare Touch-LCD-4.3, DevKitC, RS485-CAN):
 *Ustawienia → Sieć po kliknięciu „Szukaj”: lista sieci w zasięgu z siłą sygnału; połączona sieć jest podświetlona. Na
 zrzucie zmieniono nazwy sieci.*
 
-Płytki z Ethernetem (KC868-A2v3, KC868-A8):
+Płytki z Ethernetem (KC868-A2v3, KC868-A8, Waveshare POE-ETH-8DI-8DO):
 
 1. Podłącz kabel do sieci z serwerem DHCP (router).
 2. Znajdź adres płytki na liście urządzeń routera. Na KC868-A2v3 adres pokazuje też mały ekran OLED przez 5 minut po
@@ -529,19 +574,22 @@ wolne porty mają znacznik „wolny”, przycisk „Podłącz” staje się akty
 
 1. Podłącz czujniki DS18B20 trzema przewodami: GND, dane i 3,3 V. Tryb „pasożytniczy” (dwa przewody) nie jest
    obsługiwany. Wejście 1-Wire jest na Waveshare Touch-LCD-4.3 w złączu Sensor (GPIO6), na DevKitC i RS485-CAN na GPIO4,
-   na KC868-A2v3 na GPIO18 i GPIO8. Na KC868-A2v3 rezystor 4,7 kΩ jest na płytce; na pozostałych dołóż go między linią
-   danych a 3,3 V.
+   na KC868-A2v3 na GPIO18 i GPIO8, na POE-8DI-8DO na GPIO1, na KC868-A8 na GPIO14 (złącze TEM/HUMI 1#). Na KC868-A2v3
+   rezystor 4,7 kΩ jest na płytce; na pozostałych dołóż go między linią danych a 3,3 V.
 2. W zakładce **Płytka**, w części „Magistrale”, znajdź magistralę 1-Wire (`ow1`) i włącz jej przełącznik. Zmiana
    działa od razu. Jeśli magistrali nie ma, kliknij „Dodaj magistralę 1-Wire”.
-3. W zakładce **Moduły** dodaj moduł `DIGITAL_INPUT_MINI_FM`: w openClu jest to hub 1-Wire.
-4. W zakładce **Źródła**, w części „Termometry 1-Wire i symulowane z MQTT”, kliknij „Skanuj”, a potem „Podepnij” przy
-   znalezionym czujniku i wybierz hub.
-5. Zapisz, w OM użyj „Odśwież moduły”, dodaj czujnik (`ONEW_SENSOR`) do projektu i wyślij projekt.
+3. Podłącz termometr. openClu skanuje magistralę co minutę i sam podpina nowy czujnik do pierwszego modułu-huba
+   z wolnym miejscem (`DIGITAL_INPUT_MINI_FM` albo `ANALOG_DIN`). Gdy na liście nie ma żadnego huba, openClu sam
+   dodaje `DIGITAL_INPUT_MINI_FM`. Przegląd pokazuje wtedy ostrzeżenie „Nowy termometr <ROM> podłączony – wykonaj
+   discovery w projekcie Grenton (Object Manager)” (i „Nowy moduł 1-Wire <SN> dodany – …” dla nowego huba). Przy
+   pełnych hubach (25 czujników) czujnik zostaje niepodpięty, a przegląd podaje powód.
+4. W OM użyj „Odśwież moduły”, dodaj czujnik (`ONEW_SENSOR`) do projektu i wyślij projekt. Ostrzeżenie znika.
 
 ![Termometry 1-Wire](img/ok-onewire-1280.png)
 
-*Do kroku 4: lista termometrów. Nowy czujnik ma znacznik „nowy” i odnośnik „Podepnij”, podłączony ma „Odepnij”. „Skanuj”
-jest szary, bo magistrala 1-Wire tej płytki jest wyłączona (termometry na zrzucie pochodzą z kanałów MQTT).*
+*Lista termometrów w zakładce Źródła. „Skanuj” jest szary, bo magistrala 1-Wire tej płytki jest wyłączona
+(termometry na zrzucie pochodzą z kanałów MQTT). Od 1.39.0 termometr z magistrali ma „Odepnij” tylko wtedy, gdy
+nie odpowiada.*
 
 Każdy termometr możesz skalibrować osobno: korektę odczytu y = a · x + b ustawiasz na stronie WWW, zob.
 [Korekta wskazań termometrów 1-Wire](#korekta-wskazań-termometrów-1-wire) (rozdz. 20).
@@ -704,7 +752,19 @@ To kasuje ustawienia i wszystkie pliki, więc regularna kopia ustawień oszczęd
 - Dziennik (Serwis → Dziennik) to bieżące komunikaty urządzenia z datą i godziną. Możesz wybrać poziom, szukać w treści,
   wstrzymać dopisywanie, pobrać do pliku i wyczyścić widok.
 - Autotest (Serwis → „Uruchom autotest”) sprawdza sprzęt płytki.
-- Zrzut pamięci z awarii (Serwis) jest widoczny tylko po awarii. Dołącz go do zgłoszenia (rozdz. 13).
+- Pełny test sprzętu (Serwis → „Pełny test sprzętu”, po zalogowaniu) sprawdza całą wolną pamięć RAM i PSRAM, czyta
+  całą pamięć flash, sprawdza obraz firmware, partycje i układy płytki (I2C, zegar RTC, PHY Ethernet, magistrale
+  1-Wire). Trwa kilkadziesiąt sekund. Na ten czas emulacja CLU jest wstrzymana: Object Manager widzi CLU jako
+  niedostępne, a projekt nie działa. Test niczego nie zapisuje i nie przełącza wyjść. Wynik każdego kroku pojawia się
+  na liście pod przyciskiem.
+- Zrzut pamięci z awarii (Serwis) jest widoczny tylko po awarii. Dołącz go do zgłoszenia (rozdz. 13). Zrzut zapisany
+  przez inne oprogramowanie (na przykład fabryczny program płytki) Serwis pokazuje jako „Zrzut z innego
+  oprogramowania”: to nie jest usterka openClu i nie wywołuje powiadomienia; „Pobierz” i „Usuń” działają
+  tak samo.
+
+![Autotest i pełny test sprzętu](img/ok-hwtest-1280.png)
+
+*Serwis: karty „Autotest” i „Pełny test sprzętu”. Pełny test uruchamia dopiero kliknięcie przycisku po zalogowaniu.*
 
 ![Dziennik w Serwisie](img/ok-system-1280.png)
 
@@ -734,6 +794,10 @@ są takie, jakie pokazuje strona: część z nich nie ma polskich liter. Najczę
 | „Ethernet: brak kabla”, „Ethernet bez adresu IP (DHCP)” | sprawdź kabel i serwer DHCP routera |
 | „Brak Secret Key”, „Brak klucza projektu z OM” | nie dodałeś jeszcze openClu do projektu w OM; zrób to (rozdz. 7, krok 4) |
 | „Zaden projekt CLU nie dziala” | nie wysłałeś jeszcze projektu z OM |
+| „CLU czeka na konfigurację z Object Managera” | informacja, nie usterka: płytka nie ma jeszcze projektu; dodaj openClu w OM i wyślij projekt (rozdz. 7, krok 4) |
+| „Odrzucone ramki CLU” | ostrzeżenie, gdy odrzucono co najmniej 20 ramek z rzędu; znika, gdy OM rozmawia z openClu poprawnym kluczem |
+| „Błędne hasła administratora” | informacja od 3 nieudanych logowań od startu; sprawdź, czy ktoś nie zgaduje hasła |
+| „Nowy termometr … podłączony”, „Nowy moduł 1-Wire … dodany” | wykonaj discovery w projekcie Grenton (rozdz. 9, „Termometry 1-Wire”); znika po wysłaniu projektu z tym czujnikiem |
 | „CLU w trybie awaryjnym” | skrypt się nie wczytał; sprawdź dziennik; zwykle projekt zawiera obiekt, którego openClu nie ma (rozdz. 12) |
 | „Obiekty bez wtyczki openClu” | projekt z OM używa obiektu, którego openClu nie obsługuje; taki obiekt nic nie robi |
 | „Moduly spoza listy urzadzen” | projekt używa modułów, których nie dodałeś na stronie Moduły |
@@ -755,8 +819,8 @@ Sprzęt i zadania.
 **Nie widzę punktu dostępowego openClu-XXXX.**
 Punkt wyłącza się 120 s po ustawieniu hasła i połączeniu z siecią. Jeśli sieć zniknie, punkt włączy się po
 5 minutach (ustawienie „Punkt dostępowy”: „Gdy brak sieci (po 5 min)”). Na płytce z ekranem można go włączyć od
-razu przyciskiem „Uruchom punkt dostępowy” na ekranie serwisowym. Płytki z Ethernetem (KC868-A2v3, KC868-A8) nie
-mają punktu dostępowego.
+razu przyciskiem „Uruchom punkt dostępowy” na ekranie serwisowym. Płytki z Ethernetem (KC868-A2v3, KC868-A8,
+POE-8DI-8DO) nie mają punktu dostępowego.
 
 **Zmieniłem router albo hasło Wi-Fi.**
 openClu nie połączy się ze starą siecią. Po 5 minutach bez sieci włączy punkt dostępowy openClu-XXXX: połącz się
@@ -770,7 +834,9 @@ w Ustawienia → Sieć i kliknij „Zapisz”.
 
 **Wi-Fi co jakiś czas się zrywa.**
 Wi-Fi zależy od siły sygnału, zakłóceń i przełączania między punktami dostępowymi routera. Przenieś płytkę bliżej
-routera albo użyj płytki z Ethernetem (KC868-A2v3, KC868-A8): kabel nie ma tych problemów.
+routera albo użyj płytki z Ethernetem (KC868-A2v3, KC868-A8, POE-8DI-8DO): kabel nie ma tych problemów. Jeśli sieć ma
+kilka punktów dostępowych, włącz w Ustawienia → Sieć „Przechodzenie między punktami dostępu”: openClu przejdzie do
+silniejszego punktu tej samej sieci (rozdz. 22.4).
 
 **OM nie znajduje openClu.**
 Sprawdź, czy komputer z OM jest w tej samej podsieci, czy zapora przepuszcza UDP, czy strona Przegląd nie zgłasza
@@ -787,9 +853,9 @@ To zamierzone: brak pomiaru nie może wyglądać dla CLU jak awaria (rozdz. 15.4
 **Wejście z MQTT reaguje natychmiast, mimo ustawionego `Inertion` (czas filtrowania drgań styków wejścia).**
 Tak działa openClu: filtr dotyczy tylko wejść z pinów (rozdz. 15.4).
 
-**Nie mogę podłączyć MQTT do modułu na płytce KC868.**
-Moduł wbudowany ma stałe połączenia z zaciskami płytki. Na KC868-A2v3 dodaj nowy moduł i podłącz źródło do niego.
-Na KC868-A8 zestaw modułów jest zamknięty.
+**Nie mogę podłączyć MQTT do modułu na płytce KC868 albo Waveshare POE-ETH-8DI-8DO.**
+Moduł wbudowany ma stałe połączenia z zaciskami płytki. Dodaj nowy moduł i podłącz źródło do niego
+(od 2.0.0 także na KC868-A8).
 
 **Pliki projektu przepadły po starcie („pliki zresetowane”).**
 System plików nie dał się zamontować i został sformatowany. Przywróć kopię ustawień, dodaj moduły i wyślij projekt
@@ -814,8 +880,8 @@ Tak ma być. Sesje kończą się przy każdym restarcie.
 **Zapomniałem hasła administratora.**
 Rozdz. 10, „Zapomniane hasło administratora”.
 
-**Adres `openclu.local` nie działa.**
-openClu nie rozgłasza nazwy przez mDNS. Użyj adresu IP albo nazwy `openclu`, jeśli router zna nazwy urządzeń z DHCP.
+**Adres z końcówką „local” (mDNS) nie działa.**
+openClu nie rozgłasza nazwy przez mDNS. Użyj adresu IP albo nazwy `openclu-xy`, jeśli router zna nazwy urządzeń z DHCP.
 
 **Czy mogę dodać moduł przekaźnikowy albo roletowy?**
 Nie. Katalog modułów jest ograniczony (rozdz. 15.2). Do wejść i wyjść płytki służy moduł `IO_MODULE_DIN_8`.
@@ -836,7 +902,7 @@ wysłany.
 Zgłoszenie powinno zawierać:
 
 - wersję firmware i nazwę środowiska (strona Przegląd, karta „Urządzenie”),
-- płytkę i rodzaj obrazu (pełny, LITE),
+- płytkę (nazwa środowiska),
 - opis: co zrobiłeś, czego się spodziewałeś i co się stało,
 - fragment dziennika (Serwis → Dziennik → „Pobierz”) i cały tekst ze strony `http://<adres openClu>/health/ready`,
 - przy awarii: zrzut pamięci (Serwis → Zrzut pamięci z awarii). Jeśli kompilowałeś firmware sam, dołącz też
@@ -886,7 +952,8 @@ MQTT i pozostałe źródła), działają obok emulacji. OM i skrypty Lua ich nie
         └──────────────────────────────────────────────┘
 ```
 
-- Sprzęt: ESP32-S3 z 16 MB flash i 8 MB PSRAM. PSRAM jest wymagana we wszystkich obrazach poza LITE.
+- Sprzęt: ESP32-S3 z 16 MB flash i 8 MB PSRAM albo klasyczny ESP32 z 16 MB flash i 2 MB PSRAM (KC868-A8 z modułem
+  N16R2). PSRAM jest wymagana we wszystkich obrazach.
 - Zadania: firmware działa na FreeRTOS jako zestaw zadań o stałych priorytetach i rdzeniach: osobne zadanie dla sieci,
   dla ekranu, dla emulacji CLU z interpreterem Lua, dla serwera WWW i dla wtyczek. Watchdog pilnuje każdego zadania.
   Awaria jednego podsystemu nie zatrzymuje reszty. Jest zgłaszana na stronie Przegląd i w `/health/ready`.
@@ -895,9 +962,8 @@ MQTT i pozostałe źródła), działają obok emulacji. OM i skrypty Lua ich nie
   wywołania między CLU, `clientRegister`/`clientReport`, odświeżanie modułów, konsola serwisowa telnet (port 24).
 - Moduły TF-Bus: openClu nie ma fizycznej magistrali TF-Bus. Moduły są wirtualne:
   ich listę ustawia się na stronie WWW (zakładka „Moduły”), a openClu zgłasza je OM w pliku `config.txt` jak moduły
-  podłączone do magistrali. Najwyżej 48 modułów i 160 czujników 1-Wire w tabeli obiektów, jak w CLU (fizycznie do 20
-  na magistralę, rozdz. 16.1). Na KC868-A8 (LITE): 2 moduły
-  i 20 czujników.
+  podłączone do magistrali. Najwyżej 48 modułów i 160 czujników 1-Wire w tabeli obiektów, jak w CLU (fizycznie
+  do 25 na magistralę, rozdz. 16.1).
 - Obiekty i Lua: OM generuje `om.lua` (i ewentualnie `user.lua`), które openClu wykonuje we własnym
   interpreterze Lua 5.3, tak jak CLU. Obiekty wirtualne CLU (Timer, Storage, Scheduler, Calendar, Thermostat,
   PresenceSensor itd.) openClu ma ich własne implementacje.
@@ -910,16 +976,11 @@ MQTT i pozostałe źródła), działają obok emulacji. OM i skrypty Lua ich nie
 
 | Rodzaj | Katalog w `bin/` | Co robi | Wymagania |
 |---|---|---|---|
-| pełny | `full` | pełna emulacja CLU z interpreterem Lua i wszystkimi źródłami dostępnymi na płytce | ESP32-S3 z PSRAM |
-| LITE | `lite` | emulacja CLU bez interpretera Lua: statyczny silnik przetwarza projekt z OM, zestaw modułów jest stały | klasyczny ESP32 bez PSRAM (Kincony KC868-A8); linia wygaszana, zostanie usunięta |
+| pełny | `full` | pełna emulacja CLU z interpreterem Lua i wszystkimi źródłami dostępnymi na płytce | ESP32-S3 z PSRAM albo ESP32 z 2 MB PSRAM (KC868-A8 z modułem N16R2) |
 
 Nazwa środowiska kompilacji ma postać `<płytka>-n<flash>[r<psram>]`, na przykład `waveshare-s3-lcd43-n16r8`.
 
-Linia LITE zostanie usunięta w całości; pozostanie tylko pełna wersja. LITE nie obsługuje między innymi:
-interpretera Lua i `user.lua`, obiektów wirtualnych, zapytań `req:` spoza
-statycznej gramatyki i ramek TCP powyżej 2 KB (odstępstwa A-100…A-107). Zmienne użytkownika w LITE działają. Działają
-też zdarzenia wejść DIN, ustawianie wyjść DOUT z OM i czujniki 1-Wire na stałym hubie. Projekt z elementem, którego
-silnik statyczny nie zna, wczytuje się częściowo, a strona Przegląd pokazuje usterkę (odstępstwa A-100…A-107).
+Obraz LITE (emulacja CLU bez Lua dla KC868-A8 z fabrycznym modułem) usunięto w 1.36.0; zostaje tylko pełna wersja.
 
 ### 14.4 Czego openClu nie robi
 
@@ -972,8 +1033,8 @@ modułów TF-Bus.
 | `ANALOG_DIN` – AnalogIN×7, AnalogOUT×4 | częściowe | AnalogOUT bez kalibracji przetwornika modułu |
 | `DIGITAL_INPUT_MINI_FM` – DIN×2 | częściowe | |
 | `SMART_PANEL_FM_4` – panel z ekranem | częściowe | najwyżej jeden na openClu, tylko na płytce z ekranem |
-| czujnik 1-Wire `ONEW_SENSOR` na hubie | częściowe | do 20 czujników na hub |
-| limit 48 modułów, 160 czujników 1-Wire w tabeli obiektów | pełne | na płytkach S3; fizycznie do 20 czujników na magistralę |
+| czujnik 1-Wire `ONEW_SENSOR` na hubie | częściowe | do 25 czujników na hub |
+| limit 48 modułów, 160 czujników 1-Wire w tabeli obiektów | pełne | na płytkach S3; fizycznie do 25 czujników na magistralę |
 | `RELAY_FM`, `RELAY_DIN_2/4`, `DIGITAL_IN_DIN`, `DIGITAL_IN_FM` | brak | planowane jako pierwsze |
 | `ROLLER_SH_DIN`, `ROLLER_SH_DIN_3`, `ROLLER_SH_DIN_4`, `ROLLER_SH_FM` | brak | planowane |
 | `DIMMER_MOSFET_DIN/FM`, `LED_RGBW_DIN/FM` | brak | planowane |
@@ -1011,10 +1072,12 @@ Pełny rejestr: [odstepstwa.md](odstepstwa.md). Najważniejsze dla użytkownika:
 - Błąd wczytania skryptu uruchamia ponownie całą płytkę w trybie awaryjnym, jak ścieżka `bad_m.lua` w CLU.
 - Wolumin `m:` jest w pamięci flash zamiast w RAM.
 - Porty bez źródła podają stałe wartości: temperatura panelu 21,0 °C, światło 0 %, AnalogIN 0 V.
-- 1-Wire: czujniki przypisuje do huba użytkownik (CLU dopasowuje je sam). openClu czyta magistralę co 60 s,
+- 1-Wire: termometry z magistrali openClu przypisuje do huba sam, a czujniki z MQTT użytkownik (CLU dopasowuje je
+  sam). Magistrala jest skanowana co 60 s; prawdziwy hub skanuje tylko przy starcie. openClu czyta magistralę co 60 s,
   wartość to średnia z 3 poprawnych odczytów, a czujnik jest uznawany za zgubiony po 3 nieudanych cyklach. openClu
-  przyjmuje też DS18S20 i DS1822 (huby Grenton przyjmują tylko DS18B20). Najwyżej 20 czujników na hub. Odczyt można
-  skorygować osobno dla każdego czujnika (rozdz. 20), czego CLU nie potrafi.
+  przyjmuje też DS18S20 i DS1822 (huby Grenton przyjmują tylko DS18B20). Najwyżej 25 czujników na hub. Odczyt można
+  skorygować osobno dla każdego czujnika (rozdz. 20), czego CLU nie potrafi. `SensorSerialNumber` to cały 48-bitowy
+  numer czujnika, liczba dodatnia, jak w prawdziwym CLU (przed 2.0.0 OM pokazywał liczbę ujemną albo obciętą).
 - Wejścia DIN z MQTT nie przechodzą przez filtr `Inertion` modułu. Wejścia z pinów przechodzą.
 - Z-Wave nie jest emulowany.
 - Moduły spoza katalogu (TF-Bus 1.0, DALI) nie są oferowane. Obiekt klasy, dla której openClu nie ma
@@ -1050,41 +1113,42 @@ Szczegóły: [HARDWARE.md](../HARDWARE.md) i [targets.md](targets.md).
 | ESP32-S3-DevKitC-1 N16R8 | `esp32s3-devkit-n16r8` | pełny | ESP32-S3, 16 MB / 8 MB | brak | Wi-Fi |
 | Waveshare ESP32-S3-RS485-CAN | `waveshare-s3-rs485can-n16r8` | pełny | ESP32-S3R8, 16 MB / 8 MB | brak | Wi-Fi |
 | Kincony KC868-A2v3 | `kc868-a2v3-n16r8` | pełny | ESP32-S3, 16 MB / 8 MB | OLED 128×64 (ekran serwisowy) | Ethernet W5500 |
-| Kincony KC868-A8 | `kc868a8-n4` | LITE | ESP32, 4 MB / brak | brak | Ethernet LAN8720 |
+| Waveshare ESP32-S3-POE-ETH-8DI-8DO | `waveshare-s3-poe-8di8do-n16r8` | pełny | ESP32-S3, 16 MB / 8 MB | brak | Ethernet W5500, PoE |
+| Kincony KC868-A8 (po wymianie modułu na ESP32-WROOM-32E-N16R2) | `kc868a8-n16r2` | pełny | ESP32, 16 MB / 2 MB | brak | Ethernet LAN8720 |
 
-Na sprzęcie sprawdzone są Kincony KC868-A2v3 (do wersji 1.32.1) i Waveshare ESP32-S3-Touch-LCD-4.3 (do wersji 1.32.x);
-nowsze wersje przechodzą najpierw testy automatyczne. Obrazy dla ESP32-S3-DevKitC-1,
-Waveshare RS485-CAN i KC868-A8 są tylko kompilowane i sprawdzane testami
+Na sprzęcie sprawdzone są Kincony KC868-A2v3 (do wersji 1.32.1), Waveshare ESP32-S3-Touch-LCD-4.3 (do wersji 1.32.x) i
+Kincony KC868-A8 (wersja 2.0.3); Waveshare POE-8DI-8DO uruchomiono z wersją 2.0.3. Nowsze wersje przechodzą najpierw
+testy automatyczne. Obrazy dla ESP32-S3-DevKitC-1 i Waveshare RS485-CAN są tylko kompilowane i sprawdzane testami
 automatycznymi.
 
 ### 16.1 Co openClu obsługuje na każdej płytce
 
-| Funkcja | Touch-LCD-4.3 | DevKitC | RS485-CAN | KC868-A2v3 | KC868-A8 |
-|---|---|---|---|---|---|
-| ekran, dotyk, SmartPanel, uśpienie, podświetlenie | tak | – | – | ekran OLED serwisowy | – |
-| Wi-Fi i punkt dostępowy konfiguracji | tak | tak | tak | – | – |
-| Ethernet | – | – | – | W5500 (SPI) | LAN8720 (RMII) |
-| MQTT | tak | tak | tak | tak | tak |
-| MQTT z TLS (tylko przez API, strona oferuje `mqtt://`) | tak | tak | tak | tak | – |
-| powiadomienia o usterkach przez MQTT (rozdz. 23) | tak | tak | tak | tak | – |
-| 1-Wire, ekspander I2C | tak | tak | tak | tak | tak |
-| wartość ADC | tak | tak | tak | tak | – |
-| interpreter Lua | tak | tak | tak | tak | – (silnik statyczny) |
-| zegar RTC na płytce | – | – | PCF85063 | DS3231 | – |
+| Funkcja | Touch-LCD-4.3 | DevKitC | RS485-CAN | KC868-A2v3 | KC868-A8 | POE-8DI-8DO |
+|---|---|---|---|---|---|---|
+| ekran, dotyk, SmartPanel, uśpienie, podświetlenie | tak | – | – | ekran OLED serwisowy | – | – |
+| Wi-Fi i punkt dostępowy konfiguracji | tak | tak | tak | – | – | – |
+| Ethernet | – | – | – | W5500 (SPI) | LAN8720 (RMII) | W5500 (SPI), PoE |
+| MQTT | tak | tak | tak | tak | tak | tak |
+| MQTT z TLS (tylko przez API, strona oferuje `mqtt://`) | tak | tak | tak | tak | tak | tak |
+| powiadomienia o usterkach przez MQTT (rozdz. 23) | tak | tak | tak | tak | tak | tak |
+| 1-Wire, ekspander I2C | tak | tak | tak | tak | tak | tak |
+| wartość ADC | tak | tak | tak | tak | – | tak |
+| interpreter Lua | tak | tak | tak | tak | tak | tak |
+| zegar RTC na płytce | – | – | PCF85063 | DS3231 | – | PCF85063 |
 
 Limity:
 
-| Limit | Płytki z ESP32-S3 | KC868-A8 (LITE) |
+| Limit | Płytki z ESP32-S3 | KC868-A8 (moduł N16R2) |
 |---|---|---|
-| moduły | 48 | 2 (stały zestaw) |
-| czujniki 1-Wire na magistralach (do 20 na magistralę i na hub) | Touch-LCD-4.3: 20; DevKitC, RS485-CAN, KC868-A2v3: do 80 (cztery magistrale) | 20 |
-| czujniki w CLU (razem z termometrami z MQTT) | 160 | 20 |
+| moduły | 48 | 48 (2 stałe, własne za nimi od 2.0.0) |
+| czujniki 1-Wire na magistralach (do 25 na magistralę i na hub) | Touch-LCD-4.3, POE-8DI-8DO: 25 (jedna magistrala); DevKitC, RS485-CAN, KC868-A2v3: do 100 (cztery magistrale) | 25 |
+| czujniki w CLU (razem z termometrami z MQTT) | 160 | 160 |
 | kanały pinów ESP32 | 8 (KC868-A2v3: 12) | 6 |
 | ekspandery PCF857x | 10 | 2 |
-| kanały MQTT | 16 | 4 |
+| kanały MQTT | 16 | 16 |
 
-Na KC868-A8 kanały MQTT, piny i ekspandery można dodać, ale nie da się ich podłączyć do portów modułów (zestaw modułów
-jest zamknięty).
+Na KC868-A8 kanały MQTT, piny i ekspandery podłączysz do portów własnego modułu dodanego po modułach
+stałych (od 2.0.0).
 
 Szczegóły płytek:
 
@@ -1099,13 +1163,19 @@ Szczegóły płytek:
   magistrale 1-Wire (GPIO18, GPIO8). OLED 128×64 pokazuje ekran serwisowy przez 5 minut po starcie i 5 minut po
   naciśnięciu przycisku S2. Pierwszy moduł `IO_MODULE_DIN_8` jest modułem wbudowanym płytki: jego cztery porty są
   na stałe połączone z przekaźnikami K1, K2 i wejściami DI1, DI2 (rozdz. 20).
-- **Kincony KC868-A8 (LITE).** Ekspandery PCF8574 (wejścia DI1–DI8, przekaźniki K1–K8), 1-Wire na GPIO14, tylko
-  Ethernet z DHCP. Zestaw modułów jest stały.
+- **Waveshare ESP32-S3-POE-ETH-8DI-8DO.** Ethernet W5500 z PoE, bez Wi-Fi. Wejścia DI1–DI8 na GPIO4–11, wyjścia
+  tranzystorowe DO1–DO8 (tylko prąd stały do 40 V DC, nigdy 230 V AC) na ekspanderze TCA9554, RS485, zegar RTC,
+  1-Wire na GPIO1 (jedyny wolny pin). Pierwszy moduł `IO_MODULE_DIN_8` jest modułem wbudowanym płytki: jego
+  szesnaście portów jest na stałe połączonych z wyjściami DO1–DO8 i wejściami DI1–DI8 (rozdz. 20).
+- **Kincony KC868-A8.** Tylko po wymianie modułu na ESP32-WROOM-32E-N16R2 i usunięciu bufora U17 oraz odgięciu nóżki
+  INT wejść (albo przecięciu jej ścieżki do GPIO16; rozdz. 3).
+  Ekspandery PCF8574 (wejścia DI1–DI8, przekaźniki K1–K8), 1-Wire na GPIO14, tylko Ethernet z DHCP. Dwa pierwsze
+  moduły są stałe; od 2.0.0 własne moduły można dodać za nimi.
 
 ### 16.2 Wymagania
 
-- ESP32-S3 z 16 MB flash i 8 MB PSRAM (octal) dla obrazu pełnego. PSRAM nie jest wymagana
-  tylko w LITE.
+- ESP32-S3 z 16 MB flash i 8 MB PSRAM (octal) dla obrazu pełnego; na KC868-A8 moduł ESP32-WROOM-32E-N16R2
+  (16 MB flash, 2 MB PSRAM). PSRAM jest wymagana zawsze.
 - Do 1-Wire: rezystor podciągający 4,7 kΩ między linią danych a 3,3 V. Czujniki z osobnym zasilaniem, bez trybu
   pasożytniczego.
 
@@ -1124,7 +1194,7 @@ działającego openClu – rozdz. 10. Kompilacja ze źródeł jest potrzebna tyl
 - [PlatformIO](https://platformio.org/): polecenie `pio` (instalacja: `pip install platformio`) albo rozszerzenie
   „PlatformIO IDE” do VS Code.
 - PlatformIO sam pobiera platformę pioarduino 55.03.38 (Arduino 3.3.8 / ESP-IDF 5.5.4) i własny pakiet SDK
-  `esp32-3.3.8-h-panel.6` z publicznego repozytorium `maciejs20/idf-sdk-openclu`. Suma SHA-256 pakietu jest sprawdzana
+  `esp32-3.3.8-h-panel.10` z publicznego repozytorium `maciejs20/idf-sdk-openclu`. Suma SHA-256 pakietu jest sprawdzana
   przed każdą kompilacją. Pierwsza kompilacja pobiera około 1–2 GB, więc trwa dłużej niż następne.
 - Kompilator C++23 (`gnu++2b`) dostarcza platforma. Do testów na komputerze potrzebny jest `g++`.
 - **Windows:** włącz długie ścieżki (raz, jako administrator). Bez tego rozpakowanie bibliotek ESP-IDF kończy się
@@ -1158,9 +1228,13 @@ Kompilacja:
 | testy logiki na komputerze | `pio test -e native` |
 
 `build_all.sh` wypisuje jeden wiersz na płytkę (OK/FAIL, zużycie RAM i flash). Wszystkie płytki, także
-`kc868a8-n4`, powinny dać OK.
+`kc868a8-n16r2`, powinny dać OK.
 
-Gotowe obrazy trafiają do `bin/<lite|full>/<env>/<wersja>/`:
+Poziomy kompilacji (`--tier 1|2|3`) dotyczą tylko osób rozwijających openClu, nie użytkownika gotowych obrazów:
+poziom 1 buduje cztery płytki (KC868-A2v3, KC868-A8, RS485-CAN, POE-8DI-8DO), poziom 2 dodaje DevKitC i Touch-LCD-4.3,
+poziom 3 jest tylko na zlecenie autora. Szczegóły: [targets.md](targets.md).
+
+Gotowe obrazy trafiają do `bin/full/<env>/<wersja>/`:
 
 - `firmware.bin` – do aktualizacji przez sieć,
 - bootloader, tablica partycji, `assets.bin` (czcionki i grafika ekranu), `flash_args`, `upload.sh`, `target.json`,
@@ -1176,8 +1250,8 @@ Pierwsze wgranie zawsze przez USB; kroki i złącza każdej płytki: rozdz. 7, k
 USB-UART CH343P (na starszych systemach może być potrzebny sterownik CH34x/CH343 producenta układu). Waveshare RS485-CAN
 i Kincony KC868-A2v3 nie mają mostka: USB-C jest połączone wprost z wbudowanym portem USB układu ESP32-S3 (na macOS port
 `/dev/cu.usbmodem*`) i sterownik nie jest potrzebny. Samo USB-C może nie zasilać KC868-A2v3: wgrywaj z podłączonym
-zasilaniem 12/24 V. Przy zwykłym wgrywaniu nie używaj „Erase Flash”; kasowanie służy do odzyskania zapomnianego hasła
-(rozdz. 10).
+zasilaniem 12/24 V. KC868-A8 wgrywaj z podłączonym zasilaczem 12 V i kablem USB-A – USB-C. Przy zwykłym wgrywaniu
+nie używaj „Erase Flash”; kasowanie służy do odzyskania zapomnianego hasła (rozdz. 10).
 
 **Z gotowego obrazu** (rozdz. 17.1) wystarczy `esptool` (`pip install esptool`). W katalogu rozpakowanego
 archiwum wykonaj:
@@ -1227,17 +1301,20 @@ Kroki są w rozdz. 7. Tu są szczegóły, których tam nie ma.
 - Punkt dostępowy konfiguracji jest otwarty i bez hasła. Wyłącza się 120 s po tym, jak hasło administratora jest
   ustawione, a openClu połączył się ze swoją siecią. Wyłącza się nawet wtedy, gdy ktoś jest jeszcze do niego
   podłączony.
-- openClu zgłasza routerowi nazwę `openclu` (zmienisz ją w Ustawienia → Sieć → „Nazwa w sieci”). Jeśli router
-  rozwiązuje nazwy urządzeń z DHCP, zadziała też `http://openclu`. openClu nie rozgłasza nazwy przez mDNS, więc adres
-  `openclu.local` nie działa.
+- openClu zgłasza routerowi nazwę `openclu-xy`, gdzie xy to dwa ostatnie znaki adresu MAC (zmienisz ją w Ustawienia → Sieć → „Nazwa w sieci”). Jeśli router
+  rozwiązuje nazwy urządzeń z DHCP, zadziała też `http://openclu-xy`. Płytka, która miała wspólną nazwę
+  `openclu`, przechodzi na nazwę z końcówką raz przy aktualizacji do 2.0.0; nazwa wpisana przez użytkownika
+  zostaje. openClu nie rozgłasza nazwy przez mDNS, więc adresy z końcówką „local” nie działają.
 - Płytka z Ethernetem i ustawieniami fabrycznymi, która nie dostanie adresu w ciągu 60 s od startu, przechodzi
   w **tryb serwisowy**: emulacja CLU, źródła i MQTT nie startują, a płytka dalej czeka na adres z DHCP. Gdy adres się
   pojawi, otwórz stronę, zapisz ustawienia sieci, a openClu uruchomi się ponownie już z emulacją CLU.
 
-**Hasło administratora.** Pierwszy ekran strony każe je ustawić. Hasło musi mieć co najmniej 8 znaków, w tym co
-najmniej jedną cyfrę i jeden znak specjalny (drukowalny, nie litera i nie cyfra). Dopóki hasło nie jest ustawione,
-każda strona prowadzi do tego ekranu, a API odpowiada 401 (poza `/health/*`, `GET /api/auth` i samym ustawieniem
-hasła). Hasło jest przechowywane wyłącznie jako skrót PBKDF2-HMAC-SHA256 (10 000 iteracji, losowa sól 16 B).
+**Hasło administratora.** Pierwszy ekran strony każe je ustawić i pokazuje tylko kartę ustawienia hasła: bez menu,
+dolnego paska i przycisku logowania, dopóki hasło nie jest ustawione. Hasło musi mieć co najmniej 8 znaków, w tym
+co najmniej jedną cyfrę i jeden znak specjalny (drukowalny, nie litera i nie cyfra). Dopóki hasło nie jest
+ustawione, każda strona prowadzi do tego ekranu, a API odpowiada 401 (poza `/health/*`, `GET /api/auth` i samym
+ustawieniem hasła). Hasło jest przechowywane wyłącznie jako skrót PBKDF2-HMAC-SHA256 (10 000 iteracji, losowa sól
+16 B).
 
 ### 18.2 Zasady dostępu
 
@@ -1321,14 +1398,16 @@ Zakładka **Źródła** ma cztery części:
 - Zaciski płytki – piny ESP32, wejścia i wyjścia płytki oraz kanały ekspanderów PCF8574/8574A/8575. Pin może
   być wejściem cyfrowym, wyjściem cyfrowym, progiem analogowym albo kanałem wartości ADC. Piny, których płytka
   używa do własnych zadań, nie są dostępne.
-- Termometry 1-Wire i symulowane z MQTT – DS18B20 (także DS18S20 i DS1822) na magistralach płytki, do 20 na magistralę,
+- Termometry 1-Wire i symulowane z MQTT – DS18B20 (także DS18S20 i DS1822) na magistralach płytki, do 25 na magistralę,
   oraz termometry z wejściowych kanałów MQTT typu temperatura (numer ROM, jeśli jest, to ostatni człon tematu albo pola
   JSON). Termometr z MQTT ma przy numerze znacznik „MQTT: <kanał>”, a bez wiadomości na temacie pokazuje „brak
   wiadomości MQTT”. Termometr z MQTT jest na liście także przy wyłączonej magistrali, informuje o tym wiersz pod
-  nagłówkiem. „Skanuj” szuka czujników na magistrali. „Podepnij” przypisuje czujnik do huba jako nowy obiekt czujnika
-  albo do portu temperatury innego modułu (np. „TEMP” panelu SmartPanel; okno pyta „Gdzie”, gdy jest wybór). „Odepnij”
-  odpina go; czujnik huba pyta o potwierdzenie, bo jego obiekt znika z OM, port panelu nie pyta, bo obiekt zostaje.
-  Panel dostaje samą temperaturę i po zgubieniu czujnika zostawia ostatnią wartość.
+  nagłówkiem. Magistrala skanuje się sama co minutę i sama podpina nowe termometry do huba; „Skanuj” robi to od razu.
+  „Podepnij” przypisuje czujnik do huba jako nowy obiekt czujnika albo do portu temperatury innego modułu (np. „TEMP”
+  panelu SmartPanel; okno pyta „Gdzie”, gdy jest wybór). „Odepnij” jest przy czujniku z MQTT, przy porcie panelu i przy
+  termometrze z magistrali, który nie odpowiada (odpowiadającego openClu nie usunie); czujnik huba pyta o potwierdzenie,
+  bo jego obiekt znika z OM, port panelu nie pyta, bo obiekt zostaje. Panel dostaje samą temperaturę i po zgubieniu
+  czujnika zostawia ostatnią wartość.
 - MQTT – kanały – wejścia i wyjścia z tematem i kluczem JSON. „Podsłuchaj temat” pomaga dobrać temat, „Wklej
   przykład” – klucz JSON.
 
@@ -1367,7 +1446,14 @@ podają 0.
 - **KC868-A2v3:** wbudowany jest moduł `IO_MODULE_DIN_8` z czterema portami (przekaźniki K1, K2 i wejścia DI1,
   DI2). Żeby użyć MQTT albo innych pinów, dodaj nowy moduł. Hub 1-Wire dodaje się jak zwykły moduł.
 - **KC868-A8:** wbudowane są `IO_MODULE_DIN_8` (przekaźniki K1–K8, wejścia DI1–DI8) i `DIGITAL_INPUT_MINI_FM`
-  jako hub wszystkich czujników 1-Wire. Zestaw jest zamknięty: nie da się dodać innych modułów.
+  jako hub wszystkich czujników 1-Wire. Od 2.0.0 można dodać własne moduły za stałymi; stałe zostają
+  zablokowane.
+- **Waveshare POE-ETH-8DI-8DO:** wbudowany jest moduł `IO_MODULE_DIN_8` z szesnastoma portami: wyjścia DO1–DO8
+  (strona pisze „Wyjście DO1”) i wejścia DI1–DI8. Żeby użyć MQTT albo GPIO1, dodaj nowy moduł. Wyjścia DO to klucze
+  tranzystorowe prądu stałego do 40 V DC: nigdy nie podłączaj do nich 230 V AC; obciążenia sieciowe załączaj przez
+  zewnętrzny przekaźnik albo stycznik podłączony przez elektryka. Wyjście jest załączone przy wartości 1 portu.
+  Wejścia DI są zasilane z płytki: podłącz styk bezpotencjałowy między DIx a masą wejść i nie podawaj na nie
+  napięcia.
 
 Przykład krok po kroku: rozdz. 9, „Przycisk na wejściu płytki”.
 
@@ -1459,7 +1545,7 @@ ciemnych.
 Ma cztery zakładki główne: **Przegląd, Moduły, Źródła, Ustawienia** oraz grupę „Ustawienia i diagnostyka” (na
 telefonie „Więcej”): **Płytka, Powiadomienia, Ekran, Pamięć** (na szerokim ekranie „Zasoby”), **Serwis**. Zakładka
 jest częścią adresu, np. `http://192.0.2.50/#modules`. Płytka bez ekranu nie ma zakładki Ekran, a obraz bez
-powiadomień (KC868-A8) zakładki Powiadomienia.
+powiadomień zakładki Powiadomienia.
 
 W nagłówku zawsze widać stan dostępu i jeden przycisk: „Zaloguj się” albo „Wyloguj”. Przycisk w nagłówku przełącza motyw
 strony (kilka wariantów jasnych i ciemnych albo zgodny z systemem).
@@ -1475,10 +1561,12 @@ Na górze jest blok stanu z ostrzeżeniami i błędami. Na płytce z ekranem są
 - stan źródeł i ich błędy, sprzęt, zadania.
 
 Gdy działa punkt dostępowy (pierwsze uruchomienie albo brak sieci), strona pokazuje ostrzeżenie „openClu nie jest w
-sieci Wi-Fi” z przyciskiem **Wybierz sieć**. Dopóki nie wyślesz projektu z OM, informuje też o braku skryptów Lua. Na
-tej stronie jest też karta „Połącz openClu z siecią Wi-Fi” (lista sieci, hasło, „Połącz”), widoczna tylko w punkcie
-dostępowym (rozdz. 7, krok 3). Karta „Procesor” ma część „Taktowanie od startu” i, gdy jakaś funkcja je blokuje,
-„Blokady taktowania aktywne teraz”.
+sieci Wi-Fi” z przyciskiem **Wybierz sieć**. Dopóki nie wyślesz projektu z OM, informuje też o braku skryptów
+Lua; płytka bez żadnego projektu pokazuje informację „CLU czeka na konfigurację z Object Managera”, a nie
+usterkę. Na tej stronie jest też karta „Połącz openClu z siecią Wi-Fi” (lista sieci, hasło, „Połącz”),
+widoczna tylko w punkcie dostępowym (rozdz. 7, krok 3). Karta „Procesor” ma część „Taktowanie od startu” i,
+gdy jakaś funkcja je blokuje, „Blokady taktowania aktywne teraz”. Od 2.0.0 pokazuje też zmierzone odświeżanie
+pinów i zadania pod nagłówkami rdzeni (zakładka Zasoby, rozdz. 22.7).
 
 <img src="img/ok-status-1280-dark.png" width="600" alt="Przegląd w motywie ciemnym">
 
@@ -1490,7 +1578,7 @@ dostępowym (rozdz. 7, krok 3). Karta „Procesor” ma część „Taktowanie o
 się, usuwa i nazywa moduły oraz łączy ich porty ze źródłami. Porty mają nazwy jak w OM („DOUT 1”), a przy każdym widać
 bieżący stan. Moduł wbudowany jest pokazany jako karta „Moduł wbudowany płytki” ze znacznikiem „wbudowany”; jego
 podłączone porty są pokazane w tabeli z kolumnami „Element CLU”, „Stan”, „Nazwa w projekcie”, odnośnikiem „Źródło” i
-„Pin płytki”. Moduł-hub ma wiersz „Termometry: n z 20” z odnośnikiem „Termometry →” do zakładki Źródła.
+„Pin płytki”. Moduł-hub ma wiersz „Termometry: n z 25” z odnośnikiem „Termometry →” do zakładki Źródła.
 
 <img src="img/ok-modules-390.png" width="260" alt="Moduły na telefonie">
 
@@ -1537,12 +1625,14 @@ restarcie” działają po ponownym uruchomieniu.
 
 | Ustawienie | Co robi |
 |---|---|
-| Nazwa w sieci | Nazwa zgłaszana routerowi przez DHCP, domyślnie `openclu`. |
+| Nazwa w sieci | Nazwa zgłaszana routerowi przez DHCP, domyślnie `openclu-xy` (xy to ostatni bajt adresu MAC, rozdz. 18.1). |
 | Łącze sieciowe | Którym łączem openClu pracuje: „Ethernet”, „Wi-Fi” albo „Automatycznie” (Ethernet, jeśli połączy się w ciągu 5 s od startu, inaczej Wi-Fi). Do wyboru są tylko łącza, które płytka ma. |
 | Sieć Wi-Fi, Hasło sieci | Sieć, z którą openClu się łączy. „Szukaj” pokazuje sieci w zasięgu. „Sieć otwarta, bez hasła” wyłącza pole hasła. |
 | Punkt dostępowy | Kiedy openClu włącza własny punkt dostępowy konfiguracji: „Gdy brak sieci (po 5 min)”, „Tylko tryb serwisowy” albo „Wyłączony”. Na płytkach z Ethernetem pole ma jedną wartość, „Tylko tryb serwisowy”, i punkt dostępowy nigdy się nie włącza. |
 | Tryb adresu IP | „CLU (adres z Object Managera)” albo „Stały” (rozdz. 19). |
 | Adres IP, Maska podsieci, Brama domyślna, Serwer DNS 1 i 2 | Dane adresu stałego. |
+| Przechodzenie między punktami dostępu | Płytki z Wi-Fi, domyślnie wyłączone. Włączone: openClu przechodzi do silniejszego punktu dostępu tej samej sieci i używa szybkiego przejścia 802.11r. 802.11r działa tylko z punktami dostępu, które je obsługują, i tylko w sieci z hasłem; z innymi przejście jest zwykłym ponownym połączeniem. Działa od razu, bez restartu. |
+| Uśpienie przy bezczynności | Płytki z Wi-Fi bez Ethernetu, domyślnie wyłączone. Włączone: procesor zasypia na chwilę, gdy nie ma pracy (light sleep), a Wi-Fi przechodzi w tryb oszczędny. Może opóźnić odczyt wejść, więc jest dla płytek bez szybkich wejść. Gdy płytka odmówi uśpienia, pod polem pojawia się „Płytka odmówiła uśpienia – ustawienie nie działa.”. Działa od razu, bez restartu. |
 
 **Zasilanie** (płytki z ekranem)
 
@@ -1557,7 +1647,11 @@ restarcie” działają po ponownym uruchomieniu.
 
 | Ustawienie | Co robi |
 |---|---|
-| Taktowanie procesora | 80 MHz, 160 MHz, 240 MHz (domyślnie) albo auto (80–240 MHz zależnie od obciążenia). Działa od razu, bez restartu; podpowiedź pod polem pokazuje bieżące taktowanie. Niższe taktowanie zmniejsza pobór prądu i nagrzewanie. Przy wygaszonym ekranie płytka z ekranem przechodzi w tryb auto, a przy ustawieniu 80 MHz zostaje na 80 MHz. Działania przy 80 MHz pod obciążeniem nie zmierzono. |
+| Taktowanie procesora | auto (80–240 MHz zależnie od obciążenia, domyślnie), 80 MHz, 160 MHz albo 240 MHz. Płytka, która miała dotychczasowe domyślne 240 MHz, przechodzi na auto raz przy aktualizacji do 2.0.0; inne wybrane taktowanie i 240 MHz wybrane później zostają. Działa od razu, bez restartu; podpowiedź pod polem pokazuje bieżące taktowanie. Niższe taktowanie zmniejsza pobór prądu i nagrzewanie. Przy wygaszonym ekranie płytka z ekranem przechodzi w tryb auto, a przy ustawieniu 80 MHz zostaje na 80 MHz. Działania przy 80 MHz pod obciążeniem nie zmierzono. KC868-A8 nie ma „auto” (domyślnie 240 MHz, zapisane „auto” przechodzi na 240 MHz): jego sterownik Ethernetu trzyma stale pełną szybkość szyny, więc na tym procesorze „auto” i tak zostawałoby na 240 MHz. |
+
+![Ustawienia, grupa Procesor](img/ok-settings-cpu-1280.png)
+
+*Ustawienia, grupa Procesor, na płytce z taktowaniem „auto” (Waveshare POE-8DI-8DO).*
 
 Strefy czasowej i serwera NTP nie ma w Ustawieniach: ustawia je projekt Object Managera (cechy CLU `TimeZone`
 i `NTPServer`) przy wczytaniu skryptów.
@@ -1571,7 +1665,7 @@ i `NTPServer`) przy wczytaniu skryptów.
 | Ustawienie | Co robi |
 |---|---|
 | Numer seryjny CLU | Numer, pod którym OM widzi openClu. „Z adresu MAC” pokazuje numer wyliczony z adresu MAC płytki, „Własny” daje pole na numer 1–2 147 483 647. Numer musi być taki sam jak w projekcie OM; po zmianie wyszukaj CLU w OM ponownie. |
-| Secret Key | Dokładnie 8 znaków, które wpisujesz w OM przy dodawaniu CLU. Widoczny po zalogowaniu. |
+| Secret Key | Dokładnie 8 znaków, które wpisujesz w OM przy dodawaniu CLU. Widoczny po zalogowaniu. Klucz, który openClu sam wygeneruje, ma tylko znaki 0–9 i A–F (wielkie litery); klucz zapisany wcześniej zostaje. |
 
 Włącznik korekty termometrów 1-Wire jest w zakładce Źródła (rozdz. 20).
 
@@ -1628,18 +1722,21 @@ Opis: rozdz. 21.
 
 ![Zasoby](img/ok-memory-1280.png)
 
-*Zakładka Zasoby: RAM wewnętrzny, PSRAM, procesor i stosy zadań.*
+*Zakładka Zasoby (KC868-A8): RAM wewnętrzny, PSRAM i karta „Procesor” z zadaniami pod nagłówkami rdzeni, czasem pracy
+przy każdym taktowaniu i zmierzonym odświeżaniem pinów.*
 
-RAM wewnętrzny, PSRAM, flash, stosy zadań i pamięć zajęta przy starcie. Na szerokim ekranie także obciążenie
-procesora. Karty RAM i PSRAM wymieniają 12 największych bloków, mniejsze są zsumowane w wierszu „Pozostałe
-zgłoszone (mniejsze)”. Karty „Flash” i „Pamięć zajęta przy starcie” są zwinięte; rozwija je kliknięcie nagłówka.
-Strona pokazuje też licznik zapisów do pamięci flash („Zapisy na flash”).
+RAM wewnętrzny, PSRAM, flash, stosy zadań i pamięć zajęta przy starcie. Na szerokim ekranie (od 960 px) także
+karta „Procesor”: obciążenie, zmierzone odświeżanie pinów (okres, najdłuższy przebieg, ostatni spóźniony
+odczyt wobec tolerancji i pominięte próbki) oraz zadania pod nagłówkami „Rdzeń 0”, „Rdzeń 1” i „Dowolny
+rdzeń”. Karty RAM i PSRAM wymieniają 12 największych bloków, mniejsze są zsumowane w wierszu „Pozostałe
+zgłoszone (mniejsze)”. Karty „Flash” i „Pamięć zajęta przy starcie” są zwinięte; rozwija je kliknięcie
+nagłówka. Strona pokazuje też licznik zapisów do pamięci flash („Zapisy na flash”).
 
 ### 22.8 Serwis (`#system`)
 
 - **Aktualizacja firmware** i **Grafika i czcionki (assets.bin)** – rozdz. 10.
 - **Kopia ustawień** – „Pobierz kopię” i „Przywróć z pliku…”.
-- **Autotest** i **Dziennik** – rozdz. 10.
+- **Autotest**, **Pełny test sprzętu** i **Dziennik** – rozdz. 10.
 - **Ponowne uruchomienie i reset** – „Uruchom ponownie”, „Przeładuj Lua”, „Zapomnij projekt…”, „Przywróć
   fabryczne…” oraz zrzut pamięci z awarii („Pobierz”, „Usuń”), widoczny tylko wtedy, gdy zrzut istnieje.
 
@@ -1655,8 +1752,8 @@ Strona pokazuje też licznik zapisów do pamięci flash („Zapisy na flash”).
 „Kategorie usterek”. Niżej są kolejka i dziennik.*
 
 openClu wysyła komunikaty o swoich usterkach przez broker MQTT, np. do bramki SMS. Wysyła tylko powiadomienia o
-usterkach: nie wysyła komunikatów o starcie, o powrocie do normy ani cyklicznych. Strona działa na płytkach z MQTT poza
-KC868-A8, a zmiany na niej wymagają zalogowania. Błąd samej ścieżki powiadomień (broker niedostępny, brak odbiorcy) jest
+usterkach: nie wysyła komunikatów o starcie, o powrocie do normy ani cyklicznych. Strona działa na każdej płytce z MQTT,
+a zmiany na niej wymagają zalogowania. Błąd samej ścieżki powiadomień (broker niedostępny, brak odbiorcy) jest
 ostrzeżeniem na tej stronie i na stronie Przegląd, a nie powiadomieniem.
 
 Powiadomienie trafia na temat `<prefiks>/notify`, a odbiorca może odpowiedzieć na `<prefiks>/notify/result` (odpowiedź
@@ -1734,7 +1831,7 @@ Pełny opis: [api.md](api.md). Zasady:
 | GET | `/api/memory` | dane strony Pamięć |
 | GET | `/api/screen` | obraz ekranu |
 | GET | `/api/ws` | WebSocket z bieżącym stanem |
-| GET / POST | `/api/notify`, `/api/notify/settings`, `/api/notify/test` | powiadomienia o usterkach: stan, zmiana ustawień, test (nie ma ich w obrazie LITE) |
+| GET / POST | `/api/notify`, `/api/notify/settings`, `/api/notify/test` | powiadomienia o usterkach: stan, zmiana ustawień, test |
 
 Przykład:
 

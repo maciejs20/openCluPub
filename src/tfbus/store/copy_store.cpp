@@ -1,4 +1,4 @@
-// NVS store of the SmartPanel flash copy (copy_store.h).
+// NVS store of the type model's persistent block (copy_store.h).
 #include "tfbus/store/copy_store.h"
 
 #include <nvs.h>
@@ -25,6 +25,8 @@ constexpr uint8_t kPosted = 1;
 // The slot (PSRAM, allocated once, never freed) and its size.
 uint8_t *s_slot = nullptr;
 std::size_t s_len = 0;
+// NVS key of the blob (set by init(), before the task starts).
+const char *s_key = kCopyKey;
 std::atomic<uint8_t> s_state{kFree};
 // Store figures (written by setup() and the app loop, read by the tfbus task for its snapshot).
 std::atomic<bool> s_stored{false};
@@ -40,7 +42,7 @@ bool read_blob(std::size_t &len)
   if (err == ESP_OK)
   {
     len = s_len;
-    err = nvs_get_blob(h.get(), kCopyKey, s_slot, &len);
+    err = nvs_get_blob(h.get(), s_key, s_slot, &len);
     h.close();
   }
   if (err == ESP_ERR_NVS_INVALID_LENGTH)
@@ -50,7 +52,7 @@ bool read_blob(std::size_t &len)
   }
   if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND)
   {
-    LOGW(kTag, "SmartPanel flash copy not read: %s", esp_err_to_name(err));
+    LOGW(kTag, "stored copy %s not read: %s", s_key, esp_err_to_name(err));
   }
   return err == ESP_OK;
 }
@@ -64,7 +66,7 @@ esp_err_t write_blob()
   {
     return err;
   }
-  err = nvs_set_blob(h.get(), kCopyKey, s_slot, s_len);
+  err = nvs_set_blob(h.get(), s_key, s_slot, s_len);
   if (err == ESP_OK)
   {
     err = nvs_commit(h.get());
@@ -79,17 +81,18 @@ esp_err_t write_blob()
 
 } // namespace
 
-// One PSRAM block for the slot.
-bool init(std::size_t len)
+// One PSRAM block for the slot and the key of its blob.
+bool init(std::size_t len, const char *key)
 {
   if (s_slot != nullptr)
   {
     return true;
   }
+  s_key = key;
   s_slot = static_cast<uint8_t *>(psram::allocate(len, "tfbus copy", kTag));
   if (s_slot == nullptr)
   {
-    LOGE(kTag, "flash copy slot alloc failed (%u B)", static_cast<unsigned>(len));
+    LOGE(kTag, "stored copy slot alloc failed (%u B)", static_cast<unsigned>(len));
     return false;
   }
   s_len = len;
@@ -109,14 +112,14 @@ status::CopyRead read()
   switch (r)
   {
   case status::CopyRead::Stored:
-    LOGI(kTag, "SmartPanel flash copy read (%u B)", static_cast<unsigned>(len));
+    LOGI(kTag, "stored copy %s read (%u B)", s_key, static_cast<unsigned>(len));
     break;
   case status::CopyRead::WrongSize:
-    LOGW(kTag, "SmartPanel flash copy of another size ignored (%u B, not %u)", static_cast<unsigned>(len),
+    LOGW(kTag, "stored copy %s of another size ignored (%u B, not %u)", s_key, static_cast<unsigned>(len),
          static_cast<unsigned>(s_len));
     break;
   case status::CopyRead::None:
-    LOGI(kTag, "no SmartPanel flash copy stored");
+    LOGI(kTag, "no stored copy %s", s_key);
     break;
   }
   s_stored.store(r == status::CopyRead::Stored, std::memory_order_relaxed);
@@ -154,11 +157,11 @@ void write_step()
   s_failed.store(err != ESP_OK, std::memory_order_relaxed);
   if (err != ESP_OK)
   {
-    LOGE(kTag, "SmartPanel flash copy not written: %s", esp_err_to_name(err));
+    LOGE(kTag, "stored copy %s not written: %s", s_key, esp_err_to_name(err));
     return;
   }
   s_stored.store(true, std::memory_order_relaxed);
-  LOGI(kTag, "SmartPanel flash copy written (%u B)", static_cast<unsigned>(s_len));
+  LOGI(kTag, "stored copy %s written (%u B)", s_key, static_cast<unsigned>(s_len));
 }
 
 // The figures; the size only while a copy is stored.

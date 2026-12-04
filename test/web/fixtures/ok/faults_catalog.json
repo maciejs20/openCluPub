@@ -505,34 +505,6 @@
    "selectable": true
   },
   {
-   "code": "clu.liteLoadFailed",
-   "text": "Projekt LITE nie wystartowal",
-   "severity": "error",
-   "source": "subsystem",
-   "selectable": true
-  },
-  {
-   "code": "clu.liteLinesSkipped",
-   "text": "Linie projektu niewykonane",
-   "severity": "warning",
-   "source": "subsystem",
-   "selectable": true
-  },
-  {
-   "code": "clu.liteTextCut",
-   "text": "Przyciety tekst w projekcie",
-   "severity": "warning",
-   "source": "subsystem",
-   "selectable": true
-  },
-  {
-   "code": "clu.liteActionErrors",
-   "text": "Bledy akcji zdarzen projektu",
-   "severity": "warning",
-   "source": "subsystem",
-   "selectable": true
-  },
-  {
    "code": "clu.eventsDropped",
    "text": "Odrzucone zdarzenia CLU",
    "severity": "warning",

@@ -150,7 +150,7 @@ void test_net_offer_ethernet_needs_feature_and_interface()
 // A openClu variant keeps its flat initializer: the common fields come from VariantBase in their order, then its own.
 void test_variant_flat_initializer_fills_base_and_own_fields()
 {
-  constexpr Variant v{ "n16", 16u << 20, 8u << 20, PsramType::Octal, true, 1, 2, 3, 4, Firmware::Lite };
+  constexpr Variant v{ "n16", 16u << 20, 8u << 20, PsramType::Octal, true, 1, 2, 3, 4, Firmware::Tfbus };
   TEST_ASSERT_EQUAL_STRING("n16", v.id);
   TEST_ASSERT_EQUAL_UINT32(16u << 20, v.flash_bytes);
   TEST_ASSERT_EQUAL_UINT32(8u << 20, v.psram_bytes);
@@ -160,7 +160,7 @@ void test_variant_flat_initializer_fills_base_and_own_fields()
   TEST_ASSERT_EQUAL_UINT32(2, v.fs_bytes);
   TEST_ASSERT_EQUAL_UINT32(3, v.tftp_file_bytes);
   TEST_ASSERT_EQUAL_UINT32(4, v.tftp_store_bytes);
-  TEST_ASSERT_TRUE(v.firmware == Firmware::Lite);
+  TEST_ASSERT_TRUE(v.firmware == Firmware::Tfbus);
 }
 
 // Runs the tests.

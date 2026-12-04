@@ -90,14 +90,9 @@ SemaphoreHandle_t s_answer_mu = nullptr;
 std::atomic<uint32_t> s_answer_drops{0};
 
 // mbedTLS calloc: PSRAM first, internal RAM when PSRAM has no block (the TLS record buffers alone
-// are about 33 KB with this SDK: CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN 16384 in and out); internal RAM only on a board
-// without PSRAM.
+// are about 33 KB with this SDK: CONFIG_MBEDTLS_SSL_MAX_CONTENT_LEN 16384 in and out).
 void *tls_calloc(size_t n, size_t size)
 {
-  if constexpr (!psram::kEnabled)
-  {
-    return heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  }
   return heap_caps_calloc_prefer(n, size, 2, psram::kCaps, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 }
 
@@ -276,20 +271,15 @@ void set_data_sink(DataSink sink)
 namespace
 {
 
-// Creates the event queue of one session: PSRAM, internal RAM with a log line when PSRAM has no room; internal RAM
-// without a line on a board without PSRAM.
+// Creates the event queue of one session: PSRAM, internal RAM with a log line when PSRAM has no room.
 bool create_queue()
 {
-  s_queue_caps = false;
-  if constexpr (psram::kEnabled)
+  s_queue = xQueueCreateWithCaps(cfg::kMqttEventQueueLen, sizeof(Event), psram::kHeapCaps);
+  s_queue_caps = s_queue != nullptr;
+  if (s_queue == nullptr)
   {
-    s_queue = xQueueCreateWithCaps(cfg::kMqttEventQueueLen, sizeof(Event), psram::kHeapCaps);
-    s_queue_caps = s_queue != nullptr;
-    if (s_queue == nullptr)
-    {
-      LOGW(kTag, "event queue not in PSRAM, using internal RAM (%u B)",
-           static_cast<unsigned>(cfg::kMqttEventQueueLen * sizeof(Event)));
-    }
+    LOGW(kTag, "event queue not in PSRAM, using internal RAM (%u B)",
+         static_cast<unsigned>(cfg::kMqttEventQueueLen * sizeof(Event)));
   }
   if (s_queue == nullptr)
   {

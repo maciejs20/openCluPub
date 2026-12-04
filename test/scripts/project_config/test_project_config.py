@@ -166,7 +166,7 @@ inline constexpr Features kFeatures_full{true};
 inline constexpr Variant kVariant_n4{"n4", 4u << 20, 0, PsramType::None, true, 7};
 """
 _SPEC_WITH_ENUM = """
-inline constexpr Variant kVariant_n4{"n4", 4u << 20, 0, PsramType::None, false, 7, Build::Lite};
+inline constexpr Variant kVariant_n4{"n4", 4u << 20, 0, PsramType::None, false, 7, Build::Small};
 """
 _TYPES_H = """
 struct Spec { uint8_t a; struct { bool one, two; } flags; };
@@ -186,7 +186,7 @@ class ProductNameTests(TempTree):
         self._spec(_SPEC_WITH_ENUM)
         with mock.patch.object(project_config, "VARIANT_CLASS_ENUM", "Build"):
             self.assertEqual(board_features.parse_variants(self.root, "b"),
-                             {"n4": {"flash_bytes": 4 << 20, "psram_bytes": 0, "ota": False, "firmware": "lite"}})
+                             {"n4": {"flash_bytes": 4 << 20, "psram_bytes": 0, "ota": False, "firmware": "small"}})
 
     def test_variant_without_class_has_the_only_class(self):
         """Without a class enum a variant has the only class of its board."""
@@ -197,7 +197,7 @@ class ProductNameTests(TempTree):
 
     def test_panel_variant_unchanged(self):
         """openClu's real specs still give the class of their variants."""
-        self.assertEqual(board_features.parse_variants(ROOT, "kc868_a8")["n4"]["firmware"], "lite")
+        self.assertEqual(board_features.parse_variants(ROOT, "kc868_a8")["n16r2"]["firmware"], "full")
 
     def test_tfbus_names_from_config(self):
         """Struct and member of the nested boolean block are config names."""
@@ -386,7 +386,8 @@ class ProductStepTests(TempTree):
         """A class of PSRAM_CLASSES on a variant without PSRAM is an error, another class is not."""
         self.assertEqual(self._class_errors("full", 0),
                          ["x-n16r8: a full image on a variant without PSRAM (operator 2026-10-23)"])
-        self.assertEqual(self._class_errors("lite", 0), [])
+        with mock.patch.object(project_config, "TFBUS_CLASS", None):
+            self.assertEqual(self._class_errors("tfbus", 0), [])
 
     def test_sdk_variant_sources_printed(self):
         """Run alone the file prints the SDK variant sources, one per line."""

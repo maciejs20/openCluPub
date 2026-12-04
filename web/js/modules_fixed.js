@@ -22,12 +22,13 @@ function portShortRef(mod, port) {
   return mod ? moduleShortName(mod.type) + ' ' + portShortName(port) : '';
 }
 
-// Polish name of a bound channel for the read-only port row: the board's relays and inputs by their
-// terminal („Przekaźnik K1”, „Wejście DI1”), any other channel by its label („ESP32 GPIO13”); the binding
-// text itself for an unknown channel.
+// Polish name of a bound channel for the read-only port row: the board's outputs and inputs by their
+// terminal („Przekaźnik K1” or „Wyjście DO1” by fixedOutputText() of connect_logic.js,
+// „Wejście DI1”), any other channel by its label („ESP32 GPIO13”); the binding text itself for an
+// unknown channel.
 function fixedSourceName(ch, target) {
   if (!ch) return target;
-  if (ch.builtin) return (ch.kind === 'dout' ? 'Przekaźnik ' : 'Wejście ') + ch.label;
+  if (ch.builtin) return ch.kind === 'dout' ? fixedOutputText(ch.label) : 'Wejście ' + ch.label;
   return ch.label;
 }
 
@@ -90,14 +91,21 @@ function fixedSummary(mod, title, bound) {
     h('span', { class: 'badge', text: fixedPortCount(bound) }));
 }
 
+// Warning of a board whose fixed outputs are DC transistor switches (board.fixed_outputs "transistor", operator
+// decision 4 of 2026-11-29: every user text of such a board says that no 230 V AC may be connected).
+var FIXED_DC_WARNING = 'Wyjścia to klucze tranzystorowe prądu stałego do 40 V DC. Nie podłączaj 230 V AC – '
+  + 'urządzenia sieciowe tylko przez zewnętrzny przekaźnik lub stycznik.';
+
 // Note block of a built-in module (op. 2026-11-09, design §4): why it is locked; a closed set also says no other
-// source can be wired (op. 2026-11-26: an open set has no add hint here, „Dodaj moduł” is in the page header).
+// source can be wired (op. 2026-11-26: an open set has no add hint here, „Dodaj moduł” is in the page header);
+// a board with transistor outputs adds the DC/230 V warning (FIXED_DC_WARNING).
 function fixedNote() {
   return h('div', { class: 'mfixed' },
     h('p', { class: 'mfixed-h', text: 'Moduł wbudowany płytki' }),
     h('p', { text: 'Porty tego modułu są na stałe połączone z wejściami i wyjściami płytki. '
       + 'Tej konfiguracji nie można zmienić ani podłączyć do niej innych źródeł. '
       + 'Nieużywane porty zawsze wskazują 0.' }),
+    fixedOutputKind() === 'transistor' ? h('p', { class: 'mfixed-warn', text: FIXED_DC_WARNING }) : null,
     modulesOpen() ? null
       : h('p', { text: 'Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.' }));
 }

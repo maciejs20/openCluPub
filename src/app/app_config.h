@@ -14,6 +14,7 @@
 #include "cpu_clock_plan.h"
 #include "mem_health.h"
 #include "bsp/board.h"
+#include "bus_runtime.h"
 #include "core/build_switch.h"
 #include "socket_budget.h"
 
@@ -48,10 +49,14 @@ struct TaskSpec
 };
 // Task stack table of the board (src/bsp/boards/<board>/board_spec.h kStacks, checked by validate_stacks()): the
 // sizes of grenton, httpd, loopTask, logcon, cluplug, cluio and portal, whether their `psram_stack` is used and the
-// Lua C-stack reserve.  `psram_stack` of the tasks below follows the board's memory placement: only a board with the
-// psram feature puts a stack in PSRAM (board::kPlacement).
+// Lua C-stack reserve.  `psram_stack` of the tasks below follows the board's stack table (board::kPlacement).
 inline constexpr const board_model::StackPlan &kStacks = board::kStacks;
+// True when any task stack of the board is in PSRAM (the PSRAM path of core/task_start and the flash I/O need,
+// platform/docs/contract.md §32); kPsramTaskStacks: the stacks of logcon, cluplug, cluio and mqttio
+// (StackPlan::psram).
+// The clu stack follows kPsramStacks (StackPlan::psram or ::grenton_psram, Z-1014).
 constexpr bool kPsramStacks = board::kPlacement.psram_stacks;
+constexpr bool kPsramTaskStacks = board::kPlacement.task_stacks;
 
 // Stos ui: pomiar 0.1.74 (autotest z ekranu, „Koszt ekranu”, OTA z nakładką) – najwięcej
 // 6 400 B; 9 KB zostawia ponad 2 KB zapasu (Z-06).
@@ -66,7 +71,26 @@ constexpr TaskSpec kTaskNet{"net", 6 * 1024, 3, 0};
 // on a board without a display on core 1, which is otherwise idle there while core 0 carries Wi-Fi and lwIP.
 // Large buffers are on the heap (device list, UDP receive, TFTP packet).  The Lua parser recurses on this stack:
 // 8 KB overflowed on require "om" (canary, stage grenton_load, 0.1.51).
+// Dropped CLU frames (not opened or rejected by the key phase) in one running burst before the fault
+// clu.framesRejected (Z-1002, op. 2026-12-02): a re-key during an OM discovery dropped 7 (2026-12-02), a single one
+// appears too; 20 is well above that and still flags an OM that keeps using another project's key.
+constexpr std::uint16_t kCluDroppedFramesFault = 20;
+// Quiet time after the last dropped CLU frame that ends its burst (Z-1027, op. 2026-12-04): the re-key burst of an OM
+// discovery lasts seconds (7 drops, 2026-12-02), so 60 s keeps a real burst together while single drops minutes or
+// hours apart never add up to kCluDroppedFramesFault.
+constexpr std::uint32_t kCluDropBurstWindowMs = 60000;
 constexpr TaskSpec kTaskGrenton{"clu", kStacks.grenton, 2, board::kFeatures.display ? 0 : 1, kPsramStacks};
+// Flash I/O task of espPlatform (platform/docs/contract.md §32, Z-1014): runs the LittleFS and NVS flash calls of the
+// clu task when its stack is in PSRAM on a plain ESP32 (the KC868-A8); started only there (flash_io::kNeeded).
+// Internal stack (a flash call needs one), 3 KB as the platform fixture (the task holds only the call frame of one
+// esp_partition function, the flash driver runs below it).  Priority 4: above clu (2), the task it serves, so a
+// waiting clu call is taken at once; on the clu core, so the hand-over does not wake the other core.
+constexpr TaskSpec kTaskFlashIo{"flash_io", 3 * 1024, 4, kTaskGrenton.core, false};
+static_assert(kTaskFlashIo.priority > kTaskGrenton.priority, "flash_io must preempt the clu task it serves");
+// Longest wait of a routed flash call for the flash I/O task before the restart (RestartReason::FlashIo): one 4 KB
+// sector erase takes up to about 400 ms by the flash datasheet (not measured on the board); 2000 ms (the platform
+// fixture) covers several queued calls and stays below the task watchdog kWdtTimeoutMs (static_assert next to it).
+constexpr uint32_t kFlashIoTimeoutMs = 2000;
 // C-stack guard of the Lua VM (Z-545, docs/stack-audit.md R5): a Lua API entry on the grenton stack with less than
 // this many bytes left raises the Lua error "C stack overflow" instead of overflowing the task.  It must exceed the
 // longest path between two checks (the require path, about 8.4 KB, Z-557).  The size is a board fact
@@ -76,7 +100,7 @@ constexpr std::size_t kLuaCStackReserve = kStacks.lua_c_stack_reserve;
 // starts UART0, so the UART interrupt and the TX ring critical sections run on core 0, not next to the RGB screen
 // interrupt on core 1 (the task took 51 per mille of core 1 in 0.2.5).  At 3 KB about 1 100 B stayed free
 // (0.1.70-0.1.74), less than the 1.5 KB reserve (Z-05).
-constexpr TaskSpec kTaskLog{"logcon", kStacks.logcon, 1, 0, kPsramStacks};
+constexpr TaskSpec kTaskLog{"logcon", kStacks.logcon, 1, 0, kPsramTaskStacks};
 // Port-bridge plugins (GPIO, ADC, expanders), Lane::Fast, core 0.  Priority 6 (operator 2026-10-20, Z-770: raising
 // it is approved): above httpd (kHttpdPriority 5), net (3) and grenton (2), below lwIP (tiT 18) and Wi-Fi, so a web
 // reply no longer holds the 10 ms pin samples off core 0.  Only the short pass runs at 6 (pin reads, filters, output
@@ -84,7 +108,7 @@ constexpr TaskSpec kTaskLog{"logcon", kStacks.logcon, 1, 0, kPsramStacks};
 // the task start drop to kCluPlugLongWorkPriority (plugins/host/long_work.h).
 // 6 KB: the task also reads /plugins/board.json at start and writes files for the web UI
 // (LittleFS + ArduinoJson on its stack).  Not measured yet (Z-29): /api/status tasks[].stack_free.
-constexpr TaskSpec kTaskCluPlug{"cluplug", kStacks.cluplug, 6, 0, kPsramStacks};
+constexpr TaskSpec kTaskCluPlug{"cluplug", kStacks.cluplug, 6, 0, kPsramTaskStacks};
 // Priority of the long work of the cluplug task (the priority of the task before 0.5.10): below grenton, as before.
 constexpr uint8_t kCluPlugLongWorkPriority = 1;
 // Period of the cluplug pass (Lane::Fast), kept on the tick grid (vTaskDelayUntil): 10 ms, the pin sample period.
@@ -99,6 +123,10 @@ static_assert(kPinSampleMs % kCluPlugFastPeriodMs == 0, "the pin sample period i
 // once; up to this many periods past the due sample (40 ms between two reads at 10 ms) is normal, a later sample is a
 // failed gap (plugins.sampler.missed, attention item, log line; lib/plugins/plugins_model pin_clock).
 constexpr uint8_t kPinSampleLateTolerance = 3;
+// Time without a counted late pin gap after which the next one logs its warning again (Z-1031, esp32-cpp.md Logging):
+// a stall gives a run of gaps (about 30 in 3 s on the KC868-A8, 2026-12-04), logged once; 60 s apart they are
+// separate events.
+constexpr uint32_t kPinLateQuietMs = 60000;
 // PCF857x expander plugin (docs/clu-plugins.md 14): most instances (board devices + operator expanders; a board fact,
 // limit pcf_instances of the board spec), the retry period of a chip that does not answer, the wait for an own I2C bus
 // mutex on the cluplug task for writes, start/stop and scan, and for the port read of a pin sample (0 = try once: a
@@ -108,6 +136,10 @@ constexpr uint32_t kPcfRetryMs = 1000;
 constexpr uint32_t kOwnI2cLockWaitMs = 20;
 constexpr uint32_t kPcfReadLockWaitMs = 0;
 constexpr uint32_t kPcfViewLockWaitMs = 5;
+// Period of the configuration check of a TCA9554 with outputs (op. 2026-11-29): a chip that restarted after a
+// brown-out turns every line into an input and its outputs off; one check per second finds it within a second, the
+// same grid as the retry of a silent chip, for one 3-byte transfer (about 0.1 ms at 400 kHz).
+constexpr uint32_t kPcfConfigCheckMs = 1000;
 // While an ANALOG_DIN output ramps the grenton task comes back at most this often, so the ramp steps reach the
 // port snapshot every 10 ms (I-15; the module steps every P + 1 ms).
 constexpr uint32_t kAoutRampPassMs = 10;
@@ -174,7 +206,7 @@ constexpr size_t kBoardConfigTextMax = 256;
 // like cluplug (below grenton=2).  6 KB: reads /plugins/mqtt.json and the CA file at start (LittleFS +
 // ArduinoJson) and decodes JSON payloads (document in PSRAM); the 1-Wire step adds a few hundred bytes
 // (RMT calls, a 9-byte scratchpad).  Not measured yet: /api/status tasks[].stack_free.
-constexpr TaskSpec kTaskCluIo{"cluio", kStacks.cluio, 1, 0, kPsramStacks};
+constexpr TaskSpec kTaskCluIo{"cluio", kStacks.cluio, 1, 0, kPsramTaskStacks};
 // Period of the cluio loop.  20 ms: an MQTT message reaches the module port within about one period.
 constexpr uint32_t kCluIoPeriodMs = 20;
 // mqttio task: the broker session of an image without the CLU emulation (the tfbus image), used only by the fault
@@ -184,7 +216,7 @@ constexpr uint32_t kCluIoPeriodMs = 20;
 // calls connect() (esp-mqtt connects in mqtt_task, internal RAM, Z-878); the notifier's LittleFS writes are allowed on
 // a PSRAM stack (docs/architektura.md "Bez mapowania pamięci flash").  Built only without the CLU emulation; shared
 // code reads kTaskMqttIoBuilt.
-constexpr TaskSpec kTaskMqttIo{"mqttio", kStacks.cluio, 1, 0, kPsramStacks};
+constexpr TaskSpec kTaskMqttIo{"mqttio", kStacks.cluio, 1, 0, kPsramTaskStacks};
 constexpr bool kTaskMqttIoBuilt = board::kFeatures.mqtt && !board::kFeatures.clu;
 static_assert(!kTaskMqttIoBuilt || board::kFeatures.notify, "the mqttio session serves only the notifier");
 // Wait of the mqttio task and the status readers for the link's status lock: a reader copies one MqttStatus, well under
@@ -377,8 +409,29 @@ constexpr uint8_t kOneWireLostAfterReads = 3;
 constexpr uint8_t kOneWireReadRetries = 1;
 // Valid readings averaged into the value a sensor reports (lib/plugins/onewire_model reading_average.h, D-42).
 constexpr uint8_t kOneWireAverageReads = 3;
-// Search steps of one scan before it gives up (bounded: kSensorCap devices and a few broken passes).
-constexpr uint8_t kOneWireScanMaxSteps = 30;
+// Search steps of one scan before it gives up: one step per device of a full bus table (onewire_model::kSensorCap,
+// 25, A-30) plus 10 for broken or repeated steps; the pass stays bounded (35 x 25 ms at most).
+constexpr uint8_t kOneWireScanMaxSteps = 35;
+static_assert(kOneWireScanMaxSteps == onewire_model::kSensorCap + 10, "scan steps follow the bus table size");
+// Automatic scan of every running bus (A-131, op. 2026-12-02): one pass per read cycle.  A pass costs (n + 1) search
+// steps of at most 25 ms (docs/clu-plugins.md 12.1), 0.65 s for 25 sensors, about 1 % of bus time; a new sensor is
+// bound within 60 s.  The cluplug task (prio 6, 10 ms pin sampling) preempts cluio (prio 1) and RMT times the slots in
+// hardware, so the pin sampling is not touched and no step is longer than a manual scan step.
+constexpr uint32_t kOneWireAutoScanMs = 60000;
+// Thermometers one automatic bind request carries, and entries of each list of the binding view (new sensors,
+// unbound ones): one hub module's worth (devices::kMaxSensorsPerHub, A-30); a pass that finds more posts the first
+// 25 and the rest after those are bound.  Request and view live in PSRAM (grenton OneWireBindBox).
+constexpr size_t kOneWireBindMax = 25;
+// Hub modules the automatic binding created that the page names as new (op. 2026-12-02): one is created only while
+// the list has no hub, so a second appears only after the first was removed; 4 covers that with room.
+constexpr size_t kOneWireNewHubsMax = 4;
+// Recheck of the thermometers bound in openClu that the loaded project has no ONEW_SENSOR object for (the warning
+// "Nowy termometr ..."): every 5 s, so a project sent by OM, a forget or a list change shows within 5 s without
+// hooks into each of them; one recheck is at most 160 lookups over the object slots (well below 1 ms).
+constexpr uint32_t kOneWireNewCheckMs = 5000;
+// Wait for the mutex of the bind request and view (cluio posts with no wait, httpd copies, grenton takes and
+// publishes; each holder only copies).
+constexpr uint32_t kOneWireBindLockWaitMs = 5;
 // After a driver start failure the plugin tries again after this long.
 constexpr uint32_t kOneWireRestartMs = 30000;
 // Wait for the mutex of the 1-Wire view (published by cluio, read by HTTP handlers); the holder copies.
@@ -466,6 +519,10 @@ constexpr uint32_t kTfbusSnapMinMs = 50;
 constexpr uint8_t kTfbusSnapCopyTries = 3;
 constexpr uint32_t kTfbusSnapFirstMs = 5000;
 constexpr size_t kTfbusInputQueueLen = 16;
+// IO_MODULE_DIN_8 model of the tfbus image (src/tfbus/io8/, Z-992): a failed write of the outputs to the board's
+// output expander is tried again after this long (the board I2C bus is shared with the RTC; one try per second keeps
+// a dead expander from taking the bus, and a changed output mask is written at once anyway).
+constexpr uint32_t kTfbusIo8OutputRetryMs = 1000;
 
 // Port bindings with an irregularity kept for the web page (all are counted).
 constexpr uint8_t kCluPlugIssueMax = 8;
@@ -495,6 +552,7 @@ constexpr uint32_t kAppLoopPeriodMs = 50;
 constexpr uint32_t kBootSerialWaitMs = 6000; // time to open a terminal, only after power-on and a USB reset
 constexpr uint32_t kWdtSetupTimeoutMs = 60000; // start: łączenie z Wi-Fi, inicjalizacja LCD
 constexpr uint32_t kWdtTimeoutMs = 10000;      // praca normalna
+static_assert(kFlashIoTimeoutMs < kWdtTimeoutMs, "a routed flash call fails before the waiting task's watchdog");
 // A task counts as alive when it fed the watchdog within this time (OTA confirmation check).
 constexpr int32_t kTaskAliveMs = 5000;
 // After flush() the USB host must still receive the last log lines before a restart drops the port.
@@ -569,7 +627,7 @@ constexpr uint32_t kOtaValidateDeadlineMs = 5u * 60u * 1000u;
 // Pamięć wewnętrzna: długotrwale poniżej progów -> kontrolowany restart.
 constexpr size_t kHeapMinFreeInternal = board::kLimits.heap_min_free_internal;
 constexpr size_t kHeapMinBlockInternal = board::kLimits.heap_min_block_internal;
-// Free stack bytes (high-water mark) below which a task stack counts as low (board limit, LITE stage 4c).
+// Free stack bytes (high-water mark) below which a task stack counts as low (board limit).
 constexpr uint32_t kStackMinFreeBytes = board::kLimits.stack_min_free;
 // The three memory thresholds of the board for lib/core/mem_health (heap watchdog, stack check, web API).
 inline constexpr mem_health::Thresholds kMemThresholds{board::kLimits.heap_min_free_internal,
@@ -648,15 +706,17 @@ constexpr uint32_t kPsramReportAfterMs = 15000;
 constexpr uint32_t kPsramReportMaxMs = 60000;
 // Plain malloc/new above this many bytes goes to PSRAM first (heap_caps_malloc_extmem_enable, set first thing in
 // setup; operator decision 2026-10-14: radical SRAM reduction; the SDK default is 4096,
-// CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL).  1024 moves the buffers of 1-4 KB (httpd session tables, esp-mqtt
-// buffers above 1 KB, driver ring buffers above 1 KB) while every driver context that an interrupt or an atomic
-// compare-and-swap touches stays internal: in the SDK libraries the RGB panel object is 316 B, the I2C master
-// bus 744 B, an RMT channel 132 B and the UART driver object 124 B (allocation sizes read from libesp_lcd.a,
-// libesp_driver_i2c.a, libesp_driver_rmt.a, libesp_driver_uart.a; none uses DMA memory without explicit caps).
+// CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL).  A board fact (StackPlan::malloc_extmem_threshold, validate_stacks() rule 6):
+// 1024 on the S3 boards, 512 on the KC868-A8 (op. 2026-12-04, Z-1014).  Only plain malloc/calloc/realloc/new follow
+// it; heap_caps_* with MALLOC_CAP_DEFAULT or explicit caps stay internal first.  At 1024 every driver context that an
+// interrupt or an atomic compare-and-swap touches stays internal: in the SDK libraries the RGB panel object is 316 B,
+// the I2C master bus 744 B, an RMT channel 132 B and the UART driver object 124 B (allocation sizes read from
+// libesp_lcd.a, libesp_driver_i2c.a, libesp_driver_rmt.a, libesp_driver_uart.a; none uses DMA memory without explicit
+// caps); the 512 B audit of the KC868-A8 (Z-1014) found the drivers allocate with explicit or MALLOC_CAP_DEFAULT caps
+// and the flash write path copies a PSRAM source through a 32 B internal buffer (esp_flash_write).
 // Wi-Fi and lwIP choose their memory themselves (explicit caps / CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP).
-// Applied only on a board whose placement sends malloc to PSRAM (board::kPlacement.malloc_extmem, under if constexpr
-// in setup()); 0 on a board without PSRAM, where every block is internal.
-constexpr size_t kMallocExtmemThreshold = board::kPlacement.malloc_extmem ? 1024u : 0u;
+// Applied in setup() on every board (each has PSRAM, Z-995).
+constexpr size_t kMallocExtmemThreshold = kStacks.malloc_extmem_threshold;
 // Boot memory stages logged by the app loop (Wi-Fi up, Grenton loaded, plugins, MQTT connected): checked once
 // per kMemStagePollMs until every stage was logged or kMemStageWatchMs after start (MQTT may be unused).
 constexpr uint32_t kMemStagePollMs = 1000;
@@ -760,6 +820,32 @@ constexpr uint32_t kLcdCopyWarnPermille = 600;
 // Self-test PSRAM block written and read back with an address pattern: at least twice the data cache (32 KB in the
 // SDK sdkconfig, checked in selftest.cpp), so the read-back comes from the chip, not from the cache.
 constexpr std::size_t kSelftestPsramBytes = 64 * 1024;
+
+// Full hardware test (Z-1016, op. 2026-12-04).  Work done in one app loop pass: well under the watchdog limit and short
+// enough that the power manager and the supervisor of the app loop keep their period.  Not measured (Z-933).
+constexpr uint32_t kHwtestSliceMs = 200;
+// Longest wait for the grenton task to stand in the pause (one loop pass is at most kGrentonLoopMaxMs plus a Lua
+// slice); after it the test goes on and reports the pause as failed.
+constexpr uint32_t kHwtestPauseWaitMs = 3000;
+// Internal RAM left free while the test holds the rest: the board's low-memory warning level, so the other tasks
+// keep working as on a board under load.
+constexpr std::size_t kHwtestInternalReserveBytes = kHeapMinFreeInternal;
+// PSRAM left free while the test holds the rest: room for LVGL, Lua and the web replies during the test.
+constexpr std::size_t kHwtestPsramReserveBytes = 512 * 1024;
+// Largest block taken at once: internal 8 KB (fragments of the internal heap are small), PSRAM 256 KB (larger than
+// the 32 KB data cache, so the read-back reaches the chip, as kSelftestPsramBytes).
+constexpr std::size_t kHwtestInternalChunkBytes = 8 * 1024;
+constexpr std::size_t kHwtestPsramChunkBytes = 256 * 1024;
+// Smallest block worth testing; smaller fragments stay untested.
+constexpr std::size_t kHwtestMinChunkBytes = 1024;
+// Blocks one memory step may hold at once: 8 MB PSRAM / 256 KB = 32, internal about 300 KB / 8 KB = 38, with margin.
+constexpr std::size_t kHwtestMaxBlocks = 64;
+// Flash read unit: one sector.
+constexpr std::size_t kHwtestFlashChunkBytes = 4096;
+// Time after the end of a hardware test whose heap fault and late pin gaps still belong to the test (Z-1026, Z-1031):
+// the supervisor's heap check runs every kHeapCheckPeriodMs, so a shortage the test caused clears at the latest one
+// check after the test freed its blocks; two periods leave a margin.
+constexpr uint32_t kHwtestAfterEffectMs = 2 * kHeapCheckPeriodMs;
 
 // Bounds of the ui task sleep between LVGL timer passes: at least 5 ms so the lower-priority tasks on core 1 get the
 // CPU, at most 30 ms so a touch is answered within one frame at about 33 Hz.  Not measured (Z-933).
@@ -964,8 +1050,8 @@ constexpr uint8_t kApChannel = 6;
 // kWifiScanMsPerChannel) before the AP comes up.
 constexpr bool kApChannelSurvey = true;
 // AP map entries (espPlatform 0.32.0, contract section 27; op. 2026-11-21, as espCluBridge): 32 BSSIDs cover a dense
-// block of flats, about 1.4 KB; the map lives in PSRAM, so a board without PSRAM keeps none (the scans of 0.31.0).
-constexpr uint8_t kApMapSize = board::kFeatures.psram ? 32 : 0;
+// block of flats, about 1.4 KB; the map lives in PSRAM (every board has it, Z-995).
+constexpr uint8_t kApMapSize = 32;
 // One AP statistics line per minute while a client is on the configuration AP (op. 2026-11-21, as espCluBridge: finds
 // the cause of setup network stalls on hardware).
 constexpr uint32_t kApStatsPeriodMs = 60000;
@@ -1007,12 +1093,29 @@ static_assert(!kTaskPortal.psram_stack, "the portal task connects over TCP: its 
 // kTaskAliveMs).
 constexpr uint32_t kPortalWorkerWaitMs = 1000;
 
+// Settings listener slots of config_store (2026-12-04 review of 2.0.0): every module of the tree that registers one,
+// so no image can run out.  The modules: identity, net, power, radio_options, ui, mqtt_session, onewire_cal, notify
+// (the full image registers these 8), tfbus (tfbus image) and gate_alarm_runtime (gatealarm image).  A new listener
+// raises both numbers.
+constexpr int kConfigListenerModules = 10;
+constexpr int kConfigListenerSlots = 10;
+static_assert(kConfigListenerSlots >= kConfigListenerModules, "a settings listener of some image gets no slot");
+
 // ---------------------------------------------------------------------------
 // Grenton. Lua wykonuje req:, skryptów user/om jeszcze nie wczytuje.
 // ---------------------------------------------------------------------------
 constexpr uint16_t kGrentonUdpPort = 1234;
 constexpr uint16_t kGrentonTftpPort = 69;
 constexpr uint32_t kGrentonLoopMaxMs = 100;
+// Sleep of one pass of the CLU emulation pause (hardware test, Z-1016): the resume is seen within it.
+constexpr uint32_t kGrentonPausePollMs = 50;
+// UDP datagrams dropped in one pause pass at most; more wait for the next pass.
+constexpr uint16_t kGrentonPauseDropMax = 32;
+// Ports tracked per queue (DIN inputs, value inputs) for the pause coalescing (Z-1016): the latest value per port
+// during the pause and the value Lua last saw.  Sizing choice (2026-12-04 review of 2.0.0): the tables grow only as
+// ports report, so the limit costs nothing until reached; a port beyond it is not tracked and keeps the old
+// behaviour of a dropped pause value.
+constexpr size_t kGrentonPausePortsMax = 128;
 // Work budget of draining one socket in a loop pass (Z-156): after this much time spent on datagrams
 // (each req: may run Lua) the rest waits for the next pass, so the task blocks in its loop delay and
 // the idle task of core 0 runs.  One loop period.
@@ -1042,8 +1145,8 @@ constexpr uint32_t kGrentonLoopStatsWindowMs = 10000;
 constexpr unsigned kGrentonResetDropMax = kGrentonRxPerStep;
 // TCP frame channel 2001: connections besides the listener, accepted clients and the outgoing QoS link together
 // (the CLU takes 30 clients, MAX_CLIENTS of its TCP task, board_model::kCluTcpClients).  Board limit
-// (board::kLimits.buffers.tcp_conns): 30 on the PSRAM boards since 0.5.49 (48-socket SDK, Z-877), 2 on the KC868-A8
-// (I-21, internal RAM without PSRAM).
+// (board::kLimits.buffers.tcp_conns): 30 on every board since 0.5.49 (48-socket SDK, Z-877; the KC868-A8 since
+// 1.36.0, I-21).
 constexpr uint8_t kGrentonTcpConnMax = board::kLimits.buffers.tcp_conns;
 // TCP frame channel 2001: the largest frame read at once (the CLU reads up to 64 KiB, proto::tcp::kRecvMax); a larger
 // one is read and dropped (counted).  Board limit (board::kLimits.buffers.tcp_frame_bytes).
@@ -1118,13 +1221,12 @@ constexpr uint32_t kGrentonLuaPaceMs = 100;
 static_assert(kGrentonLuaPaceMs < kWdtTimeoutMs / 2, "the Lua hook feeds the watchdog well within its limit");
 // One run of the Lua event queue stops after this many events or this much time, the rest runs in the next loop
 // pass (an om.lua whose handlers raise each other, e.g. an OnValueChange ping-pong, would otherwise hold the clu task
-// for ever).  openClu's limits, not CLU behaviour: the same event count as the static engine
-// (kGrentonStaticEventsPerPass); the time well below kWdtTimeoutMs, the loop feeds between passes.
+// for ever).  openClu's limits, not CLU behaviour; the time well below kWdtTimeoutMs, the loop feeds between passes.
 constexpr uint16_t kGrentonLuaEventsPerPass = 128;
 constexpr uint32_t kGrentonLuaEventPassMs = 2000;
 static_assert(kGrentonLuaEventPassMs < kWdtTimeoutMs / 2, "an event run ends well before the watchdog limit");
 // Z-880 (op. 2026-10-29 "Lua errors should appear in the log"): log limit of runtime script errors per source (an
-// object's event handlers; on LITE the failed event bodies).  A source whose text changed gets at most one line per
+// object's event handlers).  A source whose text changed gets at most one line per
 // kGrentonLuaErrorLogGapMs (a handler failing every 100 ms with a changing text gives one line a second, not ten);
 // the same text is logged again with the count of the unlogged ones after kGrentonLuaErrorLogRepeatMs (one line a
 // minute keeps a lasting fault visible in the log ring without filling it).  kGrentonLuaErrorLogSources sources
@@ -1138,21 +1240,6 @@ static_assert(kGrentonLuaErrorLogGapMs < kGrentonLuaErrorLogRepeatMs, "a changed
 constexpr uint32_t kGrentonWaitNoYieldMaxMs = 30000;
 // A Lua timer catch-up of more timer steps (100 ms each) than this is logged (backlog visible to the operator).
 constexpr uint32_t kGrentonCatchupWarnSteps = 50;
-// Static engine (LITE, src/grenton/lite/): raised events that wait at once in its queue (a full queue drops the event
-// and counts it, like an event without a coroutine of the Lua engine), and the most queued events run in one loop
-// pass (a chain of events that raise each other goes on in the next pass instead of holding the task).  openClu
-// limits, not CLU measurements: 32 x 4 B at the tail of the action pool; 128 events take well under a millisecond.
-constexpr uint16_t kGrentonStaticEventQueue = 32;
-constexpr uint16_t kGrentonStaticEventsPerPass = 128;
-// Static engine text buffers (operator decision 2026-10-19, P-45): the step of the string buffers of the user
-// variables (at load the longest string literal om.lua stores into one with its NUL, rounded up to the step) and of
-// the waiting bodies; a longer string at run time grows the buffer in steps up to the board's static_text_max and
-// never shrinks it; above that it is cut and counted (grenton.script.text_cut).  The CLU has no such limit.
-constexpr uint16_t kGrentonStaticTextStep = 64;
-// Bytes a body waiting for a remote reply keeps at first of the string values of the arguments read before the call
-// and of the reply (a value of another CLU as an argument, Z-740): one step per waiting place at the tail of the
-// action pool (board static_waits places); a longer text grows it like a variable's (P-45).
-constexpr uint16_t kGrentonStaticWaitTextBytes = kGrentonStaticTextStep;
 // P-15: CFG_L_SYSTEM_MAX_COROUTINES.
 constexpr int kGrentonMaxCoroutines = board::kLimits.coroutines;
 // Finished req: answers that wait at once for their send (board limit req_answer_slots, Z-515).
@@ -1288,9 +1375,10 @@ constexpr uint16_t kHttpPort = 80;
 // /api/ws exists only with its feature, so a board without it keeps 57 (1.21.0).  1.17.0: +2 slots for GET and POST
 // /api/wifi/setup of the Wi-Fi setup wizard (espPlatform contract section 26) on a board with Wi-Fi.  1.21.0: +1 slot
 // for GET /api/faults/catalog (fault catalogue), so kHttpUriSpare stays free.  1.23.0: +web::kNotifyRoutes (4) for
-// the fault notifier's GET status and catalogue and POST settings and test, only with its feature (none on LITE);
-// since 1.32.3 web::kRouteCount counts them and src/web/routes_product.h asserts the 4 (R-3).
-constexpr uint16_t kHttpMaxUriHandlers = (board::kFeatures.ws_push ? 58 : 57) + (board::kFeatures.wifi ? 2 : 0) +
+// the fault notifier's GET status and catalogue and POST settings and test, only with its feature;
+// since 1.32.3 web::kRouteCount counts them and src/web/routes_product.h asserts the 4 (R-3).  2.0.0: +2 slots for
+// POST and GET /api/hwtest (full hardware test, Z-1016), so kHttpUriSpare stays free.
+constexpr uint16_t kHttpMaxUriHandlers = (board::kFeatures.ws_push ? 60 : 59) + (board::kFeatures.wifi ? 2 : 0) +
                                          (board::kFeatures.notify ? 4 : 0);
 // Slots kept free for new routes: http_server.cpp asserts kRouteCount + kHttpUriSpare <= kHttpMaxUriHandlers.
 constexpr uint16_t kHttpUriSpare = 6;
@@ -1301,7 +1389,7 @@ constexpr uint16_t kHttpMaxOpenSockets = board::kLimits.buffers.http_clients;
 // Sockets the TFTP window holds while it is open (port 69, one transfer at a time).
 constexpr uint8_t kTftpSockets = 1;
 // Web client sockets while the TFTP window is open: the TFTP socket is borrowed from the web server (operator
-// 2026-10-15), 5 on the PSRAM boards, 2 on the KC868-A8; the extra ones are closed until the window ends.  A new
+// 2026-10-15), 5 on every board; the extra ones are closed until the window ends.  A new
 // session above it takes the slot of the least recently used idle session (operator 2026-10-18, Z-584): its socket is
 // already accepted when the hook runs, so for the moment until that close runs the web server holds one socket above
 // this limit (taken from the free lwIP sockets by accept, never beyond them); only when every other session is busy is
@@ -1337,7 +1425,7 @@ constexpr std::size_t kStatusCacheBytes = board::kLimits.buffers.status_cache_by
 // a board with the ws_push feature (classes full and tfbus).
 // Interval: one GET /api/status document built per period for every connected page together; 2 s shows changes 2.5
 // times sooner than the page's 5 s polling (STATUS_PERIOD_MS), at the cost of one build per period (about 25 ms of
-// core 0 on the KC868-A8, Z-726, a lite board without the push; not measured on the boards with it).
+// core 0 measured on the KC868-A8 of 0.5.x without the push, Z-726; not measured on the boards with it).
 constexpr uint32_t kWsPushIntervalMs = 2000;
 // Cap: 2 of the kHttpMaxOpenSockets = 6 web client sockets (5 in the TFTP window; ws_push::cap_fits allows up to 4)
 // leaves 4 plain sessions (3 in the window) for page loads (the page loads its scripts one connection at a time), the

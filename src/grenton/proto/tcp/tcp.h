@@ -8,10 +8,9 @@
 //
 // Threads: grenton task only (the module state is touched by that task alone, no lock).  Memory: the state of a
 // connection is taken from PSRAM when it is accepted or opened and freed when it closes; the buffers of a frame only
-// while that frame is handled; the slot table is cfg::kGrentonTcpConnMax pointers (30 x 4 B on the PSRAM boards).
+// while that frame is handled; the slot table is cfg::kGrentonTcpConnMax pointers (30 x 4 B).
 // Socket budget (cfg::kSocketPlan, Z-877; operator 2026-10-14 N3, docs/odstepstwa.md I-21): listener +
-// cfg::kGrentonTcpConnMax connections (30 like the CLU on the PSRAM boards, 2 on the KC868-A8), incoming clients and
-// the QoS link together.
+// cfg::kGrentonTcpConnMax connections (30 like the CLU on every board), incoming clients and the QoS link together.
 // Invariant: a handler may close every connection (req_reset), so after handle_frame() the readers never touch the
 // connection they read from.
 

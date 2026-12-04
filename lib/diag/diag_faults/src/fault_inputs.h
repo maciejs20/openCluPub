@@ -66,7 +66,6 @@ struct CluInputs
   bool factory = true;                // factory constants present
   bool emergency_read_error = false;  // health input: Emergency with unreadable project files
   bool lua = false;                   // Lua engine (`lua` feature)
-  bool static_engine = false;         // static project engine (LITE)
   bool smartpanel = false;            // `smartpanel` feature
   bool gate_identity = false;         // GATE MODBUS or GATE ALARM identity: no module list by design
   // Setup.
@@ -94,12 +93,9 @@ struct CluInputs
   // Project state.
   bool lua_loaded = true;
   CluEmergency emergency = CluEmergency::None;
+  bool awaiting_project = false; // no MAIN.LUA and no project key: the wait for Object Manager, no fault (A-130)
   uint16_t lua_stubs = 0;
   uint16_t lua_missing_modules = 0;
-  bool lite_load_failed = false; // static engine: load_error not "none"
-  bool lite_lines_skipped = false;
-  bool lite_text_cut = false;
-  bool lite_action_errors = false;
   // Run time (counters since start above zero, or state flags).
   bool events_dropped = false;
   bool event_loop = false;

@@ -247,6 +247,7 @@ struct ReadyInput
   bool project_key_set = false;  // a project was uploaded (not the factory phase)
   bool udp = false;              // the UDP socket of the CLU protocol is open
   bool key_store_failed = false; // the project key could not be stored
+  bool awaiting_project = false; // awaiting_project(): no MAIN.LUA and no project key, the OM setup is still ahead
 };
 
 // First reason why the integration is degraded, in this order.
@@ -262,8 +263,18 @@ enum class ReadyIssue : std::uint8_t
 };
 
 // The issue of `in`.  NoProject: nothing runs although a project was uploaded or a load failed; openClu in the factory
-// phase with no failed load has no project to run and is no fault.  Never critical: the caller reports Degraded.
+// phase with no failed load has no project to run and is no fault.  While `awaiting_project` the emergency script
+// the CLU runs without MAIN.LUA is no issue either (A-130).  Never critical: the caller reports Degraded.
 ReadyIssue ready_issue(const ReadyInput &in);
+
+// True while openClu waits for its first project from Object Manager: the CLU emergency script runs because no
+// MAIN.LUA is stored (`no_main_file`) and no project key was ever received (`project_key_set` false).  A project that
+// was sent and then fails, or a key without files, is not this state (A-130).
+bool awaiting_project(bool no_main_file, bool project_key_set);
+
+// True when neither a:\MAIN.LUA (`main_stored`) nor a:\BAD_M.LUA (`bad_main_stored`, a project the CLU set aside
+// after a failed start) is stored: the board never had a project, the cause EmergencyCause::NoProject (A-130).
+bool no_project_files(bool main_stored, bool bad_main_stored);
 
 // Result of the start-up load of the user Storage file (A3-03).
 enum class StorageLoad : std::uint8_t

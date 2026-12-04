@@ -1,5 +1,5 @@
 // Lua-free core of the CLU object (class 0): model features, setter rules and replies, State seed, method effects and
-// the OnInit gate (clu_object.h).  Shared by the Lua engine and the static engine; no state of its own.
+// the OnInit gate (clu_object.h).  Used by the Lua engine; no state of its own.
 
 #include "clu_object.h"
 

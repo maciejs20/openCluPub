@@ -8,8 +8,9 @@
 //
 // Thread safety:
 //   s_ready, s_shutdown_requested, s_hold_applied, s_lua_loaded, s_pin_missed, s_pin_last_late, s_pass_max_us,
-//   s_clu_started – std::atomic (the cluplug task writes s_lua_loaded and the sampler figures, HTTP handlers read
-//   them through lua_ready() and sampler_view(); the app loop writes s_clu_started, the cluplug task reads it)
+//   s_clu_started, s_hwtest_running, s_hwtest_ended_ms – std::atomic (the cluplug task writes s_lua_loaded and the
+//   sampler figures, HTTP handlers read them through lua_ready() and sampler_view(); the app loop writes
+//   s_clu_started, the hwtest writes the s_hwtest_* pair; the cluplug task reads them)
 
 #include "plugins/plugins.h"
 #include "plugins/host/host_internal.h"
@@ -33,6 +34,7 @@
 #include "core/supervisor.h"
 #include "core/task_start.h"
 #include "grenton/grenton.h"
+#include "hwtest_model.h"
 #include "late_context.h"
 #include "pin_clock.h"
 #include "status_hold.h"
@@ -79,6 +81,12 @@ PassCpuClock s_pass_cpu;
 std::atomic<bool> s_clu_started{false};
 StartLate s_start_late;
 bool s_start_late_logged = false;
+// Hardware test window (note_hwtest()): written by the hwtest (httpd, app loop), read by the cluplug task.  The end
+// time is 0 before the first run ended.
+std::atomic<bool> s_hwtest_running{false};
+std::atomic<uint32_t> s_hwtest_ended_ms{0};
+// Warning state of the counted failed gaps (Z-1031): one warning per run of gaps.  cluplug task only.
+LateReport s_late_report;
 
 // Logs the context of a failed sample gap read at `now_ms` (Z-924): the flash write that ended within the gap, if any
 // (flash_writes::last_write()), and the busiest core-0 task of the last CPU load window (cpu_load::snapshot(), "no cpu
@@ -108,8 +116,38 @@ bool s_start_late_logged = false;
   LOGW(kTag, "%s", line);
 }
 
-// Whether this pass samples the pins (pin clock).  A sample later than the tolerance is one failed gap: logged once
-// per gap (one line per stall, never per sample) with its lateness and a second line with its context
+// True when the last flash write (flash_writes, espPlatform) falls into the late gap that ends at `now_ms` with
+// lateness `late_ms`; logged at debug level with the writer.  cluplug task.
+bool gap_from_flash_write(uint32_t now_ms, uint32_t late_ms)
+{
+  const char *writer = nullptr;
+  uint32_t write_ms = 0;
+  if (!flash_writes::last_write(writer, write_ms) || !write_in_gap(now_ms, late_ms, cfg::kPinSampleMs, write_ms))
+  {
+    return false;
+  }
+  LOGD(kTag, "pin sample %lu ms late during a flash write (%s), not counted", static_cast<unsigned long>(late_ms),
+       writer);
+  return true;
+}
+
+// True when the late gap at `now_ms` falls into the hardware test window (note_hwtest()); logged at debug level.
+// cluplug task.
+bool gap_from_hwtest(uint32_t now_ms, uint32_t late_ms)
+{
+  if (!hwtest_model::in_test_window(s_hwtest_running.load(std::memory_order_acquire),
+                                    s_hwtest_ended_ms.load(std::memory_order_acquire), now_ms,
+                                    cfg::kHwtestAfterEffectMs))
+  {
+    return false;
+  }
+  LOGD(kTag, "pin sample %lu ms late during the hardware test, not counted", static_cast<unsigned long>(late_ms));
+  return true;
+}
+
+// Whether this pass samples the pins (pin clock).  A sample later than the tolerance is one failed gap (a gap with a
+// flash write in it, Z-1019, or in the hardware test window, Z-1031, is expected and not counted): logged once per run
+// of gaps (late_gap_logged(), cfg::kPinLateQuietMs) with its lateness and a second line with its context
 // (log_late_context()), and the count is published.  Until the CLU emulation started (start grace, operator
 // 2026-11-17) a failed gap is only summed (pin_gap_counts()) and the sum logged once as info when the start ends.
 // cluplug task.
@@ -132,12 +170,27 @@ bool pin_sample_due(uint32_t now_ms)
     // A gap of the start: off the failed-gap count of the dashboard.
     s_pin_clock.missed = before;
   }
+  if (s_pin_clock.missed != before && gap_from_flash_write(now_ms, s_pin_clock.last_late_ms))
+  {
+    // A flash write or erase in the gap (core dump erase, OTA, settings save) stops the cache on both cores: an
+    // expected delay of an admin action, off the count and without a warning (Z-1019, op. 2026-12-02).
+    s_pin_clock.missed = before;
+  }
+  if (s_pin_clock.missed != before && gap_from_hwtest(now_ms, s_pin_clock.last_late_ms))
+  {
+    // The hardware test reads the whole flash and verifies the app image: the cache stops on both cores of a plain
+    // ESP32, an expected delay of an admin action, off the count and without a warning (Z-1031, op. 2026-12-04).
+    s_pin_clock.missed = before;
+  }
   if (s_pin_clock.missed != before)
   {
-    LOGW(kTag, "pin samples missed (cluplug late): read %lu ms after due, tolerance %u ms",
-         static_cast<unsigned long>(s_pin_clock.last_late_ms),
-         static_cast<unsigned>(cfg::kPinSampleLateTolerance * cfg::kPinSampleMs));
-    log_late_context(now_ms, s_pin_clock.last_late_ms);
+    if (late_gap_logged(s_late_report, now_ms, cfg::kPinLateQuietMs))
+    {
+      LOGW(kTag, "pin samples missed (cluplug late): read %lu ms after due, tolerance %u ms",
+           static_cast<unsigned long>(s_pin_clock.last_late_ms),
+           static_cast<unsigned>(cfg::kPinSampleLateTolerance * cfg::kPinSampleMs));
+      log_late_context(now_ms, s_pin_clock.last_late_ms);
+    }
     s_pin_last_late.store(s_pin_clock.last_late_ms, std::memory_order_relaxed);
     s_pin_missed.store(s_pin_clock.missed, std::memory_order_relaxed);
   }
@@ -353,6 +406,18 @@ bool started()
 void note_clu_started()
 {
   s_clu_started.store(true, std::memory_order_release);
+}
+
+// See plugins.h: the end time first, so the cluplug task never sees "not running" without it.
+void note_hwtest(bool running)
+{
+  if (!running)
+  {
+    const uint32_t now = millis();
+    // 0 means "no run ended": a millis() of 0 is moved by 1 ms.
+    s_hwtest_ended_ms.store(now != 0 ? now : 1, std::memory_order_release);
+  }
+  s_hwtest_running.store(running, std::memory_order_release);
 }
 
 // Requests the GPIO hold of the current output levels and waits until it is applied (at most

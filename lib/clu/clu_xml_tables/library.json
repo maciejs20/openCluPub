@@ -1,7 +1,7 @@
 {
   "name": "clu_xml_tables",
   "version": "0.1.0",
-  "description": "Index tables generated from the Object Manager interface XML (CLU, module and virtual object classes: features, methods, events; docs/grenton.md D-16). Data only, no Lua: built on every board, read by the Lua engine (grenton_runtime and the object libraries) and by the static engine. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "description": "Index tables generated from the Object Manager interface XML (CLU, module and virtual object classes: features, methods, events; docs/grenton.md D-16). Data only, no Lua: built on every board, read by the Lua engine (grenton_runtime and the object libraries). Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
   "keywords": ["grenton", "clu", "xml"],
   "build": {
     "srcDir": "src",

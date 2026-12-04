@@ -78,9 +78,8 @@ Value get_feature(const ve::OneWire &fields, int feature)
   case kMaxValue: return number(fields.max / 10.0);
   case kStatus: return integer(fields.status);
   case kHubSerialNumber: return integer(fields.hub_sn);
-  // The CLU builds the 64-bit SensorSerialNumber in a 32-bit register and sign-extends it (asm 0xc4f2e-0xc4f4c,
-  // F-82): a serial with bit 31 set reads negative.
-  case kSensorSerialNumber: return integer(static_cast<std::int32_t>(fields.sensor_sn));
+  // The whole 48-bit serial, unsigned, as a real CLU shows it in OM (Z-1004, F-82 corrected).
+  case kSensorSerialNumber: return integer(static_cast<std::int64_t>(fields.sensor_sn));
   default: return Value{};
   }
 }

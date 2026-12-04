@@ -1,5 +1,5 @@
 // Purpose: native tests of the Lua-free CLU object and RemoteClu core of lib/clu/clu_engine_core (clu_object.h,
-// remote_call.h) through a fake host (the feature cells and model of one CLU object, as the static engine keeps them).
+// remote_call.h) through a fake host (the feature cells and model of one CLU object).
 // The shared vectors (test/native/support/clu_core_vectors.h) are the same ones test_clu_core_lua runs through the
 // Lua engine, so both paths give the same bytes.  No Lua state is used in this suite.
 // Run: bash .claude/skills/openclu-coding/test.sh test_clu_core
@@ -31,7 +31,7 @@ namespace
 constexpr std::size_t kPlainMax = 2031;
 
 // Fake host of one CLU object: the model and the feature cells, written the way the engine applies a setter result;
-// clu_feature() is what a FeatureHost of the static engine returns.
+// clu_feature() is what a FeatureHost returns.
 struct FakeCluHost
 {
   co::Model model;
@@ -62,7 +62,7 @@ struct FakeCluHost
     return write.reply == co::Reply::NumberOne;
   }
 
-  // FeatureHost::clu_feature of the static engine.
+  // FeatureHost::clu_feature of the fake host.
   double clu_feature(int index) const
   {
     return co::feature_number(model, cells, index);
@@ -134,7 +134,7 @@ void test_remote_frame_limit()
   TEST_ASSERT_EQUAL_UINT(0, framed.len);
 }
 
-// The constants the static engine needs for RemoteClu.
+// The constants of the RemoteClu core.
 void test_remote_constants()
 {
   TEST_ASSERT_EQUAL_INT(1, rc::kClass);

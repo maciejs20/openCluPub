@@ -44,6 +44,15 @@ bool pin_gap_counts(StartLate &start, bool clu_started, uint32_t late_ms)
   return false;
 }
 
+// First gap, or the first after `quiet_ms` without one: logged; the others only recorded.  Wraps at 2^32 ms.
+bool late_gap_logged(LateReport &report, uint32_t now_ms, uint32_t quiet_ms)
+{
+  const bool log = !report.reported || now_ms - report.last_gap_ms >= quiet_ms;
+  report.reported = true;
+  report.last_gap_ms = now_ms;
+  return log;
+}
+
 // The larger of the two, a long-work pass leaves the maximum.
 uint32_t pass_max_us(uint32_t max_us, uint32_t pass_us, bool long_work)
 {

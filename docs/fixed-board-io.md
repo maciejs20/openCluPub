@@ -1,9 +1,10 @@
 # Moduły wbudowane płytki
 
-Na sterownikach z własnymi zaciskami wejść i wyjść (Kincony KC868) część modułów jest na stałe połączona
-z płytką. Taki moduł nazywa się wbudowanym: jego porty odpowiadają zaciskom płytki, nie można do nich podłączyć
-innego źródła (MQTT, Modbus – tylko obraz eksperymentalny, inny pin), a cała jego konfiguracja jest zablokowana. Żeby użyć innego źródła, trzeba
-dodać nowy moduł. Płytki ogólnego przeznaczenia z ESP32-S3 modułów wbudowanych nie mają.
+Na sterownikach z własnymi zaciskami wejść i wyjść (Kincony KC868, Waveshare ESP32-S3-POE-ETH-8DI-8DO) część
+modułów jest na stałe połączona z płytką. Taki moduł nazywa się wbudowanym: jego porty odpowiadają zaciskom płytki,
+nie można do nich podłączyć innego źródła (MQTT, Modbus – tylko obraz eksperymentalny, inny pin), a cała jego
+konfiguracja jest zablokowana. Żeby użyć innego źródła, trzeba dodać nowy moduł. Płytki ogólnego przeznaczenia
+z ESP32-S3 modułów wbudowanych nie mają.
 
 ## 1. Które płytki
 
@@ -21,7 +22,14 @@ O module wbudowanym decyduje opis płytki, a nie jej nazwa. Opis płytki ma sta�
 |---|---|---|
 | `kc868_a8` (LITE) | zablokowany, zamknięty | `IO_MODULE_DIN_8`: 16 portów na przekaźnikach K1–K8 i wejściach DI1–DI8. `DIGITAL_INPUT_MINI_FM`: hub wszystkich czujników 1-Wire, `din0` na GPIO13, `din1` na GPIO32. |
 | `kc868_a2v3` (pełny) | zablokowany, otwarty | `IO_MODULE_DIN_8` z czterema portami: `dout0` GPIO40 (K1), `dout1` GPIO39 (K2), `din0` GPIO16 (DI1), `din1` GPIO17 (DI2). Pozostałe 12 portów jest pustych. |
+| `waveshare_s3_poe_8di8do` (pełny) | zablokowany, otwarty | `IO_MODULE_DIN_8` z szesnastoma portami: `dout0`–`dout7` na wyjściach DO1–DO8 (TCA9554 0x20, kanały `dout/do1`…`dout/do8`), `din0`–`din7` na wejściach DI1–DI8 (GPIO4–GPIO11). Pustych portów nie ma. |
 | `esp32s3_devkit`, `waveshare_s3_lcd43`, `waveshare_s3_rs485can` | brak | brak |
+
+Na Waveshare ESP32-S3-POE-ETH-8DI-8DO wyjścia DO1–DO8 to klucze tranzystorowe prądu stałego do 40 V DC. Do zacisków
+płytki nigdy nie podłączaj napięcia 230 V AC ani żadnego innego napięcia przemiennego. Urządzenia zasilane z sieci
+załączaj tylko przez zewnętrzny przekaźnik albo stycznik; obwody 230 V podłącza osoba z uprawnieniami elektrycznymi
+przy wyłączonym zasilaniu. Poziom aktywny wyjść (niski, bit 0 = wyjście załączone) potwierdza obwód płytki prześledzony
+2026-12-01.
 
 KC868-A2v3 nie ma wbudowanego huba 1-Wire. Jej magistrale 1-Wire (`ow1` na GPIO18, `ow2` na GPIO8) są fabrycznie
 wyłączone, a hub użytkownik dodaje jako zwykły moduł po wbudowanym `IO_MODULE_DIN_8`.
@@ -63,21 +71,34 @@ Reguły sprawdza `lib/modules/grenton_devices/src/module_set.cpp` (`check_module
 Monter z telefonem przy ścianie, który chce podłączyć czujnik MQTT, ma od razu zrozumieć, że moduł wbudowany to
 okablowanie samej płytki, a nie miejsce do wykorzystania. Dlatego wyjaśnienie jest w karcie przed listą portów.
 
-**Zakładka Moduły** (`web/js/modules_fixed.js`, ta sama karta na KC868-A8 i KC868-A2v3):
+**Zakładka Moduły** (`web/js/modules_fixed.js`, ta sama karta na KC868-A8, KC868-A2v3 i Waveshare
+ESP32-S3-POE-ETH-8DI-8DO):
 
 - Nagłówek karty: nazwa `INTERNAL_IO_MODULE_DIN_8`, znacznik „wbudowany” z ikoną kłódki, „IO_MODULE_DIN_8 · SN …”
   i liczba portów, np. „4 porty płytki”.
 - Na początku karty blok informacyjny z nagłówkiem „Moduł wbudowany płytki” i tekstem: „Porty tego modułu są na
   stałe połączone z wejściami i wyjściami płytki. Tej konfiguracji nie można zmienić ani podłączyć do niej innych
   źródeł. Nieużywane porty zawsze wskazują 0.”
-- Zestaw otwarty (KC868-A2v3): „Aby podłączyć MQTT, Modbus lub inne źródło, dodaj nowy moduł.” i przycisk „Dodaj
-  moduł”.
+- Zestaw otwarty (KC868-A2v3, Waveshare ESP32-S3-POE-ETH-8DI-8DO): „Aby podłączyć MQTT, Modbus lub inne
+  źródło, dodaj nowy moduł.” i przycisk „Dodaj moduł”.
+- Płytka z wyjściami tranzystorowymi (`board.fixed_outputs` = `transistor`, Waveshare ESP32-S3-POE-ETH-8DI-8DO,
+  decyzja operatora 4 z 2026-11-29): w bloku jest dodatkowy akapit ostrzeżenia „Wyjścia to klucze tranzystorowe
+  prądu stałego do 40 V DC. Nie podłączaj 230 V AC – urządzenia sieciowe tylko przez zewnętrzny przekaźnik lub
+  stycznik.” (klasa `mfixed-warn`). Warunkiem jest rodzaj wyjść z opisu płytki, nigdy nazwa płytki. Płytki
+  z przekaźnikami i strona przed pierwszym stanem tego akapitu nie mają.
 - Zestaw zamknięty (KC868-A8): „Ta płytka ma stały zestaw modułów – innych źródeł nie można podłączyć.”, bez
   przycisku.
 - Potem tylko podłączone porty: nazwa portu jak w OM, bieżąca wartość, nazwa z drzewa OM i źródło („Przekaźnik
-  K1”, „Wejście DI1”, „ESP32 GPIO13”). Na końcu jedna linia „Pozostałe porty ({n}) nie są podłączone i wskazują
-  0.”, jeśli takie porty są.
-- Na KC868-A2v3 karta modułu wbudowanego jest pierwsza, a po niej moduły użytkownika, które można edytować.
+  K1”, „Wyjście DO1”, „Wejście DI1”, „ESP32 GPIO13”). Na końcu jedna linia „Pozostałe porty ({n}) nie są
+  podłączone i wskazują 0.”, jeśli takie porty są.
+- Nazwę wyjść płytki podaje jej specyfikacja (`BoardDef::fixed_outputs`, `/api/status` → `board.fixed_outputs`,
+  op. 2026-11-29): przekaźniki (`relay`, KC868) strona nazywa „Przekaźnik K1”, a klucze tranzystorowe
+  (`transistor`, Waveshare ESP32-S3-POE-ETH-8DI-8DO) „Wyjście DO1”. Dopóki strona nie zna rodzaju (przed pierwszym
+  stanem), pokazuje samą nazwę kanału („K1”), bez słowa „Przekaźnik” ani „Wyjście”. Ta sama nazwa jest w oknie „Podłącz”,
+  w grupie kanałów („Wyjścia płytki”), w podłączaniu kolejnym („Wyjścia DO1–DO8”) i w komunikacie o układzie,
+  który nie odpowiada („Wyjścia DO1–DO8 (TCA9554 0x20) nie odpowiadają.”).
+- Na KC868-A2v3 i Waveshare ESP32-S3-POE-ETH-8DI-8DO karta modułu wbudowanego jest pierwsza, a po niej moduły
+  użytkownika, które można edytować.
 
 **Zakładka Źródła:**
 
@@ -89,5 +110,5 @@ okablowanie samej płytki, a nie miejsce do wykorzystania. Dlatego wyjaśnienie 
 Na telefonie blok informacyjny jest nad portami, a przycisk pod tekstem. Na komputerze kolejność jest ta sama,
 a przycisk jest w linii na końcu bloku.
 
-Widoki sprawdza się na danych przykładowych `test/web/fixtures/kc868-n4` i `test/web/fixtures/kc868-a2v3` oraz
-skryptem `scripts/test/web/web_fixed_check.py`.
+Widoki sprawdza się na danych przykładowych `test/web/fixtures/kc868-a8`, `test/web/fixtures/kc868-a2v3`
+i `test/web/fixtures/poe-8di8do` oraz skryptem `scripts/test/web/web_fixed_check.py`.

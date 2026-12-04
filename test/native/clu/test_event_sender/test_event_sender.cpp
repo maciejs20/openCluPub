@@ -297,7 +297,7 @@ void test_dout_switch_without_time_is_error()
   test_support::run_on_init(vm);
   eval(vm, "DOU3:get(0)", out);
   TEST_ASSERT_EQUAL_STRING("0", out);
-  // With the time the call is taken (the switch itself: test_static_engine and the io8 suites).
+  // With the time the call is taken (the switch itself: the io8 suites).
   eval(vm, "tostring(pcall(DOU3.execute, DOU3, 1, 0))", out);
   TEST_ASSERT_EQUAL_STRING("true", out);
   // Other methods read no time argument.

@@ -9,7 +9,14 @@
   "safe_mode": false,
   "ota_pending": false
  },
- "faults": [],
+ "faults": [
+  {
+   "code": "board.limitNearFull",
+   "source": "modules",
+   "severity": "warning",
+   "since": 1
+  }
+ ],
  "faults_more": [],
  "net": {
   "mode": "sta",
@@ -81,6 +88,7 @@
    "fixed": false,
    "locked": false
   },
+  "fixed_outputs": "none",
   "net": {
    "uplinks": [
     "wifi"

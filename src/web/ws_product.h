@@ -1,9 +1,9 @@
 #pragma once
 
-// openClu's part of the WebSocket status push of espPlatform (platform/src/web/ws_push.h, contract section 16;
-// operator 2026-11-02): the push exists on every board of class full and tfbus (board feature ws_push) and never in a
-// lite image, which leaves platform/src/web/ws_push.cpp out (scripts/build/features.py).  The constants are the
-// cfg:: values of app_config.h; openClu has no setting for the push, so its run-time switch is always on.  The
+// openClu's part of the WebSocket status push of espPlatform (platform/src/web/ws_push.h, contract section 16; operator
+// 2026-11-02): the push exists on every board of class full and tfbus (board feature ws_push); an image without it
+// leaves platform/src/web/ws_push.cpp out (scripts/build/features.py).  The constants are the cfg:: values of
+// app_config.h; openClu has no setting for the push, so its run-time switch is always on.  The
 // pushed document is the one of GET /api/status (web::ws_push_status() in api_status.cpp).
 //
 // Threads: compile-time constants; ws_push_enabled() runs in the httpd task.

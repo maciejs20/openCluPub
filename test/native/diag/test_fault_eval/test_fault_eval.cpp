@@ -421,6 +421,22 @@ void test_not_faults()
   TEST_ASSERT_EQUAL_UINT32(0, run(in).size());
 }
 
+// A stored core dump is sys.coredump only when this device's own image wrote it (Z-997); a foreign one alone is none.
+void test_coredump_foreign_no_fault()
+{
+  Inputs in = healthy();
+  in.sys.coredump = true;
+  in.sys.coredump_foreign = true;
+  TEST_ASSERT_EQUAL_UINT32(0, run(in).size());
+  in.sys.coredump_foreign = false;
+  const auto got = run(in);
+  TEST_ASSERT_EQUAL_UINT32(1, got.size());
+  TEST_ASSERT_EQUAL_STRING("sys.coredump|coredump", got[0].c_str());
+  in.sys.coredump = false;
+  in.sys.coredump_foreign = true;
+  TEST_ASSERT_EQUAL_UINT32(0, run(in).size());
+}
+
 // A name list keeps kMaxNames names and counts the further ones; the evaluator hands them on as the rest of the code.
 void test_names_extra_rest()
 {
@@ -456,5 +472,6 @@ int main()
   RUN_TEST(test_checks_object);
   RUN_TEST(test_not_faults);
   RUN_TEST(test_names_extra_rest);
+  RUN_TEST(test_coredump_foreign_no_fault);
   return UNITY_END();
 }

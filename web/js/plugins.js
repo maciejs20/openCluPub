@@ -357,10 +357,7 @@ function takenByOneWire(id) {
 // input, "niedostępny" for a configured channel whose pin a board function took, "działa" and the like for a pin of
 // the 1-Wire bus (its bus state), "—" for one that is off.
 function valueText(ch) {
-  if (ch.taken_by === 'onewire') {
-    var bus = termBusOf(ch);
-    return bus ? (OW_BUS[bus.state] || bus.state) : 'magistrala 1-Wire';
-  }
+  if (ch.taken_by === 'onewire') return termBusCell(ch).text;
   if (!ch.enabled) return ch.available === false && ch.mode !== 'off' ? 'niedostępny' : '—';
   if (ch.kind === 'ain') return String(ch.value) + ' (ADC)';
   if (ch.kind === 'value' && ch.adc_error) return 'błąd kalibracji ADC';
@@ -374,12 +371,16 @@ function termBusOf(ch) {
   return buses.find(function(b) { return b.gpio === ch.gpio; }) || null;
 }
 
-// LED class of a channel state: ok for a working bus or a high input, warn for a fault, off otherwise.
+// State cell of 1-Wire pin `ch` (owBusCell of onewire.js with "awaiting_sensors" of /api/plugins/state "onewire").
+function termBusCell(ch) {
+  var o = (plugView.state && plugView.state.onewire) || {};
+  return owBusCell(termBusOf(ch), !!o.awaiting_sensors);
+}
+
+// LED class of a channel state: ok for a working bus or a high input, off for a bus that is off or waits for its
+// first sensor, warn for a fault, off otherwise.
 function stateLed(ch, mismatch) {
-  if (ch.taken_by === 'onewire') {
-    var bus = termBusOf(ch);
-    return bus && bus.state === 'ok' ? 'ok' : (bus && bus.state === 'off' ? 'off' : 'warn');
-  }
+  if (ch.taken_by === 'onewire') return termBusCell(ch).led;
   if (mismatch || ch.adc_error || (!ch.enabled && ch.available === false && ch.mode !== 'off')) return 'warn';
   return ch.enabled && ch.value ? 'ok' : 'off';
 }
@@ -400,7 +401,8 @@ function updateStateCells(state) {
     var text = valueText(ch);
     var mismatch = ch.lua_value !== undefined && ch.lua_value !== ch.value;
     if (ch.lua_value !== undefined) text += ', Lua: ' + ch.lua_value;
-    var title = text;
+    // A 1-Wire pin shows the short bus word; the full sentence goes into the title.
+    var title = ch.taken_by === 'onewire' ? termBusCell(ch).title : text;
     if (ch.enabled && !last.first) title += ' · zmiana ' + Math.floor((((now - last.since) >>> 0)) / 1000) + ' s temu';
     var value = $('.tl-val', cell);
     if (value.textContent !== text) value.textContent = text;
@@ -942,9 +944,26 @@ function expBoardTitle(e) {
   return (d && d.title) || e.name || e.id;
 }
 
+// Id of the terminal row that has the focus (a jump from „Płytka” landed there), '' when none has it.
+function focusedTermRow() {
+  var el = document.activeElement;
+  return el && el.id && el.classList && el.classList.contains('tline') ? el.id : '';
+}
+
+// Gives the focus back to row `id` after the table was drawn again (a state answer that arrives after a jump
+// replaces the rows, and the focus of the jump would be lost), with the jump's temporary tabindex.
+function refocusTermRow(id) {
+  var el = id && document.getElementById(id);
+  if (!el || document.activeElement === el) return;
+  el.tabIndex = -1;
+  el.addEventListener('blur', function() { el.removeAttribute('tabindex'); }, { once: true });
+  el.focus({ preventScroll: true });
+}
+
 // Draws the terminal table: the used rows under their captions (with the group line of each expander), the free ones
 // folded with their names in the summary; both keep one height per row.
 function renderTerminals() {
+  var focused = focusedTermRow();
   var used = [];
   var free = [];
   var group = null;
@@ -973,6 +992,7 @@ function renderTerminals() {
   box.replaceChildren.apply(box, free.map(termRow));
   setText('term-count', used.filter(function(r) { return !r.classList.contains('grp'); }).length + ' w użyciu · ' +
     free.length + ' ' + plural(free.length, 'wolny', 'wolne', 'wolnych'));
+  refocusTermRow(focused);
   applyPlugJump();
   // A pin of „Płytka” without a terminal row: nothing to land on later.
   if (plugJump && plugJump.startsWith('chan-')) plugJump = null;

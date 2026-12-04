@@ -87,10 +87,6 @@ const std::vector<Case> &cases()
     { "clu.projectReadError|clu", [](CluInputs &c) { c.emergency = CluEmergency::ReadError; } },
     { "clu.stubObjects|clu", [](CluInputs &c) { c.lua_stubs = 1; } },
     { "clu.modulesMissing|clu", [](CluInputs &c) { c.lua_missing_modules = 1; } },
-    { "clu.liteLoadFailed|clu", [](CluInputs &c) { c.static_engine = true; c.lite_load_failed = true; } },
-    { "clu.liteLinesSkipped|clu", [](CluInputs &c) { c.static_engine = true; c.lite_lines_skipped = true; } },
-    { "clu.liteTextCut|clu", [](CluInputs &c) { c.static_engine = true; c.lite_text_cut = true; } },
-    { "clu.liteActionErrors|clu", [](CluInputs &c) { c.static_engine = true; c.lite_action_errors = true; } },
     { "clu.eventsDropped|clu", [](CluInputs &c) { c.events_dropped = true; } },
     { "clu.eventLoop|clu", [](CluInputs &c) { c.event_loop = true; } },
     { "clu.eventNoMemory|lua", [](CluInputs &c) { c.event_no_memory = true; } },
@@ -170,7 +166,7 @@ void test_every_code_on_and_off()
   }
 }
 
-// The cases cover all 70 clu.* codes of the catalogue.
+// The cases cover all 66 clu.* codes of the catalogue.
 void test_cases_cover_the_area()
 {
   std::set<std::string> covered;
@@ -188,8 +184,8 @@ void test_cases_cover_the_area()
       TEST_ASSERT_TRUE_MESSAGE(covered.count(e.code) == 1, e.code);
     }
   }
-  TEST_ASSERT_EQUAL_UINT32(70, area);
-  TEST_ASSERT_EQUAL_UINT32(70, covered.size());
+  TEST_ASSERT_EQUAL_UINT32(66, area);
+  TEST_ASSERT_EQUAL_UINT32(66, covered.size());
 }
 
 // A task that does not run gives only clu.notRunning (page rule and health issue NotRunning).
@@ -289,15 +285,44 @@ void test_project_state_order()
   TEST_ASSERT_EQUAL_STRING("clu.modulesMissing|clu", got[1].c_str());
 }
 
-// Engine and feature gates: LITE rows only on the static engine, Lua rows and the port 24 shell only with Lua, the
+// Awaiting the first project (no MAIN.LUA, no project key): the emergency script, the missing key and the
+// not-loaded state give no fault; the same board with a key gives clu.emergency again (A-130).
+void test_awaiting_project_is_no_fault()
+{
+  CluInputs c = healthy();
+  c.project_key_set = false;
+  c.emergency = CluEmergency::LoadError;
+  c.awaiting_project = true;
+  TEST_ASSERT_EQUAL_UINT32(0, run(c).size());
+  c.lua_loaded = false;
+  TEST_ASSERT_EQUAL_UINT32(0, run(c).size());
+  c.lua_loaded = true;
+  c.awaiting_project = false;
+  c.project_key_set = true;
+  const auto got = run(c);
+  TEST_ASSERT_EQUAL_UINT32(1, got.size());
+  TEST_ASSERT_EQUAL_STRING("clu.emergency|clu", got[0].c_str());
+}
+
+// Awaiting a project does not hide a fault of another kind (the UDP port).
+void test_awaiting_project_keeps_other_faults()
+{
+  CluInputs c = healthy();
+  c.project_key_set = false;
+  c.emergency = CluEmergency::LoadError;
+  c.awaiting_project = true;
+  c.udp = false;
+  const auto got = run(c);
+  TEST_ASSERT_EQUAL_UINT32(1, got.size());
+  TEST_ASSERT_EQUAL_STRING("clu.notListening|udp1234", got[0].c_str());
+}
+
+// Engine and feature gates: Lua rows and the port 24 shell only with Lua, the
 // SmartPanel rows only with the feature, no module list on a GATE identity, ports only with the workspace, the shell
 // not while a client is served.
 void test_engine_and_feature_gates()
 {
   CluInputs c = healthy();
-  c.lite_load_failed = c.lite_lines_skipped = c.lite_text_cut = c.lite_action_errors = true;
-  TEST_ASSERT_EQUAL_UINT32(0, run(c).size());
-  c = healthy();
   c.lua = false;
   c.event_no_memory = c.script_timeout = c.lua_host_error = c.lua_error = c.lua_no_memory = c.lua_no_psram = true;
   c.shell_listen = false;
@@ -349,6 +374,8 @@ int main()
   RUN_TEST(test_union_with_health_issue);
   RUN_TEST(test_not_listening_two_channels);
   RUN_TEST(test_project_state_order);
+  RUN_TEST(test_awaiting_project_is_no_fault);
+  RUN_TEST(test_awaiting_project_keeps_other_faults);
   RUN_TEST(test_engine_and_feature_gates);
   RUN_TEST(test_address_values_off);
   return UNITY_END();

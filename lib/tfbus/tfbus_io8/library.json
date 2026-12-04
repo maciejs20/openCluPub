@@ -1,0 +1,13 @@
+{
+  "name": "tfbus_io8",
+  "version": "0.1.0",
+  "description": "IO_MODULE_DIN_8 2.0.2 module model of openClu as a TF-Bus module: input filter and report latch, outputs with BLINK, the supply voltage record, the STATUS reply, the record handlers and DistributedLogic with its stored groups. Pure logic, no hardware. Thread safety: no module state, any task; each object is used by one task at a time (its owner).",
+  "dependencies": {
+    "tfbus_link": "*",
+    "din_module_filter": "*"
+  },
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

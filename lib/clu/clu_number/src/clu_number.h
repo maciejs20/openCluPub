@@ -5,8 +5,7 @@
 // __aeabi_d2iz / vcvt.s32 (double or float to int32), __aeabi_d2uiz / vcvt.u32 (to uint32) and __aeabi_d2ulz (to
 // uint64), __aeabi_d2lz (to int64) truncate toward zero and saturate, NaN gives 0 – a plain static_cast of an
 // out-of-range double is undefined behaviour in C++; clu_readable_number() is the number text of luaHlp_ReadableResult
-// (F-32, Z-588), shared by the Lua engine (grenton_runtime) and the static engine (clu_static_script) so both answer
-// the same text. Pure inline functions, no state; callable from any thread.
+// (F-32, Z-588), used by the Lua engine (grenton_runtime). Pure inline functions, no state; callable from any thread.
 
 #include <cmath>
 #include <cstddef>

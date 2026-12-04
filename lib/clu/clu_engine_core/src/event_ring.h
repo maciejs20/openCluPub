@@ -4,7 +4,7 @@
 // Lua: entries are appended at the tail and taken from the head; the ring grows on demand by a chunk of entries
 // through the owner's BlockAlloc (memory on demand, no table in reserve for a maximum) and copies the waiting
 // entries in FIFO order to the start of the new block.  The Lua engine keeps its QueuedEvent entries here (the
-// allocator of its Lua state: PSRAM and the Lua budget on the board); the static engine can keep its own entries.
+// allocator of its Lua state: PSRAM and the Lua budget on the board).
 //
 // Threads: the owner engine's task only.  Invariants: 0 <= size() <= capacity(); without an allocator (before
 // configure() or after release()) nothing can be appended once the ring is full.  `Entry` is trivially copyable;

@@ -8,6 +8,7 @@
 
 #include "grenton_descriptors.h"
 #include "grenton_devices.h"
+#include "sensor_autobind.h"
 
 #include <ArduinoJson.h>
 
@@ -219,9 +220,12 @@ void test_missing_modules_keeps_base()
   second.sn = base.modules[0].sn;
   std::strcpy(second.name, base.modules[0].name);
   base.modules[0].sn = grenton::devices::default_sn(kCluSn, 3);
-  const grenton::devices::ValidationResult clash = grenton::devices::add_module(base, kCluSn, "IO_MODULE_DIN_8");
-  expect_error(Error::SnDuplicate, "modules[2].sn", clash);
-  TEST_ASSERT_EQUAL_UINT(2, base.count);
+  // Slot 3 (count + 1) is taken: add_module takes the first free default SN instead (slot 2, free_default_sn).
+  second.sn = grenton::devices::default_sn(kCluSn, 1);
+  const grenton::devices::ValidationResult added = grenton::devices::add_module(base, kCluSn, "IO_MODULE_DIN_8");
+  TEST_ASSERT_TRUE(added.ok());
+  TEST_ASSERT_EQUAL_UINT(3, base.count);
+  TEST_ASSERT_EQUAL_UINT32(grenton::devices::default_sn(kCluSn, 2), base.modules[2].sn);
 }
 
 // A binding to a channel that does not exist or does not fit the port is saved (docs/clu-plugins.md
@@ -1024,7 +1028,7 @@ void add_named(List &list, const char *type, uint32_t sn, uint32_t hub = 0)
 }
 
 // Board limits 2 TF-Bus modules, 8 sensors, 8 per hub (small board limits): the third TF-Bus module is refused with
-// TooManyModules on that module and the text names the limit; the CLU bounds (48/160/20) come back afterwards.
+// TooManyModules on that module and the text names the limit; the CLU bounds (48/160/25) come back afterwards.
 void test_board_limit_modules()
 {
   grenton::devices::set_limits(grenton::devices::Limits{2, 8, 8});
@@ -1044,7 +1048,7 @@ void test_board_limit_modules()
   grenton::devices::set_limits(grenton::devices::Limits{});
   TEST_ASSERT_EQUAL_UINT(48, grenton::devices::limits().bus_modules);
   TEST_ASSERT_EQUAL_UINT(160, grenton::devices::limits().sensors);
-  TEST_ASSERT_EQUAL_UINT(20, grenton::devices::limits().sensors_per_hub);
+  TEST_ASSERT_EQUAL_UINT(25, grenton::devices::limits().sensors_per_hub);
   grenton::devices::set_limits(grenton::devices::Limits{200, 200, 200});
   TEST_ASSERT_EQUAL_UINT(48, grenton::devices::limits().bus_modules);
   grenton::devices::set_limits(grenton::devices::Limits{});
@@ -1275,6 +1279,419 @@ void test_sn_from_mac_max_is_ksnmax()
   TEST_ASSERT_EQUAL_UINT32(grenton::devices::kSnMax, grenton::devices::sn_from_mac(mac));
 }
 
+// ------------------------------------------------------------------ automatic binding (A-131)
+
+namespace
+{
+
+using grenton::devices::AutoBind;
+using grenton::devices::SensorBind;
+
+// The bind input of a thermometer with SN `sn` and ROM text `rom` ("1W <rom>", "onewire/<rom>"); the texts live in
+// the caller's buffers.
+SensorBind bind_of(uint32_t sn, const char *rom, char (&name)[40], char (&target)[40])
+{
+  std::snprintf(name, sizeof name, "1W %s", rom);
+  std::snprintf(target, sizeof target, "onewire/%s", rom);
+  return SensorBind{sn, name, target};
+}
+
+// `n` ONE_WIRE sensors on hub `hub` with SNs from `first`.
+void add_sensors(List &list, uint32_t hub, int n, uint32_t first)
+{
+  for (int i = 0; i < n; ++i)
+  {
+    add_named(list, "ONE_WIRE", first + static_cast<uint32_t>(i), hub);
+  }
+}
+
+// Asserts the result of auto_bind_sensor().
+void expect_bind(AutoBind want, AutoBind got)
+{
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(want), static_cast<int>(got));
+}
+
+} // namespace
+
+// Added: the entry goes to the first hub (list order) with its SN, name "1W <rom>", hub and port temp bound to
+// "onewire/<rom>"; it validates and survives the JSON round trip.
+void test_auto_bind_added_round_trip()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "IO_MODULE_DIN_8", 100);
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  add_named(list, "ANALOG_DIN", 300);
+  char name[40];
+  char target[40];
+  expect_bind(AutoBind::Added,
+              grenton::devices::auto_bind_sensor(list, bind_of(3069829962u, "28b4c73bb222074a", name, target)));
+  TEST_ASSERT_EQUAL_UINT8(4, list.count);
+  const grenton::devices::Module &m = list.modules[3];
+  TEST_ASSERT_EQUAL_STRING("ONE_WIRE", m.type);
+  TEST_ASSERT_EQUAL_UINT32(3069829962u, m.sn);
+  TEST_ASSERT_EQUAL_UINT32(200, m.hub);
+  TEST_ASSERT_EQUAL_STRING("1W 28b4c73bb222074a", m.name);
+  TEST_ASSERT_EQUAL_STRING("onewire/28b4c73bb222074a", m.target[0]);
+  TEST_ASSERT_TRUE(grenton::devices::validate(kCluSn, list).ok());
+  JsonDocument doc;
+  grenton::devices::to_json(list, doc.to<JsonObject>());
+  List back;
+  TEST_ASSERT_TRUE(grenton::devices::apply_json(kCluSn, grenton::devices::make_empty(), doc.as<JsonObjectConst>(),
+                                                back, false).ok());
+  TEST_ASSERT_EQUAL_UINT8(4, back.count);
+  TEST_ASSERT_EQUAL_UINT32(200, back.modules[3].hub);
+  TEST_ASSERT_EQUAL_STRING("onewire/28b4c73bb222074a", back.modules[3].target[0]);
+  TEST_ASSERT_EQUAL_STRING("added", grenton::devices::autobind_reason(AutoBind::Added));
+}
+
+// Known: a port that already names the target (also on another module type), or a module with the SN; the list
+// stays as it was.
+void test_auto_bind_known()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  grenton::devices::Module &s = add(list, "ONE_WIRE", 777, 200);
+  std::snprintf(s.target[0], sizeof s.target[0], "onewire/28b4c73bb222074a");
+  char name[40];
+  char target[40];
+  expect_bind(AutoBind::Known,
+              grenton::devices::auto_bind_sensor(list, bind_of(1, "28b4c73bb222074a", name, target)));
+  expect_bind(AutoBind::Known,
+              grenton::devices::auto_bind_sensor(list, bind_of(777, "2800000000000001", name, target)));
+  TEST_ASSERT_EQUAL_UINT8(2, list.count);
+  TEST_ASSERT_EQUAL_STRING("known", grenton::devices::autobind_reason(AutoBind::Known));
+}
+
+// NoHub: no hub module at all (empty list, or only an IO_MODULE_DIN_8); nothing added.
+void test_auto_bind_no_hub()
+{
+  List list = grenton::devices::make_empty();
+  char name[40];
+  char target[40];
+  expect_bind(AutoBind::NoHub, grenton::devices::auto_bind_sensor(list, bind_of(5, "2800000000000005", name, target)));
+  add_named(list, "IO_MODULE_DIN_8", 100);
+  expect_bind(AutoBind::NoHub, grenton::devices::auto_bind_sensor(list, bind_of(5, "2800000000000005", name, target)));
+  TEST_ASSERT_EQUAL_UINT8(1, list.count);
+  TEST_ASSERT_EQUAL_STRING("no_hub", grenton::devices::autobind_reason(AutoBind::NoHub));
+}
+
+// Per hub (25, A-30): a hub with 24 sensors takes the 25th; with 25 the next goes to the second hub; with both full
+// HubFull and nothing added.
+void test_auto_bind_hub_limit()
+{
+  TEST_ASSERT_EQUAL_UINT(25, grenton::devices::limits().sensors_per_hub);
+  List list = grenton::devices::make_empty();
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  add_sensors(list, 200, 24, 1000);
+  char name[40];
+  char target[40];
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(list, bind_of(5, "2800000000000005", name, target)));
+  TEST_ASSERT_EQUAL_UINT32(200, list.modules[list.count - 1].hub);
+  TEST_ASSERT_TRUE(grenton::devices::validate(kCluSn, list).ok());
+  expect_bind(AutoBind::HubFull,
+              grenton::devices::auto_bind_sensor(list, bind_of(6, "2800000000000006", name, target)));
+  TEST_ASSERT_EQUAL_UINT8(26, list.count);
+  add_named(list, "ANALOG_DIN", 300);
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(list, bind_of(6, "2800000000000006", name, target)));
+  TEST_ASSERT_EQUAL_UINT32(300, list.modules[list.count - 1].hub);
+  add_sensors(list, 300, 24, 2000);
+  expect_bind(AutoBind::HubFull,
+              grenton::devices::auto_bind_sensor(list, bind_of(7, "2800000000000007", name, target)));
+  TEST_ASSERT_EQUAL_STRING("hub_full", grenton::devices::autobind_reason(AutoBind::HubFull));
+}
+
+// Whole list (160 sensors, F-91): 159 take one more, 160 refuse with ListFull (also with room on a hub); a board
+// limit below the CLU bound counts the same way.
+void test_auto_bind_list_limit()
+{
+  List list = grenton::devices::make_empty();
+  for (uint32_t h = 0; h < 7; ++h)
+  {
+    add(list, "DIGITAL_INPUT_MINI_FM", 200 + h);
+  }
+  for (uint32_t h = 0; h < 7; ++h)
+  {
+    add_sensors(list, 200 + h, h < 6 ? 25 : 9, 1000 + h * 100);
+  }
+  size_t bus = 0;
+  size_t sensors = 0;
+  grenton::devices::count_kinds(list, bus, sensors);
+  TEST_ASSERT_EQUAL_size_t(159, sensors);
+  char name[40];
+  char target[40];
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(list, bind_of(5, "2800000000000005", name, target)));
+  expect_bind(AutoBind::ListFull,
+              grenton::devices::auto_bind_sensor(list, bind_of(6, "2800000000000006", name, target)));
+  TEST_ASSERT_EQUAL_UINT8(167, list.count);
+  TEST_ASSERT_EQUAL_STRING("list_full", grenton::devices::autobind_reason(AutoBind::ListFull));
+  grenton::devices::set_limits(grenton::devices::Limits{48, 2, 25});
+  List small = grenton::devices::make_empty();
+  add(small, "DIGITAL_INPUT_MINI_FM", 200);
+  add_sensors(small, 200, 1, 1000);
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(small, bind_of(5, "2800000000000005", name, target)));
+  expect_bind(AutoBind::ListFull,
+              grenton::devices::auto_bind_sensor(small, bind_of(6, "2800000000000006", name, target)));
+  grenton::devices::set_limits(grenton::devices::Limits{});
+}
+
+// NoMemory: the allocator refuses the grown array; the list stays.
+void test_auto_bind_no_memory()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  grenton::devices::set_allocator(&refusing_alloc, &std::free);
+  s_refuse = true;
+  char name[40];
+  char target[40];
+  const AutoBind r = grenton::devices::auto_bind_sensor(list, bind_of(5, "2800000000000005", name, target));
+  s_refuse = false;
+  grenton::devices::set_allocator(nullptr, nullptr);
+  expect_bind(AutoBind::NoMemory, r);
+  TEST_ASSERT_EQUAL_UINT8(1, list.count);
+  TEST_ASSERT_EQUAL_STRING("no_memory", grenton::devices::autobind_reason(AutoBind::NoMemory));
+  TEST_ASSERT_EQUAL_STRING("save_failed", grenton::devices::autobind_reason(AutoBind::SaveFailed));
+}
+
+namespace
+{
+
+// has_object of the new_sensor() tests: the project has an object only for SN 42.
+bool object_42(uint32_t sn)
+{
+  return sn == 42;
+}
+
+} // namespace
+
+// new_sensor: a ONE_WIRE entry bound to the bus without a project object is new (its ROM text returned); one with
+// an object, one fed from MQTT, an unbound one and a hub are not; without a project every bus sensor is new.
+void test_auto_bind_new_sensor()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  grenton::devices::Module &a = add(list, "ONE_WIRE", 41, 200);
+  std::snprintf(a.target[0], sizeof a.target[0], "onewire/28b4c73bb222074a");
+  grenton::devices::Module &b = add(list, "ONE_WIRE", 42, 200);
+  std::snprintf(b.target[0], sizeof b.target[0], "onewire/2800000000000001");
+  grenton::devices::Module &c = add(list, "ONE_WIRE", 43, 200);
+  std::snprintf(c.target[0], sizeof c.target[0], "mqtt/t1");
+  add(list, "ONE_WIRE", 44, 200);
+  char rom[17] = {};
+  TEST_ASSERT_TRUE(grenton::devices::new_sensor(list.modules[1], &object_42, rom, sizeof rom));
+  TEST_ASSERT_EQUAL_STRING("28b4c73bb222074a", rom);
+  TEST_ASSERT_FALSE(grenton::devices::new_sensor(list.modules[2], &object_42, rom, sizeof rom));
+  TEST_ASSERT_FALSE(grenton::devices::new_sensor(list.modules[3], &object_42, rom, sizeof rom));
+  TEST_ASSERT_FALSE(grenton::devices::new_sensor(list.modules[4], &object_42, rom, sizeof rom));
+  TEST_ASSERT_FALSE(grenton::devices::new_sensor(list.modules[0], &object_42, rom, sizeof rom));
+  TEST_ASSERT_TRUE(grenton::devices::new_sensor(list.modules[2], nullptr, rom, sizeof rom));
+  TEST_ASSERT_EQUAL_STRING("2800000000000001", rom);
+}
+
+// check_auto_bind on a board without a module set: validate() decides (a sensor past the hub limit is refused).
+void test_auto_bind_check_validates()
+{
+  List base = grenton::devices::make_empty();
+  add_named(base, "DIGITAL_INPUT_MINI_FM", 200);
+  List next;
+  TEST_ASSERT_TRUE(grenton::devices::copy_list(base, next));
+  add_sensors(next, 200, 25, 1000);
+  TEST_ASSERT_TRUE(grenton::devices::check_auto_bind(kCluSn, base, next).ok());
+  add_sensors(next, 200, 1, 2000);
+  expect_error(Error::HubFull, "modules[26].hub", grenton::devices::check_auto_bind(kCluSn, base, next));
+}
+
+// A failed save turns only Added into SaveFailed; every result but Added and Known is listed as unbound.
+void test_auto_bind_save_failed_outcome()
+{
+  expect_bind(AutoBind::SaveFailed, grenton::devices::bind_outcome(AutoBind::Added, false));
+  expect_bind(AutoBind::Added, grenton::devices::bind_outcome(AutoBind::Added, true));
+  expect_bind(AutoBind::NoHub, grenton::devices::bind_outcome(AutoBind::NoHub, false));
+  expect_bind(AutoBind::Known, grenton::devices::bind_outcome(AutoBind::Known, false));
+  TEST_ASSERT_FALSE(grenton::devices::listed_unbound(AutoBind::Added));
+  TEST_ASSERT_FALSE(grenton::devices::listed_unbound(AutoBind::Known));
+  TEST_ASSERT_TRUE(grenton::devices::listed_unbound(AutoBind::SaveFailed));
+  TEST_ASSERT_TRUE(grenton::devices::listed_unbound(AutoBind::HubFull));
+}
+
+// Op. 2026-12-02: without any hub module and with create_hub, a DIGITAL_INPUT_MINI_FM with the first free default SN
+// (slot 1 here: the IO module has SN 100) and no bound input is added, the sensor goes onto it, and the list validates.
+void test_auto_bind_creates_hub()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "IO_MODULE_DIN_8", 100);
+  char name[40];
+  char target[40];
+  SensorBind in = bind_of(5, "2800000000000005", name, target);
+  in.create_hub = true;
+  in.clu_sn = kCluSn;
+  uint32_t hub = 0;
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(list, in, &hub));
+  TEST_ASSERT_EQUAL_UINT32(grenton::devices::default_sn(kCluSn, 1), hub);
+  TEST_ASSERT_EQUAL_UINT8(3, list.count);
+  TEST_ASSERT_EQUAL_STRING("DIGITAL_INPUT_MINI_FM", list.modules[1].type);
+  TEST_ASSERT_EQUAL_UINT32(hub, list.modules[1].sn);
+  for (uint8_t p = 0; p < list.modules[1].port_count; ++p)
+  {
+    TEST_ASSERT_EQUAL_STRING("", list.modules[1].target[p]);
+  }
+  TEST_ASSERT_EQUAL_UINT32(hub, list.modules[2].hub);
+  TEST_ASSERT_TRUE(grenton::devices::validate(kCluSn, list).ok());
+  // A second sensor goes onto the same hub: no second hub.
+  SensorBind more = bind_of(6, "2800000000000006", name, target);
+  more.create_hub = true;
+  more.clu_sn = kCluSn;
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(list, more, &hub));
+  TEST_ASSERT_EQUAL_UINT32(0, hub);
+  TEST_ASSERT_EQUAL_UINT8(4, list.count);
+}
+
+// The hub takes the first free default SN: [hub clu+1, IO clu+2] minus the hub leaves a gap at clu+1, which the new
+// hub fills (not clu+2, which the IO module has); a later module gets clu+3.
+void test_auto_bind_hub_sn_fills_gap()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "IO_MODULE_DIN_8", grenton::devices::default_sn(kCluSn, 2));
+  char name[40];
+  char target[40];
+  SensorBind in = bind_of(5, "2800000000000005", name, target);
+  in.create_hub = true;
+  in.clu_sn = kCluSn;
+  uint32_t hub = 0;
+  expect_bind(AutoBind::Added, grenton::devices::auto_bind_sensor(list, in, &hub));
+  TEST_ASSERT_EQUAL_UINT32(grenton::devices::default_sn(kCluSn, 1), hub);
+  TEST_ASSERT_TRUE(grenton::devices::validate(kCluSn, list).ok());
+  TEST_ASSERT_EQUAL_UINT32(grenton::devices::default_sn(kCluSn, 3), grenton::devices::free_default_sn(kCluSn, list));
+}
+
+// The new hub fills the list to kMaxModules: the sensor has no room, ListFull, and the hub is taken off again.
+void test_auto_bind_hub_fills_list()
+{
+  List list = grenton::devices::make_empty();
+  for (uint32_t i = 0; i < grenton::devices::kMaxModules - 1; ++i)
+  {
+    add_named(list, "ONE_WIRE", 9000 + i, 0);
+  }
+  char name[40];
+  char target[40];
+  SensorBind in = bind_of(5, "2800000000000005", name, target);
+  in.create_hub = true;
+  in.clu_sn = kCluSn;
+  grenton::devices::set_limits(grenton::devices::Limits{48, 255, 25});
+  const AutoBind r = grenton::devices::auto_bind_sensor(list, in);
+  grenton::devices::set_limits(grenton::devices::Limits{});
+  expect_bind(AutoBind::ListFull, r);
+  TEST_ASSERT_EQUAL_UINT8(grenton::devices::kMaxModules - 1, list.count);
+}
+
+// Every hub full (25): HubFull, no new hub even with create_hub.
+void test_auto_bind_full_hub_no_new_hub()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  add_sensors(list, 200, 25, 1000);
+  char name[40];
+  char target[40];
+  SensorBind in = bind_of(5, "2800000000000005", name, target);
+  in.create_hub = true;
+  in.clu_sn = kCluSn;
+  uint32_t hub = 7;
+  expect_bind(AutoBind::HubFull, grenton::devices::auto_bind_sensor(list, in, &hub));
+  TEST_ASSERT_EQUAL_UINT32(0, hub);
+  TEST_ASSERT_EQUAL_UINT8(26, list.count);
+}
+
+// The board module limit reached: the hub is refused (ListFull) and the list stays.
+void test_auto_bind_create_hub_list_full()
+{
+  grenton::devices::set_limits(grenton::devices::Limits{1, 160, 25});
+  List list = grenton::devices::make_empty();
+  add_named(list, "IO_MODULE_DIN_8", 100);
+  char name[40];
+  char target[40];
+  SensorBind in = bind_of(5, "2800000000000005", name, target);
+  in.create_hub = true;
+  in.clu_sn = kCluSn;
+  const AutoBind r = grenton::devices::auto_bind_sensor(list, in);
+  grenton::devices::set_limits(grenton::devices::Limits{});
+  expect_bind(AutoBind::ListFull, r);
+  TEST_ASSERT_EQUAL_UINT8(1, list.count);
+}
+
+namespace
+{
+
+// present() of the removal tests: only ROM 2800000000000001 answers.
+bool answers_1(const char *rom)
+{
+  return std::strcmp(rom, "2800000000000001") == 0;
+}
+
+// A hub (SN 200) with a present bus sensor (SN 41), a lost one (42) and an MQTT one (43).
+List removal_base()
+{
+  List list = grenton::devices::make_empty();
+  add_named(list, "DIGITAL_INPUT_MINI_FM", 200);
+  const char *targets[] = {"onewire/2800000000000001", "onewire/2800000000000002", "mqtt/t1"};
+  for (uint32_t i = 0; i < 3; ++i)
+  {
+    grenton::devices::Module &m = add(list, "ONE_WIRE", 41 + i, 200);
+    std::snprintf(m.target[0], sizeof m.target[0], "%s", targets[i]);
+  }
+  return list;
+}
+
+// `base` without module `skip`.
+List without(const List &base, uint8_t skip)
+{
+  List out = grenton::devices::make_empty();
+  for (uint8_t i = 0; i < base.count; ++i)
+  {
+    if (i == skip)
+    {
+      continue;
+    }
+    grenton::devices::Module &m = add(out, base.modules[i].type, base.modules[i].sn, base.modules[i].hub);
+    std::snprintf(m.target[0], sizeof m.target[0], "%s", base.modules[i].target[0]);
+  }
+  return out;
+}
+
+} // namespace
+
+// Op. 2026-12-02: removing a bus thermometer that answers is refused: SensorPresent without a field, the ROM in the
+// Polish message.
+void test_sensor_removal_present_refused()
+{
+  const List base = removal_base();
+  const grenton::devices::ValidationResult r =
+      grenton::devices::check_sensor_removal(base, without(base, 1), &answers_1);
+  expect_error(Error::SensorPresent, "", r);
+  char text[96];
+  grenton::devices::describe_error(r, text, sizeof text);
+  TEST_ASSERT_EQUAL_STRING("termometr 1-Wire 2800000000000001 odpowiada: odłącz go przed usunięciem", text);
+  TEST_ASSERT_TRUE(std::strlen(text) < 80);
+}
+
+// A lost bus thermometer, an MQTT sensor, an unchanged list and a null present() pass.
+void test_sensor_removal_lost_and_mqtt_allowed()
+{
+  const List base = removal_base();
+  TEST_ASSERT_TRUE(grenton::devices::check_sensor_removal(base, without(base, 2), &answers_1).ok());
+  TEST_ASSERT_TRUE(grenton::devices::check_sensor_removal(base, without(base, 3), &answers_1).ok());
+  TEST_ASSERT_TRUE(grenton::devices::check_sensor_removal(base, without(base, 9), &answers_1).ok());
+  TEST_ASSERT_TRUE(grenton::devices::check_sensor_removal(base, without(base, 1), nullptr).ok());
+}
+
+// Removing the hub takes its sensors with it: refused while one of them answers; allowed when none does.
+void test_sensor_removal_hub_with_present_sensor()
+{
+  const List base = removal_base();
+  const List empty = grenton::devices::make_empty();
+  expect_error(Error::SensorPresent, "", grenton::devices::check_sensor_removal(base, empty, &answers_1));
+  const List no_present = without(base, 1);
+  TEST_ASSERT_TRUE(grenton::devices::check_sensor_removal(no_present, empty, &answers_1).ok());
+}
+
 // Unity entry point.
 int main(int, char **)
 {
@@ -1288,6 +1705,23 @@ int main(int, char **)
   RUN_TEST(test_refresh_without_memory_keeps_old_state);
   RUN_TEST(test_copy_outputs_reuses_blocks);
   RUN_TEST(test_limits_48_modules_160_sensors);
+  RUN_TEST(test_auto_bind_added_round_trip);
+  RUN_TEST(test_auto_bind_known);
+  RUN_TEST(test_auto_bind_no_hub);
+  RUN_TEST(test_auto_bind_hub_limit);
+  RUN_TEST(test_auto_bind_list_limit);
+  RUN_TEST(test_auto_bind_no_memory);
+  RUN_TEST(test_auto_bind_new_sensor);
+  RUN_TEST(test_auto_bind_check_validates);
+  RUN_TEST(test_auto_bind_save_failed_outcome);
+  RUN_TEST(test_auto_bind_creates_hub);
+  RUN_TEST(test_auto_bind_full_hub_no_new_hub);
+  RUN_TEST(test_auto_bind_hub_sn_fills_gap);
+  RUN_TEST(test_auto_bind_hub_fills_list);
+  RUN_TEST(test_auto_bind_create_hub_list_full);
+  RUN_TEST(test_sensor_removal_present_refused);
+  RUN_TEST(test_sensor_removal_lost_and_mqtt_allowed);
+  RUN_TEST(test_sensor_removal_hub_with_present_sensor);
   RUN_TEST(test_object_of_port_din_and_dout);
   RUN_TEST(test_port_of_object_din_and_dout);
   RUN_TEST(test_object_port_conversion_rejects_invalid);

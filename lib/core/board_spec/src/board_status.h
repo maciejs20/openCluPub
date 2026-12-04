@@ -1,8 +1,9 @@
 #pragma once
 
 // JSON of the "board" object of /api/status (docs/api.md): identity of the board and its variant, build env,
-// flash and PSRAM (build vs found), features, identities, module set (fixed, locked), network uplinks, plugin
-// devices, boot check results and every limit with its use; plus the core labels of "cpu.cores".  Pure logic:
+// flash and PSRAM (build vs found), features, identities, module set (fixed, locked), kind of the fixed outputs,
+// network uplinks, plugin devices, boot check results and every limit with its use; plus the core labels of
+// "cpu.cores".  Pure logic:
 // src/web/api_status.cpp gathers the runtime numbers (BoardRuntime) and calls fill_board(); tested natively
 // (test/native/core/test_board_check).
 //

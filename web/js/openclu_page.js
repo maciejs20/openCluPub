@@ -13,6 +13,7 @@ setPageNames({
     board_function: 'restart po zmianie funkcji płytki', lua_script: 'restart po błędzie skryptu',
     telnet: 'restart z konsoli telnet (reset/killme)', net_uplink: 'restart po zmianie łącza sieciowego',
     identity: 'restart po zmianie tożsamości w Object Managerze', lua_panic: 'restart po awarii Lua (panic)',
+    flash_io: 'restart po przekroczeniu czasu operacji flash',
   },
   owners: {
     clu: 'emulacja CLU', plugins: 'obiekty Lua', mqtt: 'MQTT', onewire: '1-Wire', esp32_plugin: 'wtyczka ESP32',
@@ -70,23 +71,34 @@ function withCluSources() {
   return () => withFeature('clu')() && !(boardInfo && hasFeature('gate_alarm'));
 }
 
+// shown() wrapper: no product section while the page is in first-run setup (auth.js authMode 'setup', web-auth.md
+// §Model: only the setup form); outside setup the wrapped check `f` (or true without one) decides.
+function outsideSetup(f) {
+  return () => !(typeof authMode !== 'undefined' && authMode === 'setup') && (!f || f());
+}
+
 // Section table of the espPlatform shell (docs/contract.md 12.3, tabs op. 2026-11-07): four tabs, the rest under
 // "Więcej"; a class without the CLU emulation (tfbus) keeps Przegląd, Ustawienia and "Więcej".  `session` marks the
 // change pages.
 var OPENCLU_SECTIONS = [
-  { id: 'status', label: 'Przegląd', icon: 'overview', place: 'tab' },
-  { id: 'modules', label: 'Moduły', icon: 'chip', place: 'tab', session: true, shown: withCluSources() },
-  { id: 'plugins', label: 'Źródła', icon: 'plug', place: 'tab', session: true, shown: withCluSources() },
-  { id: 'settings', label: 'Ustawienia', icon: 'gear', place: 'tab', session: true },
-  { id: 'board', label: 'Płytka', icon: 'list', place: 'more', session: true, shown: withFeature('clu') },
+  { id: 'status', label: 'Przegląd', icon: 'overview', place: 'tab', shown: outsideSetup() },
+  { id: 'modules', label: 'Moduły', icon: 'chip', place: 'tab', session: true, shown: outsideSetup(withCluSources()) },
+  { id: 'plugins', label: 'Źródła', icon: 'plug', place: 'tab', session: true,
+    shown: outsideSetup(withCluSources()) },
+  { id: 'settings', label: 'Ustawienia', icon: 'gear', place: 'tab', session: true, shown: outsideSetup() },
+  { id: 'board', label: 'Płytka', icon: 'list', place: 'more', session: true,
+    shown: outsideSetup(withFeature('clu')) },
   // The shell allows four tab entries in the table, so the gatealarm page sits first under "Więcej".
-  { id: 'alarm', label: 'Alarm', icon: 'bell', place: 'more', session: true, shown: withFeature('gate_alarm') },
-  // The notifier page (docs/contract.md 31) exists in every image with the notify feature (not on LITE).
-  { id: 'notify', label: 'Powiadomienia', icon: 'bell', place: 'more', session: true, shown: withFeature('notify') },
-  { id: 'screen', label: 'Ekran', icon: 'home', place: 'more', session: true, shown: withFeature('display') },
+  { id: 'alarm', label: 'Alarm', icon: 'bell', place: 'more', session: true,
+    shown: outsideSetup(withFeature('gate_alarm')) },
+  // The notifier page (docs/contract.md 31) exists in every image with the notify feature.
+  { id: 'notify', label: 'Powiadomienia', icon: 'bell', place: 'more', session: true,
+    shown: outsideSetup(withFeature('notify')) },
+  { id: 'screen', label: 'Ekran', icon: 'home', place: 'more', session: true,
+    shown: outsideSetup(withFeature('display')) },
   // From 960 px the section is "Zasoby" (Z-935 D6, P12): it also holds the processor load (placeCpuPane).
-  { id: 'memory', label: 'Pamięć', labelWide: 'Zasoby', icon: 'memory', place: 'more' },
-  { id: 'system', label: 'Serwis', icon: 'wrench', place: 'more', session: true },
+  { id: 'memory', label: 'Pamięć', labelWide: 'Zasoby', icon: 'memory', place: 'more', shown: outsideSetup() },
+  { id: 'system', label: 'Serwis', icon: 'wrench', place: 'more', session: true, shown: outsideSetup() },
 ];
 
 // Shows section `name` through the address (#name): the shell's hash routing asks beforeLeave, shows the section

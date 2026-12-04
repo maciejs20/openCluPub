@@ -3,7 +3,7 @@
 // Board selection: the only computed include of a board spec.  The build flags
 // -DOPENCLU_BOARD=<dir> -DOPENCLU_VARIANT=<id> pick src/bsp/boards/<dir>/board_spec.h, its board
 // board_spec::<dir>::kBoard, its module variant board_spec::<dir>::kVariant_<id>, the firmware class that variant
-// names (kClass: full, lite, tfbus or gatealarm, docs/architektura.md "Build targets"), its task stack table
+// names (kClass: full, tfbus or gatealarm, docs/architektura.md "Build targets"), its task stack table
 // board_spec::<dir>::kStacks, display block board_spec::<dir>::kDisplay and GATE ALARM size block
 // board_spec::<dir>::kGateAlarm.  Without the
 // flags the build stops.  The class is chosen only here, from the variant (G1): no other file tests it in the

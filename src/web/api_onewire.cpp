@@ -11,8 +11,8 @@
 //                                        row per thermometer ROM (lib/plugins/onewire_model build_candidates),
 //   GET  /api/plugins/onewire/check      check of a thermometer id typed by hand (ROM with CRC, or SN),
 //   GET/PUT /api/plugins/onewire/calibration  the thermometer correction (registered here, api_onewire_cal.cpp),
-// plus the "onewire" parts of GET /api/plugins, /api/plugins/state and /api/status (with the lost sensors
-// of both sources).  Handlers run in the httpd task; they never touch files or the bus themselves.
+// plus the "onewire" parts of GET /api/plugins and /api/plugins/state; the /api/status part is
+// api_onewire_status.cpp.  Handlers run in the httpd task; they never touch files or the bus themselves.
 
 #include "web/api_onewire.h"
 
@@ -53,8 +53,10 @@ onewire_model::BoardView board_view(const board_model::BoardConfig &saved)
                                   board::kSpec.function_count, saved.mode, board::kSpec.bus_max.onewire};
 }
 
+} // namespace
+
 // One entry per bus of `st` (docs/api.md onewire.buses[]): id, pin, state and the per-bus counts.
-void write_buses(JsonArray list, const plugins::OneWireStatus &st)
+void write_onewire_buses(JsonArray list, const plugins::OneWireStatus &st)
 {
   for (uint8_t i = 0; i < st.bus_count && i < onewire_model::kBusMax; ++i)
   {
@@ -75,6 +77,9 @@ void write_buses(JsonArray list, const plugins::OneWireStatus &st)
     o["duplicate_roms"] = b.duplicate_roms;
   }
 }
+
+namespace
+{
 
 // POST /api/plugins/onewire/scan (auth): hands the request to the cluio task; 409 while the plugin is off.
 esp_err_t handle_scan_post(httpd_req_t *req)
@@ -390,7 +395,7 @@ esp_err_t handle_sensors_get(httpd_req_t *req)
   {
     bus["last_scan_age_s"] = st.last_scan_age_s;
   }
-  write_buses(doc["buses"].to<JsonArray>(), st);
+  write_onewire_buses(doc["buses"].to<JsonArray>(), st);
   doc["mqtt_enabled"] = plugins::mqtt_status().enabled;
   r.put();
   r.open_array("candidates");
@@ -467,11 +472,14 @@ void onewire_type_entry(JsonObject type)
   type["reason"] = "wtyczka wbudowana, magistrale włączasz na stronie „Płytka”";
 }
 
-// "onewire": the buses, the sensors of the view (with their bus) one element at a time, and the binding issues.
+// "onewire": the buses, "awaiting_sensors" (an empty bus is the information state "brak czujników"), the sensors
+// of the view (with their bus) one element at a time, and the binding issues.
 void fill_onewire_state(JsonReply &r)
 {
   r.open_object("onewire");
-  write_buses(r.doc()["buses"].to<JsonArray>(), plugins::onewire_status());
+  const plugins::OneWireStatus st = plugins::onewire_status();
+  write_onewire_buses(r.doc()["buses"].to<JsonArray>(), st);
+  r.doc()["awaiting_sensors"] = st.awaiting_sensors;
   r.put();
   const std::size_t n = plugins::onewire_sensor_count();
   r.open_array("sensors");
@@ -523,76 +531,6 @@ void fill_onewire_state(JsonReply &r)
   write_issue_list(list, issues, plugins::onewire_binding_issue_at);
   r.put();
   r.close();
-}
-
-// Lost sensors of both sources for the dashboard: a bound bus thermometer that stopped answering
-// ({"sn", "source": "bus", "rom", "bus"}) and an MQTT input feeding a sensor whose messages stopped
-// ({"sn", "source": "mqtt", "topic"}).  Views copied one at a time (the httpd stack takes one view).
-void write_lost_sensors(JsonArray list)
-{
-  const std::size_t bus_n = plugins::onewire_sensor_count();
-  for (std::size_t i = 0; i < bus_n; ++i)
-  {
-    plugins::OneWireSensorView v;
-    if (!plugins::onewire_sensor_at(i, v) || !v.bound || !v.lost)
-    {
-      continue;
-    }
-    JsonObject o = list.add<JsonObject>();
-    o["sn"] = v.sn;
-    o["source"] = "bus";
-    o["rom"] = static_cast<const char *>(v.rom);
-    o["bus"] = static_cast<const char *>(v.bus);
-  }
-  const std::size_t mqtt_n = plugins::mqtt_channel_count();
-  for (std::size_t i = 0; i < mqtt_n; ++i)
-  {
-    plugins::MqttChannelView v;
-    if (!plugins::mqtt_channel_at(i, v) || !v.sensor || !v.sensor_lost)
-    {
-      continue;
-    }
-    JsonObject o = list.add<JsonObject>();
-    o["sn"] = v.sn;
-    o["source"] = "mqtt";
-    o["topic"] = static_cast<const char *>(v.source_topic);
-  }
-}
-
-// Every field of OneWireStatus under its API name (docs/api.md); "bus" and "gpio" are the deprecated single-bus
-// fields (worst state, first pin), "buses" the per-bus entries.
-void fill_onewire_status(JsonObject out)
-{
-  const plugins::OneWireStatus st = plugins::onewire_status();
-  out["enabled"] = st.enabled;
-  out["level"] = onewire_model::level_name(st.level);
-  out["bus"] = onewire_model::bus_state_name(st.bus);
-  if (st.gpio != onewire_model::kNoPin)
-  {
-    out["gpio"] = st.gpio;
-  }
-  out["sensors"] = st.sensors;
-  out["present"] = st.present;
-  out["lost"] = st.lost;
-  out["bound"] = st.bound;
-  out["unsupported"] = st.unsupported;
-  out["crc_errors"] = st.crc_errors;
-  out["read_errors"] = st.read_errors;
-  out["scanning"] = st.scanning;
-  out["scanned"] = st.scanned;
-  if (st.scanned)
-  {
-    out["last_scan_age_s"] = st.last_scan_age_s;
-    out["last_scan_found"] = st.last_scan_found;
-    out["last_scan_result"] = onewire_model::search_result_name(st.last_scan_result);
-  }
-  out["too_many"] = st.too_many;
-  out["binding_issues"] = st.binding_issues;
-  out["duplicate_roms"] = st.duplicate_roms;
-  out["config"] = plugins::board_config_state_name(st.config);
-  write_buses(out["buses"].to<JsonArray>(), st);
-  write_lost_sensors(out["lost_sensors"].to<JsonArray>());
-  fill_onewire_cal_status(out["calibration"].to<JsonObject>());
 }
 
 // The three routes of this file and the two of the correction; the others go through the generic plugin routes.

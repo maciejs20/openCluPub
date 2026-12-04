@@ -1,12 +1,12 @@
 #pragma once
 
 // Lua-free user store of the Storage object (class 44, STO99999) of CLU 5.15.24 (store FUN_000c8920..FUN_000c9042,
-// N:151048-151400), shared by the Lua engine (clu_objects storage.cpp) and the static engine (clu_static_engine): the
+// N:151048-151400), used by the Lua engine (clu_objects storage.cpp): the
 // typed boxes in insertion order within the byte budget of the host, the list of registered features (user variables
 // the CLU keeps over a restart, StorageFeatureList) with the CLU id rule and the poll group walk, the GFS space of
-// the boxes, the dirty flag of the host's snapshot file and the binary snapshot (plus the reader of the old text
-// format of versions before 0.2.26 for one version).  What a box value is in each engine (a Lua value, a value of the
-// static engine) and the methods with their events stay with the engine.
+// the boxes, the dirty flag of the host's snapshot file and the binary snapshot (plus the reader of the old text format
+// of versions before 0.2.26 for one version).  What a box value is (a Lua value) and the methods with their events stay
+// with the engine.
 //
 // Memory: every box and feature is one block from the allocator hook (set_allocator; malloc/free until it is set),
 // taken when it is created and released when it goes.  Threads: only the task that runs the project engine

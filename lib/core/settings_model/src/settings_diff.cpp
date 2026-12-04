@@ -43,6 +43,12 @@ bool power_differs(const Settings &a, const Settings &b)
          std::strcmp(a.cpu_clock, b.cpu_clock) != 0;
 }
 
+// kChangedRadio when the Wi-Fi roaming or the light sleep setting differs, else 0.
+uint32_t radio_changes(const Settings &a, const Settings &b)
+{
+  return a.wifi_roaming != b.wifi_roaming || a.light_sleep != b.light_sleep ? static_cast<uint32_t>(kChangedRadio) : 0u;
+}
+
 // True when a mirror or temperature field of the MQTT group differs.
 bool mqtt_publish_differs(const Settings &a, const Settings &b)
 {
@@ -131,7 +137,7 @@ uint32_t diff_other_groups(const Settings &a, const Settings &b)
   {
     changed |= kChangedOneWire;
   }
-  return changed | tfbus_changes(a, b) | portal_changes(a, b) | gate_alarm_changes(a, b);
+  return changed | tfbus_changes(a, b) | portal_changes(a, b) | gate_alarm_changes(a, b) | radio_changes(a, b);
 }
 
 } // namespace

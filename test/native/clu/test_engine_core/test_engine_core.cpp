@@ -1,7 +1,7 @@
-// Purpose: native tests of lib/clu/clu_engine_core, the Lua-free core of both engines: the head-and-tail fit of error
+// Purpose: native tests of lib/clu/clu_engine_core, the Lua-free core of the Lua engine: the head-and-tail fit of error
 // texts (message_fit), the object timer, the text builder growth, the event ring, the client table and the
-// ReadableResult formatter (F-32) with the same cases as test_readable_result (Lua engine) and the shared req: vectors
-// (test/native/support/req_vectors.txt) whose answer is one value.  No Lua state is used anywhere in this suite.
+// ReadableResult formatter (F-32) with the same cases as test_readable_result (Lua engine).  No Lua state is used
+// anywhere in this suite.
 // Run: bash .claude/skills/openclu-coding/test.sh test_engine_core
 
 #include "client_table.h"
@@ -11,8 +11,6 @@
 #include "readable_value.h"
 #include "text_builder.h"
 
-#include "lua_lexer.h"
-#include "../../support/req_vectors.h"
 
 #include <unity.h>
 
@@ -511,121 +509,6 @@ void test_readable_bounds_fit_fetch_piece()
   TEST_ASSERT_EQUAL_STRING("-9223372036854775808", out);
 }
 
-// ---- shared req: vectors whose answer is one value
-
-// Reads one Lua literal (numeral, string, true, false, nil) with the static lexer into `v`; false for anything else.
-// `text` is changed (strings are decoded in place).
-bool literal_value(std::string &text, ReadableValue &v)
-{
-  namespace ss = grenton::static_script;
-  ss::Tokens toks;
-  if (ss::tokenize(text.data(), static_cast<std::uint16_t>(text.size()), toks) != ss::LexResult::Ok ||
-      toks.count != 1)
-  {
-    return false;
-  }
-  const ss::Token &t = toks.tok[0];
-  const std::string_view word = ss::token_text(text.data(), t);
-  if (t.kind == ss::Tok::String)
-  {
-    v = readable_string(text.data() + t.pos, t.len);
-    return true;
-  }
-  if (t.kind == ss::Tok::Number)
-  {
-    const ss::Number n = ss::parse_number(word);
-    v = readable_number(n.kind == ss::NumKind::Integer ? static_cast<double>(n.integer) : n.number);
-    return n.kind != ss::NumKind::Bad;
-  }
-  if (t.kind == ss::Tok::Name && (word == "true" || word == "false" || word == "nil"))
-  {
-    v = word == "nil" ? readable_nil() : readable_boolean(word == "true");
-    return true;
-  }
-  return false;
-}
-
-// Object and index of a body "OBJ:get(n)" (blanks and one ';' allowed); false for any other body.
-bool get_body(std::string body, std::string &object, int &index)
-{
-  namespace ss = grenton::static_script;
-  ss::Tokens toks;
-  if (ss::tokenize(body.data(), static_cast<std::uint16_t>(body.size()), toks) != ss::LexResult::Ok)
-  {
-    return false;
-  }
-  const char *line = body.data();
-  const bool shape = (toks.count == 6 || (toks.count == 7 && toks.tok[6].ch == ';')) &&
-                     toks.tok[0].kind == ss::Tok::Name && toks.tok[1].ch == ':' &&
-                     ss::token_text(line, toks.tok[2]) == "get" && toks.tok[3].ch == '(' &&
-                     toks.tok[4].kind == ss::Tok::Number && toks.tok[5].ch == ')';
-  if (!shape)
-  {
-    return false;
-  }
-  object = std::string(ss::token_text(line, toks.tok[0]));
-  index = std::atoi(std::string(ss::token_text(line, toks.tok[4])).c_str());
-  return true;
-}
-
-// The answer text of one value through the core formatter into the 2048-byte answer buffer of F-32 (a text that does
-// not fit is an empty answer).
-std::string answer_of(const ReadableValue &v)
-{
-  char out[2048];
-  return format_readable_value(v, out, sizeof out) >= 0 ? std::string(out) : std::string();
-}
-
-// The value a get of `object` index `index` returns in the vector state (rep, value or nil); false when the literal
-// cannot be read.
-bool vector_get(test_support::VectorSet &set, const std::string &object, int index, std::string &keep,
-                ReadableValue &v)
-{
-  test_support::VecObject &o = test_support::vec_object(set, object);
-  if (o.reps.count(index) != 0)
-  {
-    keep = o.reps[index];
-    v = readable_string(keep.data(), keep.size());
-    return true;
-  }
-  if (o.values.count(index) == 0)
-  {
-    v = readable_nil();
-    return true;
-  }
-  keep = o.values[index];
-  return literal_value(keep, v);
-}
-
-// Every "answer" vector whose body is one literal or one OBJ:get(n): the core formatter gives the answer both engines
-// give (test_req_vectors, test_static_req): at least the 15 literal and 15 get vectors of the file today.
-void test_req_vectors_single_values()
-{
-  test_support::VectorSet set = test_support::load_req_vectors();
-  TEST_ASSERT_TRUE_MESSAGE(!set.vectors.empty(), "req_vectors.txt not found");
-  int checked = 0;
-  for (const test_support::Vector &vec : set.vectors)
-  {
-    if (vec.kind != test_support::VecKind::Answer)
-    {
-      continue;
-    }
-    std::string keep = vec.body;
-    ReadableValue v;
-    std::string object;
-    int index = 0;
-    const bool literal = literal_value(keep, v);
-    if (!literal && !(get_body(vec.body, object, index) && vector_get(set, object, index, keep, v)))
-    {
-      continue;
-    }
-    const std::string where = "req_vectors.txt line " + std::to_string(vec.line);
-    TEST_ASSERT_EQUAL_STRING_MESSAGE(vec.expect.c_str(), answer_of(v).c_str(), where.c_str());
-    ++checked;
-  }
-  TEST_ASSERT_GREATER_OR_EQUAL_INT(30, checked);
-}
-
 // ---- text builder (growth rule) and object timer, moved here with their code
 
 // ObjectTimer: first expiry one period after start, then every period; never without start.
@@ -699,7 +582,6 @@ int main()
   RUN_TEST(test_readable_words_and_text);
   RUN_TEST(test_readable_does_not_fit);
   RUN_TEST(test_readable_bounds_fit_fetch_piece);
-  RUN_TEST(test_req_vectors_single_values);
   RUN_TEST(test_firmware_version_texts);
   return UNITY_END();
 }

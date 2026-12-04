@@ -170,6 +170,38 @@ void fill_tfbus_modules(JsonArray out, const TfbusSpec &tfbus)
   }
 }
 
+// Object Manager identities a board with `features` can take (grenton_identity): both need the CLU emulation, the
+// GATE one also the modbus feature; none in the tfbus class; only "gate-alarm" in the gatealarm class
+// (docs/gate-alarm/alarm.md 1.3: its identity is fixed).
+void fill_identities(JsonArray identities, const Features &features)
+{
+  if (features.clu && features.gate_alarm)
+  {
+    identities.add("gate-alarm");
+  }
+  else if (features.clu)
+  {
+    identities.add("clu");
+    if (features.modbus)
+    {
+      identities.add("gate-modbus");
+    }
+  }
+}
+
+// Values of the cpu_clock setting the board offers (Z-1014): "80", "160", "240", and "auto" only where the board
+// lowers the CPU clock in that mode (`cpu_auto_clock`).
+void fill_cpu_clocks(JsonArray clocks, bool cpu_auto_clock)
+{
+  clocks.add("80");
+  clocks.add("160");
+  clocks.add("240");
+  if (cpu_auto_clock)
+  {
+    clocks.add("auto");
+  }
+}
+
 } // namespace
 
 // The whole "board" object in the field order of docs/api.md.
@@ -202,22 +234,8 @@ void fill_board(JsonObject out, const BoardSpec &spec, const Variant &variant, c
   {
     features.add("mqtt_channels");
   }
-  // Object Manager identities this board can take (grenton_identity): both need the CLU emulation, the GATE one also
-  // the modbus feature; none in the tfbus class; only "gate-alarm" in the gatealarm class (docs/gate-alarm/alarm.md
-  // 1.3: its identity is fixed).
-  JsonArray identities = out["identities"].to<JsonArray>();
-  if (spec.features.clu && spec.features.gate_alarm)
-  {
-    identities.add("gate-alarm");
-  }
-  else if (spec.features.clu)
-  {
-    identities.add("clu");
-    if (spec.features.modbus)
-    {
-      identities.add("gate-modbus");
-    }
-  }
+  fill_identities(out["identities"].to<JsonArray>(), spec.features);
+  fill_cpu_clocks(out["cpu_clocks"].to<JsonArray>(), spec.cpu_auto_clock);
   // TF-Bus module types the board offers (tfbus_module values, TfbusSpec order), only in the tfbus class.
   if (spec.features.tfbus_slave)
   {
@@ -232,6 +250,8 @@ void fill_board(JsonObject out, const BoardSpec &spec, const Variant &variant, c
   set["fixed"] = fixed;
   set["locked"] = locked;
   set["open"] = fixed && spec.module_set.open;
+  // What the board's fixed outputs switch (op. 2026-11-29): the page names them "Przekaźnik" or "Wyjście".
+  out["fixed_outputs"] = output_kind_name(spec.fixed_outputs);
   fill_net(out["net"].to<JsonObject>(), net_offer(spec));
   // Plugin I2C devices of the spec with the state the expander plugin reports ("no_driver" without one).
   JsonArray devices = out["devices"].to<JsonArray>();

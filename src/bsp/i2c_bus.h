@@ -55,6 +55,10 @@ Result read_reg16(uint8_t addr, uint16_t reg, uint8_t *out, size_t len);
 // Writes an 8-bit register address and reads `len` bytes (repeated START, one mutex hold; PCF85063 RTC).
 Result read_reg8(uint8_t addr, uint8_t reg, uint8_t *out, size_t len);
 
+// read_reg8() waiting at most `lock_wait_ms` for the bus (0 = try once; the TCA9554 registers of the expander plugin,
+// whose pin sample must not wait).  A busy bus is not counted as an error.
+Result read_reg8(uint8_t addr, uint8_t reg, uint8_t *out, size_t len, uint32_t lock_wait_ms);
+
 // Reads `len` bytes (at most 120) from `addr` in one transaction (PCF857x port), waiting at most `lock_wait_ms` for
 // the bus (0 = try once: a pin sample must not wait).  A short read is drained and counted as an error.
 Result read(uint8_t addr, uint8_t *out, size_t len, uint32_t lock_wait_ms);

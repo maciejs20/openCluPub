@@ -16,7 +16,7 @@ namespace
 // Anomaly bits with their API names, in output order.
 struct AnomalyName
 {
-  uint16_t bit;
+  uint32_t bit;
   const char *name;
 };
 constexpr AnomalyName kAnomalies[] = {
@@ -28,6 +28,7 @@ constexpr AnomalyName kAnomalies[] = {
     {kAnomalyScreenNoSnapshot, "screen_no_snapshot"}, {kAnomalyUartErrors, "uart_errors"},
     {kAnomalyRepliesLate, "replies_late"}, {kAnomalyStaleRequests, "stale_requests"},
     {kAnomalyLineErrors, "line_errors"}, {kAnomalyFifoOverflows, "fifo_overflows"},
+    {kAnomalyOutputsFailed, "outputs_failed"},
 };
 
 // One JSON write per helper (noexcept, so the writers below have no exception edges per field): a number, a text, a
@@ -112,7 +113,7 @@ template <typename T, std::size_t N> void put_fields(JsonObject out, const T &v,
 void put_anomalies(const Snapshot &s, const Limits &limits, JsonObject out) noexcept
 {
   JsonArray a = out["anomalies"].to<JsonArray>();
-  const uint16_t bits = anomalies(s, limits);
+  const uint32_t bits = anomalies(s, limits);
   for (const AnomalyName &row : kAnomalies)
   {
     if ((bits & row.bit) != 0)
@@ -206,10 +207,10 @@ namespace
 {
 
 // The module-side anomalies: UART state, SmartPanel configuration, flash-copy write, the SmartPanel screen, UART
-// write or flush errors.
-uint16_t module_anomalies(const Snapshot &s) noexcept
+// write or flush errors, the IO8 output write.
+uint32_t module_anomalies(const Snapshot &s) noexcept
 {
-  uint16_t bits = 0;
+  uint32_t bits = 0;
   if (s.uart == UartState::Failed)
   {
     bits |= kAnomalyUartFailed;
@@ -238,6 +239,10 @@ uint16_t module_anomalies(const Snapshot &s) noexcept
   {
     bits |= kAnomalyUartErrors;
   }
+  if (s.io8.present && s.io8.outputs_failed)
+  {
+    bits |= kAnomalyOutputsFailed;
+  }
   return bits;
 }
 
@@ -248,9 +253,9 @@ bool rose_recently(uint32_t rise_ms, uint32_t taken_ms, uint32_t window_ms) noex
 }
 
 // The four counters reported while they keep rising.
-uint16_t rise_anomalies(const Snapshot &s, uint32_t window_ms) noexcept
+uint32_t rise_anomalies(const Snapshot &s, uint32_t window_ms) noexcept
 {
-  uint16_t bits = 0;
+  uint32_t bits = 0;
   bits |= rose_recently(s.rises.replies_late_ms, s.taken_ms, window_ms) ? kAnomalyRepliesLate : 0;
   bits |= rose_recently(s.rises.stale_requests_ms, s.taken_ms, window_ms) ? kAnomalyStaleRequests : 0;
   bits |= rose_recently(s.rises.line_errors_ms, s.taken_ms, window_ms) ? kAnomalyLineErrors : 0;
@@ -271,9 +276,9 @@ void RiseTracker::update(const stats::Counters &c, uint32_t now_ms) noexcept
 }
 
 // One test per anomaly: the link-side ones here, the module-side ones in module_anomalies().
-uint16_t anomalies(const Snapshot &s, const Limits &limits) noexcept
+uint32_t anomalies(const Snapshot &s, const Limits &limits) noexcept
 {
-  uint16_t bits = module_anomalies(s) | rise_anomalies(s, limits.rise_window_ms);
+  uint32_t bits = module_anomalies(s) | rise_anomalies(s, limits.rise_window_ms);
   const bool silent = s.contact_age_ms == kNever || s.contact_age_ms > limits.clu_silence_ms;
   if ((s.mode == Mode::Addressed && silent) || s.mode == Mode::NoClu)
   {
@@ -333,7 +338,7 @@ const char *uart_name(UartState u) noexcept
 }
 
 // The name of one anomaly bit.
-const char *anomaly_name(uint16_t bit) noexcept
+const char *anomaly_name(uint32_t bit) noexcept
 {
   for (const AnomalyName &row : kAnomalies)
   {
@@ -385,6 +390,10 @@ void to_json(const Snapshot &s, const Limits &limits, JsonObject out) noexcept
   {
     put_smartpanel(s.sp, child(out, "smartpanel"));
   }
+  if (s.io8.present)
+  {
+    io8_json(s.io8, child(out, "io8"));
+  }
   put_anomalies(s, limits, out);
 }
 
@@ -408,6 +417,10 @@ void summary_json(const Snapshot &s, const Limits &limits, JsonObject out) noexc
   {
     put_flag(out, "config_received", s.sp.config_received);
     put(out, "page", s.sp.shown_page);
+  }
+  if (s.io8.present)
+  {
+    io8_summary_json(s.io8, out);
   }
   put_anomalies(s, limits, out);
 }

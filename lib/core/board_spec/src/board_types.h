@@ -4,14 +4,15 @@
 // (lib/plugins/plugins_model), on top of the shared lib/core/board_base (pin table, chip, PSRAM type, network
 // interfaces, VariantBase, the concepts): board functions, I2C address ranges, plugin devices, default buses, features,
 // limits, module variants, the compiled module families, the firmware classes (ClassSpec), the TF-Bus module facts
-// (TfbusSpec), the BoardDef a board spec writes and the BoardSpec (a board with one of its classes) the firmware reads
-// (docs/clu-plugins.md 3.1, 3.3; docs/architektura.md "Build targets").  lib/ includes nothing from src/; the board
-// specs in src/ include this header.
+// (TfbusSpec), the kind of the fixed outputs (OutputKind), the BoardDef a board spec writes and the BoardSpec (a board
+// with one of its classes) the firmware reads (docs/clu-plugins.md 3.1, 3.3; docs/architektura.md "Build targets").
+// lib/ includes nothing from src/; the board specs in src/ include this header.
 //
 // Only types and constants: include from any task.
 
 #include "board_base.h"
 
+#include <array>
 #include <cstdint>
 
 namespace board_model
@@ -38,12 +39,15 @@ struct I2cRange
   const char *owner; // name for the web UI, Polish
 };
 
-// Kind of an I2C expander device on the board.
+// Kind of an I2C expander device on the board: a plain port (PCF8574, PCF8575: the bytes written are the port, a read
+// returns it), a register-addressed port (TCA9554: output, input and configuration registers, board_expander.h) or
+// an MCP23017 (no driver).
 enum class DeviceKind : uint8_t
 {
   Pcf8574,
   Pcf8575,
   Mcp23017,
+  Tca9554,
 };
 
 // I2C expander of the board whose channels are plugin inputs or outputs.
@@ -68,10 +72,9 @@ struct BusMax
   uint8_t i2c_own;
 };
 
-// What the board (with its firmware) offers.  `lua`: the project runs in the Lua engine of the CLU (off: the static
-// engine of a board without PSRAM, the Lua sources are not compiled).  `psram`: every variant of the board has PSRAM
-// (off: none has; validate() rule 8 allows that only for a static-engine board without display, SmartPanel and
-// assets).
+// What the board (with its firmware) offers.  `lua`: the project runs in the Lua engine of the CLU (off: a class
+// without the CLU emulation, the Lua sources are not compiled).  `psram`: every variant of the board has PSRAM;
+// required on every openClu board (validate() rule 8, Z-995), kept as a field because espPlatform reads it.
 struct Features
 {
   bool display, touch, smartpanel, assets, deep_sleep, backlight_channel;
@@ -95,13 +98,12 @@ struct Features
   // address DisplayPlan::oled_addr).
   bool oled_service;
   // WebSocket push of the device status to the web page instead of polling (operator 2026-11-02: every board of class
-  // full and tfbus, never lite, whose image holds none of its code; web::kWsPush, platform/src/web/ws_push.cpp).
+  // full and tfbus; web::kWsPush, platform/src/web/ws_push.cpp).
   bool ws_push;
   // Firmware class fact of the GATE ALARM image (docs/gate-alarm/alarm.md 9.1): the image runs the GATE ALARM object
-  // set instead of the CLU class set; off on every CLU, LITE and TF-Bus class.
+  // set instead of the CLU class set; off on every CLU and TF-Bus class.
   bool gate_alarm;
-  // The fault notifier (platform/docs/contract.md §31, sms-alerts.md): on every class except LITE, whose internal RAM
-  // cannot hold its worst-case peak (about 50 KB against about 54 KB free, operator 2026-11-25); without it no
+  // The fault notifier (platform/docs/contract.md §31, sms-alerts.md), on every class of every board; without it no
   // notifier code, route, file, health check or page script is in the image.
   bool notify;
 };
@@ -144,8 +146,8 @@ struct DisplayPlan
   uint8_t oled_addr;
 };
 
-// Buffer sizes of the firmware on this board (LITE stage 4b): blocks taken once at start, the bounded blocks of one
-// operation and the internal-RAM budget of the start blocks on a board without PSRAM (validate() rule 16).
+// Buffer sizes of the firmware on this board: blocks taken once at start, the bounded blocks of one
+// operation (validate() rule 16).
 struct BufferLimits
 {
   // Taken once at start: the telnet 23 log queue (the CLU queue is 10 000 B, telnet_log), the bytes the esp-mqtt
@@ -160,9 +162,6 @@ struct BufferLimits
   // (board/ESP32/1-Wire/CA, the MQTT channel file and the Modbus channel file; 0 without the modbus feature).
   uint32_t tcp_frame_bytes, generated_file_bytes;
   uint16_t cluplug_file_bytes, mqtt_file_bytes, modbus_file_bytes;
-  // Without PSRAM: most internal RAM the start blocks above, the log ring and the MQTT picker take together (rule
-  // 16); unused (0) on a PSRAM board, whose start blocks are in PSRAM.
-  uint32_t fixed_internal_budget;
   // esp-mqtt client (Z-742): its receive and send buffer (each allocated by the client while MQTT is on; both hold
   // the longest MQTT frame of the plugin, checked in plugins/mqtt/mqtt_client.cpp), and the internal free RAM the
   // panel needs before it starts an MQTT session: the session's internal share, the low-memory floor and the room of
@@ -171,8 +170,7 @@ struct BufferLimits
   uint32_t mqtt_start_free_bytes;
   // Web replies (Z-743): the chunk buffer of one streamed JSON reply (the reply is sent in parts of this size, never
   // held whole; rule 16: kHttpChunkMin..kHttpChunkMax), and the most bytes of the /api/status reply cache (Z-726: a
-  // copy of the last reply served again while fresh; 0 = no cache, every request streams a new reply; rule 16: 0
-  // without PSRAM, where the copy would take a whole reply of internal RAM).
+  // copy of the last reply served again while fresh; 0 = no cache, every request streams a new reply).
   uint16_t http_chunk_bytes;
   uint32_t status_cache_bytes;
   // Log tail kept across a software restart (Z-881): bytes of the RTC_NOINIT region (header + text) the restart
@@ -202,8 +200,8 @@ struct Limits
   // each topic of a listen session (0 = nothing kept), and the most topics one listen session keeps.
   uint16_t mqtt_last_payload_bytes;
   uint8_t mqtt_listen_topics;
-  // Internal RAM the script engine leaves free (Z-515; the Lua heap and the per-object state of the script, or the
-  // program of the static engine): an allocation of either in internal RAM is refused when it would leave less, so
+  // Internal RAM the script engine leaves free (Z-515; the Lua heap and the per-object state of the script): an
+  // allocation of either in internal RAM is refused when it would leave less, so
   // the network (lwIP, Ethernet receive buffers, MQTT) keeps its room.  At least heap_min_free_internal (rule 11).
   uint32_t script_reserve_internal;
   // Finished req: answers of parked scripts that wait at once for their send (1..4, 2 KB each; a smaller queue only
@@ -211,19 +209,9 @@ struct Limits
   uint8_t req_answer_slots;
   // Plugin channel tables: ESP32 pin channels and PCF857x instances (board devices plus operator expanders).
   uint8_t esp32_channels, pcf_instances;
-  // Static engine (no `Features::lua`): bytes of the line buffer of the project parser (only while a project loads),
-  // the kept anomalies (every further one is still counted per kind) and the event bodies that wait at once for the
-  // reply of a remote call (each holds its place until the reply or the session life ends).  The program tables are
-  // sized by each load from the project (operator 2026-10-19 RAM layout), so they have no board field.  The longest
-  // text buffer of a user variable or of a waiting body: a buffer grows in steps (cfg::kGrentonStaticTextStep) up to
-  // it, a longer string is cut and counted (operator 2026-10-19, P-45).  All above 0 without Lua (rule 14); all 0 on
-  // a Lua board, where the static engine is not compiled.
-  uint16_t script_line_bytes, static_anomalies;
-  uint8_t static_waits;
-  uint16_t static_text_max;
   // Buffer sizes (BufferLimits).
   BufferLimits buffers;
-  // Free stack bytes (high-water mark) of a task below which its stack counts as low (LITE stage 4c): logged once
+  // Free stack bytes (high-water mark) of a task below which its stack counts as low: logged once
   // per state change, `stack_low` on /api/status, /api/memory and /health/ready, an anomaly on the dashboard.
   uint16_t stack_min_free;
   // Idle share of the web server's core [per mille] the web server leaves under back-to-back requests (Z-726): after
@@ -242,13 +230,12 @@ struct Limits
 };
 
 // Firmware class of an image (operator 2026-10-23, docs/tfbus-spec.md 1.3): Full the CLU emulation with the Lua
-// engine (PSRAM boards only), Lite the CLU emulation with the static engine, Tfbus openClu as one TF-Bus module,
+// engine (PSRAM boards only), Tfbus openClu as one TF-Bus module,
 // GateAlarm the CLU_GATE_ALARM identity with the Lua engine and no TF-Bus modules (PSRAM boards only,
 // docs/gate-alarm/alarm.md 1.3, 9.1).
 enum class Firmware : uint8_t
 {
   Full,
-  Lite,
   Tfbus,
   GateAlarm,
 };
@@ -368,6 +355,16 @@ struct GateAlarmPlan
   uint8_t command_queue; // commands waiting for the alarm bridge
 };
 
+// Kind of the board's fixed outputs (op. 2026-11-29): what the outputs of its board devices and fixed modules switch,
+// so the web page names them by the terminal ("Przekaźnik K1" on the KC868 boards, "Wyjście DO1" on the Waveshare
+// ESP32-S3-POE-ETH-8DI-8DO).  None on a board without fixed outputs (validate_board() rule 32).
+enum class OutputKind : uint8_t
+{
+  None,
+  Relay,      // relay contacts
+  Transistor, // transistor (Darlington) switches of a DC load
+};
+
 // Pin value of TfbusSpec for "none" (no DE line: automatic direction; no TF-Bus class: every pin).
 inline constexpr uint8_t kNoTfbusPin = 0xFF;
 
@@ -385,6 +382,21 @@ struct TfbusSpec
 
 // TfbusSpec of a board without a Tfbus class.
 inline constexpr TfbusSpec kNoTfbus{ kNoTfbusPin, kNoTfbusPin, kNoTfbusPin, kNoTfbusPin, { false, false, false } };
+
+// Lines of the IO_MODULE_DIN_8 model of the tfbus image (TfbusSpec::module_types.io_din8, Z-992): GPIO of the inputs
+// DIN1..DIN8 (free input pins of the table; a kCapActiveLow pin reads active when low) and the index in
+// BoardDef::devices of the 8-channel output device of DOUT1..DOUT8; kNoTfbusPin everywhere without the IO8 type.
+// A block of its own (not in TfbusSpec): the build scripts read kTfbus as exactly five items.
+struct TfbusIo8
+{
+  std::array<uint8_t, 8> din;
+  uint8_t dout_device;
+};
+
+// TfbusIo8 of a board without the IO8 type.
+inline constexpr TfbusIo8 kNoTfbusIo8{ { kNoTfbusPin, kNoTfbusPin, kNoTfbusPin, kNoTfbusPin, kNoTfbusPin, kNoTfbusPin,
+                                        kNoTfbusPin, kNoTfbusPin },
+                                      kNoTfbusPin };
 
 // The facts of one firmware class of a board: its features, sizes, compiled module families and fixed module set.
 struct ClassSpec
@@ -422,6 +434,13 @@ struct BoardDef
   TfbusSpec tfbus;
   const ClassSpec *classes;
   uint8_t class_count;
+  OutputKind fixed_outputs; // kind of the outputs of the board devices and fixed modules (OutputKind)
+  TfbusIo8 tfbus_io8 = kNoTfbusIo8; // IO8 model lines of the tfbus image (Z-992)
+  // The cpu_clock setting "auto" lowers the CPU clock on this board (op. 2026-12-04, Z-1014).  False on a plain
+  // ESP32 with RMII Ethernet: the EMAC driver holds an APB_FREQ_MAX lock all the time and on a 240 MHz ESP32 that
+  // mode runs the CPU at 240 MHz too (ESP-IDF pm_impl.c:473-479), so "auto" would never lower; the setting then
+  // offers only 80/160/240 with the default 240.
+  bool cpu_auto_clock = true;
 };
 
 // A board with one of its classes: what a build reads (board::kSpec) and what validate() and the lookups check.  Made

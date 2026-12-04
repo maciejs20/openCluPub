@@ -20,6 +20,7 @@
 #include <new>
 
 #include "app/app_config.h"
+#include "board_expander.h"
 #include "bsp/board.h"
 #include "channel_binding.h"
 #include "core/log.h"
@@ -35,12 +36,32 @@
 #include "plugins/host/long_work.h"
 #include "plugins/host/port_lookup.h"
 #include "plugins/pcf857x/own_i2c.h"
+#include "plugins/pcf857x/pcf857x_internal.h"
 #include "plugins/pcf857x/pcf857x_view.h"
 #include "plugins/registry.h"
 #include "target_parse.h"
 
 namespace plugins::pcf857x
 {
+namespace detail
+{
+
+Work *s_w = nullptr;
+Inst *s_inst[kSlots] = {};
+bool s_started = false;
+bool s_from_sleep = false;
+uint16_t s_seen_rev = 0;
+uint32_t s_seen_gen = 0xFFFFFFFFu;
+uint32_t s_checked_targets = 0xFFFFFFFFu;
+bool s_lua_loaded = false;
+uint32_t s_lua_loads = 0;
+bool s_force_apply = false;
+bool s_buses_pending = false;
+
+} // namespace detail
+
+using namespace detail;
+
 namespace
 {
 
@@ -53,84 +74,9 @@ static_assert(pcf_titles_fit(board::kSpec.devices, board::kSpec.device_count, kP
 
 constexpr const char *kTag = "pcf857x";
 
-// Logs a failed GPIO driver call `what` on `gpio` with the IDF error name; returns true when it succeeded.  The pin
-// stays as the driver left it (the channel shows its last state).  Caller's task.
-bool check_gpio(esp_err_t err, const char *what, int gpio)
-{
-  if (err != ESP_OK)
-  {
-    LOGW(kTag, "%s(GPIO%d) failed: %s", what, gpio, esp_err_to_name(err));
-    return false;
-  }
-  return true;
-}
-
 static_assert(board::kSpec.device_count + kBuildExpanderPlugins <= kSlots,
               "cfg::kPcfMaxInstances must hold every board device and every operator expander");
 static_assert(kBuildExpanderPlugins <= board_model::kMaxExpanders, "operator expanders beyond the list storage");
-
-// Run state of one channel (cluplug task).
-struct Chan
-{
-  char id[kPcfChannelIdMax + 1] = {};
-  DinChannelFilter dinf;
-  EdgeMergeState edge;
-  DinTarget target{};
-  bool level = false;      // din: last sample level; dout: level driven
-  bool has_lua = false;    // dout: a DOUT port names the channel and Lua is loaded
-  bool bound = false;      // din: a DIN names it
-  bool filtered = false;   // din: bound to a module with a module filter
-  uint32_t sn = 0;         // module of the port that names the channel (view)
-  const char *port = "";
-  PortHint hint;           // place of that port in the snapshot copy (port_lookup, Z-771)
-};
-
-// Run state of one instance (PSRAM, allocated on start).
-struct Inst
-{
-  PcfInstance pi;
-  char name[kPcfNameMax + 1] = {};
-  uint8_t bus = own_i2c::kBoardBus;
-  PcfState state = PcfState::Off;
-  bool active = false;          // I/O runs (state ok or no_ack)
-  bool write_failed = false;    // the chip refused the last write (NACK, bus error, bus stopped)
-  bool write_pending = false;   // the bus stayed busy: the write goes again on the retry grid, not a chip fault
-  uint32_t last_write_try = 0;
-  uint16_t levels = 0;          // logical output levels (bit = channel)
-  // Input port: the last word read, whether one was read, whether the last read failed (NACK, bus error) and the
-  // time of the last read attempt (INT-gated / retry decision of pcf_model).
-  uint16_t word = 0;
-  bool has_word = false;
-  bool read_failed = false;
-  uint32_t last_try = 0;
-  Chan ch[kPcfMaxChannels];
-};
-
-// Work memory of the plugin (PSRAM, allocated once).
-struct Work
-{
-  board_model::BusesConfig cfg;   // bus configuration in effect
-  board_model::BusesConfig next;  // scratch for a new one
-  bool bus_failed[board_model::kMaxI2cBuses] = {};
-  bool bus_conflict[board_model::kMaxI2cBuses] = {}; // not started for a pin conflict (Z-874 A4-03)
-  Published pub;
-};
-
-Work *s_w = nullptr;
-Inst *s_inst[kSlots] = {};
-bool s_started = false;
-// The instances started by init() follow a deep-sleep wake (wake cause set): they keep the chip's latch.
-bool s_from_sleep = false;
-uint16_t s_seen_rev = 0;
-uint32_t s_seen_gen = 0xFFFFFFFFu;
-// Binding sequence (grenton::port_targets_seq) of the last binding check (Z-771): a snapshot copy after a DOUT value
-// change keeps the bindings; new bus lists force the next check.  cluplug task only.
-uint32_t s_checked_targets = 0xFFFFFFFFu;
-bool s_lua_loaded = false;
-uint32_t s_lua_loads = 0;
-bool s_force_apply = false;
-// The saved bus lists could not be copied (copy_saved timeout): the next poll reads them again.
-bool s_buses_pending = false;
 
 // Allocates the work memory once.  false (logged) when PSRAM and SRAM have no block.
 bool ensure_work()
@@ -148,299 +94,6 @@ bool ensure_work()
   }
   s_w = new (mem) Work();
   return true;
-}
-
-// Port read of a pin sample (cluplug task): the INT-gated / retry decision of pcf_model, then at most one read with
-// the bus mutex only tried (cfg::kPcfReadLockWaitMs).  A busy bus keeps the last word; a NACK or bus error marks the
-// chip failed (the last word stays the sample, so the bound DIN sees no change).  Returns true with `word` when the
-// instance has a word.
-bool read_port(Inst &in, uint32_t now_ms, uint16_t &word)
-{
-  const bool has_int = in.pi.int_gpio != kPcfNoGpio;
-  // A pin read only: far below the 1 ms the INT check may take.
-  const bool int_low = has_int && gpio_get_level(static_cast<gpio_num_t>(in.pi.int_gpio)) == 0;
-  const PcfSampleAction act =
-      pcf_sample_action(has_int, int_low, in.has_word, in.read_failed, now_ms, in.last_try, cfg::kPcfRetryMs);
-  if (act == PcfSampleAction::Read)
-  {
-    in.last_try = now_ms;
-    uint8_t buf[2] = {};
-    const size_t len = in.pi.count > 8 ? 2u : 1u;
-    supervisor::mark(supervisor::Task::CluPlug, supervisor::Stage::CluPlugI2c);
-    const i2c_bus::Result r = own_i2c::read(in.bus, in.pi.addr, buf, len, cfg::kPcfReadLockWaitMs);
-    if (r == i2c_bus::Result::Ok)
-    {
-      in.word = static_cast<uint16_t>(buf[0] | (len == 2 ? buf[1] << 8 : 0xFF00));
-      in.has_word = true;
-      in.read_failed = false;
-    }
-    else if (r == i2c_bus::Result::Nack || r == i2c_bus::Result::Error)
-    {
-      in.read_failed = true;
-    }
-  }
-  if (act == PcfSampleAction::Skip || !in.has_word)
-  {
-    return false;
-  }
-  word = in.word;
-  return true;
-}
-
-// True for a bit of `mask`.
-bool has_bit(uint16_t mask, uint8_t bit)
-{
-  return (mask & (1u << bit)) != 0;
-}
-
-// Writes the logical levels `levels` of the output channels (inputs and unused pins high) on every call, also an
-// equal word (every DOUT write reaches the chip).  A NACK or bus error starts the once-per-second retry.
-void write_levels(Inst &in, uint16_t levels, uint32_t now_ms)
-{
-  in.levels = levels;
-  const uint16_t word = pcf_write_word(in.pi.count, in.pi.out_mask, levels, in.pi.invert_mask);
-  const uint8_t buf[2] = {static_cast<uint8_t>(word & 0xFFu), static_cast<uint8_t>(word >> 8)};
-  supervisor::mark(supervisor::Task::CluPlug, supervisor::Stage::CluPlugI2c);
-  const i2c_bus::Result r = own_i2c::write(in.bus, in.pi.addr, buf, in.pi.count > 8 ? 2u : 1u);
-  in.last_write_try = now_ms;
-  in.write_pending = r == i2c_bus::Result::Busy;
-  if (!in.write_pending)
-  {
-    in.write_failed = r != i2c_bus::Result::Ok;
-  }
-}
-
-// Bus index of bus id `bus` in `cfg` (own_i2c::kBoardBus for "board"), or -1 when the bus is not configured.
-int bus_index(const board_model::BusesConfig &cfg, const char *bus)
-{
-  if (std::strcmp(bus, "board") == 0)
-  {
-    return board::kHasBoardI2c ? own_i2c::kBoardBus : -1;
-  }
-  for (uint8_t i = 0; i < cfg.i2c_count; ++i)
-  {
-    if (std::strcmp(cfg.i2c[i].id, bus) == 0)
-    {
-      return i;
-    }
-  }
-  return -1;
-}
-
-// Starts slot `slot` with instance `pi`: conflict states stay without I/O; otherwise the outputs go off (inactive
-// level by polarity, inputs high) and the inputs are read from the next pin sample pass on.
-void start_instance(uint8_t slot, const PcfInstance &pi, const char *name, int bus, PcfState conflict,
-                    uint32_t now_ms)
-{
-  void *mem = psram::allocate(sizeof(Inst), "pcf857x instance", kTag);
-  note_no_memory(slot, mem == nullptr);
-  if (mem == nullptr)
-  {
-    LOGE(kTag, "%s: alloc failed, not started", pi.id);
-    return;
-  }
-  Inst *in = new (mem) Inst();
-  s_inst[slot] = in;
-  in->pi = pi;
-  std::snprintf(in->name, sizeof in->name, "%s", name);
-  for (uint8_t b = 0; b < pi.count; ++b)
-  {
-    pcf_channel_id(pi, b, in->ch[b].id, sizeof in->ch[b].id);
-  }
-  const bool bus_up = bus == own_i2c::kBoardBus || (bus >= 0 && own_i2c::running(static_cast<uint8_t>(bus)));
-  in->bus = bus >= 0 ? static_cast<uint8_t>(bus) : own_i2c::kBoardBus;
-  in->state = conflict != PcfState::Ok ? conflict : (bus_up ? PcfState::Ok : PcfState::Off);
-  if (in->state != PcfState::Ok)
-  {
-    LOGW(kTag, "%s not started: %s", pi.id, pcf_state_name(in->state));
-    return;
-  }
-  in->active = true;
-  // Power-up: every output off (output_policy PowerUp); after a deep-sleep wake the chip kept its latch, which is the
-  // current state (decision 2026-10-09, 4.6): read it and write nothing (pcf_model pcf_output_start).
-  uint8_t latch[2] = {0xFF, 0xFF};
-  bool latch_ok = false;
-  if constexpr (board::kFeatures.deep_sleep)
-  {
-    latch_ok = s_from_sleep && pi.out_mask != 0 &&
-               own_i2c::read(in->bus, pi.addr, latch, pi.count > 8 ? 2u : 1u, cfg::kOwnI2cLockWaitMs) ==
-                   i2c_bus::Result::Ok;
-  }
-  const PcfOutputStart st = pcf_output_start(s_from_sleep, latch_ok, static_cast<uint16_t>(latch[0] | latch[1] << 8),
-                                             pi.out_mask, pi.invert_mask);
-  if (st.write)
-  {
-    write_levels(*in, st.levels, now_ms);
-  }
-  else
-  {
-    in->levels = st.levels;
-    LOGI(kTag, "%s outputs kept over deep sleep (0x%04X)", pi.id, st.levels);
-  }
-  if (pi.int_gpio != kPcfNoGpio)
-  {
-    // The PCF857x INT output is open drain: the pull-up keeps it high between changes.
-    const auto int_pin = static_cast<gpio_num_t>(pi.int_gpio);
-    check_gpio(gpio_set_direction(int_pin, GPIO_MODE_INPUT), "gpio_set_direction", pi.int_gpio);
-    check_gpio(gpio_set_pull_mode(int_pin, GPIO_PULLUP_ONLY), "gpio_set_pull_mode", pi.int_gpio);
-  }
-  LOGI(kTag, "%s started at 0x%02X (%u channels, in 0x%04X, out 0x%04X)", pi.id, pi.addr,
-       static_cast<unsigned>(pi.count), pi.in_mask, pi.out_mask);
-}
-
-// Stops slot `slot`: outputs off first (removed or changed expander, output policy), then the INT pin and the run
-// state.
-void stop_instance(uint8_t slot, uint32_t now_ms)
-{
-  Inst *in = s_inst[slot];
-  if (in == nullptr)
-  {
-    return;
-  }
-  if (in->active && in->pi.out_mask != 0)
-  {
-    write_levels(*in, 0, now_ms);
-  }
-  if (in->active && in->pi.int_gpio != kPcfNoGpio)
-  {
-    check_gpio(gpio_reset_pin(static_cast<gpio_num_t>(in->pi.int_gpio)), "gpio_reset_pin", in->pi.int_gpio);
-  }
-  LOGI(kTag, "%s stopped", in->pi.id);
-  in->~Inst();
-  psram::release(in);
-  s_inst[slot] = nullptr;
-}
-
-// Conflict state of every operator expander and own I2C bus of the saved configuration: check_resources() over
-// every claim (ESP32 channels, 1-Wire, RS485, I2C) round by round (board_model::claim_conflicts); an error on an
-// expander's group gives that expander addr_conflict (rule 9) or pin_conflict (its INT pin), an error on an own I2C
-// bus's group marks that bus in `bus_out` (not started, Z-863 A4-03).  The claim view (about 1.4 KB) exists only for
-// this call, like the RS485 plugin's; without memory or without the saved lists everything stays ok (the same as
-// before a check).
-void find_conflicts(PcfState (&out)[board_model::kMaxExpanders], bool (&bus_out)[board_model::kMaxI2cBuses])
-{
-  for (PcfState &s : out)
-  {
-    s = PcfState::Ok;
-  }
-  for (bool &b : bus_out)
-  {
-    b = false;
-  }
-  const psram::Array<ResourceView> work = psram::make_array<ResourceView>(1);
-  if (!work)
-  {
-    return;
-  }
-  ResourceView &v = *new (&work[0]) ResourceView();
-  if (!resource_view(v))
-  {
-    return;
-  }
-  board_model::ClaimSet &set = v.claims;
-  board_model::AllocError err[board_model::kMaxClaimGroups];
-  board_model::claim_conflicts(board::kSpec, board_config_active(), set, build_limits(), err);
-  for (uint8_t g = 0; g < set.group_count; ++g)
-  {
-    const board_model::AllocError e = err[g];
-    if (e == board_model::AllocError::Ok)
-    {
-      continue;
-    }
-    if (set.list[g] == board_model::ClaimList::Expander && set.index[g] < board_model::kMaxExpanders)
-    {
-      const bool addr = e == board_model::AllocError::I2cAddrBoard || e == board_model::AllocError::I2cAddrTaken ||
-                        e == board_model::AllocError::I2cAddrRange;
-      out[set.index[g]] = addr ? PcfState::AddrConflict : PcfState::PinConflict;
-    }
-    else if (set.list[g] == board_model::ClaimList::I2c && set.index[g] < board_model::kMaxI2cBuses)
-    {
-      bus_out[set.index[g]] = true;
-    }
-  }
-}
-
-// True when an own I2C bus that runs is now in conflict (`bus_conflict`, find_conflicts); cluplug task.
-bool running_conflict(const bool (&bus_conflict)[board_model::kMaxI2cBuses])
-{
-  for (uint8_t i = 0; i < board_model::kMaxI2cBuses; ++i)
-  {
-    if (bus_conflict[i] && own_i2c::running(i))
-    {
-      return true;
-    }
-  }
-  return false;
-}
-
-// Stops every expander on an own bus and restarts the own buses of `next`; a bus in conflict is not started
-// (Z-863 A4-03).  cluplug task.
-void restart_buses(const board_model::BusesConfig &next, const bool (&bus_conflict)[board_model::kMaxI2cBuses],
-                   uint32_t now_ms)
-{
-  const uint8_t base = board::kSpec.device_count;
-  for (uint8_t i = 0; i < kBuildExpanderPlugins; ++i)
-  {
-    if (s_inst[base + i] != nullptr && s_inst[base + i]->bus != own_i2c::kBoardBus)
-    {
-      stop_instance(static_cast<uint8_t>(base + i), now_ms);
-    }
-  }
-  supervisor::mark(supervisor::Task::CluPlug, supervisor::Stage::CluPlugI2c);
-  for (uint8_t i = 0; i < board_model::kMaxI2cBuses; ++i)
-  {
-    own_i2c::stop(i);
-    const bool wanted = i < next.i2c_count && next.i2c[i].enabled;
-    if (wanted && bus_conflict[i])
-    {
-      LOGE(kTag, "%s: pins in conflict with the board or another plugin, not started", next.i2c[i].id);
-    }
-    s_w->bus_conflict[i] = wanted && bus_conflict[i];
-    s_w->bus_failed[i] = wanted && (bus_conflict[i] || !own_i2c::start(i, next.i2c[i]));
-  }
-}
-
-// Applies the bus configuration `next`: a changed own bus list stops every expander on an own bus and restarts the
-// buses; then every changed or removed expander stops (outputs off) and the new ones start.  cluplug task.
-void apply_buses(const board_model::BusesConfig &next, uint32_t now_ms)
-{
-  const uint8_t base = board::kSpec.device_count;
-  // Claims first: an own bus whose pins break a board rule or another plugin's claim is not started, and a running
-  // one that came into conflict (board function mode changed) restarts the buses so it stops (Z-863 A4-03).
-  PcfState conflict[board_model::kMaxExpanders];
-  bool bus_conflict[board_model::kMaxI2cBuses];
-  find_conflicts(conflict, bus_conflict);
-  const bool buses_changed =
-      !s_started || !board_model::i2c_list_equal(s_w->cfg, next) || running_conflict(bus_conflict);
-  if (buses_changed)
-  {
-    restart_buses(next, bus_conflict, now_ms);
-  }
-  // Operator expanders only as far as the board has instance slots for them (kBuildExpanderPlugins).
-  for (uint8_t i = 0; i < kBuildExpanderPlugins; ++i)
-  {
-    const auto slot = static_cast<uint8_t>(base + i);
-    const bool changed = !s_started || !board_model::expander_entry_equal(s_w->cfg, next, i) ||
-                         (s_inst[slot] == nullptr && i < next.expander_count) ||
-                         (s_inst[slot] != nullptr && conflict[i] != PcfState::Ok);
-    if (!changed)
-    {
-      continue;
-    }
-    stop_instance(slot, now_ms);
-    // A removed entry no longer misses memory; a kept one sets the bit again when its start fails.
-    note_no_memory(slot, false);
-    if (i < next.expander_count)
-    {
-      PcfInstance pi;
-      pcf_operator_instance(next.expanders[i], pi);
-      start_instance(slot, pi, next.expanders[i].name, bus_index(next, next.expanders[i].bus), conflict[i], now_ms);
-    }
-  }
-  s_w->cfg = next;
-  s_force_apply = true;
-  s_seen_gen = 0xFFFFFFFFu;
-  s_checked_targets = 0xFFFFFFFFu;
 }
 
 // Module port direction as the binding check sees it (value ports fit no expander channel).
@@ -656,39 +309,6 @@ void apply_outputs(Inst &in, const grenton::PortOutputsSnapshot *snap, uint32_t 
   write_levels(in, levels, now_ms);
 }
 
-// Chip state of an active instance: a failed read or write is no_ack (logged once), an answer again is ok (logged
-// once) and rewrites the outputs (a chip that lost power starts with every pin high); a failed write is retried once
-// per cfg::kPcfRetryMs.
-void update_state(Inst &in, uint32_t now_ms)
-{
-  if (!in.active)
-  {
-    return;
-  }
-  if ((in.write_failed || in.write_pending) && pcf_retry_due(now_ms, in.last_write_try, cfg::kPcfRetryMs))
-  {
-    write_levels(in, in.levels, now_ms);
-  }
-  const bool failed = in.write_failed || in.read_failed;
-  const PcfState next = failed ? PcfState::NoAck : PcfState::Ok;
-  if (next == in.state)
-  {
-    return;
-  }
-  in.state = next;
-  if (failed)
-  {
-    LOGW(kTag, "%s: no answer at 0x%02X, retried every %lu ms", in.pi.id, in.pi.addr,
-         static_cast<unsigned long>(cfg::kPcfRetryMs));
-    return;
-  }
-  LOGI(kTag, "%s answers again", in.pi.id);
-  if (in.pi.out_mask != 0)
-  {
-    write_levels(in, in.levels, now_ms);
-  }
-}
-
 // Lua state change of the module filters (like the ESP32 plugin): an unload resets every filter to the module's
 // power-up state, a load offers every filtered level once; an unload also stops showing Lua as driving.
 void lua_changed(bool unloaded, bool loaded)
@@ -777,7 +397,7 @@ void publish_all()
 
 // One pass of one instance: bindings after a snapshot change, outputs (every DOUT write changes the snapshot
 // generation, so an equal value is applied too; nothing is written without Lua), inputs (port read on a pin sample
-// pass), chip state.
+// pass), the configuration check of a TCA9554, chip state.
 void poll_instance(Inst &in, const grenton::PortOutputsSnapshot *snap, bool snap_changed, uint32_t now_ms,
                    bool pin_sample)
 {
@@ -790,6 +410,7 @@ void poll_instance(Inst &in, const grenton::PortOutputsSnapshot *snap, bool snap
     apply_outputs(in, snap, now_ms);
   }
   read_inputs(in, now_ms, pin_sample);
+  check_config(in, now_ms);
   update_state(in, now_ms);
 }
 

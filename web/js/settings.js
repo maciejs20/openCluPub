@@ -10,7 +10,8 @@ var configLoaded = null;
 var FIELD_NAMES = {
   hostname: 'nazwa openClu', wifi_ssid: 'sieć Wi-Fi', wifi_pass: 'hasło Wi-Fi',
   time_zone: 'strefa czasowa', ntp_server: 'serwer czasu', screen_off_s: 'wygaszanie ekranu',
-  deep_sleep_auto: 'automatyczne usypianie', deep_sleep_s: 'czas do uśpienia', wake_interval_s: 'budzenie timerem',
+  deep_sleep_auto: 'automatyczne usypianie', wifi_roaming: 'przechodzenie między punktami dostępu',
+  light_sleep: 'uśpienie przy bezczynności', deep_sleep_s: 'czas do uśpienia', wake_interval_s: 'budzenie timerem',
   cpu_clock: 'taktowanie procesora',
   clu_sn: 'numer seryjny CLU', clu_pass: 'Secret Key',
   clu_identity: 'tożsamość w Object Managerze',
@@ -485,6 +486,7 @@ function refreshForm() {
   refreshNetGroup();
   refreshIdentityRow();
   refreshTfbusModules();
+  refreshCpuClocks();
   refreshScreenGroup();
   refreshMqttGroup();
   syncCluSn();
@@ -800,6 +802,20 @@ function refreshTfbusModules() {
   });
 }
 
+// ---------------------------------------------------------------- CPU clock
+
+// "Taktowanie procesora": only the values the board offers (board.cpu_clocks, Z-1014: no "auto" on a board that cannot
+// lower the clock) can be chosen; before the board is known every value stays.
+function refreshCpuClocks() {
+  const sel = document.getElementById('f-cpu-clock');
+  if (!sel || !boardInfo || !Array.isArray(boardInfo.cpu_clocks)) return;
+  for (const opt of sel.options) {
+    const on = boardInfo.cpu_clocks.includes(opt.value);
+    opt.hidden = !on;
+    opt.disabled = !on;
+  }
+}
+
 // ---------------------------------------------------------------- network links
 
 // True when saving the changed fields `keys` restarts the panel: the uplink or the access point mode, or any
@@ -904,6 +920,13 @@ function runningUplink(net) {
   return net.uplink === 'eth' ? 'eth' : 'wifi';
 }
 
+// Note under „Uśpienie przy bezczynności”: shown while the status reports the setting refused by the board
+// (power.light_sleep_refused, Z-1018).
+function refreshLightSleepNote(status) {
+  const note = $('#light-sleep-refused');
+  if (note) note.hidden = !((status && status.power) || {}).light_sleep_refused;
+}
+
 // Rows of the „Sieć” group that depend on the board and the status: the uplink rows (refreshUplinkRows), the Wi-Fi
 // rows (Wi-Fi allowed as uplink), the access point mode (more than one mode), the link of the IP mode and the
 // service mode hint.
@@ -926,6 +949,7 @@ function refreshNetGroup() {
   const ipLink = target === 'auto' || !target ? running || uplinks[0] : target;
   setText('ip-mode-link', `Dotyczy łącza: ${UPLINK_NAMES[ipLink] || 'Ethernet'}`);
   $('#net-service-hint').hidden = !net.service_mode;
+  refreshLightSleepNote(lastStatus);
   renderLinks(net);
   renderMacs(net);
 }

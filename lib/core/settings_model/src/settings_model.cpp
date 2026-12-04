@@ -275,6 +275,7 @@ Settings make_defaults(const Seed &seed)
   copy_str(s.ap_mode, seed.eth_board ? "service" : "fallback");
   s.tfbus_sn = seed.tfbus_sn;
   s.tfbus_module = first_tfbus_module(seed.tfbus);
+  copy_str(s.cpu_clock, seed.cpu_auto ? "auto" : "240");
   return s;
 }
 
@@ -345,6 +346,7 @@ constexpr ErrorText kErrorTexts[] = {
     {Error::PortalUrlInvalid, "adres portalu: http://host[:port] bez ścieżki albo puste (wyszukiwanie)"},
     {Error::PortalTokenInvalid, "token portalu: do 64 znaków ASCII bez spacji"},
     {Error::CpuClockInvalid, "taktowanie procesora: 80, 160, 240 albo auto"},
+    {Error::CpuClockUnavailable, "taktowanie auto niedostępne na tej płytce: 80, 160 albo 240"},
     {Error::GateAlarmPrefixInvalid,
      "prefiks bramki alarmowej: do 64 znaków ASCII bez spacji, '+', '#' i pustych poziomów, albo puste"},
     {Error::GateAlarmPrefixOverlap,
@@ -752,6 +754,7 @@ void detail::to_json(const Settings &s, JsonObject out, Secrets secrets, const G
   }
   if (secrets == Secrets::Include)
   {
+    out[kCpuClockRevKey] = s.cpu_clock_rev;
     out[kWifiPassKey] = static_cast<const char *>(s.wifi_pass);
     // The hash when one is set (Z-915).  While the migration of a 0.10.x clear password is not done yet (no hash),
     // the clear password is written back unchanged as "admin_pass", so a save after a failed migration never loses
@@ -956,6 +959,8 @@ ValidationResult apply_from(const Settings &base, JsonObjectConst in, Settings &
   if (r.ok() && src == Source::Stored)
   {
     r = read_stored_admin(in, s);
+    // A record without the revision is from before 2.0.0 (Z-1012); migrate_cpu_clock() below moves it.
+    s.cpu_clock_rev = in[kCpuClockRevKey] | static_cast<uint8_t>(0);
   }
   if (!r.ok())
   {
@@ -963,6 +968,8 @@ ValidationResult apply_from(const Settings &base, JsonObjectConst in, Settings &
   }
   // The removed mode "dhcp" (stored before 0.3.24 or posted) becomes „clu” without an OM address.
   migrate_dhcp_mode(s);
+  // The cpu_clock default moved to "auto" in 2.0.0: a stored "240" of earlier firmware follows once (Z-1012).
+  migrate_cpu_clock(s);
   // The migrations of the optional groups (MQTT: the temperature base topic of 0.2.52-0.5.4, stored, in a backup or
   // posted by an old page, joins the one prefix).
   for (uint8_t i = 0; i < groups.count; ++i)
@@ -1052,6 +1059,60 @@ bool clear_om_address(Settings &s)
   s.om_ip_dns1[0] = '\0';
   s.om_ip_dns2[0] = '\0';
   return had;
+}
+
+// One-time move of the cpu_clock default (contract in settings_model.h).
+bool migrate_cpu_clock(Settings &s)
+{
+  if (s.cpu_clock_rev >= kCpuClockRev)
+  {
+    return false;
+  }
+  // The board is not known here: "auto" as on a lowering board; fallback_cpu_clock() then applies the board.
+  const char *v = cpu_clock_at_load(s.cpu_clock, s.cpu_clock_rev, true);
+  if (v != s.cpu_clock)
+  {
+    copy_str(s.cpu_clock, v);
+  }
+  s.cpu_clock_rev = kCpuClockRev;
+  return true;
+}
+
+// The cpu_clock value of a loaded record (contract in settings_model.h).
+const char *cpu_clock_at_load(const char *stored, uint8_t rev, bool cpu_auto)
+{
+  const bool old_default = rev < kCpuClockRev && std::strcmp(stored, "240") == 0;
+  if (old_default)
+  {
+    return cpu_auto ? "auto" : "240";
+  }
+  if (!cpu_auto && std::strcmp(stored, "auto") == 0)
+  {
+    return "240";
+  }
+  return stored;
+}
+
+// cpu_clock against the board's clock lowering (contract in settings_model.h).
+ValidationResult validate_cpu_clock(const Settings &s, bool cpu_auto)
+{
+  if (!cpu_auto && std::strcmp(s.cpu_clock, "auto") == 0)
+  {
+    return {Error::CpuClockUnavailable, kCpuClockKey};
+  }
+  return {};
+}
+
+// A stored "auto" on a board that does not lower the CPU clock (contract in settings_model.h).
+bool fallback_cpu_clock(Settings &s, bool cpu_auto)
+{
+  const char *v = cpu_clock_at_load(s.cpu_clock, kCpuClockRev, cpu_auto);
+  if (v == s.cpu_clock)
+  {
+    return false;
+  }
+  copy_str(s.cpu_clock, v);
+  return true;
 }
 
 // The mode "dhcp" (removed in 0.3.24, operator 2026-10-16) or an empty mode becomes „clu” with the OM address

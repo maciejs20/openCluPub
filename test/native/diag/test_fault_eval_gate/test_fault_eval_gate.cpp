@@ -121,6 +121,16 @@ void test_tfbus_every_anomaly_bit_one_code()
   }
 }
 
+// The IO8 output anomaly (bit 16, above the first sixteen) gives tfbus.outputsFailed alone.
+void test_tfbus_outputs_failed_bit()
+{
+  TfbusInputs t = running_tfbus();
+  t.anomalies = tfbus::status::kAnomalyOutputsFailed;
+  const std::vector<std::string> got = run_t(t);
+  TEST_ASSERT_EQUAL_UINT32(1, got.size());
+  TEST_ASSERT_EQUAL_STRING("tfbus.outputsFailed|tfbus", got[0].c_str());
+}
+
 // No input gives nothing; an absent module gives nothing even with bits.
 void test_tfbus_off()
 {
@@ -339,6 +349,7 @@ int main()
 {
   UNITY_BEGIN();
   RUN_TEST(test_tfbus_every_anomaly_bit_one_code);
+  RUN_TEST(test_tfbus_outputs_failed_bit);
   RUN_TEST(test_tfbus_off);
   RUN_TEST(test_tfbus_health_union);
   RUN_TEST(test_tfbus_not_started_and_status_memory);

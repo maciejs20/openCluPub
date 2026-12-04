@@ -167,8 +167,9 @@ bool grenton_pass_ok(const char *text)
   return true;
 }
 
-// Draws one Secret Key character per accepted byte of `random`; a byte >= 255 (3 * 85) is skipped so every
-// character is equally likely.  At most kMaxWords words are taken; false (out = "") when the key is not complete
+// Draws one Secret Key character per accepted byte of `random` from the 16 hex characters of kGrentonPassChars
+// (Z-1003); a byte at or above kLimit is skipped so every character is equally likely (with 16 characters kLimit is
+// 256, so every byte is taken).  At most kMaxWords words are taken; false (out = "") when the key is not complete
 // by then.
 bool make_grenton_pass(RandomWord random, char (&out)[8 + 1])
 {

@@ -135,6 +135,7 @@ function initService() {
   $('#assets-form').addEventListener('submit', e => { e.preventDefault(); uploadAssets(); });
   $('#ota-force').addEventListener('click', forceFirmware);
   $('#selftest-run').addEventListener('click', runSelftest);
+  $('#hwtest-run').addEventListener('click', runHwtest);
   $('#backup-get').addEventListener('click', () => downloadFile('/api/config/backup', 'openclu-config.json'));
   $('#coredump-get').addEventListener('click', () => downloadFile('/api/coredump', 'coredump.bin'));
   $('#restore-file').addEventListener('change', e => { restoreBackup(e.target.files[0]); e.target.value = ''; });

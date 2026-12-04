@@ -631,7 +631,7 @@ void test_onew_connect_disconnect()
   ow::Report r;
   r.has_ident = true;
   r.hub_sn = 0x55;
-  r.sensor_sn = 0x80000001u;
+  r.sensor_sn = 0x0722b2317c2aull; // a real CLU serial above 32 bits (Z-1004)
   r.has_value = true;
   r.hundredths = 2150;
   ow::apply_report(h, 6, f, hub, r);
@@ -640,7 +640,7 @@ void test_onew_connect_disconnect()
   expect_event(h, 1, 6, ve::kOwOnValueRise, 'n');
   expect_event(h, 2, 6, ve::kOwOnConnect, 'n');
   TEST_ASSERT_EQUAL_INT64(0x55, ow::get_feature(f, ow::kHubSerialNumber).integer);
-  TEST_ASSERT_EQUAL_INT64(-2147483647, ow::get_feature(f, ow::kSensorSerialNumber).integer);
+  TEST_ASSERT_EQUAL_INT64(7845599869994LL, ow::get_feature(f, ow::kSensorSerialNumber).integer);
   ow::Report lost;
   lost.lost = true;
   ow::apply_report(h, 6, f, hub, lost);

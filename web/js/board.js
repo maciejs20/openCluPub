@@ -1060,9 +1060,15 @@ function chipInfo(id) {
   return I2C_CHIPS.find(c => c[0] === id) || I2C_CHIPS[0];
 }
 
-// Chip name of a plugin state entry: the plugin drives only PCF857x, so 16 channels is a PCF8575, an address of
+// Chip names of the API "chip" values of a board device (firmware board_model::device_kind_name).
+var EXP_CHIP_NAMES = { pcf8574: 'PCF8574', pcf8574a: 'PCF8574A', pcf8575: 'PCF8575', tca9554: 'TCA9554',
+  mcp23017: 'MCP23017' };
+
+// Chip name of a plugin state entry: the "chip" a board device reports (TCA9554 on the Waveshare
+// ESP32-S3-POE-ETH-8DI-8DO); an operator expander is a PCF857x, so 16 channels is a PCF8575, an address of
 // 0x38–0x3F a PCF8574A, any other a PCF8574.
 function expChipName(e) {
+  if (e.chip && EXP_CHIP_NAMES[e.chip]) return EXP_CHIP_NAMES[e.chip];
   if ((e.channels || []).length > 8) return 'PCF8575';
   return e.addr >= 0x38 && e.addr <= 0x3f ? 'PCF8574A' : 'PCF8574';
 }

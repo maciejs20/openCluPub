@@ -1,0 +1,9 @@
+{
+  "name": "diag_hwtest",
+  "version": "0.1.0",
+  "description": "Decisions of the full hardware test (Z-1016): step plan per board, memory test patterns, chunk sizes, progress and result aggregation. Pure logic, no hardware. Thread safety: no module state, any task; a Job is used by one task at a time (its owner).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

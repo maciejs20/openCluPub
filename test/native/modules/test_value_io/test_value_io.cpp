@@ -405,11 +405,11 @@ void test_one_wire_reading_connect_and_ident()
   vm.run_events();
   expect(vm, "ONE:get(5)", "100000006");
   expect(vm, "ONE:get(6)", "1234");
-  // Bit 31 of the serial set: the CLU sign-extends the 32-bit value.
-  ident.sensor_sn = 0x80000001u;
+  // A serial above 32 bits reads unsigned and whole, as a real CLU shows it in OM (Z-1004).
+  ident.sensor_sn = 0x0722b2317c2aull; // a real CLU serial above 32 bits (Z-1004)
   vio::apply_one_wire_report(vm.state(), 56591441u, ident);
   vm.run_events();
-  expect(vm, "ONE:get(6)", "-2147483647");
+  expect(vm, "ONE:get(6)", "7845599869994");
   run(vm, "ONE:set(0, 5)"); // read-only
   expect(vm, "ONE:get(0)", "21.50");
 }

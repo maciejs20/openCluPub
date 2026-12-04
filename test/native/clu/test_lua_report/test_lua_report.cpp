@@ -86,7 +86,7 @@ void test_closed_vm_not_ready_no_objects()
   TEST_ASSERT_EQUAL_UINT16(0, s.objects);
 }
 
-// Emergency mode: loaded and emergency both true, as on the static engine and in lua_loaded / lua_emergency.
+// Emergency mode: loaded and emergency both true, as in lua_loaded / lua_emergency.
 void test_emergency_is_loaded_and_emergency()
 {
   const State s = map(in_emergency());
@@ -105,6 +105,19 @@ void test_emergency_cause_ids()
   TEST_ASSERT_EQUAL_STRING("gate_modbus_float", load_error_id(in));
   in.read_error = true;
   TEST_ASSERT_EQUAL_STRING("read_error", load_error_id(in));
+}
+
+// No MAIN.LUA stored has its own id; read_error still wins, and outside emergency mode it is no failure (A-130).
+void test_no_project_id()
+{
+  Input in = in_emergency();
+  in.no_project = true;
+  TEST_ASSERT_EQUAL_STRING("no_project", load_error_id(in));
+  in.read_error = true;
+  TEST_ASSERT_EQUAL_STRING("read_error", load_error_id(in));
+  in = running();
+  in.no_project = true;
+  TEST_ASSERT_EQUAL_STRING("none", load_error_id(in));
 }
 
 // A cause left over from an earlier load is no failure outside emergency mode.
@@ -180,6 +193,7 @@ int main()
   RUN_TEST(test_closed_vm_not_ready_no_objects);
   RUN_TEST(test_emergency_is_loaded_and_emergency);
   RUN_TEST(test_emergency_cause_ids);
+  RUN_TEST(test_no_project_id);
   RUN_TEST(test_stale_cause_without_emergency_is_none);
   RUN_TEST(test_no_files_comes_first);
   RUN_TEST(test_no_interpreter_id);

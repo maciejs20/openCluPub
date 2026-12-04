@@ -38,8 +38,8 @@ obrazie, decydują funkcje płytki zapisane w `src/bsp/boards/<płytka>/board_sp
 | `rs485` | brak własnych kanałów; transport Modbus RTU dla wtyczki `modbus` i obiektów GATE | `/plugins/rs485-<n>.json` | `cluio` | 14 |
 | `modbus` | rejestry urządzeń Modbus RTU | `/plugins/modbus.json` | `cluio` | 15 |
 
-Wtyczki `rs485` i `modbus` są tylko w obrazach pełnych płytek z ESP32-S3. Kincony KC868-A8 (obraz LITE) nie ma
-RS485 ani Modbus. Obrazy modułu TF-Bus nie mają wtyczek `mqtt`, `onewire`, `rs485` ani `modbus`.
+Wtyczki `rs485` i `modbus` są tylko w obrazach pełnych płytek z ESP32-S3. Kincony KC868-A8 nie ma nadajnika RS485,
+więc nie ma RS485 ani Modbus. Obrazy modułu TF-Bus nie mają wtyczek `mqtt`, `onewire`, `rs485` ani `modbus`.
 
 ## 3. Opis płytki
 
@@ -182,7 +182,7 @@ Wszystkie wtyczki działają w dwóch zadaniach, a nie w osobnym zadaniu na wtyc
   odpowiedź Modbus) jest stanem „czekam do chwili t”, nie blokadą.
 - Oba zadania są zarejestrowane w nadzorcy (`supervisor::register_task()`), w każdym obiegu potwierdzają pracę
   (`feed()`), a przed krokiem każdej wtyczki zapisują etap (`mark()`).
-- Stosy obu zadań są w PSRAM, a na płytce bez PSRAM w pamięci wewnętrznej.
+- Stosy obu zadań są w PSRAM (PSRAM jest wymagany na każdej płytce, 1.37.1).
 - Klient MQTT (biblioteka esp-mqtt) nie umie pracować krokami i tworzy własne zadanie `mqtt_task` (rozdz. 11.1).
 
 ### 4.3 Przepływ danych
@@ -499,7 +499,7 @@ TLS (`mqtts://`):
 - `ca` – własny certyfikat PEM z pliku `/plugins/mqtt-ca.pem`, wysyłany przez `PUT /api/plugins/mqtt/ca`,
 - `none` – bez sprawdzania; strona Przegląd pokazuje ostrzeżenie.
 
-Na płytce bez funkcji `mqtt_tls` (KC868-A8) adres `mqtts://` jest odrzucany. Przed pierwszym połączeniem TLS
+Na obrazie bez funkcji `mqtt_tls` (bramka alarmowa, moduł TF-Bus) adres `mqtts://` jest odrzucany. Przed pierwszym połączeniem TLS
 biblioteka mbedTLS jest przełączana na przydział pamięci najpierw z PSRAM.
 
 ### 11.3 Kanały
@@ -652,13 +652,32 @@ Klucz JSON kanału wejściowego można wpisać ręcznie. Strona daje do tego pom
 - Cykl: skan przy starcie i na żądanie, potem co `cfg::kOneWirePeriodMs` (60 s, D-42): konwersja wszystkich,
   czekanie, odczyt każdego czujnika z jednym powtórzeniem (`cfg::kOneWireReadRetries`). Skan ma najwyżej
   `cfg::kOneWireScanMaxSteps` (30) kroków wyszukiwania.
+- Skan automatyczny (od 1.39.0, A-131): każda działająca magistrala skanuje się sama co `cfg::kOneWireAutoScanMs`
+  (60 s) od początku poprzedniego skanu. Skan rusza tylko między cyklami odczytu, nigdy między konwersją
+  a ostatnim odczytem. Przebieg kosztuje (n + 1) kroków po najwyżej 25 ms, dla 25 czujników 0,65 s, czyli ok. 1 %
+  czasu magistrali; próbkowanie pinów co 10 ms działa dalej, bo zadanie `cluplug` (priorytet 6) wywłaszcza
+  `cluio` (priorytet 1), a szczeliny mierzy RMT. Skan automatyczny bez nowego ROM wraca do czekania i nie
+  przesuwa rytmu odczytów ani średniej; skan przy starcie, skan na żądanie i skan, który znalazł nowy ROM,
+  rozpoczynają cykl odczytu od razu.
+- Wiązanie automatyczne (A-131): po pełnym przebiegu skanu termometry, których nie wskazuje żaden port, trafiają
+  do zadania `grenton` (najwyżej `cfg::kOneWireBindMax` = 25 w jednym zgłoszeniu). Każdy dostaje wpis `ONE_WIRE`
+  na pierwszym module-hubie z miejscem (kolejność listy, jak przy naprawie czujników bez huba): `name`
+  `1W <rom>`, `hub`, port `temp` = `onewire/<rom>`. Lista przechodzi te same reguły co zapis ze strony (także
+  stały zestaw modułów płytki) i jest zapisywana raz na zgłoszenie. Gdy na liście nie ma żadnego modułu-huba,
+  openClu dodaje jeden `DIGITAL_INPUT_MINI_FM` (op. 2026-12-02): numer seryjny jak dla modułu dodanego na stronie,
+  wejścia bez podłączeń, te same limity listy i płytki oraz zasady stałego zestawu modułów; przegląd ostrzega
+  „Nowy moduł 1-Wire <SN> dodany – wykonaj discovery w projekcie Grenton (Object Manager)” (`new_hubs`). Gdy każdy
+  hub ma 25 czujników, nowy hub nie powstaje. Termometr, którego nie da się powiązać, zostaje w tabeli magistrali
+  bez powiązania, a przegląd podaje powód (`unbound_new`; `save_failed`, gdy lista nie przeszła kontroli albo
+  zapisu).
 - Wartość przekazywana do obiektu czujnika to średnia z ostatnich `cfg::kOneWireAverageReads` (3) poprawnych
   odczytów. Pierwszy odczyt po starcie albo po utracie jest przekazywany sam.
 - Czujnik jest zgubiony po `cfg::kOneWireLostAfterReads` (3) nieudanych cyklach odczytu z rzędu, czyli po 180 s.
   Utrata kasuje zebrane odczyty.
-- Żądanie skanu czeka na koniec trwającego cyklu odczytu. Skan zostawia czujniki powiązane i usuwa niepowiązane,
-  których nie znalazł. Przebieg bez impulsu obecności, po którym magistrala odpowiedziała na konwersję, wymusza
-  jeszcze jeden skan po tym cyklu odczytu.
+- Żądanie skanu czeka na koniec trwającego cyklu odczytu. Skan zostawia czujniki powiązane i usuwa niepowiązane, których
+  nie znalazł. Powiązany czujnik, którego skan nie widzi, zostaje powiązany; jego utratę rozstrzygają wyłącznie nieudane
+  odczyty (12.6). Przebieg bez impulsu obecności, po którym magistrala odpowiedziała na konwersję, wymusza jeszcze jeden
+  skan po tym cyklu odczytu.
 - Po nieudanym starcie sterownika magistrala próbuje ponownie co `cfg::kOneWireRestartMs` (30 s).
 - Pin musi mieć możliwość 1-Wire w tabeli płytki i nie może być pinem rozruchowym. Zapis magistrali na pin,
   którego używa kanał ESP32, jest odrzucany z kodem 409, i odwrotnie. Para plików, która daje pin obu wtyczkom
@@ -696,9 +715,9 @@ Klucz JSON kanału wejściowego można wpisać ręcznie. Strona daje do tego pom
   urządzenie” i nie jest czytane.
 - Odczyt z błędnym CRC, z samymi `0xFF` (nikt nie odpowiedział) albo samymi `0` (zwarta linia) jest nieudany.
   Wartość 85,0 °C jest przekazywana dalej, a logika CLU odrzuca ją jako nieprawidłową (F-82).
-- Tabela magistrali mieści 20 czujników (`onewire_model::kSensorCap`): znalezionych skanem albo powiązanych
-  z portem modułu. Powiązany ROM jest odpytywany także wtedy, gdy skan go nie znalazł. Większa liczba urządzeń
-  daje stan `too_many`. Wszystkie tabele razem mieszczą najwyżej tyle czujników, ile wynosi limit płytki
+- Tabela magistrali mieści 25 czujników (`onewire_model::kSensorCap`, do 1.38.1: 20): znalezionych skanem albo
+  powiązanych z portem modułu. Powiązany ROM jest odpytywany także wtedy, gdy skan go nie znalazł. Większa liczba
+  urządzeń daje stan `too_many`. Wszystkie tabele razem mieszczą najwyżej tyle czujników, ile wynosi limit płytki
   (`limits.sensors`: 160, na KC868-A8 20).
 - Powiązanie: port `temp` modułu `ONE_WIRE` albo port `temp` panelu `SMART_PANEL_FM_4` wskazuje `onewire/<rom>`
   (16 małych cyfr szesnastkowych, rodzina pierwsza, CRC ostatnie). Każdy inny port daje `kind_mismatch`. Panel
@@ -716,7 +735,8 @@ Klucz JSON kanału wejściowego można wpisać ręcznie. Strona daje do tego pom
 
 ### 12.4 Powiązanie czujnika z hubem
 
-Czujniki wiąże się w zakładce „Źródła”, w części „Termometry”. Lista modułów nie ma osobnych wierszy `ONE_WIRE`.
+Termometry z magistrali openClu wiąże sam (12.1, A-131); czujniki z kanałów MQTT wiąże się w zakładce „Źródła”,
+w części „Termometry”. Lista modułów nie ma osobnych wierszy `ONE_WIRE`.
 
 - Kandydaci (`GET /api/plugins/onewire/sensors`, `build_candidates` w `lib/plugins/onewire_model`): termometry
   z tabel magistral oraz kanały wejściowe MQTT typu `temperature`. Kanał MQTT wskazuje ROM ostatnim poziomem
@@ -729,9 +749,21 @@ Czujniki wiąże się w zakładce „Źródła”, w części „Termometry”. 
   cyfry = numer 1–4294967295 inny niż numer openClu).
 - „Podepnij” dodaje do listy urządzenie `ONE_WIRE`: `sn`, `hub` (numer seryjny modułu-huba; przy jednym hubie
   wybierany sam), `name` = `1W <ROM>` albo `1W <SN>`, port `temp` = `onewire/<rom>` albo `mqtt/<id>`. „Odepnij”
-  je usuwa; gdy wczytany projekt używa tego obiektu, strona najpierw ostrzega. Zmiany zapisuje pasek zapisu
+  usuwa czujnik; gdy wczytany projekt używa tego obiektu, strona najpierw ostrzega. Zmiany zapisuje pasek zapisu
   zakładki, a `PUT /api/clu/devices` sprawdza wszystko jeszcze raz.
-- Hub mieści 20 czujników, cała lista 160, tak jak w CLU. Usunięcie huba albo zmiana jego typu na taki bez
+- Usuwanie termometru z magistrali (op. 2026-12-02, A-131): `PUT /api/clu/devices` odrzuca listę, z której znika wpis
+  `ONE_WIRE` ze źródłem `onewire/<rom>`, gdy ten termometr teraz odpowiada (widział go ostatni pełny skan albo odpowiada
+  w cyklu odczytu, i nie jest zgubiony): błąd 400 „termometr 1-Wire <ROM> odpowiada: odłącz go przed
+  usunięciem” (`Error::SensorPresent`), bez `field` (wpisu nie ma w wysłanej liście). Ten sam błąd daje usunięcie
+  modułu-huba z takim termometrem. Zgubiony termometr (nie odpowiada) można usunąć; usunięcie kasuje jego usterkę
+  utraty. Czujnik z kanału MQTT można usunąć zawsze. Strona pokazuje „Odepnij” tylko przy zgubionym termometrze z
+  magistrali i przy czujniku z MQTT.
+- Hub mieści 25 czujników (A-30), cała lista 160, tak jak w CLU.
+- Przegląd ostrzega „Nowy termometr <ROM> podłączony – wykonaj discovery w projekcie Grenton (Object Manager)”
+  dla każdego wpisu `ONE_WIRE` ze źródłem `onewire/<rom>`, którego numeru seryjnego nie ma wśród obiektów
+  `ONEW_SENSOR` wczytanego projektu (`onewire.new_sensors`; sprawdzane co `cfg::kOneWireNewCheckMs` = 5 s).
+  Ostrzeżenie znika, gdy Object Manager wyśle projekt z tym czujnikiem. To nie usterka i nie idzie do
+  powiadomień. Usunięcie huba albo zmiana jego typu na taki bez
   1-Wire zdejmuje jego czujniki z listy po pytaniu. Zmieniony numer seryjny huba jest przenoszony do czujników.
 
 ### 12.5 Korekta termometrów
@@ -817,10 +849,13 @@ zakres 1000–1000000 Hz i wartość domyślną 100000; strona oferuje 100 i 400
 
 ### 13.2 Ekspandery
 
-- **Ekspandery płytki** (z opisu płytki, układy PCF8574 i PCF8575): po jednym wbudowanym egzemplarzu, którego
-  identyfikator to identyfikator układu. Kanały `<przedrostek><n>` od 1, wszystkie wejściami albo wszystkie
-  wyjściami, odwrócone przy `active_low`. Pracują na magistrali płytki i nie da się ich usunąć. Układów MCP23017
-  ta wtyczka nie obsługuje.
+- **Ekspandery płytki** (z opisu płytki, układy PCF8574, PCF8575 i od 1.35.0 TCA9554): po jednym wbudowanym
+  egzemplarzu, którego identyfikator to identyfikator układu. Kanały `<przedrostek><n>` od 1, wszystkie wejściami
+  albo wszystkie wyjściami, odwrócone przy `active_low`. Pracują na magistrali płytki i nie da się ich usunąć.
+  Układów MCP23017 ta wtyczka nie obsługuje. TCA9554 (Waveshare ESP32-S3-POE-ETH-8DI-8DO, wyjścia DO1–DO8) ma
+  rejestry: zapis wyjść to rejestr wyjść (0x01), potem rejestr konfiguracji (0x03), odczyt wejść idzie z rejestru
+  0x00, a co sekundę (`cfg::kPcfConfigCheckMs`) wtyczka czyta rejestr konfiguracji i po krótkim zaniku zasilania
+  układu zapisuje oba rejestry ponownie.
 - **Ekspandery użytkownika** `pcf<n>` (plik `/plugins/pcf<n>.json`):
 
   | Pole | Wartości |
@@ -870,7 +905,8 @@ Każdy stan inny niż `ok` i `off` jest nieprawidłowością na stronie Przeglą
 
 ## 14. RS485 i transport Modbus RTU
 
-RS485, kanały Modbus i tożsamość GATE MODBUS są wkompilowane tylko w obraz eksperymentalny (flaga `OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`, Z-991); obraz publiczny ich nie ma. Dotyczy też rozdziału 15.
+RS485, kanały Modbus i tożsamość GATE MODBUS są wkompilowane tylko w obraz eksperymentalny (flaga
+`OPENCLU_EXPERIMENTAL_BUILD`, patrz `docs/targets.md`); obraz publiczny ich nie ma. Dotyczy też rozdziału 15.
 
 Wtyczka `rs485` nie ma własnych kanałów. Daje transport, z którego korzystają kanały Modbus (rozdz. 15) i obiekty
 trybu GATE (wewnętrzna specyfikacja GATE MODBUS, poza kopią publiczną).
@@ -1051,12 +1087,12 @@ płytkach S3.
 | magistrale RS485 (`bus_max.uart`) | 2 | 2 | 2 | 2 | 0 |
 | magistrale 1-Wire (`bus_max.onewire`) | 1 | 4 | 4 | 4 | 1 |
 | własne magistrale I2C (`bus_max.i2c_own`) | 1 | 2 | 1 | 1 | 0 |
-| czujniki 1-Wire razem / na hub | 160 / 20 | 160 / 20 | 160 / 20 | 160 / 20 | 20 / 20 |
-| kanały MQTT | 16 | 16 | 16 | 16 | 4 |
+| czujniki 1-Wire razem / na hub | 160 / 20 | 160 / 20 | 160 / 20 | 160 / 20 | 160 / 20 |
+| kanały MQTT | 16 | 16 | 16 | 16 | 16 |
 | kanały Modbus | 32 | 32 | 32 | 32 | 0 |
-| tematy sesji podsłuchu MQTT | 16 | 16 | 16 | 16 | 4 |
+| tematy sesji podsłuchu MQTT | 16 | 16 | 16 | 16 | 16 |
 
-Wartości pochodzą z `src/bsp/boards/<płytka>/board_spec.h` (obraz pełny; KC868-A8: obraz LITE).
+Wartości pochodzą z `src/bsp/boards/<płytka>/board_spec.h` (obraz pełny; KC868-A8 z modułem N16R2 od 1.36.0).
 
 ## 17. Testy
 

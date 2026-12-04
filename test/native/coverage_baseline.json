@@ -55,14 +55,6 @@
     "branch": 100.0,
     "line": 100.0
   },
-  "clu/clu_static_engine": {
-    "branch": 75.3,
-    "line": 89.9
-  },
-  "clu/clu_static_script": {
-    "branch": 84.4,
-    "line": 95.3
-  },
   "clu/clu_volume_owner": {
     "branch": 83.3,
     "line": 100.0

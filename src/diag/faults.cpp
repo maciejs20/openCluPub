@@ -4,6 +4,7 @@
 
 #include "diag/faults.h"
 
+#include <Arduino.h>
 #include <ArduinoJson.h>
 #include <nvs.h>
 
@@ -28,6 +29,7 @@
 #include "core/supervisor.h"
 #include "core/uptime.h"
 #include "diag/fault_read.h"
+#include "diag/hwtest.h"
 #include "diag/oled_service/oled_service.h"
 #include "grenton/grenton.h"
 #include "net/net.h"
@@ -89,13 +91,12 @@ void read_sys(SysInputs &s, const JsonDocument &diag)
   size_t cd_addr = 0;
   size_t cd_size = 0;
   s.coredump = supervisor::coredump_info(cd_addr, cd_size);
-  s.heap_low = supervisor::heap_low();
+  s.coredump_foreign = supervisor::coredump_foreign();
+  // The hardware test holds internal RAM down to the low-memory level on purpose: its shortage is not a fault (Z-1026).
+  s.heap_low = supervisor::heap_low() && !hwtest::in_window(millis());
   s.stack_low = supervisor::stack_low();
-  if constexpr (board::kFeatures.psram)
-  {
-    const psram::Stats ps = psram::stats();
-    s.psram_low = psram_health::is_low(ps.total, ps.free, cfg::kPsramLowFreeBytes);
-  }
+  const psram::Stats ps = psram::stats();
+  s.psram_low = psram_health::is_low(ps.total, ps.free, cfg::kPsramLowFreeBytes);
   s.admin_password_set = settings::admin_password_set(config_store::get());
   s.ota_pending = supervisor::ota_pending_verify();
   s.settings_no_memory = config_store::no_memory();

@@ -5,9 +5,10 @@ openClu to firmware na płytki ESP32, który zachowuje się w sieci jak jednostk
 i skrypty Lua tak samo jak do oryginalnego CLU, a inne CLU w instalacji mogą się z nim komunikować.
 
 Moduły są wirtualne: istnieją tylko w oprogramowaniu płytki. Ich porty łączy się na stronie WWW z tym, co jest
-na płytce albo w sieci: pinami i ADC
-układu ESP32, ekspanderami PCF857x, termometrami 1-Wire i tematami MQTT.
+na płytce albo w sieci: pinami i ADC układu ESP32, ekspanderami PCF857x, termometrami 1-Wire i tematami MQTT.
 Płytka z ekranem dotykowym może działać jako panel dotykowy SmartPanel (`SMART_PANEL_FM_4`).
+Termometry 1-Wire openClu wykrywa sam: skanuje magistralę co minutę i podpina nowy czujnik do modułu-huba (do 25 na
+hub); w Object Managerze trzeba potem wykonać discovery.
 
 Projekt działa na co dzień w instalacji autora, ale autor nie gwarantuje, że działa bezbłędnie. Używasz go na własną
 odpowiedzialność.
@@ -45,21 +46,32 @@ Pełna tabela jest w [docs/zgodnosc.md](docs/zgodnosc.md), a świadome różnice
 
 ## Obsługiwane płytki
 
+> **Ostrzeżenie – zagrożenie życia.** Do płytki Waveshare ESP32-S3-POE-ETH-8DI-8DO nigdy nie podłączaj 230 V AC ani
+> żadnego innego napięcia przemiennego. Jej wyjścia DO1–DO8 to klucze tranzystorowe prądu stałego do 40 V DC;
+> odbiorniki sieciowe załączaj tylko przez zewnętrzny przekaźnik albo stycznik, podłączony przez osobę z uprawnieniami
+> elektrycznymi przy wyłączonym zasilaniu.
+
 | Środowisko (`env`) | Płytka | Rodzaj obrazu | Sieć | Stan |
 |---|---|---|---|---|
 | `waveshare-s3-lcd43-n16r8` (domyślne) | Waveshare ESP32-S3-Touch-LCD-4.3, ekran dotykowy 800×480 | pełny, ekran działa jako panel SmartPanel | Wi-Fi | sprawdzony na płytce |
 | `kc868-a2v3-n16r8` | Kincony KC868-A2v3, 2 przekaźniki, OLED 128×64 | pełny | Ethernet (W5500) | sprawdzony na płytce |
 | `esp32s3-devkit-n16r8` | ESP32-S3-DevKitC-1 N16R8 | pełny | Wi-Fi | tylko kompilacja i testy |
 | `waveshare-s3-rs485can-n16r8` | Waveshare ESP32-S3-RS485-CAN | pełny | Wi-Fi | tylko kompilacja i testy |
-| `kc868a8-n4` | Kincony KC868-A8 (ESP32, 4 MB flash, bez PSRAM) | LITE | Ethernet (LAN8720) | tylko kompilacja i testy |
+| `waveshare-s3-poe-8di8do-n16r8` | Waveshare ESP32-S3-POE-ETH-8DI-8DO, 8 wejść, 8 wyjść tranzystorowych (tylko DC do 40 V) | pełny | Ethernet (W5500, PoE) | uruchomiony na płytce (2.0.3) |
+| `kc868a8-n16r2` | Kincony KC868-A8 po wymianie modułu na ESP32-WROOM-32E-N16R2 (16 MB flash, 2 MB PSRAM) i usunięciu bufora U17 | pełny | Ethernet (LAN8720) | sprawdzony na płytce (2.0.3) |
 
-Rodzaje obrazu:
+Wszystkie obrazy to obrazy pełne: emulacja CLU ze skryptami Lua. Każda płytka musi mieć PSRAM. Obraz LITE dla
+płytek bez PSRAM usunięto w 1.36.0. KC868-A8 wymaga przeróbki sprzętu:
 
-- **pełny** – emulacja CLU ze skryptami Lua,
-- **LITE** – emulacja CLU bez Lua, ekranu i SmartPanelu, ze stałym zestawem modułów, dla płytek bez PSRAM.
+1. Wymień fabryczny moduł na ESP32-WROOM-32E-N16R2 (16 MB flash, 2 MB PSRAM).
+2. Usuń bufor U17 odbiornika 433 MHz.
+3. Odegnij nóżkę INT układu PCF8574 wejść (0x22) od nóżki 27 modułu (GPIO16, wybór układu PSRAM) i zostaw ją
+   niepodłączoną.
+4. Pierwsze wgranie zrób przez USB z podłączonym zasilaczem 12 V: mostek USB-UART płytki zasila się z płytki.
+5. Port USB zwykle nie działa przy kablu USB-C – USB-C: użyj kabla USB-A – USB-C albo przejściówki.
 
-Płytki z ESP32-S3 muszą mieć PSRAM. Szczegóły płytek i limity: [docs/targets.md](docs/targets.md), sprzęt i piny:
-[HARDWARE.md](HARDWARE.md).
+Od 2.0.0 na KC868-A8 można dodać własne moduły za stałymi. Szczegóły płytek i limity:
+[docs/targets.md](docs/targets.md), sprzęt i piny: [HARDWARE.md](HARDWARE.md).
 
 ## Dokumentacja
 
@@ -111,7 +123,8 @@ Tool](https://espressif.github.io/esptool-js/). Po kompilacji ze źródeł ten s
 
 ## Pierwsze uruchomienie
 
-1. Podłącz płytkę przez USB. Na Waveshare Touch-LCD-4.3 użyj złącza **USB-C „UART”**.
+1. Podłącz płytkę przez USB. Na Waveshare Touch-LCD-4.3 użyj złącza **USB-C „UART”**. Na Waveshare
+   POE-8DI-8DO USB-C służy do wgrywania, a dziennik idzie na UART0 (złącze TX0/RX0).
 2. Zbuduj jeden cel (albo pobierz gotowy obraz, jak wyżej):
    ```
    pio run -e esp32s3-devkit-n16r8
@@ -120,17 +133,20 @@ Tool](https://espressif.github.io/esptool-js/). Po kompilacji ze źródeł ten s
    ```
    bash platform/scripts/build/build_all.sh
    ```
+   Poziomy kompilacji (`--tier 1|2|3`) dotyczą tylko osób rozwijających projekt; opis w
+   [docs/targets.md](docs/targets.md).
 3. Wgraj firmware:
    ```
    python3 platform/scripts/flash/flash.py <env> --port <port>
    ```
    Opis kompilacji, wgrywania przez USB i sieć oraz zrzutu pamięci jest w [docs/targets.md](docs/targets.md).
-4. Skonfiguruj sieć i hasło administratora. W obrazie nie ma zapisanej żadnej sieci Wi-Fi ani hasła.
+4. Skonfiguruj sieć i hasło administratora. W obrazie nie ma zapisanej żadnej sieci Wi-Fi ani hasła. Do czasu
+   ustawienia hasła strona pokazuje tylko kartę ustawienia hasła.
    - **Płytki z Wi-Fi:** po pierwszym wgraniu i po przywróceniu ustawień fabrycznych openClu uruchamia punkt dostępowy
      **openClu-XXXX**. Połącz się z nim, otwórz `http://192.168.4.1` i w zakładce Ustawienia wpisz dane sieci Wi-Fi i
      hasło administratora.
-   - **Płytki z Ethernetem** (KC868-A2v3, KC868-A8): nie mają Wi-Fi ani punktu dostępowego. Podłącz kabel,
-     płytka pobierze adres z DHCP. Stronę WWW otwórz pod tym adresem.
+   - **Płytki z Ethernetem** (KC868-A2v3, KC868-A8, Waveshare ESP32-S3-POE-ETH-8DI-8DO): nie mają Wi-Fi ani punktu
+     dostępowego. Podłącz kabel, płytka pobierze adres z DHCP. Stronę WWW otwórz pod tym adresem.
 5. Dalsza obsługa jest opisana w [docs/instrukcja.md](docs/instrukcja.md).
 
 Stałe fabryczne CLU i login konsoli telnet są w pliku `src/app/grenton_secrets.h` (wzór:
@@ -139,7 +155,7 @@ Stałe fabryczne CLU i login konsoli telnet są w pliku `src/app/grenton_secrets
 Jeśli przeglądarka pokazuje tylko „Header fields are too long”, ma zapisane duże ciasteczka innego urządzenia,
 które wcześniej działało pod tym adresem. Usuń ciasteczka dla tego adresu albo otwórz okno prywatne.
 
-Gotowe obrazy po każdej kompilacji trafiają do `bin/<lite|full>/<env>/<wersja>/`: `firmware.bin` do
+Gotowe obrazy po każdej kompilacji trafiają do `bin/full/<env>/<wersja>/`: `firmware.bin` do
 aktualizacji przez sieć, komplet plików z `flash_args`, `upload.sh`, `target.json` i `FLASH_USB.txt` do wgrania przez
 USB oraz `firmware.elf` do analizy zrzutów pamięci.
 
@@ -165,7 +181,7 @@ WWW openClu.
 
 ## Aktualizacja przez sieć
 
-- Strona WWW: Serwis → Aktualizacja firmware → plik `bin/<lite|full>/<env>/<wersja>/firmware.bin`.
+- Strona WWW: Serwis → Aktualizacja firmware → plik `bin/full/<env>/<wersja>/firmware.bin`.
 - Skrypt: `python3 platform/scripts/flash/flash.py <env> --ota <ip>`, hasło administratora w zmiennej
   `OPENCLU_ADMIN_PASSWORD`.
 

@@ -12,6 +12,10 @@ Outcome Owner::on_byte(uint8_t byte, uint32_t now_ms, bool more_pending) noexcep
   {
     return Outcome{};
   }
+  if (model_ != nullptr)
+  {
+    model_->set_time(now_ms);
+  }
   const Outcome o = link_.on_byte(byte, now_ms, more_pending);
   if (o.reset_request)
   {

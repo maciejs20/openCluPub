@@ -342,6 +342,7 @@
    "fixed": false,
    "locked": false
   },
+  "fixed_outputs": "none",
   "net": {
    "uplinks": [
     "wifi"

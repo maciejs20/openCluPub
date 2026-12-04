@@ -1,15 +1,12 @@
 // The shared req: vectors (test/native/support/req_vectors.txt) against the Lua engine: every "answer" vector answers
 // exactly its text and every "none" vector gets no answer, with the objects of the file as plain Lua tables (get
-// returns the listed value, set nothing, execute the listed result) next to the production main.lua.  The same file
-// runs against the static engine in test_static_req, so both engines answer alike (LITE plan row 9, A-104).
+// returns the listed value, set nothing, execute the listed result) next to the production main.lua.
 // Run: bash .claude/skills/openclu-coding/test.sh test_req_vectors
 
 #include "req_eval.h"
 #include "../../support/main_lua.h"
 #include "../../support/registry.h"
 #include "../../support/req_vectors.h"
-
-#include "req_answer.h"
 
 #include <unity.h>
 
@@ -19,10 +16,6 @@
 
 namespace
 {
-
-// The answer buffer of both engines is the CLU's (F-32).
-static_assert(grenton::static_script::kReqAnswerCap == grenton::runtime::kReqResultCap,
-              "static and Lua engines must use the same req: answer buffer");
 
 grenton::runtime::Vm vm;
 test_support::VectorSet vectors;

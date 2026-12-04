@@ -42,7 +42,7 @@ EthInput eth_up()
 
 } // namespace
 
-// KC868-A8 LITE: Ethernet RMII plus a Wi-Fi radio with the feature off, no display, no PSRAM.
+// An Ethernet-only board: RMII plus a Wi-Fi radio with the feature off, no display, no PSRAM.
 void test_plan_kc868_ethernet_only()
 {
   const NetIf netifs[] = {{NetKind::EthRmii}, {NetKind::WifiNative}};
